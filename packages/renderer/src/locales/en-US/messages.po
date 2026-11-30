@@ -459,3 +459,15 @@ msgstr "No results"
 #: src/components/layout/CommandPalette/index.tsx
 msgid "关闭命令面板"
 msgstr "Close command palette"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "应用偏好设置"
+msgstr "Preferences"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "外观与语言"
+msgstr "Appearance & Language"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "托盘与窗口"
+msgstr "Tray & Window"

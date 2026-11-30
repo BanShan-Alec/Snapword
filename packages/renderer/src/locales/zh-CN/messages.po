@@ -459,3 +459,15 @@ msgstr "无匹配结果"
 #: src/components/layout/CommandPalette/index.tsx
 msgid "关闭命令面板"
 msgstr "关闭命令面板"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "应用偏好设置"
+msgstr "应用偏好设置"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "外观与语言"
+msgstr "外观与语言"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "托盘与窗口"
+msgstr "托盘与窗口"
