@@ -13,6 +13,9 @@ export const configBaseSchema = z.object({
   language: z.enum(LANGUAGE_MODES),
   autoCheckUpdate: z.boolean(),
   serverCounter: z.number().int(),
+  // 圆点外观（仅本机保存）：圆点内显示 Logo / 反色模式，默认关闭
+  dotShowLogo: z.boolean(),
+  dotInverted: z.boolean(),
 });
 
 export const configSchema = z.object({
@@ -22,6 +25,8 @@ export const configSchema = z.object({
   language: z.enum(LANGUAGE_MODES).default(DEFAULT_LANGUAGE),
   autoCheckUpdate: z.boolean().default(true),
   serverCounter: z.number().int().default(0),
+  dotShowLogo: z.boolean().default(false),
+  dotInverted: z.boolean().default(false),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;

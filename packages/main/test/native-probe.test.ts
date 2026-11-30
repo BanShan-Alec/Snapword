@@ -53,9 +53,9 @@ describe('Slice-06: Native UIA Probe & Win32 Layered Dot Window', () => {
     const screenWidth = 1920;
     const screenHeight = 1080;
 
-    it('defines correct visual size (10px) and hit area (24px)', () => {
-      expect(DOT_VISUAL_SIZE).toBe(10);
-      expect(DOT_HIT_SIZE).toBe(24);
+    it('defines correct visual size (20px) and hit area (48px)', () => {
+      expect(DOT_VISUAL_SIZE).toBe(20);
+      expect(DOT_HIT_SIZE).toBe(48);
       expect(DOT_OFFSET).toBe(8);
       expect(DOT_DEBOUNCE_MS).toBe(300);
       expect(DOT_APPEAR_BUDGET_MS).toBe(120);
@@ -79,8 +79,8 @@ describe('Slice-06: Native UIA Probe & Win32 Layered Dot Window', () => {
 
       const pos = calculateDotPosition(rect, pointer, screenWidth, screenHeight);
       expect(pos).toEqual({
-        x: 1850 - 24 - 8, // 1818
-        y: 1060 - 24 - 8, // 1028
+        x: 1850 - 48 - 8, // 1794
+        y: 1060 - 48 - 8, // 1004
       });
     });
 
@@ -93,8 +93,8 @@ describe('Slice-06: Native UIA Probe & Win32 Layered Dot Window', () => {
       // y2 (1070-24-8=1038) -> check right-center or top-left
       expect(pos.x).toBeGreaterThanOrEqual(0);
       expect(pos.y).toBeGreaterThanOrEqual(0);
-      expect(pos.x + 24).toBeLessThanOrEqual(screenWidth);
-      expect(pos.y + 24).toBeLessThanOrEqual(screenHeight);
+      expect(pos.x + 48).toBeLessThanOrEqual(screenWidth);
+      expect(pos.y + 48).toBeLessThanOrEqual(screenHeight);
     });
 
     it('falls back to screen center (Priority 5) on extreme boundary overflow', () => {
@@ -103,8 +103,8 @@ describe('Slice-06: Native UIA Probe & Win32 Layered Dot Window', () => {
 
       const pos = calculateDotPosition(hugeRect, pointer, screenWidth, screenHeight);
       expect(pos).toEqual({
-        x: (1920 - 24) / 2, // 948
-        y: (1080 - 24) / 2, // 528
+        x: (1920 - 48) / 2, // 936
+        y: (1080 - 48) / 2, // 516
       });
     });
   });

@@ -1,4 +1,5 @@
 import type { AppConfig, UpdateConfigInput } from '@app/shared/schemas/config';
+import { getCaptureSupervisorModule } from '../modules/capture-supervisor.module';
 import { getAppConfigStore } from '../modules/config.module';
 import { getLogManager } from '../modules/log.module';
 import { applyNativeThemeSource } from '../modules/native-theme.module';
@@ -21,6 +22,7 @@ export class ConfigService {
       // 语言偏好变更即时同步托盘菜单文案
       getTrayManager().updateLanguage(input.language);
     }
+    this.pushDotAppearance(updated);
     this.logger.info('App config updated:', input);
     return updated;
   }
@@ -30,8 +32,21 @@ export class ConfigService {
     // 恢复到默认主题偏好，同样需要同步 themeSource 与系统托盘语言
     applyNativeThemeSource(reset.theme);
     getTrayManager().updateLanguage(reset.language);
+    this.pushDotAppearance(reset);
     this.logger.info('App config reset to defaults');
     return reset;
+  }
+
+  /**
+   * 圆点外观（显示 Logo / 反色）变更即时推送到原生圆点，下一拍出现即生效，无需重启。
+   * 取词子进程尚未就绪时静默忽略，待其握手完成后由 capture-supervisor 从配置读取并补推。
+   */
+  private pushDotAppearance(config: AppConfig): void {
+    try {
+      getCaptureSupervisorModule().setDotAppearance(config.dotShowLogo, config.dotInverted);
+    } catch {
+      // 取词服务尚未初始化时忽略
+    }
   }
 }
 

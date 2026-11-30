@@ -74,6 +74,7 @@ export interface INativeAddon {
   stopDot(): void;
   hideDot(): void;
   setDotTheme(isDark: boolean): void;
+  setDotAppearance(showLogo: boolean, inverted: boolean): void;
   diagnose(): NativeDiagnoseResult;
 }
 
@@ -133,6 +134,12 @@ export class RealNativeAdapter implements INativeAddon {
   public setDotTheme(isDark: boolean): void {
     if (typeof this.raw.setDotTheme === 'function') {
       this.raw.setDotTheme(isDark);
+    }
+  }
+
+  public setDotAppearance(showLogo: boolean, inverted: boolean): void {
+    if (typeof this.raw.setDotAppearance === 'function') {
+      this.raw.setDotAppearance(showLogo, inverted);
     }
   }
 
@@ -231,6 +238,10 @@ export class MockNativeAdapter implements INativeAddon {
   }
 
   public setDotTheme(_isDark: boolean): void {
+    // mock no-op
+  }
+
+  public setDotAppearance(_showLogo: boolean, _inverted: boolean): void {
     // mock no-op
   }
 

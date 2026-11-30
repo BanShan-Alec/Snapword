@@ -1,7 +1,7 @@
 import type { DipPoint, DipRect } from '@app/shared/schemas/capture';
 
-export const DOT_VISUAL_SIZE = 10;
-export const DOT_HIT_SIZE = 24;
+export const DOT_VISUAL_SIZE = 20;
+export const DOT_HIT_SIZE = 48;
 export const DOT_OFFSET = 8;
 export const DOT_DEBOUNCE_MS = 300;
 export const DOT_APPEAR_BUDGET_MS = 120;

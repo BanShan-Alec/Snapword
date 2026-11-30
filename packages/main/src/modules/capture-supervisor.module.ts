@@ -16,6 +16,7 @@ import { app, type ForkOptions, nativeTheme, utilityProcess } from 'electron';
 import type { AppModule } from '../AppModule';
 import { appLifecycle } from '../lifecycle';
 import type { ModuleContext } from '../ModuleContext';
+import { getAppConfigStore } from './config.module';
 import { getLogManager } from './log.module';
 
 export interface UtilityProcessLike {
@@ -301,6 +302,19 @@ export class CaptureSupervisorModule implements AppModule {
   }
 
   /**
+   * 同步小圆点外观配置（显示 Logo / 反色）到原生圆点
+   */
+  public setDotAppearance(showLogo: boolean, inverted: boolean): void {
+    this.postToChild({
+      type: 'set_dot_appearance',
+      protocolVersion: CAPTURE_PROTOCOL_VERSION,
+      sentAt: new Date().toISOString(),
+      showLogo,
+      inverted,
+    });
+  }
+
+  /**
    * 重置重启退避计数（服务长期稳定后由主进程恢复健康状态）
    */
   public resetRestartCount(): void {
@@ -397,6 +411,14 @@ export class CaptureSupervisorModule implements AppModule {
 
         // 初始同步当前应用主题
         this.setDotTheme(Boolean(nativeTheme?.shouldUseDarkColors));
+
+        // 初始同步圆点外观配置（显示 Logo / 反色），与主题推送同源同时点
+        try {
+          const cfg = getAppConfigStore().getAll();
+          this.setDotAppearance(cfg.dotShowLogo, cfg.dotInverted);
+        } catch {
+          // 配置尚未就绪时忽略，等待运行时变更再推送
+        }
 
         this.emitter.emit('ready');
         this.logger.info('Capture service handshake completed and ready');

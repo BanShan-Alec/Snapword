@@ -420,6 +420,11 @@ export class CaptureService {
         break;
       }
 
+      case 'set_dot_appearance': {
+        this.addon.setDotAppearance(msg.showLogo, msg.inverted);
+        break;
+      }
+
       case 'diagnose': {
         // 诊断请求 (B-02 §5.8)
         const diag = this.addon.diagnose();

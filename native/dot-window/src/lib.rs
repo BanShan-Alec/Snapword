@@ -26,6 +26,8 @@ pub struct DotWindowManager {
     event_callback: Arc<Mutex<Option<DotEventCallback>>>,
     hwnd_holder: Arc<AtomicU64>,
     is_dark: Arc<AtomicBool>,
+    show_logo: Arc<AtomicBool>,
+    inverted: Arc<AtomicBool>,
 }
 
 static DOT_MGR: Mutex<Option<Arc<DotWindowManager>>> = Mutex::new(None);
@@ -50,6 +52,8 @@ impl DotWindowManager {
             event_callback: Arc::new(Mutex::new(None)),
             hwnd_holder: Arc::new(AtomicU64::new(0)),
             is_dark: Arc::new(AtomicBool::new(false)),
+            show_logo: Arc::new(AtomicBool::new(false)),
+            inverted: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -64,6 +68,25 @@ impl DotWindowManager {
                         Some(windows::Win32::Foundation::HWND(hwnd_raw as *mut _)),
                         imp::WM_DOT_THEME_CHANGED,
                         windows::Win32::Foundation::WPARAM(if is_dark { 1 } else { 0 }),
+                        windows::Win32::Foundation::LPARAM(0),
+                    );
+                }
+            }
+        }
+    }
+
+    pub fn set_appearance(&self, show_logo: bool, inverted: bool) {
+        self.show_logo.store(show_logo, Ordering::SeqCst);
+        self.inverted.store(inverted, Ordering::SeqCst);
+        #[cfg(windows)]
+        {
+            let hwnd_raw = self.hwnd_holder.load(Ordering::SeqCst);
+            if hwnd_raw > 0 {
+                unsafe {
+                    let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+                        Some(windows::Win32::Foundation::HWND(hwnd_raw as *mut _)),
+                        imp::WM_DOT_APPEARANCE_CHANGED,
+                        windows::Win32::Foundation::WPARAM(0),
                         windows::Win32::Foundation::LPARAM(0),
                     );
                 }
@@ -94,6 +117,8 @@ impl DotWindowManager {
             let cb_holder = self.event_callback.clone();
             let hwnd_holder = self.hwnd_holder.clone();
             let is_dark = self.is_dark.clone();
+            let show_logo = self.show_logo.clone();
+            let inverted = self.inverted.clone();
 
             thread::Builder::new()
                 .name("host-dot-win32".to_string())
@@ -106,6 +131,8 @@ impl DotWindowManager {
                         cb_holder,
                         hwnd_holder,
                         is_dark,
+                        show_logo,
+                        inverted,
                     );
                 })
                 .map_err(|e| format!("Failed to spawn dot thread: {:?}", e))?;
@@ -213,6 +240,139 @@ pub fn calculate_dot_position(
     )
 }
 
+pub const DOT_CANVAS_SIZE: usize = 48;
+const DOT_FILL_RADIUS: f64 = 9.0;
+const DOT_RING_RADIUS: f64 = 10.0;
+
+/// 圆点绘制纯函数：返回 48×48 画布的 32bit 像素（0xAARRGGBB，直通 alpha，与 DIB 约定一致）。
+/// - is_dark: 深色主题翡翠 / 浅色主题赤陶
+/// - show_logo: 居中叠放极简燕子微标
+/// - inverted: 反色模式（浅色高对比容器底 + 品牌色描边与微标）
+/// 纯函数无 Windows 依赖，供跨平台单元测试断言尺寸、居中与样式开关对输出的影响。
+pub fn render_dot_pixels(is_dark: bool, show_logo: bool, inverted: bool) -> Vec<u32> {
+    let size = DOT_CANVAS_SIZE;
+    let center = size as f64 / 2.0;
+    const SAMPLES: i32 = 4;
+
+    // 品牌色：浅色赤陶 #BA5B37 / 深色翡翠 #20744A
+    let brand = if is_dark {
+        (32u32, 116u32, 74u32)
+    } else {
+        (186u32, 91u32, 55u32)
+    };
+    let bright = if is_dark {
+        (250u32, 250u32, 250u32)
+    } else {
+        (255u32, 255u32, 255u32)
+    };
+    // 反色容器底：高对比浅色（双主题一致）
+    let container = (245u32, 245u32, 240u32);
+
+    // 反色：浅底 + 品牌描边 + 品牌微标；默认：品牌填充 + 亮色描边 + 亮色微标
+    let (fill_r, fill_g, fill_b) = if inverted { container } else { brand };
+    let (ring_r, ring_g, ring_b) = if inverted { brand } else { bright };
+    let (logo_r, logo_g, logo_b) = if inverted { brand } else { bright };
+
+    let mut pixels = vec![0u32; size * size];
+    for y in 0..size {
+        for x in 0..size {
+            let mut alpha_sum = 0u32;
+            let mut r_sum = 0u32;
+            let mut g_sum = 0u32;
+            let mut b_sum = 0u32;
+            for sy in 0..SAMPLES {
+                for sx in 0..SAMPLES {
+                    let px = x as f64 + (sx as f64 + 0.5) / SAMPLES as f64;
+                    let py = y as f64 + (sy as f64 + 0.5) / SAMPLES as f64;
+                    let distance = ((px - center).powi(2) + (py - center).powi(2)).sqrt();
+                    if distance <= DOT_FILL_RADIUS {
+                        if show_logo && point_in_logo(px, py, center) {
+                            alpha_sum += 255;
+                            r_sum += logo_r;
+                            g_sum += logo_g;
+                            b_sum += logo_b;
+                        } else {
+                            alpha_sum += 255;
+                            r_sum += fill_r;
+                            g_sum += fill_g;
+                            b_sum += fill_b;
+                        }
+                    } else if distance <= DOT_RING_RADIUS {
+                        alpha_sum += 255;
+                        r_sum += ring_r;
+                        g_sum += ring_g;
+                        b_sum += ring_b;
+                    }
+                }
+            }
+            let samples = (SAMPLES * SAMPLES) as u32;
+            let alpha = alpha_sum / samples;
+            let r = r_sum / samples;
+            let g = g_sum / samples;
+            let b = b_sum / samples;
+            pixels[y * size + x] = (alpha << 24) | (r << 16) | (g << 8) | b;
+        }
+    }
+    pixels
+}
+
+/// 极简燕子微标：居中下行三角，半径约 3.4px
+fn point_in_logo(px: f64, py: f64, center: f64) -> bool {
+    let ax = center;
+    let ay = center - 3.4;
+    let bx = center - 3.2;
+    let by = center + 2.6;
+    let cx = center + 3.2;
+    let cy = center + 2.6;
+    let d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
+    let d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
+    let d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
+    let has_neg = d1 < 0.0 || d2 < 0.0 || d3 < 0.0;
+    let has_pos = d1 > 0.0 || d2 > 0.0 || d3 > 0.0;
+    !(has_neg && has_pos)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dot_canvas_size_stable() {
+        assert_eq!(
+            render_dot_pixels(false, false, false).len(),
+            DOT_CANVAS_SIZE * DOT_CANVAS_SIZE
+        );
+    }
+
+    #[test]
+    fn default_dot_centered_and_opaque() {
+        let px = render_dot_pixels(false, false, false);
+        let mid = DOT_CANVAS_SIZE / 2;
+        let center = px[mid * DOT_CANVAS_SIZE + mid];
+        assert_eq!((center >> 24) & 0xff, 255, "center pixel must be opaque");
+        let corner = px[0];
+        assert_eq!((corner >> 24) & 0xff, 0, "corner must be transparent");
+    }
+
+    #[test]
+    fn inverted_style_changes_pixels() {
+        assert_ne!(
+            render_dot_pixels(false, false, false),
+            render_dot_pixels(false, false, true),
+            "inverted must change output"
+        );
+    }
+
+    #[test]
+    fn logo_style_changes_pixels() {
+        assert_ne!(
+            render_dot_pixels(false, false, false),
+            render_dot_pixels(false, true, false),
+            "show_logo must change output"
+        );
+    }
+}
+
 #[cfg(windows)]
 mod imp {
     use super::*;
@@ -226,6 +386,7 @@ mod imp {
     use windows::Win32::UI::WindowsAndMessaging::*;
 
     pub const WM_DOT_THEME_CHANGED: u32 = WM_USER + 104;
+    pub const WM_DOT_APPEARANCE_CHANGED: u32 = WM_USER + 105;
     pub const DOT_WINDOW_SIZE: i32 = 48;
     const TIMER_ID: usize = 1;
 
@@ -237,6 +398,8 @@ mod imp {
         current_sel: Arc<Mutex<Option<SelectionData>>>,
         cb_holder: Arc<Mutex<Option<DotEventCallback>>>,
         is_dark: Arc<AtomicBool>,
+        show_logo: Arc<AtomicBool>,
+        inverted: Arc<AtomicBool>,
     }
 
     static mut CTX: Option<GlobalDotContext> = None;
@@ -582,8 +745,29 @@ mod imp {
                 LRESULT(0)
             }
             WM_DOT_THEME_CHANGED => {
-                let is_dark = wparam.0 == 1;
-                let _ = update_dot_surface(hwnd, is_dark);
+                let (is_dark, show_logo, inverted) = if let Some(ref ctx) = CTX {
+                    (
+                        wparam.0 == 1,
+                        ctx.show_logo.load(Ordering::Relaxed),
+                        ctx.inverted.load(Ordering::Relaxed),
+                    )
+                } else {
+                    (false, false, false)
+                };
+                let _ = update_dot_surface(hwnd, is_dark, show_logo, inverted);
+                LRESULT(0)
+            }
+            WM_DOT_APPEARANCE_CHANGED => {
+                let (is_dark, show_logo, inverted) = if let Some(ref ctx) = CTX {
+                    (
+                        ctx.is_dark.load(Ordering::Relaxed),
+                        ctx.show_logo.load(Ordering::Relaxed),
+                        ctx.inverted.load(Ordering::Relaxed),
+                    )
+                } else {
+                    (false, false, false)
+                };
+                let _ = update_dot_surface(hwnd, is_dark, show_logo, inverted);
                 LRESULT(0)
             }
             WM_CLOSE => {
@@ -599,7 +783,12 @@ mod imp {
     }
 
     /// Draw antialiased dot on 32-bit premultiplied DIB section
-    unsafe fn update_dot_surface(hwnd: HWND, is_dark: bool) -> windows::core::Result<()> {
+    unsafe fn update_dot_surface(
+        hwnd: HWND,
+        is_dark: bool,
+        show_logo: bool,
+        inverted: bool,
+    ) -> windows::core::Result<()> {
         let screen_dc: HDC = GetDC(None);
         let memory_dc = CreateCompatibleDC(Some(screen_dc));
         let mut bits: *mut core::ffi::c_void = core::ptr::null_mut();
@@ -628,7 +817,7 @@ mod imp {
             bits.cast::<u32>(),
             (DOT_WINDOW_SIZE * DOT_WINDOW_SIZE) as usize,
         );
-        draw_dot(pixels, is_dark);
+        pixels.copy_from_slice(&super::render_dot_pixels(is_dark, show_logo, inverted));
 
         let size = SIZE {
             cx: DOT_WINDOW_SIZE,
@@ -660,60 +849,6 @@ mod imp {
         Ok(())
     }
 
-    fn draw_dot(pixels: &mut [u32], is_dark: bool) {
-        let center = DOT_WINDOW_SIZE as f64 / 2.0; // 18.0
-        let radius = 9.0; // 18px visual diameter
-        let ring = radius + 1.0; // 20px with 1px border
-        const SAMPLES: i32 = 4;
-
-        // Claude Light: #BA5B37 -> R=186, G=91, B=55. Border: #FFFFFF
-        // Paseo Dark:   #20744A -> R=32, G=116, B=74. Border: #FAFAFA
-        let (cr, cg, cb) = if is_dark {
-            (32u32, 116u32, 74u32)
-        } else {
-            (186u32, 91u32, 55u32)
-        };
-        let (br, bg, bb) = if is_dark {
-            (250u32, 250u32, 250u32)
-        } else {
-            (255u32, 255u32, 255u32)
-        };
-
-        for y in 0..DOT_WINDOW_SIZE {
-            for x in 0..DOT_WINDOW_SIZE {
-                let mut alpha_sum = 0u32;
-                let mut r_sum = 0u32;
-                let mut g_sum = 0u32;
-                let mut b_sum = 0u32;
-                for sy in 0..SAMPLES {
-                    for sx in 0..SAMPLES {
-                        let px = x as f64 + (sx as f64 + 0.5) / SAMPLES as f64;
-                        let py = y as f64 + (sy as f64 + 0.5) / SAMPLES as f64;
-                        let distance = ((px - center).powi(2) + (py - center).powi(2)).sqrt();
-                        if distance <= radius {
-                            alpha_sum += 255;
-                            r_sum += cr;
-                            g_sum += cg;
-                            b_sum += cb;
-                        } else if distance <= ring {
-                            alpha_sum += 255;
-                            r_sum += br;
-                            g_sum += bg;
-                            b_sum += bb;
-                        }
-                    }
-                }
-                let samples = (SAMPLES * SAMPLES) as u32;
-                let alpha = alpha_sum / samples;
-                let r = r_sum / samples;
-                let g = g_sum / samples;
-                let b = b_sum / samples;
-                let index = (y * DOT_WINDOW_SIZE + x) as usize;
-                pixels[index] = (alpha << 24) | (r << 16) | (g << 8) | b;
-            }
-        }
-    }
-
     pub fn run_dot_window_loop(
         is_running: Arc<AtomicBool>,
         dot_visible: Arc<AtomicBool>,
@@ -722,6 +857,8 @@ mod imp {
         cb_holder: Arc<Mutex<Option<DotEventCallback>>>,
         hwnd_holder: Arc<AtomicU64>,
         is_dark: Arc<AtomicBool>,
+        show_logo: Arc<AtomicBool>,
+        inverted: Arc<AtomicBool>,
     ) {
         unsafe {
             let _ = windows::Win32::UI::HiDpi::SetThreadDpiAwarenessContext(
@@ -784,11 +921,15 @@ mod imp {
                 current_sel,
                 cb_holder,
                 is_dark: is_dark.clone(),
+                show_logo: show_logo.clone(),
+                inverted: inverted.clone(),
             });
 
             // Initial surface rendering using UpdateLayeredWindow
             let init_dark = is_dark.load(Ordering::Relaxed);
-            let _ = update_dot_surface(hwnd, init_dark);
+            let init_show_logo = show_logo.load(Ordering::Relaxed);
+            let init_inverted = inverted.load(Ordering::Relaxed);
+            let _ = update_dot_surface(hwnd, init_dark, init_show_logo, init_inverted);
 
             // Install low-level mouse hook using module HINSTANCE
             HOOK_HANDLE = SetWindowsHookExW(

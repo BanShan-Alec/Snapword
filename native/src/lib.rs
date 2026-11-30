@@ -200,6 +200,12 @@ pub fn set_dot_theme(is_dark: bool) -> Result<()> {
 }
 
 #[napi]
+pub fn set_dot_appearance(show_logo: bool, inverted: bool) -> Result<()> {
+    dot_window::get_dot_manager().set_appearance(show_logo, inverted);
+    Ok(())
+}
+
+#[napi]
 pub fn diagnose() -> DiagnoseResult {
     let diag = uia_probe::get_probe_manager().diagnose();
     let dot_visible = dot_window::get_dot_manager().is_visible();
