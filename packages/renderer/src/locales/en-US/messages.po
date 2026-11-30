@@ -471,3 +471,39 @@ msgstr "Appearance & Language"
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "托盘与窗口"
 msgstr "Tray & Window"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "输入"
+msgstr "Input"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "翻译结果"
+msgstr "Result"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "朗读"
+msgstr "Speak"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "停止朗读"
+msgstr "Stop speaking"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "加入生词本"
+msgstr "Add to vocabulary"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "已在生词本"
+msgstr "In vocabulary"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "已加入生词本"
+msgstr "Added to vocabulary"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "收藏失败"
+msgstr "Failed to add to vocabulary"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "暂无翻译结果，请在左侧输入后点击翻译"
+msgstr "No result yet. Enter text on the left and translate."
