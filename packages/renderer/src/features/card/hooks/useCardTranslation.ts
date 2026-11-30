@@ -27,6 +27,7 @@ export function useCardTranslation() {
   const [isStopped, setIsStopped] = useState(false);
   const [isPinned, setIsPinned] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
+  const [autoPinNotice, setAutoPinNotice] = useState(false);
 
   const activeRequestIdRef = useRef<string | null>(null);
   const slowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -37,6 +38,8 @@ export function useCardTranslation() {
       slowTimerRef.current = null;
     }
   }, []);
+
+  const dismissAutoPinNotice = useCallback(() => setAutoPinNotice(false), []);
 
   const triggerTranslate = useCallback(
     async (targetText: string, targetContext = '', targetMode?: 'word' | 'sentence') => {
@@ -243,6 +246,9 @@ export function useCardTranslation() {
         setStreamingText('');
       } else if (payload.action === 'translate') {
         triggerTranslate(payload.text ?? '', payload.context ?? '', payload.mode);
+      } else if (payload.action === 'auto_pin') {
+        setIsPinned(true);
+        setAutoPinNotice(true);
       }
     };
 
@@ -309,10 +315,12 @@ export function useCardTranslation() {
     isStopped,
     isPinned,
     isFavorite,
+    autoPinNotice,
     triggerTranslate,
     stopTranslation,
     retry,
     togglePin,
+    dismissAutoPinNotice,
     hideCard,
     openInHome,
     toggleFavorite,

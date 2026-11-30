@@ -35,15 +35,24 @@ export const CardFeature: React.FC = () => {
     isStopped,
     isPinned,
     isFavorite,
+    autoPinNotice,
     triggerTranslate,
     stopTranslation,
     retry,
     togglePin,
+    dismissAutoPinNotice,
     hideCard,
     openInHome,
     toggleFavorite,
     saveFavorite,
   } = useCardTranslation();
+
+  // 自动防误关轻提示：2.5 秒后自动消隐
+  useEffect(() => {
+    if (!autoPinNotice) return;
+    const timer = setTimeout(() => dismissAutoPinNotice(), 2500);
+    return () => clearTimeout(timer);
+  }, [autoPinNotice, dismissAutoPinNotice]);
 
   // 监测固定视口内容溢出状态，控制底部渐变淡出遮罩显隐
   useEffect(() => {
@@ -81,7 +90,12 @@ export const CardFeature: React.FC = () => {
   const isNoticeOrError = (action === 'notice' && !wordResult && !streamingText) || Boolean(error);
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-background-container text-foreground select-none transition-colors duration-150">
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-background-container text-foreground select-none transition-colors duration-150">
+      {autoPinNotice && (
+        <div className="pointer-events-none absolute inset-x-2 top-1 z-40 rounded-lg border border-border bg-background-elevated/95 px-2.5 py-1.5 text-center text-xs text-foreground-secondary shadow-md">
+          已拖离原位 · 自动 Pin 防误关
+        </div>
+      )}
       <CardHeader
         mode={mode}
         isPinned={isPinned}

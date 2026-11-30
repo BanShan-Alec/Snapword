@@ -21,7 +21,7 @@ import {
   CardAntiCloseStateMachine,
   type ForegroundProcessInfo,
 } from './card-anti-close';
-import { calculateCardBounds } from './card-geometry';
+import { calculateCardBounds, exceedsDragThreshold } from './card-geometry';
 import { resolveSelectionDispatch } from './card-shortcut';
 import { getHomeWindowModule } from './home-window.module';
 import { getWindowBackgroundColor } from './titlebar-overlay';
@@ -46,6 +46,9 @@ export class CardWindowModule implements AppModule {
   private readonly logger = getLogManager().scoped('CardWindowModule');
 
   private lastDraggedPosition: { x: number; y: number } | null = null;
+  // 拖离原位自动防误关：记录本次展示的原位与是否已自动 pin
+  private spawnPosition: { x: number; y: number } | null = null;
+  private autoPinnedThisDetach = false;
   private pendingAction: CardActionPayload | null = null;
   private readonly stateMachine = new CardAntiCloseStateMachine();
 
@@ -175,6 +178,21 @@ export class CardWindowModule implements AppModule {
       if (browserWindow.isDestroyed()) return;
       const currentBounds = browserWindow.getBounds();
       this.lastDraggedPosition = { x: currentBounds.x, y: currentBounds.y };
+
+      // 拖离出现位置超过 6 DIP 时自动开启防误关（每次展示仅触发一次）
+      if (
+        this.spawnPosition &&
+        !this.stateMachine.getPin() &&
+        !this.autoPinnedThisDetach &&
+        exceedsDragThreshold(this.spawnPosition, { x: currentBounds.x, y: currentBounds.y }, 6)
+      ) {
+        this.stateMachine.setPin(true);
+        this.autoPinnedThisDetach = true;
+        this.logger.info('Card detached beyond 6 DIP; auto-pin enabled');
+        sendToWindow(WINDOW_IDS.CARD, IPC_CHANNELS.CARD_EVENT_ACTION, {
+          action: 'auto_pin',
+        });
+      }
     });
 
     attachWindowsWindowRepaint(browserWindow);
@@ -234,6 +252,9 @@ export class CardWindowModule implements AppModule {
       lastDraggedPosition: this.lastDraggedPosition,
     });
 
+    // 记录本次展示的原位（用于拖离自动防误关）
+    this.spawnPosition = { x: bounds.x, y: bounds.y };
+    this.autoPinnedThisDetach = false;
     win.setPosition(bounds.x, bounds.y);
 
     // 状态机记录源进程信息
