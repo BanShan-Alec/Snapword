@@ -1,6 +1,8 @@
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
+import { useEffect } from 'react';
 import { AppCard } from '@/components/ui/AppCard';
+import { useAppStore } from '@/stores/useAppStore';
 import { RecentTranslations } from './components/RecentTranslations';
 import { TranslationInput } from './components/TranslationInput';
 import { TranslationResult } from './components/TranslationResult';
@@ -36,6 +38,17 @@ function TranslationFeature() {
     handleClear,
     handleReplay,
   } = useTranslation();
+
+  // 「从历史带回翻译页编辑」：消费一次性交接载荷
+  const pendingReplay = useAppStore((s) => s.pendingReplay);
+  const setPendingReplay = useAppStore((s) => s.setPendingReplay);
+  useEffect(() => {
+    if (pendingReplay) {
+      handleReplay(pendingReplay);
+      // biome-ignore lint/nursery/useReactCompiler: 一次性消费跨页交接载荷后清空
+      setPendingReplay(null);
+    }
+  }, [pendingReplay, handleReplay, setPendingReplay]);
 
   // 组件渲染
   return (

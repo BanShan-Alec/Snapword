@@ -507,3 +507,51 @@ msgstr "Failed to add to vocabulary"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "暂无翻译结果，请在左侧输入后点击翻译"
 msgstr "No result yet. Enter text on the left and translate."
+
+#: src/features/history/index.tsx
+msgid "仅保留本次运行（上限 20 条），退出后清空"
+msgstr "Memory only this session (max 20), cleared on exit"
+
+#: src/features/history/index.tsx
+msgid "将清空本次运行的全部记录，不会影响生词本。"
+msgstr "This clears all records of this session; the vocabulary list is unaffected."
+
+#: src/features/history/index.tsx
+msgid "详情"
+msgstr "Details"
+
+#: src/features/history/index.tsx
+msgid "带回翻译页编辑"
+msgstr "Send back to translate page"
+
+#: src/features/history/index.tsx
+msgid "原文"
+msgstr "Source"
+
+#: src/features/history/index.tsx
+msgid "译文"
+msgstr "Translation"
+
+#: src/features/history/index.tsx
+msgid "义项"
+msgstr "Senses"
+
+#: src/features/history/index.tsx
+msgid "语境义"
+msgstr "Contextual meaning"
+
+#: src/features/history/index.tsx
+msgid "语境"
+msgstr "Context"
+
+#: src/features/history/index.tsx
+msgid "选择左侧记录查看详情"
+msgstr "Select a record on the left to view details"
+
+#: src/features/history/index.tsx
+msgid "划词"
+msgstr "Selection"
+
+#: src/features/history/index.tsx
+msgid "手动"
+msgstr "Manual"

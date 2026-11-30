@@ -507,3 +507,51 @@ msgstr "收藏失败"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "暂无翻译结果，请在左侧输入后点击翻译"
 msgstr "暂无翻译结果，请在左侧输入后点击翻译"
+
+#: src/features/history/index.tsx
+msgid "仅保留本次运行（上限 20 条），退出后清空"
+msgstr "仅保留本次运行（上限 20 条），退出后清空"
+
+#: src/features/history/index.tsx
+msgid "将清空本次运行的全部记录，不会影响生词本。"
+msgstr "将清空本次运行的全部记录，不会影响生词本。"
+
+#: src/features/history/index.tsx
+msgid "详情"
+msgstr "详情"
+
+#: src/features/history/index.tsx
+msgid "带回翻译页编辑"
+msgstr "带回翻译页编辑"
+
+#: src/features/history/index.tsx
+msgid "原文"
+msgstr "原文"
+
+#: src/features/history/index.tsx
+msgid "译文"
+msgstr "译文"
+
+#: src/features/history/index.tsx
+msgid "义项"
+msgstr "义项"
+
+#: src/features/history/index.tsx
+msgid "语境义"
+msgstr "语境义"
+
+#: src/features/history/index.tsx
+msgid "语境"
+msgstr "语境"
+
+#: src/features/history/index.tsx
+msgid "选择左侧记录查看详情"
+msgstr "选择左侧记录查看详情"
+
+#: src/features/history/index.tsx
+msgid "划词"
+msgstr "划词"
+
+#: src/features/history/index.tsx
+msgid "手动"
+msgstr "手动"
