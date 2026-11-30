@@ -403,3 +403,59 @@ msgstr "圆点反色模式"
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "高对比容器底与品牌色描边，适合接近品牌色的背景"
 msgstr "高对比容器底与品牌色描边，适合接近品牌色的背景"
+
+#: src/components/layout/Header/index.tsx
+msgid "打开命令面板"
+msgstr "打开命令面板"
+
+#: src/components/layout/Header/index.tsx
+msgid "搜索或跳转"
+msgstr "搜索或跳转"
+
+#: src/components/layout/Header/index.tsx
+msgid "命令面板"
+msgstr "命令面板"
+
+#: src/components/layout/Header/index.tsx
+msgid "立即翻译"
+msgstr "立即翻译"
+
+#: src/components/layout/Header/index.tsx
+msgid "全局划词"
+msgstr "全局划词"
+
+#: src/components/layout/Header/index.tsx
+msgid "页面"
+msgstr "页面"
+
+#: src/components/layout/Header/index.tsx
+msgid "历史"
+msgstr "历史"
+
+#: src/components/layout/Header/index.tsx
+msgid "主题"
+msgstr "主题"
+
+#: src/components/layout/Header/index.tsx
+msgid "生词"
+msgstr "生词"
+
+#: src/components/layout/Header/index.tsx
+msgid "切换到浅色主题"
+msgstr "切换到浅色主题"
+
+#: src/components/layout/Header/index.tsx
+msgid "切换到深色主题"
+msgstr "切换到深色主题"
+
+#: src/components/layout/Header/index.tsx
+msgid "搜索页面、主题或生词…"
+msgstr "搜索页面、主题或生词…"
+
+#: src/components/layout/Header/index.tsx
+msgid "无匹配结果"
+msgstr "无匹配结果"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "关闭命令面板"
+msgstr "关闭命令面板"

@@ -44,7 +44,7 @@ test.describe('TitleBarOverlay (WCO) E2E 验证', () => {
     const html = page.locator('html');
     const themeSelect = page.locator('#theme-select');
     if ((await themeSelect.count()) === 0) {
-      await page.getByRole('tab', { name: /设置|Settings/ }).click();
+      await page.locator('[data-testid="nav-settings"]').click();
     }
 
     // 前序用例可能已把语言切到 en-US，选项文案按中英文同时匹配
