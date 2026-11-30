@@ -107,6 +107,66 @@ const _SettingsCard = (props: SettingsCardProps) => {
             />
           </div>
 
+          {/* 取词与圆点外观（本机配置，改动即时生效、无需重启） */}
+          <div className="col-span-full flex flex-col gap-3 bg-background-sunken p-3 rounded-lg border border-border">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex-1">
+                <span className="text-foreground font-medium block">{t`取词与圆点外观`}</span>
+                <span className="text-xs text-foreground-secondary block mt-0.5">
+                  {t`划词圆点的显示样式，改动即时生效、无需重启`}
+                </span>
+              </div>
+              <div className="flex flex-col items-center gap-1" aria-hidden="true">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-background-container border border-dashed border-border">
+                  <span
+                    className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${
+                      appConfig.dotInverted
+                        ? 'bg-background-container border-primary'
+                        : 'bg-primary border-on-primary'
+                    }`}
+                  >
+                    {appConfig.dotShowLogo && (
+                      <span
+                        className={`block h-1.5 w-1.5 rounded-full ${
+                          appConfig.dotInverted ? 'bg-primary' : 'bg-on-primary'
+                        }`}
+                      />
+                    )}
+                  </span>
+                </div>
+                <span className="text-xs text-foreground-muted">{t`实时预览`}</span>
+              </div>
+            </div>
+
+            <div className={TOGGLE_ROW_CLASS}>
+              <label htmlFor="dot-logo-switch" className="cursor-pointer select-none flex-1 pr-3">
+                <span className="text-foreground font-medium block">{t`圆点内显示 Logo`}</span>
+                <span className="text-xs text-foreground-secondary block mt-0.5">
+                  {t`在圆点中心叠放极简微标，更易辨认`}
+                </span>
+              </label>
+              <Switch
+                id="dot-logo-switch"
+                checked={appConfig.dotShowLogo}
+                onChange={(checked) => onUpdate({ dotShowLogo: checked })}
+              />
+            </div>
+
+            <div className={TOGGLE_ROW_CLASS}>
+              <label htmlFor="dot-invert-switch" className="cursor-pointer select-none flex-1 pr-3">
+                <span className="text-foreground font-medium block">{t`圆点反色模式`}</span>
+                <span className="text-xs text-foreground-secondary block mt-0.5">
+                  {t`高对比容器底与品牌色描边，适合接近品牌色的背景`}
+                </span>
+              </label>
+              <Switch
+                id="dot-invert-switch"
+                checked={appConfig.dotInverted}
+                onChange={(checked) => onUpdate({ dotInverted: checked })}
+              />
+            </div>
+          </div>
+
           {/* 软件更新入口（检查动作内聚在 updater 窗口） */}
           <div className={TOGGLE_ROW_CLASS}>
             <div className="flex-1 pr-3">

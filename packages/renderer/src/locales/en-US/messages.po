@@ -375,3 +375,31 @@ msgstr "Hide to background"
 #: src/components/layout/ErrorBoundary/index.tsx
 msgid "页面出错啦~"
 msgstr "Something went wrong~"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "取词与圆点外观"
+msgstr "Selection & Dot Appearance"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "划词圆点的显示样式，改动即时生效、无需重启"
+msgstr "Dot appearance. Changes apply immediately without a restart."
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "实时预览"
+msgstr "Live preview"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "圆点内显示 Logo"
+msgstr "Show logo inside the dot"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "在圆点中心叠放极简微标，更易辨认"
+msgstr "Overlay a minimal mark in the dot center for easier recognition"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "圆点反色模式"
+msgstr "Inverted dot style"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "高对比容器底与品牌色描边，适合接近品牌色的背景"
+msgstr "High-contrast container with a brand-color border, ideal on backgrounds close to the brand color"
