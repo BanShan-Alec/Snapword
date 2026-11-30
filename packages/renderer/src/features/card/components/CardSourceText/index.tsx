@@ -14,9 +14,9 @@ export const CardSourceText: React.FC<CardSourceTextProps> = ({ text }) => {
 
   if (!text) return null;
 
-  // 估算是否需要折叠展开按钮（超过 120 字符或换行）
+  // 单行可折叠原文条：默认收起为一行，可展开查看全文
   const lines = text.split('\n');
-  const needsExpand = text.length > 120 || lines.length > 3;
+  const needsExpand = text.length > 60 || lines.length > 1;
 
   const handleCopy = async () => {
     try {
@@ -48,7 +48,7 @@ export const CardSourceText: React.FC<CardSourceTextProps> = ({ text }) => {
     <div className="mx-3 mt-2.5 rounded-lg border border-border bg-background-sunken p-2.5 text-xs text-foreground">
       <div
         className={`whitespace-pre-wrap font-sans leading-relaxed select-text ${
-          !isExpanded && needsExpand ? 'line-clamp-3' : ''
+          !isExpanded && needsExpand ? 'line-clamp-1' : ''
         }`}
       >
         {text}

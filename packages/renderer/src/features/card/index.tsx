@@ -24,6 +24,7 @@ export const CardFeature: React.FC = () => {
     action,
     notice,
     text,
+    context,
     mode,
     isLoading,
     isSlow,
@@ -34,6 +35,7 @@ export const CardFeature: React.FC = () => {
     isStopped,
     isPinned,
     isFavorite,
+    triggerTranslate,
     stopTranslation,
     retry,
     togglePin,
@@ -95,8 +97,8 @@ export const CardFeature: React.FC = () => {
           className="h-full overflow-y-auto"
         >
           <div ref={scrollContentRef} className="flex min-h-full flex-col">
-            {/* 原文卡（仅在有输入文本且非纯空状态展示） */}
-            {text && !isNoticeOrError && <CardSourceText text={text} />}
+            {/* 原文条：仅句子模式保留单行可折叠条；单词模式不单独画原文框 */}
+            {mode === 'sentence' && text && !isNoticeOrError && <CardSourceText text={text} />}
 
             {/* 状态展示与结果区 */}
             {isNoticeOrError ? (
@@ -140,11 +142,13 @@ export const CardFeature: React.FC = () => {
           isStopped={isStopped}
           isFavorite={isFavorite}
           isOverflowing={showBottomFade}
+          initialText={text}
           onStop={stopTranslation}
           onRetry={retry}
           onToggleFavorite={toggleFavorite}
           onUpdateFavorite={saveFavorite}
           onOpenInHome={openInHome}
+          onRetranslate={(value) => triggerTranslate(value, context)}
         />
       )}
     </div>

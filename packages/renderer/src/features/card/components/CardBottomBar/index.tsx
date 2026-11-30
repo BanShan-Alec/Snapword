@@ -1,16 +1,17 @@
 import {
   CheckOutlined,
   CopyOutlined,
+  EditOutlined,
   ExpandOutlined,
   PauseCircleOutlined,
   RedoOutlined,
-  SoundOutlined,
   StarFilled,
   StarOutlined,
 } from '@ant-design/icons';
 import { Button, Popover, Tooltip } from 'antd';
 import type React from 'react';
 import { useState } from 'react';
+import { CardEditBubble } from '../CardEditBubble';
 
 export interface CardBottomBarProps {
   mode: 'word' | 'sentence';
@@ -19,11 +20,13 @@ export interface CardBottomBarProps {
   isStopped: boolean;
   isFavorite: boolean;
   isOverflowing?: boolean;
+  initialText?: string;
   onStop: () => void;
   onRetry: () => void;
   onToggleFavorite: () => void;
   onUpdateFavorite?: () => void;
   onOpenInHome: () => void;
+  onRetranslate?: (text: string) => void;
 }
 
 export const CardBottomBar: React.FC<CardBottomBarProps> = ({
@@ -33,15 +36,17 @@ export const CardBottomBar: React.FC<CardBottomBarProps> = ({
   isStopped,
   isFavorite,
   isOverflowing = false,
+  initialText = '',
   onStop,
   onRetry,
   onToggleFavorite,
   onUpdateFavorite,
   onOpenInHome,
+  onRetranslate,
 }) => {
   const [copied, setCopied] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(false);
   const [duplicatePromptOpen, setDuplicatePromptOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
   const handleCopy = async () => {
     if (!contentToCopy) return;
@@ -64,25 +69,18 @@ export const CardBottomBar: React.FC<CardBottomBarProps> = ({
     }
   };
 
-  const handleSpeak = () => {
-    if (!contentToCopy || !('speechSynthesis' in window)) return;
-    if (isPlaying) {
-      window.speechSynthesis.cancel();
-      setIsPlaying(false);
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(contentToCopy);
-    utterance.lang = 'zh-CN';
-    utterance.onend = () => setIsPlaying(false);
-    utterance.onerror = () => setIsPlaying(false);
-    setIsPlaying(true);
-    window.speechSynthesis.speak(utterance);
-  };
-
   return (
-    <footer className="flex h-11 shrink-0 w-full items-center justify-between border-t border-border bg-background-elevated/90 px-3 backdrop-blur-xs select-none">
-      {/* 左侧控制按钮：流式中显示停止，已停止显示重试 */}
+    <footer className="relative flex h-[34px] shrink-0 w-full items-center justify-between border-t border-border bg-background-elevated/90 px-3 select-none">
+      {/* 改词气泡：从底栏上方按需弹出 */}
+      {editOpen && (
+        <CardEditBubble
+          initialValue={initialText}
+          onClose={() => setEditOpen(false)}
+          onSubmit={(text) => onRetranslate?.(text)}
+        />
+      )}
+
+      {/* 左侧：流式中显示停止，已停止显示重试（瞬态控件，不计入常驻动作） */}
       <div className="flex items-center">
         {isLoading && (
           <Button
@@ -91,7 +89,7 @@ export const CardBottomBar: React.FC<CardBottomBarProps> = ({
             danger
             icon={<PauseCircleOutlined />}
             onClick={onStop}
-            className="h-7 text-xs font-medium"
+            className="h-6 text-xs font-medium"
           >
             停止
           </Button>
@@ -102,35 +100,37 @@ export const CardBottomBar: React.FC<CardBottomBarProps> = ({
             size="small"
             icon={<RedoOutlined />}
             onClick={onRetry}
-            className="h-7 text-xs font-medium text-primary"
+            className="h-6 text-xs font-medium text-primary"
           >
             已停止 · 重试
           </Button>
         )}
       </div>
 
-      {/* 右侧常规操作：复制、朗读、收藏（仅单词）、在主窗口展开 */}
+      {/* 右侧常驻动作 ≤ 4：改词、复制、收藏（仅单词）、在主窗口展开 */}
       <div className="flex items-center gap-1 ml-auto">
+        <Tooltip title="改词：改词或改句后原地重译">
+          <Button
+            type="text"
+            size="small"
+            icon={<EditOutlined />}
+            onClick={() => setEditOpen((prev) => !prev)}
+            className="h-6 px-2 text-xs"
+          >
+            改词
+          </Button>
+        </Tooltip>
+
         <Tooltip title={copied ? '已复制' : mode === 'word' ? '点击复制' : '点击复制译文'}>
           <Button
             type="text"
             size="small"
             icon={copied ? <CheckOutlined className="text-success" /> : <CopyOutlined />}
             onClick={handleCopy}
-            className="h-7 px-2 text-xs"
+            className="h-6 px-2 text-xs"
           >
             {copied ? '已复制' : '复制'}
           </Button>
-        </Tooltip>
-
-        <Tooltip title={isPlaying ? '停止朗读' : '朗读译文'}>
-          <Button
-            type="text"
-            size="small"
-            icon={<SoundOutlined className={isPlaying ? 'text-primary' : ''} />}
-            onClick={handleSpeak}
-            className="h-7 w-7 p-0"
-          />
         </Tooltip>
 
         {mode === 'word' &&
@@ -172,7 +172,7 @@ export const CardBottomBar: React.FC<CardBottomBarProps> = ({
                   type="text"
                   size="small"
                   icon={<StarFilled className="text-warning" />}
-                  className="h-7 w-7 p-0"
+                  className="h-6 w-6 p-0"
                 />
               </Tooltip>
             </Popover>
@@ -183,7 +183,7 @@ export const CardBottomBar: React.FC<CardBottomBarProps> = ({
                 size="small"
                 icon={<StarOutlined />}
                 onClick={onToggleFavorite}
-                className="h-7 w-7 p-0"
+                className="h-6 w-6 p-0"
               />
             </Tooltip>
           ))}
@@ -195,7 +195,7 @@ export const CardBottomBar: React.FC<CardBottomBarProps> = ({
             size="small"
             icon={<ExpandOutlined />}
             onClick={onOpenInHome}
-            className={`h-7 px-2 text-xs font-medium ${
+            className={`h-6 px-2 text-xs font-medium ${
               isOverflowing ? '' : 'text-primary hover:bg-primary-light'
             }`}
           >
