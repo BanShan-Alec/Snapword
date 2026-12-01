@@ -382,19 +382,23 @@ CREATE TABLE `setting` (
 
 **可同步设置白名单**：
 
-| key                             | 类型    | 默认值   |
-| ------------------------------- | ------- | -------- |
-| `ui.theme`                      | string  | `system` |
-| `ui.fontSize`                   | number  | `14`     |
-| `ui.language`                   | string  | `system` |
-| `capture.dotEnabled`            | boolean | `true`   |
-| `capture.fullscreenSuppression` | boolean | `true`   |
-| `capture.snippetEnabled`        | boolean | `true`   |
-| `api.model`                     | string  | `''`     |
-| `api.temperature`               | number  | `0`      |
-| `api.timeoutMs`                 | number  | `30000`  |
+| key                             | 类型    | 默认值          |
+| ------------------------------- | ------- | --------------- |
+| `ui.theme`                      | string  | `system`        |
+| `ui.fontSize`                   | number  | `14`            |
+| `ui.language`                   | string  | `system`        |
+| `capture.dotEnabled`            | boolean | `true`          |
+| `capture.fullscreenSuppression` | boolean | `true`          |
+| `capture.snippetEnabled`        | boolean | `true`          |
+| `api.model`                     | string  | `''`            |
+| `api.temperature`               | number  | `0`             |
+| `api.timeoutMs`                 | number  | `30000`         |
+| `lookup.mode`                   | string  | `'two-phase'`   |
+| `judge.provider`                | string  | `'typesafe'`    |
+| `judge.model`                   | string  | `'jev-latest'`  |
+| `persona.defaultId`             | string  | `'sys-default'` |
 
-**不同步**：`api.key`、`api.baseUrl`（可能含凭据或指向本机代理）、全局热键、白名单进程、开机自启、托盘提示、TTS 引擎/语音/语速、窗口大小/位置、数据库路径、同步目录/设备 ID、日志。
+**不同步**：`api.key`、`api.baseUrl`、`judge.key`、`judge.baseUrl`（可能含凭据或指向本机代理；仅支持在手动迁移备份包中经用户口令 AES-256-GCM 加密后选择性携带）、全局热键、白名单进程、开机自启、托盘提示、TTS 引擎/语音/语速、窗口大小/位置、数据库路径、同步目录/设备 ID、日志。
 
 ### 4.6 JSON 形状
 

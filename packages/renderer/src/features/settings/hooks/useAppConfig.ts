@@ -1,5 +1,10 @@
 import { t } from '@lingui/core/macro';
-import type { AppConfig } from '@shared/schemas/config';
+import type {
+  AppConfig,
+  TestConnectionInput,
+  TestConnectionResult,
+  UpdateConfigInput,
+} from '@shared/schemas/config';
 import type { AutoLaunchStatus } from '@shared/types/system';
 import { App } from 'antd';
 import { useEffect } from 'react';
@@ -13,16 +18,11 @@ export interface UseAppConfigResult {
   appConfig: AppConfig | null;
   autoLaunchStatus: AutoLaunchStatus | null;
   isLoading: boolean;
+  isTestingConnection: boolean;
   fetchConfig: () => void;
-  handleUpdateConfig: (partial: Partial<AppConfig>) => Promise<void>;
+  handleUpdateConfig: (partial: UpdateConfigInput) => Promise<void>;
   handleResetConfig: () => Promise<void>;
-  handleSetApiKey: (apiKey: string) => Promise<boolean>;
-  handleClearApiKey: () => Promise<boolean>;
-  handleTestConnection: (input: {
-    apiBaseUrl?: string;
-    apiModel?: string;
-    apiKey?: string;
-  }) => Promise<{ ok: boolean; latencyMs: number; message: string }>;
+  handleTestConnection: (input: TestConnectionInput) => Promise<TestConnectionResult | null>;
 }
 
 export function useAppConfig(): UseAppConfigResult {
@@ -60,8 +60,20 @@ export function useAppConfig(): UseAppConfigResult {
     fetchAutoLaunchStatusRun();
   }, [fetchConfigRun, fetchAutoLaunchStatusRun]);
 
+  // 监听主进程广播（如导入备份或切换默认角色后即时刷新配置）
+  useEffect(() => {
+    const unbind = window.api?.config?.onChanged?.((updated) => {
+      setThemeMode(updated.theme);
+      setLanguage(updated.language);
+      fetchConfigRun();
+    });
+    return () => {
+      unbind?.();
+    };
+  }, [fetchConfigRun, setThemeMode, setLanguage]);
+
   // 网络IO（显式触发）—— 局部更新后回填
-  const { runAsync: updateConfigAsync } = useIpc('config.update', {
+  const { runAsync: updateConfigAsync, loading: isUpdating } = useIpc('config.update', {
     onError: (err) => {
       const detail = err.message;
       message.error(t`更新偏好设置失败: ${detail}`);
@@ -80,25 +92,23 @@ export function useAppConfig(): UseAppConfigResult {
     },
   });
 
-  // 网络IO（显式触发）—— 设置/清除 API Key、连通测试
-  const { runAsync: setApiKeyAsync } = useIpc('config.setApiKey', {
-    onError: (err) => {
-      message.error(`${t`保存 API Key 失败`}: ${err.message}`);
+  // 网络IO（显式触发）—— 模型连通性测试
+  const { runAsync: testConnectionAsync, loading: isTestingConnection } = useIpc(
+    'config.testConnection',
+    {
+      onError: (err) => {
+        const detail = err.message;
+        message.error(t`测试连接失败: ${detail}`);
+      },
     },
-  });
-  const { runAsync: clearApiKeyAsync } = useIpc('config.clearApiKey', {
-    onError: (err) => {
-      message.error(`${t`清除 API Key 失败`}: ${err.message}`);
-    },
-  });
-  const { runAsync: testConnectionAsync } = useIpc('translation.testConnection');
+  );
 
   // 逻辑处理函数
   const refreshAll = async () => {
     await Promise.all([fetchConfig(), fetchAutoLaunchStatus()]);
   };
 
-  const handleUpdateConfig = async (partial: Partial<AppConfig>) => {
+  const handleUpdateConfig = async (partial: UpdateConfigInput) => {
     try {
       await updateConfigAsync(partial);
       if (partial.theme !== undefined) {
@@ -122,43 +132,24 @@ export function useAppConfig(): UseAppConfigResult {
     }
   };
 
-  const handleSetApiKey = async (apiKey: string): Promise<boolean> => {
+  const handleTestConnection = async (
+    input: TestConnectionInput,
+  ): Promise<TestConnectionResult | null> => {
     try {
-      await setApiKeyAsync({ apiKey });
-      await fetchConfig();
-      return true;
+      return await testConnectionAsync(input);
     } catch {
-      return false;
+      return null;
     }
-  };
-
-  const handleClearApiKey = async (): Promise<boolean> => {
-    try {
-      await clearApiKeyAsync();
-      await fetchConfig();
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  const handleTestConnection = async (input: {
-    apiBaseUrl?: string;
-    apiModel?: string;
-    apiKey?: string;
-  }): Promise<{ ok: boolean; latencyMs: number; message: string }> => {
-    return testConnectionAsync(input);
   };
 
   return {
     appConfig: appConfig ?? null,
     autoLaunchStatus: autoLaunchStatus ?? null,
-    isLoading: isFetching || isResetting,
+    isLoading: isFetching || isResetting || isUpdating,
+    isTestingConnection,
     fetchConfig,
     handleUpdateConfig,
     handleResetConfig,
-    handleSetApiKey,
-    handleClearApiKey,
     handleTestConnection,
   };
 }

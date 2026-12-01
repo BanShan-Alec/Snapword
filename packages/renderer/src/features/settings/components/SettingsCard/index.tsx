@@ -1,5 +1,4 @@
 import {
-  ApiOutlined,
   AppstoreOutlined,
   CloudDownloadOutlined,
   FireOutlined,
@@ -11,7 +10,7 @@ import {
 } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import type { AppConfig } from '@shared/schemas/config';
+import type { AppConfig, UpdateConfigInput } from '@shared/schemas/config';
 import type { AutoLaunchStatus } from '@shared/types/system';
 import { App, Button, Input, Select, Skeleton, Switch, Tooltip } from 'antd';
 import { type KeyboardEvent, memo, useState } from 'react';
@@ -27,128 +26,9 @@ const FIELD_BOX_CLASS =
 
 // 可抽离的逻辑处理函数/组件
 
-const TranslationEndpointGroup = (props: TranslationEndpointGroupProps) => {
-  useLingui();
-  const { appConfig, onUpdate, onSetApiKey, onClearApiKey, onTestConnection } = props;
-
-  const [baseUrl, setBaseUrl] = useState(appConfig?.apiBaseUrl ?? '');
-  const [model, setModel] = useState(appConfig?.apiModel ?? '');
-  const [apiKeyInput, setApiKeyInput] = useState('');
-  const [hasKey, setHasKey] = useState(Boolean(appConfig?.apiKeyCipher));
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
-
-  const handleSave = async () => {
-    onUpdate({ apiBaseUrl: baseUrl.trim(), apiModel: model.trim() });
-    if (apiKeyInput.trim()) {
-      const ok = await onSetApiKey(apiKeyInput.trim());
-      if (ok) {
-        setHasKey(true);
-        setApiKeyInput('');
-      }
-    }
-  };
-
-  const handleTest = async () => {
-    setTesting(true);
-    setTestResult(null);
-    try {
-      const r = await onTestConnection({
-        apiBaseUrl: baseUrl.trim() || undefined,
-        apiModel: model.trim() || undefined,
-        apiKey: apiKeyInput.trim() || undefined,
-      });
-      setTestResult({ ok: r.ok, message: `${r.message}${r.ok ? ` · ${r.latencyMs}ms` : ''}` });
-    } catch (err) {
-      setTestResult({ ok: false, message: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const handleClear = async () => {
-    const ok = await onClearApiKey();
-    if (ok) setHasKey(false);
-  };
-
-  return (
-    <AppCard
-      title={<CardTitle icon={<ApiOutlined />} title={t`翻译接口`} />}
-      extra={
-        <span className="text-xs text-foreground-muted">{t`API Key 使用系统加密本地保存`}</span>
-      }
-    >
-      <div className="flex flex-col gap-3 text-xs">
-        <div className={FIELD_BOX_CLASS}>
-          <label htmlFor="api-base-url" className="text-foreground-secondary font-medium">
-            {t`接口地址`}
-          </label>
-          <Input
-            id="api-base-url"
-            value={baseUrl}
-            onChange={(e) => setBaseUrl(e.target.value)}
-            placeholder="https://token.sensenova.cn/v1"
-          />
-        </div>
-        <div className={FIELD_BOX_CLASS}>
-          <label htmlFor="api-model" className="text-foreground-secondary font-medium">
-            {t`模型名`}
-          </label>
-          <Input
-            id="api-model"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            placeholder="sensenova-6.8-flash-lite"
-          />
-        </div>
-        <div className={FIELD_BOX_CLASS}>
-          <label htmlFor="api-key" className="text-foreground-secondary font-medium">
-            {t`API Key`}
-            {hasKey && <span className="ml-2 text-primary">{t`已配置（••••）`}</span>}
-          </label>
-          <Input.Password
-            id="api-key"
-            value={apiKeyInput}
-            onChange={(e) => setApiKeyInput(e.target.value)}
-            placeholder={hasKey ? t`已配置，输入以替换` : t`输入 API Key`}
-          />
-        </div>
-        {testResult && (
-          <div className={testResult.ok ? 'text-success' : 'text-danger'}>{testResult.message}</div>
-        )}
-        <div className="flex items-center justify-end gap-2">
-          <Button size="small" loading={testing} onClick={handleTest}>
-            {t`测试连通`}
-          </Button>
-          {hasKey && (
-            <Button size="small" danger onClick={handleClear}>
-              {t`清除 Key`}
-            </Button>
-          )}
-          <Button size="small" type="primary" onClick={handleSave}>
-            {t`保存`}
-          </Button>
-        </div>
-      </div>
-    </AppCard>
-  );
-};
-
-interface TranslationEndpointGroupProps {
-  appConfig: AppConfig | null;
-  onUpdate: (partial: Partial<AppConfig>) => void;
-  onSetApiKey: (apiKey: string) => Promise<boolean>;
-  onClearApiKey: () => Promise<boolean>;
-  onTestConnection: (input: {
-    apiBaseUrl?: string;
-    apiModel?: string;
-    apiKey?: string;
-  }) => Promise<{ ok: boolean; latencyMs: number; message: string }>;
-}
-
 const HotkeyWhitelistGroup = (props: {
   appConfig: AppConfig | null;
-  onUpdate: (partial: Partial<AppConfig>) => void;
+  onUpdate: (partial: UpdateConfigInput) => void;
 }) => {
   useLingui();
   const { appConfig, onUpdate } = props;
@@ -221,16 +101,7 @@ const _SettingsCard = (props: SettingsCardProps) => {
   useLingui();
   const { message } = App.useApp();
   // 变量声明、解构
-  const {
-    appConfig,
-    autoLaunchStatus,
-    onUpdate,
-    onReset,
-    isLoading,
-    onSetApiKey,
-    onClearApiKey,
-    onTestConnection,
-  } = props;
+  const { appConfig, autoLaunchStatus, onUpdate, onReset, isLoading } = props;
 
   // 组件状态
 
@@ -266,6 +137,10 @@ const _SettingsCard = (props: SettingsCardProps) => {
     { label: t`跟随系统 (System)`, value: 'system' },
     { label: '简体中文 (zh-CN)', value: 'zh-CN' },
     { label: 'English (en-US)', value: 'en-US' },
+  ];
+  const wordLookupModeOptions = [
+    { label: t`两阶段极速查词（本地词典 + 语境决策）`, value: 'two-phase' },
+    { label: t`传统纯大模型查词（word-v1）`, value: 'legacy-llm' },
   ];
 
   // 逻辑处理函数
@@ -377,18 +252,31 @@ const _SettingsCard = (props: SettingsCardProps) => {
                   onChange={(checked) => onUpdate({ dotInverted: checked })}
                 />
               </div>
+
+              {/* 单词查词链路 */}
+              <div className={FIELD_BOX_CLASS}>
+                <label
+                  htmlFor="word-lookup-mode-select"
+                  className="text-foreground-secondary font-medium"
+                >
+                  {t`单词查词链路 (Word Lookup)`}
+                </label>
+                <Select
+                  id="word-lookup-mode-select"
+                  value={appConfig.wordLookupMode}
+                  options={wordLookupModeOptions}
+                  onChange={(value) =>
+                    onUpdate({ wordLookupMode: value as AppConfig['wordLookupMode'] })
+                  }
+                />
+                <span className="text-xs text-foreground-secondary">
+                  {appConfig.wordLookupMode === 'two-phase'
+                    ? t`本地词典 0ms 秒开音标与释义，决策模型异步补全语境义（未收录词自动回退至大模型）`
+                    : t`沿用原有纯大模型端到端链路（word-v1），完整生成音标、语境义与英文例句`}
+                </span>
+              </div>
             </div>
           </AppCard>
-
-          {/* 分组：翻译接口（用户配置，API Key 系统加密本地存储） */}
-          <TranslationEndpointGroup
-            key={`${appConfig.apiBaseUrl}|${appConfig.apiModel}|${appConfig.apiKeyCipher}`}
-            appConfig={appConfig}
-            onUpdate={onUpdate}
-            onSetApiKey={onSetApiKey}
-            onClearApiKey={onClearApiKey}
-            onTestConnection={onTestConnection}
-          />
 
           {/* 分组：热键与白名单 */}
           <HotkeyWhitelistGroup key={appConfig.hotkey} appConfig={appConfig} onUpdate={onUpdate} />
@@ -488,16 +376,9 @@ const _SettingsCard = (props: SettingsCardProps) => {
 export interface SettingsCardProps {
   appConfig: AppConfig | null;
   autoLaunchStatus?: AutoLaunchStatus | null;
-  onUpdate: (partial: Partial<AppConfig>) => void;
+  onUpdate: (partial: UpdateConfigInput) => void;
   onReset: () => void;
   isLoading: boolean;
-  onSetApiKey: (apiKey: string) => Promise<boolean>;
-  onClearApiKey: () => Promise<boolean>;
-  onTestConnection: (input: {
-    apiBaseUrl?: string;
-    apiModel?: string;
-    apiKey?: string;
-  }) => Promise<{ ok: boolean; latencyMs: number; message: string }>;
 }
 
 export const SettingsCard = memo(_SettingsCard);

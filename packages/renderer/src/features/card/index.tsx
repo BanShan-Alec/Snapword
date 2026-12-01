@@ -26,6 +26,7 @@ export const CardFeature: React.FC = () => {
     text,
     context,
     mode,
+    lookupPhase,
     isLoading,
     isSlow,
     streamingText,
@@ -127,7 +128,7 @@ export const CardFeature: React.FC = () => {
               <CardSkeleton mode={mode} isSlow={isSlow} />
             ) : mode === 'word' && wordResult ? (
               <div key="word-content" className="card-content-fade">
-                <CardWordResult data={wordResult} />
+                <CardWordResult data={wordResult} phase={lookupPhase} />
               </div>
             ) : (
               <div key="sentence-content" className="card-content-fade">

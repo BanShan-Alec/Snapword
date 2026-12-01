@@ -2,10 +2,17 @@
 // 运行时零外部依赖，故作为 devDependencies 安装与管理
 import '@sentry/electron/preload';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
+import type { ExportBackupInput, ImportBackupInput } from '@app/shared/schemas/backup';
 import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
-import type { AppConfig, UpdateConfigInput } from '@app/shared/schemas/config';
+import type { AppConfig, TestConnectionInput, UpdateConfigInput } from '@app/shared/schemas/config';
 import type { LogInput, PerformActionInput } from '@app/shared/schemas/diagnostics';
 import type { DeleteHistoryInput, TranslationHistoryItem } from '@app/shared/schemas/history';
+import type {
+  DeletePersonaInput,
+  PersonaDto,
+  SavePersonaInput,
+  SetDefaultPersonaInput,
+} from '@app/shared/schemas/personas';
 import type { ShowItemInFolderInput } from '@app/shared/schemas/shell';
 import type { AbortTranslationInput, TranslationInput } from '@app/shared/schemas/translate';
 import type {
@@ -20,8 +27,10 @@ import type { AppRuntimeEnv } from '@app/shared/types/env';
 import type { IpcCallOptions } from '@app/shared/types/telemetry';
 import type {
   TranslationChunkEvent,
+  TranslationDecidedEvent,
   TranslationErrorEvent,
   TranslationFinishEvent,
+  TranslationLocalReadyEvent,
 } from '@app/shared/types/translate';
 import type { UpdaterProgress, UpdaterSnapshot } from '@app/shared/types/updater';
 import { APP_ENV_ARG_PREFIX, unpackRuntimeEnv } from '@app/shared/utils/env-packer';
@@ -78,10 +87,8 @@ export const apiBridge: ElectronApi = {
     update: (input: UpdateConfigInput, options) =>
       invokeTraced(IPC_CHANNELS.CONFIG_UPDATE, input, options),
     reset: (_payload, options) => invokeTraced(IPC_CHANNELS.CONFIG_RESET, undefined, options),
-    setApiKey: (input: { apiKey: string }, options) =>
-      invokeTraced(IPC_CHANNELS.CONFIG_SET_API_KEY, input, options),
-    clearApiKey: (_payload, options) =>
-      invokeTraced(IPC_CHANNELS.CONFIG_CLEAR_API_KEY, undefined, options),
+    testConnection: (input: TestConnectionInput, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_TEST_CONNECTION, input, options),
     onChanged: (cb: (config: AppConfig) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, config: AppConfig) => cb(config);
       ipcRenderer.on(IPC_CHANNELS.CONFIG_EVENT_CHANGED, listener);
@@ -89,6 +96,30 @@ export const apiBridge: ElectronApi = {
         ipcRenderer.removeListener(IPC_CHANNELS.CONFIG_EVENT_CHANGED, listener);
       };
     },
+  },
+  personas: {
+    list: (_payload, options) => invokeTraced(IPC_CHANNELS.PERSONAS_LIST, undefined, options),
+    save: (input: SavePersonaInput, options) =>
+      invokeTraced(IPC_CHANNELS.PERSONAS_SAVE, input, options),
+    delete: (input: DeletePersonaInput, options) =>
+      invokeTraced(IPC_CHANNELS.PERSONAS_DELETE, input, options),
+    setDefault: (input: SetDefaultPersonaInput, options) =>
+      invokeTraced(IPC_CHANNELS.PERSONAS_SET_DEFAULT, input, options),
+    onChanged: (cb: (personas: PersonaDto[]) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, list: PersonaDto[]) => cb(list);
+      ipcRenderer.on(IPC_CHANNELS.PERSONAS_EVENT_CHANGED, listener);
+      return () => {
+        ipcRenderer.removeListener(IPC_CHANNELS.PERSONAS_EVENT_CHANGED, listener);
+      };
+    },
+  },
+  backup: {
+    export: (input: ExportBackupInput, options) =>
+      invokeTraced(IPC_CHANNELS.BACKUP_EXPORT, input, options),
+    selectAndInspect: (_payload, options) =>
+      invokeTraced(IPC_CHANNELS.BACKUP_SELECT_AND_INSPECT, undefined, options),
+    import: (input: ImportBackupInput, options) =>
+      invokeTraced(IPC_CHANNELS.BACKUP_IMPORT, input, options),
   },
   diagnostics: {
     log: (input: LogInput, options) => invokeTraced(IPC_CHANNELS.DIAGNOSTICS_LOG, input, options),
@@ -129,13 +160,27 @@ export const apiBridge: ElectronApi = {
       invokeTraced(IPC_CHANNELS.TRANSLATION_TRANSLATE, input, options),
     abort: (input: AbortTranslationInput, options) =>
       invokeTraced(IPC_CHANNELS.TRANSLATION_ABORT, input, options),
-    testConnection: (input: { apiBaseUrl?: string; apiModel?: string; apiKey?: string }, options) =>
-      invokeTraced(IPC_CHANNELS.TRANSLATION_TEST_CONNECTION, input, options),
     onChunk: (cb: (event: TranslationChunkEvent) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, data: TranslationChunkEvent) => cb(data);
       ipcRenderer.on(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, listener);
       return () => {
         ipcRenderer.removeListener(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, listener);
+      };
+    },
+    onLocalReady: (cb: (event: TranslationLocalReadyEvent) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, data: TranslationLocalReadyEvent) =>
+        cb(data);
+      ipcRenderer.on(IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY, listener);
+      return () => {
+        ipcRenderer.removeListener(IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY, listener);
+      };
+    },
+    onDecided: (cb: (event: TranslationDecidedEvent) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, data: TranslationDecidedEvent) =>
+        cb(data);
+      ipcRenderer.on(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED, listener);
+      return () => {
+        ipcRenderer.removeListener(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED, listener);
       };
     },
     onFinish: (cb: (event: TranslationFinishEvent) => void) => {

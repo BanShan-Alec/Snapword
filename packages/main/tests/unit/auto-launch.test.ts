@@ -1,6 +1,8 @@
 import { HomeWindowModule } from '@app/main/modules/window/home-window.module';
 import { AutoLaunchService } from '@app/main/services/auto-launch.service';
 import { ConfigService } from '@app/main/services/config.service';
+import { secretStorageService } from '@app/main/services/secret-storage.service';
+import { DEFAULT_CONFIG } from '@app/shared/schemas/config';
 import { app } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -489,5 +491,84 @@ describe('HomeWindowModule startup visibility', () => {
     } finally {
       process.argv = originalArgv;
     }
+  });
+});
+
+describe('ConfigService model precedence (ADR-0007)', () => {
+  const envKeys = [
+    'SNAPWORD_API_KEY',
+    'OPENAI_API_KEY',
+    'SNAPWORD_API_BASE_URL',
+    'SNAPWORD_API_MODEL',
+    'SNAPWORD_JUDGE_API_KEY',
+    'SNAPWORD_JUDGE_BASE_URL',
+    'SNAPWORD_JUDGE_MODEL',
+    'SNAPWORD_JUDGE_PROVIDER',
+  ] as const;
+  const savedEnv: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    for (const k of envKeys) {
+      savedEnv[k] = process.env[k];
+      delete process.env[k];
+    }
+    mockStore.getAll.mockReturnValue({
+      ...DEFAULT_CONFIG,
+      apiBaseUrl: 'https://saved.example.com/v1',
+      apiModel: 'saved-model',
+      judgeProvider: 'openai',
+      judgeBaseUrl: 'https://saved-judge.example.com',
+      judgeModel: 'saved-judge-model',
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    for (const k of envKeys) {
+      if (savedEnv[k] === undefined) {
+        delete process.env[k];
+      } else {
+        process.env[k] = savedEnv[k];
+      }
+    }
+  });
+
+  it('prefers process.env over saved config and secretStorage (env > saved > default)', () => {
+    vi.spyOn(secretStorageService, 'getSecret').mockImplementation((slot) =>
+      slot === 'api' ? 'sk-saved-123456' : 'apikey_saved_654321',
+    );
+    process.env.SNAPWORD_API_KEY = 'sk-env-override';
+    process.env.SNAPWORD_API_BASE_URL = 'https://env.example.com/v1';
+    process.env.SNAPWORD_API_MODEL = 'env-model';
+    process.env.SNAPWORD_JUDGE_API_KEY = 'apikey_env_judge';
+
+    const service = new ConfigService();
+    const runtime = service.getEffectiveModelRuntimeConfig();
+    const config = service.getConfig();
+
+    expect(runtime.apiKey).toBe('sk-env-override');
+    expect(runtime.apiBaseUrl).toBe('https://env.example.com/v1');
+    expect(runtime.apiModel).toBe('env-model');
+    expect(runtime.judgeApiKey).toBe('apikey_env_judge');
+    expect(config.apiKeyStatus.source).toBe('env');
+    expect(config.judgeKeyStatus.source).toBe('env');
+  });
+
+  it('falls back to saved config and secretStorage when env vars are unset', () => {
+    vi.spyOn(secretStorageService, 'getSecret').mockImplementation((slot) =>
+      slot === 'api' ? 'sk-saved-123456' : 'apikey_saved_654321',
+    );
+
+    const service = new ConfigService();
+    const runtime = service.getEffectiveModelRuntimeConfig();
+    const config = service.getConfig();
+
+    expect(runtime.apiKey).toBe('sk-saved-123456');
+    expect(runtime.apiBaseUrl).toBe('https://saved.example.com/v1');
+    expect(runtime.apiModel).toBe('saved-model');
+    expect(runtime.judgeProvider).toBe('openai');
+    expect(runtime.judgeApiKey).toBe('apikey_saved_654321');
+    expect(config.apiKeyStatus.source).toBe('saved');
+    expect(config.judgeKeyStatus.source).toBe('saved');
   });
 });

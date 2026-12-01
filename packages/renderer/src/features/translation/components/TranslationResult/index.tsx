@@ -3,6 +3,7 @@ import type {
   SentenceTranslationResult,
   WordTranslationResult,
 } from '@app/shared/schemas/translate';
+import type { WordLookupPhase } from '@app/shared/types/translate';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import {
@@ -21,6 +22,7 @@ import {
   Typography,
 } from 'antd';
 import { memo, useState } from 'react';
+import { StatusTag } from '@/components/ui/StatusTag';
 
 // 1. 私有常量
 
@@ -38,6 +40,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
     wordResult,
     sentenceResult,
     effectiveMode,
+    lookupPhase = 'decided',
     error,
     isFavorite,
     onToggleFavorite,
@@ -106,6 +109,22 @@ const _TranslationResult = (props: TranslationResultProps) => {
 
   // 单词模式卡片展示
   if (effectiveMode === 'word' && wordResult) {
+    const matchedIdx =
+      typeof wordResult.matched_index === 'number' &&
+      wordResult.matched_index >= 0 &&
+      wordResult.matched_index < wordResult.senses.length
+        ? wordResult.matched_index
+        : null;
+    const orderedSenses = wordResult.senses.map((sense, originalIndex) => ({
+      ...sense,
+      originalIndex,
+      isMatched: matchedIdx === originalIndex,
+    }));
+    if (matchedIdx !== null && matchedIdx > 0) {
+      const [matched] = orderedSenses.splice(matchedIdx, 1);
+      orderedSenses.unshift(matched);
+    }
+
     return (
       <Card size="small" className="bg-background-container border-border">
         {/* 词头与音标 */}
@@ -127,8 +146,19 @@ const _TranslationResult = (props: TranslationResultProps) => {
           </Space>
 
           <Space size="small">
-            {wordResult.context_missing && <Tag color="warning">{t`未结合语境`}</Tag>}
-            {wordResult.example_missing && <Tag color="default">{t`例句暂缺`}</Tag>}
+            {wordResult.source === 'local_dict' ? (
+              <StatusTag tone={wordResult.offline_context ? 'info' : 'success'}>
+                {lookupPhase === 'local_ready'
+                  ? t`本地词典`
+                  : wordResult.offline_context
+                    ? t`离线词典`
+                    : t`本地词典 · AI 语境`}
+              </StatusTag>
+            ) : (
+              <Tag>{t`AI 生成`}</Tag>
+            )}
+            {wordResult.context_missing && <StatusTag tone="warning">{t`未结合语境`}</StatusTag>}
+            {wordResult.example_missing && <Tag>{t`例句暂缺`}</Tag>}
             <Tooltip title={isPlaying ? t`停止朗读` : t`朗读`}>
               <Button
                 size="small"
@@ -153,24 +183,39 @@ const _TranslationResult = (props: TranslationResultProps) => {
           </Space>
         </Flex>
 
-        {/* 语境释义 */}
-        {wordResult.context_sense && (
-          <div className="bg-primary/5 border border-primary/20 rounded p-2.5 mb-3">
-            <Space align="center" size="small" className="mb-1">
-              <Badge status="processing" color="var(--color-primary)" />
-              <span className="text-xs font-semibold text-primary">{t`语境释义`}:</span>
-              <span className="text-sm font-medium">{wordResult.context_sense}</span>
-            </Space>
-            {wordResult.context_snippet && (
-              <Typography.Paragraph
-                type="secondary"
-                italic
-                className="!mb-0 text-xs pl-4 border-l-2 border-primary/30"
-              >
-                "{wordResult.context_snippet}"
-              </Typography.Paragraph>
-            )}
+        {/* 语境释义（支持两阶段占位与离线降级态） */}
+        {lookupPhase === 'local_ready' ? (
+          <div className="bg-primary/5 border border-primary/20 rounded-control p-2.5 mb-3">
+            <div className="h-4 w-2/3 rounded bg-background-sunken opacity-70 mb-1" />
+            <Typography.Text type="secondary" className="text-xs">
+              {t`正在结合语境分析…`}
+            </Typography.Text>
           </div>
+        ) : wordResult.offline_context ? (
+          <div className="bg-background-sunken border border-border rounded-control p-2.5 mb-3">
+            <Typography.Text type="secondary" className="text-xs">
+              {t`离线词典 · 语境理解暂不可用`}
+            </Typography.Text>
+          </div>
+        ) : (
+          wordResult.context_sense && (
+            <div className="bg-primary/5 border border-primary/20 rounded-control p-2.5 mb-3">
+              <Space align="center" size="small" className="mb-1">
+                <Badge status="processing" color="var(--color-primary)" />
+                <span className="text-xs font-semibold text-primary">{t`语境释义`}:</span>
+                <span className="text-sm font-medium">{wordResult.context_sense}</span>
+              </Space>
+              {wordResult.context_snippet && (
+                <Typography.Paragraph
+                  type="secondary"
+                  italic
+                  className="!mb-0 text-xs pl-4 border-l-2 border-primary/30"
+                >
+                  "{wordResult.context_snippet}"
+                </Typography.Paragraph>
+              )}
+            </div>
+          )
         )}
 
         <Divider className="my-2" />
@@ -181,14 +226,22 @@ const _TranslationResult = (props: TranslationResultProps) => {
         </Typography.Text>
 
         <div className="flex flex-col gap-2.5">
-          {wordResult.senses.map((sense, idx) => (
-            <div key={`${sense.pos}-${idx}`} className="text-sm">
+          {orderedSenses.map((sense) => (
+            <div
+              key={`${sense.pos}-${sense.originalIndex}`}
+              className={
+                sense.isMatched
+                  ? 'text-sm rounded-control p-1.5 bg-primary/5 border border-primary/30'
+                  : 'text-sm'
+              }
+            >
               <Space align="start" size="small">
-                <Tag color="blue" className="font-mono text-xs font-medium">
-                  {sense.pos}
-                </Tag>
+                <Tag className="font-mono text-xs font-medium">{sense.pos}</Tag>
                 <div className="flex-1">
-                  <div className="font-medium text-foreground">{sense.def}</div>
+                  <div className="font-medium text-foreground flex items-center gap-2">
+                    <span>{sense.def}</span>
+                    {sense.isMatched && <StatusTag tone="info">{t`语境命中`}</StatusTag>}
+                  </div>
                   {sense.example && (
                     <Typography.Text type="secondary" italic className="text-xs block mt-0.5">
                       {sense.example}
@@ -211,14 +264,14 @@ const _TranslationResult = (props: TranslationResultProps) => {
           <Typography.Text strong className="text-xs text-foreground-secondary">
             {t`译文结果`}
           </Typography.Text>
-          {isLoading && (
-            <Tag color="processing" className="animate-pulse">
-              {t`生成中...`}
-            </Tag>
+          {isLoading && <StatusTag tone="info">{t`生成中...`}</StatusTag>}
+          {sentenceResult?.untranslated && <StatusTag tone="warning">{t`保留原文`}</StatusTag>}
+          {sentenceResult?.length_anomaly && (
+            <StatusTag tone="warning">{t`长度比例异常`}</StatusTag>
           )}
-          {sentenceResult?.untranslated && <Tag color="warning">{t`保留原文`}</Tag>}
-          {sentenceResult?.length_anomaly && <Tag color="warning">{t`长度比例异常`}</Tag>}
-          {sentenceResult?.placeholder_mismatch && <Tag color="error">{t`代码保护还原失败`}</Tag>}
+          {sentenceResult?.placeholder_mismatch && (
+            <StatusTag tone="danger">{t`代码保护还原失败`}</StatusTag>
+          )}
         </Space>
 
         <Space size="small">
@@ -258,6 +311,7 @@ export interface TranslationResultProps {
   wordResult: WordTranslationResult | null;
   sentenceResult: SentenceTranslationResult | null;
   effectiveMode: 'word' | 'sentence';
+  lookupPhase?: WordLookupPhase;
   error: string | null;
   isFavorite: boolean;
   onToggleFavorite: () => Promise<boolean>;

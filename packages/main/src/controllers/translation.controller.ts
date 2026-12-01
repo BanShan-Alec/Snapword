@@ -1,17 +1,20 @@
 import crypto from 'node:crypto';
 import { ErrorCode } from '@app/shared/constants/error-codes';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import { translationTestConnectionInputSchema } from '@app/shared/schemas/config';
 import { abortTranslationInputSchema, translationInputSchema } from '@app/shared/schemas/translate';
 import type { Result } from '@app/shared/types/result';
 import type {
   TranslationChunkEvent,
+  TranslationDecidedEvent,
   TranslationErrorEvent,
   TranslationFinishEvent,
+  TranslationLocalReadyEvent,
 } from '@app/shared/types/translate';
 import { AppError } from '../errors/AppError';
 import { getLogManager } from '../modules/log.module';
+import { configService } from '../services/config.service';
 import { translationHistoryService } from '../services/history.service';
+import { personasService } from '../services/personas.service';
 import { translationService } from '../services/translation.service';
 import { handleTraced } from '../telemetry/ipc-tracer';
 import { failResult, successResult } from './utils';
@@ -64,19 +67,52 @@ export function registerTranslationControllers(): void {
         let firstChunkTime: number | null = null;
 
         try {
-          const result = await translationService.translate(input, {
-            signal: abortController.signal,
-            onChunk: (chunk: string) => {
-              if (firstChunkTime === null) {
-                firstChunkTime = performance.now() - startTime;
-              }
-              // 句子模式流式推送到前端；单词模式在完成时一次性渲染结构化结果
-              if (input.mode === 'sentence' && !sender.isDestroyed()) {
-                const chunkEvent: TranslationChunkEvent = { requestId, chunk };
-                sender.send(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, chunkEvent);
-              }
+          const lookupMode = input.lookupMode ?? configService.getConfig().wordLookupMode;
+          const resolvedPersona =
+            input.persona?.trim() || personasService.getActiveDefaultPersona().prompt;
+          const result = await translationService.translate(
+            { ...input, persona: resolvedPersona },
+            {
+              signal: abortController.signal,
+              lookupMode,
+              onLocalReady: ({ entry, contextSnippet }) => {
+                if (firstChunkTime === null) {
+                  firstChunkTime = performance.now() - startTime;
+                }
+                if (!sender.isDestroyed()) {
+                  const localEvent: TranslationLocalReadyEvent = {
+                    requestId,
+                    entry,
+                    contextSnippet,
+                  };
+                  sender.send(IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY, localEvent);
+                }
+              },
+              onDecided: ({ contextSense, matchedIndex, offline, confidence, contextSnippet }) => {
+                if (!sender.isDestroyed()) {
+                  const decidedEvent: TranslationDecidedEvent = {
+                    requestId,
+                    contextSense,
+                    matchedIndex,
+                    offline,
+                    confidence,
+                    contextSnippet,
+                  };
+                  sender.send(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED, decidedEvent);
+                }
+              },
+              onChunk: (chunk: string) => {
+                if (firstChunkTime === null) {
+                  firstChunkTime = performance.now() - startTime;
+                }
+                // 句子模式流式推送到前端；单词模式在完成时一次性渲染结构化结果
+                if (input.mode === 'sentence' && !sender.isDestroyed()) {
+                  const chunkEvent: TranslationChunkEvent = { requestId, chunk };
+                  sender.send(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, chunkEvent);
+                }
+              },
             },
-          });
+          );
 
           const totalTime = performance.now() - startTime;
           const ttfbStr =
@@ -145,27 +181,6 @@ export function registerTranslationControllers(): void {
       }
 
       return successResult({ success: true });
-    },
-  );
-
-  // 翻译接口连通测试（发送极短样本，不写入会话历史）
-  handleTraced(
-    IPC_CHANNELS.TRANSLATION_TEST_CONNECTION,
-    async (
-      _event,
-      rawInput: unknown,
-    ): Promise<Result<{ ok: boolean; latencyMs: number; message: string }>> => {
-      const parsed = translationTestConnectionInputSchema.safeParse(rawInput ?? {});
-      if (!parsed.success) {
-        return failResult(parsed.error.issues[0].message, ErrorCode.VALIDATION_ERROR);
-      }
-      try {
-        const result = await translationService.testConnection(parsed.data);
-        return successResult(result);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        return successResult({ ok: false, latencyMs: 0, message });
-      }
     },
   );
 }
