@@ -28,6 +28,7 @@ export default defineConfig({
           'packages/**/tests/unit/**/*.test.ts',
           'packages/**/tests/**/*.test.ts',
           'packages/**/test/**/*.test.ts',
+          'build/tests/**/*.test.ts',
         ],
     exclude: isBenchmark
       ? ['**/node_modules/**', '**/dist/**']
