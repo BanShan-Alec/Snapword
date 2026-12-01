@@ -81,7 +81,8 @@ fn empty_probe_error(code: &str, message: &str) -> ProbeResult {
 pub fn probe_selection(timeout_ms: Option<u32>) -> ProbeResult {
     let timeout = timeout_ms.unwrap_or(500) as u64;
     let mgr = uia_probe::get_probe_manager();
-    let whitelist: Vec<String> = vec!["chrome.exe".to_string(), "msedge.exe".to_string()];
+    // TODO(#35): 白名单过滤已暂时解除（allow-all；空名单=全部放行），后续按需恢复可配置白名单
+    let whitelist: Vec<String> = Vec::new();
 
     match mgr.probe_selection(timeout, whitelist) {
         Ok(data) => map_selection_to_probe_result(data),

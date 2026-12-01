@@ -623,3 +623,31 @@ msgstr "清除 Key"
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "保存"
 msgstr "保存"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "热键与白名单"
+msgstr "热键与白名单"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "全局划词热键"
+msgstr "全局划词热键"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "请按下新的快捷键…"
+msgstr "请按下新的快捷键…"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "点击后按下组合键"
+msgstr "点击后按下组合键"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "点击输入框后按下新的组合键（需含 Ctrl/Alt/Shift 之一），保存后即时生效"
+msgstr "点击输入框后按下新的组合键（需含 Ctrl/Alt/Shift 之一），保存后即时生效"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "白名单过滤已暂时解除（当前所有程序均可划词）；可配置白名单待后续版本恢复。"
+msgstr "白名单过滤已暂时解除（当前所有程序均可划词）；可配置白名单待后续版本恢复。"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "保存热键"
+msgstr "保存热键"

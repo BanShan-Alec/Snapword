@@ -2,6 +2,8 @@ import {
   ApiOutlined,
   AppstoreOutlined,
   CloudDownloadOutlined,
+  FireOutlined,
+  InfoCircleOutlined,
   SettingOutlined,
   SkinOutlined,
   WindowsOutlined,
@@ -10,7 +12,7 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { AppConfig } from '@shared/schemas/config';
 import { App, Button, Input, Select, Skeleton, Switch } from 'antd';
-import { memo, useState } from 'react';
+import { type KeyboardEvent, memo, useState } from 'react';
 import { AppCard } from '@/components/ui/AppCard';
 import { CardTitle } from '@/components/ui/CardTitle';
 import { callIpc } from '@/lib/ipc';
@@ -141,6 +143,68 @@ interface TranslationEndpointGroupProps {
     apiKey?: string;
   }) => Promise<{ ok: boolean; latencyMs: number; message: string }>;
 }
+
+const HotkeyWhitelistGroup = (props: {
+  appConfig: AppConfig | null;
+  onUpdate: (partial: Partial<AppConfig>) => void;
+}) => {
+  useLingui();
+  const { appConfig, onUpdate } = props;
+  const [hotkey, setHotkey] = useState(appConfig?.hotkey ?? 'Alt+W');
+  const [recording, setRecording] = useState(false);
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const key = e.key;
+    if (['Control', 'Alt', 'Shift', 'Meta'].includes(key)) {
+      setRecording(true);
+      return;
+    }
+    const mods: string[] = [];
+    if (e.ctrlKey) mods.push('Ctrl');
+    if (e.altKey) mods.push('Alt');
+    if (e.shiftKey) mods.push('Shift');
+    if (e.metaKey) mods.push('Meta');
+    if (mods.length === 0) return;
+    let k = key.length === 1 ? key.toUpperCase() : key;
+    if (k === ' ') k = 'Space';
+    setHotkey([...mods, k].join('+'));
+    setRecording(false);
+  };
+
+  return (
+    <AppCard title={<CardTitle icon={<FireOutlined />} title={t`热键与白名单`} />}>
+      <div className="flex flex-col gap-3 text-xs">
+        <div className={FIELD_BOX_CLASS}>
+          <label htmlFor="hotkey-input" className="text-foreground-secondary font-medium">
+            {t`全局划词热键`}
+          </label>
+          <Input
+            id="hotkey-input"
+            readOnly
+            value={recording ? t`请按下新的快捷键…` : hotkey}
+            onKeyDown={handleKeyDown}
+            onFocus={() => setRecording(true)}
+            onBlur={() => setRecording(false)}
+            placeholder={t`点击后按下组合键`}
+          />
+          <span className="text-foreground-muted">
+            {t`点击输入框后按下新的组合键（需含 Ctrl/Alt/Shift 之一），保存后即时生效`}
+          </span>
+        </div>
+        <div className="flex items-start gap-2 rounded-control border border-dashed border-border p-2 text-foreground-secondary">
+          <InfoCircleOutlined className="mt-0.5 shrink-0 text-foreground-muted" />
+          <span>{t`白名单过滤已暂时解除（当前所有程序均可划词）；可配置白名单待后续版本恢复。`}</span>
+        </div>
+        <div className="flex justify-end">
+          <Button size="small" type="primary" onClick={() => onUpdate({ hotkey: hotkey.trim() })}>
+            {t`保存热键`}
+          </Button>
+        </div>
+      </div>
+    </AppCard>
+  );
+};
 
 const _SettingsCard = (props: SettingsCardProps) => {
   useLingui();
@@ -286,6 +350,9 @@ const _SettingsCard = (props: SettingsCardProps) => {
             onClearApiKey={onClearApiKey}
             onTestConnection={onTestConnection}
           />
+
+          {/* 分组：热键与白名单 */}
+          <HotkeyWhitelistGroup appConfig={appConfig} onUpdate={onUpdate} />
 
           {/* 分组 3：托盘与窗口 */}
           <AppCard title={<CardTitle icon={<WindowsOutlined />} title={t`托盘与窗口`} />}>

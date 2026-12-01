@@ -20,6 +20,8 @@ export const configBaseSchema = z.object({
   apiBaseUrl: z.string(),
   apiModel: z.string(),
   apiKeyCipher: z.string(),
+  // 全局划词热键（accelerator 字符串，如 "Alt+W"）
+  hotkey: z.string(),
 });
 
 export const configSchema = z.object({
@@ -34,6 +36,7 @@ export const configSchema = z.object({
   apiBaseUrl: z.string().default(''),
   apiModel: z.string().default(''),
   apiKeyCipher: z.string().default(''),
+  hotkey: z.string().default('Alt+W'),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;

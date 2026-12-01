@@ -52,6 +52,8 @@ export class CardWindowModule implements AppModule {
   private pendingAction: CardActionPayload | null = null;
   private readonly stateMachine = new CardAntiCloseStateMachine();
 
+  private currentHotkey: string | null = null;
+
   constructor({ initConfig, openDevTools = false }: CardWindowModuleOptions) {
     this.preload = initConfig.preload;
     this.renderer = initConfig.windows.card;
@@ -61,21 +63,8 @@ export class CardWindowModule implements AppModule {
   async enable({ app: electronApp }: ModuleContext): Promise<void> {
     await electronApp.whenReady();
 
-    // 1. 注册全局快捷键 Alt+W (RC-01 / RC-09)
-    try {
-      const registered = globalShortcut.register('Alt+W', () => {
-        this.handleHotkey().catch((err) => {
-          this.logger.error('Failed to trigger card on Alt+W shortcut:', err);
-        });
-      });
-      if (registered) {
-        this.logger.info('Registered card global shortcut Alt+W successfully');
-      } else {
-        this.logger.warn('Failed to register card global shortcut Alt+W (may be occupied)');
-      }
-    } catch (err) {
-      this.logger.error('Exception registering card global shortcut Alt+W:', err);
-    }
+    // 1. 注册全局划词热键（来自配置，默认 Alt+W）(RC-01 / RC-09)
+    this.registerHotkey(getAppConfigStore().get('hotkey') || 'Alt+W');
 
     // 2. 监听圆点点击事件驱动卡片 (B-02 §7)
     try {
@@ -107,11 +96,45 @@ export class CardWindowModule implements AppModule {
 
     electronApp.on('will-quit', () => {
       try {
-        globalShortcut.unregister('Alt+W');
+        if (this.currentHotkey) globalShortcut.unregister(this.currentHotkey);
       } catch {
         // ignore
       }
     });
+  }
+
+  private registerHotkey(accelerator: string): void {
+    try {
+      const registered = globalShortcut.register(accelerator, () => {
+        this.handleHotkey().catch((err) => {
+          this.logger.error(`Failed to trigger card on ${accelerator} shortcut:`, err);
+        });
+      });
+      if (registered) {
+        this.currentHotkey = accelerator;
+        this.logger.info(`Registered card global shortcut ${accelerator} successfully`);
+      } else {
+        this.logger.warn(
+          `Failed to register card global shortcut ${accelerator} (may be occupied)`,
+        );
+      }
+    } catch (err) {
+      this.logger.error(`Exception registering card global shortcut ${accelerator}:`, err);
+    }
+  }
+
+  /** 配置热键变更后重新注册（先解绑旧键，再注册新键） */
+  public reregisterHotkey(next: string): void {
+    const accelerator = next || 'Alt+W';
+    if (this.currentHotkey) {
+      try {
+        globalShortcut.unregister(this.currentHotkey);
+      } catch {
+        // ignore
+      }
+      this.currentHotkey = null;
+    }
+    this.registerHotkey(accelerator);
   }
 
   /**

@@ -6,6 +6,7 @@ import {
   updateConfigInputSchema,
 } from '@app/shared/schemas/config';
 import type { Result } from '@app/shared/types/result';
+import { getCardWindowModule } from '../modules/window/card-window.module';
 import { broadcast } from '../modules/window/window-registry';
 import { configService } from '../services/config.service';
 import { secretService } from '../services/secret.service';
@@ -30,6 +31,13 @@ export function registerConfigControllers(): void {
       }
       try {
         const updated = configService.updateConfig(parseResult.data);
+        if (parseResult.data.hotkey !== undefined) {
+          try {
+            getCardWindowModule().reregisterHotkey(updated.hotkey);
+          } catch {
+            // 卡片窗口尚未初始化时忽略
+          }
+        }
         broadcast(IPC_CHANNELS.CONFIG_EVENT_CHANGED, updated);
         return successResult(updated);
       } catch (err) {
@@ -41,6 +49,11 @@ export function registerConfigControllers(): void {
   handleTraced(IPC_CHANNELS.CONFIG_RESET, async (): Promise<Result<AppConfig>> => {
     try {
       const reset = configService.resetConfig();
+      try {
+        getCardWindowModule().reregisterHotkey(reset.hotkey);
+      } catch {
+        // ignore
+      }
       broadcast(IPC_CHANNELS.CONFIG_EVENT_CHANGED, reset);
       return successResult(reset);
     } catch (err) {

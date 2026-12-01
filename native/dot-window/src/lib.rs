@@ -632,7 +632,8 @@ mod imp {
             s
         } else if !target.0.is_null() {
             let probe_mgr = uia_probe::get_probe_manager();
-            let whitelist = vec!["chrome.exe".to_string(), "msedge.exe".to_string()];
+            // TODO(#35): 白名单已解除（allow-all）
+            let whitelist: Vec<String> = Vec::new();
             match probe_mgr.probe_selection(300, whitelist) {
                 Ok(s) => s,
                 Err(_) => empty_selection("dot_click", "Selection lost on dot click"),
@@ -665,7 +666,8 @@ mod imp {
         }
 
         let probe_mgr = uia_probe::get_probe_manager();
-        let whitelist = vec!["chrome.exe".to_string(), "msedge.exe".to_string()];
+        // TODO(#35): 白名单已解除（allow-all）
+        let whitelist: Vec<String> = Vec::new();
         if let Ok(selection) = probe_mgr.probe_selection(300, whitelist) {
             let proc_lower = selection.process_name.to_lowercase();
             if proc_lower == "electron.exe" || proc_lower.contains("snapword") {
