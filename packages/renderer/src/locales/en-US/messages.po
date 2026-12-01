@@ -651,3 +651,11 @@ msgstr "Whitelist filtering is temporarily disabled (all apps are selectable now
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "保存热键"
 msgstr "Save hotkey"
+
+#: src/features/settings/hooks/useAppConfig.ts
+msgid "保存 API Key 失败"
+msgstr "Save API key failed"
+
+#: src/features/settings/hooks/useAppConfig.ts
+msgid "清除 API Key 失败"
+msgstr "Clear API key failed"

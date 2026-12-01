@@ -651,3 +651,11 @@ msgstr "白名单过滤已暂时解除（当前所有程序均可划词）；可
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "保存热键"
 msgstr "保存热键"
+
+#: src/features/settings/hooks/useAppConfig.ts
+msgid "保存 API Key 失败"
+msgstr "保存 API Key 失败"
+
+#: src/features/settings/hooks/useAppConfig.ts
+msgid "清除 API Key 失败"
+msgstr "清除 API Key 失败"

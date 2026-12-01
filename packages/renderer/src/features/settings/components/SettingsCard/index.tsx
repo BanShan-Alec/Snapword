@@ -164,10 +164,19 @@ const HotkeyWhitelistGroup = (props: {
     if (e.ctrlKey) mods.push('Ctrl');
     if (e.altKey) mods.push('Alt');
     if (e.shiftKey) mods.push('Shift');
-    if (e.metaKey) mods.push('Meta');
+    if (e.metaKey) mods.push('Super');
     if (mods.length === 0) return;
-    let k = key.length === 1 ? key.toUpperCase() : key;
-    if (k === ' ') k = 'Space';
+    const special: Record<string, string> = {
+      ' ': 'Space',
+      ArrowUp: 'Up',
+      ArrowDown: 'Down',
+      ArrowLeft: 'Left',
+      ArrowRight: 'Right',
+      Enter: 'Enter',
+      Escape: 'Escape',
+      Tab: 'Tab',
+    };
+    const k = special[key] ?? (key.length === 1 ? key.toUpperCase() : key);
     setHotkey([...mods, k].join('+'));
     setRecording(false);
   };

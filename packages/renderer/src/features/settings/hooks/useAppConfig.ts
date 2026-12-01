@@ -59,12 +59,12 @@ export function useAppConfig() {
   // 网络IO（显式触发）—— 设置/清除 API Key、连通测试
   const { runAsync: setApiKeyAsync } = useIpc('config.setApiKey', {
     onError: (err) => {
-      message.error(t`保存 API Key 失败: ${err.message}`);
+      message.error(`${t`保存 API Key 失败`}: ${err.message}`);
     },
   });
   const { runAsync: clearApiKeyAsync } = useIpc('config.clearApiKey', {
     onError: (err) => {
-      message.error(t`清除 API Key 失败: ${err.message}`);
+      message.error(`${t`清除 API Key 失败`}: ${err.message}`);
     },
   });
   const { runAsync: testConnectionAsync } = useIpc('translation.testConnection');
