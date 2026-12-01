@@ -3,13 +3,49 @@ msgstr ""
 "Language: en-US\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+#: src/features/updater/components/AppInfoHeader/index.tsx
+msgid "{license} 许可证"
+msgstr "{license} License"
+
+#: src/features/history/index.tsx
+msgid "/ 20 条"
+msgstr "/ 20 items"
+
 #: src/features/translation/index.tsx
 msgid "AI 流式翻译与词典"
 msgstr "AI Streaming Translation & Dictionary"
 
+#: src/features/updater/status-mapping.ts
+msgid "v{version} 已准备好安装。"
+msgstr "v{version} is ready to install."
+
+#: src/features/updater/components/HeaderActions/index.tsx
+msgid "下载不会被取消，重新打开本窗口即可查看进度。"
+msgstr "The download is not cancelled. Reopen this window to see progress."
+
+#: src/features/updater/status-mapping.ts
+msgid "下载已取消"
+msgstr "Download cancelled"
+
+#: src/features/updater/status-mapping.ts
+msgid "下载更新"
+msgstr "Download update"
+
 #: src/features/updater/components/ProgressCard/index.tsx
 msgid "下载进度"
 msgstr "Download progress"
+
+#: src/features/history/index.tsx
+msgid "仅保留本次运行，退出后清空"
+msgstr "Kept for this session only; cleared on exit"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "仅安装版支持开机自启，当前为免安装副本"
+msgstr "Only the installed build can launch on startup; this is an unpacked copy"
+
+#: src/features/updater/components/AppInfoHeader/index.tsx
+msgid "仓库"
+msgstr "Repository"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "代码保护还原失败"
@@ -23,6 +59,10 @@ msgstr "Type-safe desktop starter"
 msgid "传输速率"
 msgstr "Transfer speed"
 
+#: src/features/updater/status-mapping.ts
+msgid "你可以关闭此窗口，下载会在后台继续。"
+msgstr "You can close this window. The download will continue in the background."
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "例句暂缺"
 msgstr "Example missing"
@@ -35,7 +75,15 @@ msgstr "Kept source text"
 msgid "停止"
 msgstr "Stop"
 
-#: src/features/updater/index.tsx
+#: src/features/history/index.tsx
+msgid "全部"
+msgstr "All"
+
+#: src/features/history/index.tsx
+msgid "共"
+msgstr "Total"
+
+#: src/features/updater/components/HeaderActions/index.tsx
 msgid "关闭"
 msgstr "Close"
 
@@ -47,17 +95,49 @@ msgstr "Keep in tray"
 msgid "关闭后应用留在托盘，点击图标可重新打开。"
 msgstr "The app stays in the tray; click its icon to reopen."
 
+#: src/features/updater/components/HeaderActions/index.tsx
+msgid "关闭更新窗口？"
+msgstr "Close the update window?"
+
+#: src/features/updater/components/HeaderActions/index.tsx
+msgid "关闭窗口"
+msgstr "Close window"
+
 #: src/components/close-behavior/CloseBehaviorDialog/index.tsx
 msgid "关闭窗口还是退出应用？"
 msgstr "Close the window or quit the app?"
+
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "最近翻译（点击恢复展示）"
+msgstr "Recent translations (click to restore)"
+
+#: src/features/updater/status-mapping.ts
+msgid "准备好后可以重新开始下载。"
+msgstr "Start the download again when you are ready."
+
+#: src/features/history/index.tsx
+msgid "划词"
+msgstr "Selection"
+
+#: src/features/history/index.tsx
+msgid "删除此条"
+msgstr "Delete item"
 
 #: src/components/layout/ErrorBoundary/index.tsx
 msgid "刷新重试"
 msgstr "Reload and retry"
 
+#: src/features/history/index.tsx
+msgid "加入生词本"
+msgstr "Add to vocabulary"
+
 #: src/features/updater/components/ChangelogCard/index.tsx
 msgid "包含常规稳定性改进与性能优化。"
 msgstr "Includes stability and performance fixes."
+
+#: src/features/history/index.tsx
+msgid "单词"
+msgstr "Word"
 
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "单词自动走词典模式，长句走翻译管线"
@@ -67,13 +147,29 @@ msgstr "Words use dictionary mode; sentences use translation pipeline"
 msgid "单词词典"
 msgstr "Dictionary"
 
-#: src/features/updater/index.tsx
+#: src/features/history/index.tsx
+msgid "去翻译"
+msgstr "Go to translate"
+
+#: src/features/updater/status-mapping.ts
 msgid "发现新版本"
 msgstr "Update available"
 
-#: src/features/updater/index.tsx
+#: src/features/updater/status-mapping.ts
+msgid "发现新版本 v{version}"
+msgstr "Version v{version} is available"
+
+#: src/features/history/index.tsx
+msgid "取消"
+msgstr "Cancel"
+
+#: src/features/updater/status-mapping.ts
 msgid "取消下载"
 msgstr "Cancel download"
+
+#: src/features/history/index.tsx
+msgid "句子"
+msgstr "Sentence"
 
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "句子翻译"
@@ -83,6 +179,14 @@ msgstr "Sentence Translation"
 msgid "可选上下文语境 (Context)"
 msgstr "Optional Context"
 
+#: src/features/updater/components/HeaderActions/index.tsx
+msgid "启动时自动检查更新"
+msgstr "Check at launch"
+
+#: src/features/history/index.tsx
+msgid "在划词浮窗或主窗口发起的翻译将自动记录于此"
+msgstr "Translations from the floating card or main window will appear here automatically"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "复制"
 msgstr "Copy"
@@ -91,6 +195,7 @@ msgstr "Copy"
 msgid "复制失败"
 msgstr "Failed to copy"
 
+#: src/features/history/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "复制译文"
 msgstr "Copy translation"
@@ -99,19 +204,35 @@ msgstr "Copy translation"
 msgid "外观主题 (Theme)"
 msgstr "Theme"
 
-#: src/features/updater/index.tsx
-msgid "安装包下载中，完成后即可进行安装升级。"
-msgstr "Downloading the update. Install when it finishes."
+#: src/features/history/index.tsx
+msgid "将清空本次运行的全部 20 条记录，不会影响生词本。"
+msgstr "This will clear all session records (up to 20) without affecting your vocabulary."
 
-#: src/features/updater/components/ChangelogCard/index.tsx
-msgid "展开全部"
-msgstr "Expand all"
+#: src/features/updater/components/HeaderActions/index.tsx
+msgid "已关闭"
+msgstr "Off"
+
+#: src/features/history/index.tsx
+msgid "已在生词本"
+msgstr "In vocabulary"
+
+#: src/features/history/index.tsx
+msgid "已复制"
+msgstr "Copied"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "已复制到剪贴板"
 msgstr "Copied to clipboard"
 
-#: src/features/updater/index.tsx
+#: src/features/updater/components/HeaderActions/index.tsx
+msgid "已开启"
+msgstr "On"
+
+#: src/features/vocabulary/index.tsx
+msgid "已收藏"
+msgstr "Saved"
+
+#: src/features/updater/status-mapping.ts
 msgid "已是最新版本"
 msgstr "Up to date"
 
@@ -123,9 +244,41 @@ msgstr "Common Dictionary Senses"
 msgid "应用偏好设置 (ConfigStore)"
 msgstr "Preferences"
 
-#: src/features/updater/index.tsx
-msgid "当前安装的应用已包含所有最新功能与安全更新。"
-msgstr "You're on the latest version."
+#: src/features/updater/components/StatusSection/index.tsx
+msgid "应用更新"
+msgstr "App updates"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "开发或预览模式不管理系统开机自启"
+msgstr "Startup launch is not managed in dev or preview mode"
+
+#: src/features/updater/components/AppInfoHeader/index.tsx
+msgid "开发者"
+msgstr "Created by"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "开机后自动在后台启动运行"
+msgstr "Launch automatically in the background on system startup"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "开机自动启动"
+msgstr "Launch on startup"
+
+#: src/features/updater/components/AppInfoHeader/index.tsx
+msgid "开源仓库"
+msgstr "Source repository"
+
+#: src/features/updater/status-mapping.ts
+msgid "当前安装的应用已包含全部最新功能。"
+msgstr "The installed app already includes all the latest features."
+
+#: src/features/updater/status-mapping.ts
+msgid "当前安装的是版本 v{currentVersion}。立即检查，或让应用在启动时自动检查。"
+msgstr "Version v{currentVersion} is installed. Check now, or let the app check when it opens."
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "当前平台不支持开机自启"
+msgstr "Auto launch is not supported on this platform"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "恢复默认值"
@@ -135,9 +288,9 @@ msgstr "Restore defaults"
 msgid "恢复默认配置失败: {detail}"
 msgstr "Couldn't restore defaults: {detail}"
 
-#: src/features/updater/index.tsx
-msgid "您的应用已保持在最新版本，无需更新。"
-msgstr "You're up to date; no update needed."
+#: src/features/history/index.tsx
+msgid "手动"
+msgstr "Manual"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "打开更新窗口失败"
@@ -147,97 +300,103 @@ msgstr "Couldn't open the update window"
 msgid "提交关闭选择失败"
 msgstr "Couldn't save the close choice"
 
-#: src/features/updater/components/ChangelogCard/index.tsx
-msgid "收起"
-msgstr "Collapse"
+#: src/features/history/index.tsx
+msgid "搜索原文或译文..."
+msgstr "Search source or translation..."
 
-#: src/features/updater/index.tsx
-msgid "新版本已完成下载，重启应用后即可完成升级。"
-msgstr "Update downloaded. Restart to install."
+#: src/features/updater/status-mapping.ts
+msgid "新版本已准备好安装，重启后完成升级。"
+msgstr "The new version is ready to install. Restart to finish."
 
-#: src/features/updater/index.tsx
-msgid "新版本已经准备就绪，包含最新的功能与改进。"
-msgstr "A new version is ready with the latest features."
+#: src/features/updater/components/HeaderActions/index.tsx
+msgid "无法保存此设置"
+msgstr "Couldn't save this setting"
+
+#: src/features/updater/status-mapping.ts
+msgid "无法更新"
+msgstr "Could not update"
 
 #: src/features/translation/index.tsx
 msgid "日日新 SenseNova LLM 驱动"
 msgstr "Powered by SenseNova LLM"
 
-#: src/features/updater/index.tsx
-msgid "暂无可用更新信息。"
-msgstr "No update info yet."
-
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "暂无翻译结果，请在上方输入后点击翻译"
 msgstr "No translation result yet. Enter text above and click Translate."
+
+#: src/features/updater/components/HeaderActions/index.tsx
+msgid "更多"
+msgstr "More"
 
 #: src/features/settings/hooks/useAppConfig.ts
 msgid "更新偏好设置失败: {detail}"
 msgstr "Couldn't update preferences: {detail}"
 
-#: src/features/updater/index.tsx
-msgid "更新发生错误"
-msgstr "Update error"
+#: src/features/updater/status-mapping.ts
+msgid "更新已可安装"
+msgstr "Update ready to install"
 
-#: src/features/updater/index.tsx
-msgid "更新失败"
-msgstr "Update failed"
-
-#: src/features/updater/index.tsx
-msgid "更新已准备就绪"
-msgstr "Update ready"
-
+#: src/features/updater/components/AppInfoHeader/index.tsx
 #: src/features/updater/components/ChangelogCard/index.tsx
 msgid "更新日志"
 msgstr "Changelog"
 
-#: src/features/updater/index.tsx
+#: src/features/updater/status-mapping.ts
 msgid "更新服务未配置。"
 msgstr "Update service is not configured."
 
-#: src/features/updater/index.tsx
+#: src/features/updater/status-mapping.ts
 msgid "更新过程中出现未知错误，请稍后重试。"
 msgstr "Something went wrong during the update. Try again."
+
+#: src/features/history/index.tsx
+msgid "朗读原文"
+msgstr "Pronounce source"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "未结合语境"
 msgstr "Context unapplied"
 
+#: src/lib/brand.ts
+msgid "桌面划词取词与流式翻译工具"
+msgstr "Desktop text-selection & streaming translation tool"
+
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "检查最新版本与下载安装"
 msgstr "Check, download, and install"
 
-#: src/features/updater/index.tsx
-msgid "检查或下载更新时发生异常，请检查网络后重试。"
-msgstr "Couldn't check or download the update. Check your network."
-
 #: src/features/settings/components/SettingsCard/index.tsx
+#: src/features/updater/status-mapping.ts
 msgid "检查更新"
 msgstr "Check for updates"
-
-#: src/features/updater/index.tsx
-msgid "检查更新中"
-msgstr "Checking for updates"
 
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "模式"
 msgstr "Mode"
 
-#: src/features/updater/index.tsx
+#: src/features/updater/status-mapping.ts
+msgid "正在下载 v{version}"
+msgstr "Downloading v{version}"
+
+#: src/features/updater/status-mapping.ts
 msgid "正在下载更新"
 msgstr "Downloading update"
 
-#: src/features/updater/index.tsx
-msgid "正在与更新服务器建立连接，请稍候..."
-msgstr "Connecting to the update server…"
+#: src/features/updater/status-mapping.ts
+msgid "正在检查…"
+msgstr "Checking…"
 
-#: src/features/updater/index.tsx
-msgid "正在检查更新..."
+#: src/features/updater/status-mapping.ts
+msgid "正在检查更新…"
 msgstr "Checking for updates…"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "正在读取偏好设置..."
 msgstr "Loading preferences…"
+
+#: src/features/updater/status-mapping.ts
+msgid "正在连接更新服务器…"
+msgstr "Contacting the update service…"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "浅色模式 (Light)"
@@ -247,17 +406,39 @@ msgstr "Light"
 msgid "深色模式 (Dark)"
 msgstr "Dark"
 
+#: src/features/history/index.tsx
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "清空"
 msgstr "Clear"
+
+#: src/features/history/index.tsx
+msgid "清空历史"
+msgstr "Clear history"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "点击托盘图标可重新打开"
 msgstr "Click the tray icon to reopen."
 
+#: src/features/updater/components/AppInfoHeader/index.tsx
+msgid "版本 {currentVersion}"
+msgstr "Version {currentVersion}"
+
+#: src/features/updater/status-mapping.ts
+msgid "版本 v{currentVersion} 是当前可用的最新版本。"
+msgstr "Version v{currentVersion} is the latest available release."
+
+#: src/features/updater/status-mapping.ts
+msgid "现在下载，并在准备好时自行选择重启安装。"
+msgstr "Download it now and choose when to restart and install."
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "生成中..."
 msgstr "Generating..."
+
+#: src/components/layout/Header/index.tsx
+#: src/features/vocabulary/index.tsx
+msgid "生词本"
+msgstr "Vocabulary"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "界面语言 (Language)"
@@ -267,23 +448,31 @@ msgstr "Language"
 msgid "留在托盘"
 msgstr "Keep in tray"
 
-#: src/features/updater/index.tsx
-msgid "稍后安装"
-msgstr "Install later"
+#: src/features/updater/components/AppInfoHeader/index.tsx
+msgid "相关资源"
+msgstr "Resources"
 
-#: src/features/updater/index.tsx
-msgid "稍后提醒"
-msgstr "Remind me later"
+#: src/features/history/index.tsx
+msgid "确认清空翻译历史？"
+msgstr "Clear translation history?"
 
-#: src/features/updater/index.tsx
-msgid "立即更新"
-msgstr "Update now"
+#: src/features/updater/status-mapping.ts
+msgid "立即检查，或让应用在启动时自动检查。"
+msgstr "Check now, or let the app check when it opens."
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "类型安全主进程本地持久化存储与动态生效"
 msgstr "Type-safe local config, applied at runtime"
 
-#: src/features/updater/index.tsx
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "系统启动项已被禁用，开机自启可能无法生效"
+msgstr "Startup item disabled by system; launch on startup may not take effect"
+
+#: src/features/updater/components/HeaderActions/index.tsx
+msgid "继续下载"
+msgstr "Keep downloading"
+
+#: src/features/updater/status-mapping.ts
 msgid "网络连接失败或超时，请检查网络后重试。"
 msgstr "Network failed or timed out. Check your connection."
 
@@ -299,6 +488,15 @@ msgstr "Translate (Ctrl+Enter)"
 msgid "翻译出错"
 msgstr "Translation error"
 
+#: src/components/layout/Header/index.tsx
+#: src/features/history/index.tsx
+msgid "翻译历史"
+msgstr "History"
+
+#: src/features/history/index.tsx
+msgid "翻译历史存储在内存中（上限 20 条），方便本次会话随时回顾与重放。如需长期保存请收藏至生词本。"
+msgstr "Translation history is kept in memory (up to 20 items) for quick replay during this session. Save items to Vocabulary to keep them permanently."
+
 #: src/features/translation/hooks/useTranslation.ts
 msgid "翻译已中止"
 msgstr "Translation aborted"
@@ -312,9 +510,17 @@ msgstr "Translation API not initialized"
 msgid "自动识别 ({0})"
 msgstr "Auto ({0})"
 
+#: src/features/updater/status-mapping.ts
+msgid "让 {appName} 保持最新"
+msgstr "Keep {appName} up to date"
+
 #: src/components/layout/Header/index.tsx
 msgid "设置"
 msgstr "Settings"
+
+#: src/features/vocabulary/index.tsx
+msgid "词"
+msgstr "Word"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "译文结果"
@@ -323,6 +529,10 @@ msgstr "Translation Result"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "语境释义"
 msgstr "Contextual Sense"
+
+#: src/features/updater/status-mapping.ts
+msgid "请稍后重试。"
+msgstr "Try again in a moment."
 
 #: src/features/translation/hooks/useTranslation.ts
 msgid "请输入待翻译内容"
@@ -340,10 +550,6 @@ msgstr "Couldn't read preferences: {detail}"
 msgid "跟随系统 (System)"
 msgstr "System"
 
-#: src/features/updater/index.tsx
-msgid "软件更新"
-msgstr "Software update"
-
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "软件更新 (Updater)"
 msgstr "Updates"
@@ -352,15 +558,19 @@ msgstr "Updates"
 msgid "输入词句所在的上下文段落（帮助词典模式精准匹配语境义，≤2000字）"
 msgstr "Enter context paragraph (helps dictionary mode match contextual sense, ≤2000 chars)"
 
+#: src/features/history/index.tsx
+msgid "还没有翻译记录"
+msgstr "No translation history yet"
+
 #: src/components/close-behavior/CloseBehaviorDialog/index.tsx
 msgid "退出应用"
 msgstr "Quit app"
 
-#: src/features/updater/index.tsx
+#: src/features/updater/status-mapping.ts
 msgid "重启并安装"
 msgstr "Restart and install"
 
-#: src/features/updater/index.tsx
+#: src/features/updater/status-mapping.ts
 msgid "重试"
 msgstr "Retry"
 
@@ -368,9 +578,9 @@ msgstr "Retry"
 msgid "长度比例异常"
 msgstr "Length anomaly"
 
-#: src/features/updater/index.tsx
-msgid "隐藏到后台"
-msgstr "Hide to background"
+#: src/features/updater/components/AppInfoHeader/index.tsx
+msgid "问题反馈"
+msgstr "Report an issue"
 
 #: src/components/layout/ErrorBoundary/index.tsx
 msgid "页面出错啦~"
