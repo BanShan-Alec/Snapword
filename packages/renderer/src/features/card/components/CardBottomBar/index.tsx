@@ -191,7 +191,6 @@ export const CardBottomBar: React.FC<CardBottomBarProps> = ({
         <Tooltip title="在主窗口展开完整阅读">
           <Button
             type={isOverflowing ? 'primary' : 'text'}
-            ghost={isOverflowing}
             size="small"
             icon={<ExpandOutlined />}
             onClick={onOpenInHome}

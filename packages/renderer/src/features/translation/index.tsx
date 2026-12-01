@@ -33,6 +33,8 @@ function TranslationFeature() {
     wordResult,
     sentenceResult,
     error,
+    resultFavorite,
+    toggleResultFavorite,
     handleTranslate,
     handleAbort,
     handleClear,
@@ -94,6 +96,8 @@ function TranslationFeature() {
             sentenceResult={sentenceResult}
             effectiveMode={effectiveMode}
             error={error}
+            isFavorite={resultFavorite}
+            onToggleFavorite={toggleResultFavorite}
           />
         </AppCard>
       </div>

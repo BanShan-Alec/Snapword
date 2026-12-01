@@ -26,9 +26,26 @@ export function useTranslation() {
   const [wordResult, setWordResult] = useState<WordTranslationResult | null>(null);
   const [sentenceResult, setSentenceResult] = useState<SentenceTranslationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [resultFavorite, setResultFavorite] = useState(false);
 
   // 记录当前活跃的 requestId 引用，避免闭包捕获旧值
   const activeRequestIdRef = useRef<string | null>(null);
+
+  // 结果收藏状态（仅单词模式）：随当前词条变化异步校验；IPC 收敛在本 hook
+  useEffect(() => {
+    const word = wordResult?.word;
+    if (!word) return;
+    let mounted = true;
+    window.api?.vocabulary
+      ?.getByWord(word)
+      .then((res) => {
+        if (mounted) setResultFavorite(Boolean(res?.success && res.data));
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [wordResult?.word]);
 
   // 自动推断模式：纯单英文单词走 word，多词或包含标点/句子走 sentence
   const trimmed = text.trim();
@@ -206,6 +223,27 @@ export function useTranslation() {
     }
   };
 
+  const toggleResultFavorite = async (): Promise<boolean> => {
+    if (!wordResult) return false;
+    try {
+      const res = await window.api?.vocabulary?.save({
+        word: wordResult.word,
+        phoneticUs: wordResult.phonetic_us ?? undefined,
+        phoneticUk: wordResult.phonetic_uk ?? undefined,
+        contextSense: wordResult.context_sense ?? undefined,
+        contextSnippet: wordResult.context_snippet ?? undefined,
+        senses: wordResult.senses,
+      });
+      if (res?.success) {
+        setResultFavorite(true);
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  };
+
   return {
     text,
     setText,
@@ -219,6 +257,8 @@ export function useTranslation() {
     wordResult,
     sentenceResult,
     error,
+    resultFavorite,
+    toggleResultFavorite,
     handleTranslate,
     handleAbort,
     handleClear,

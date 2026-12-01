@@ -555,3 +555,27 @@ msgstr "Selection"
 #: src/features/history/index.tsx
 msgid "手动"
 msgstr "Manual"
+
+#: packages/renderer/src/features/vocabulary/components/VocabularyDetail/index.tsx
+msgid "选择左侧生词查看详情"
+msgstr "Select a word on the left to view details"
+
+#: packages/renderer/src/features/vocabulary/components/VocabularyDetail/index.tsx
+msgid "发音"
+msgstr "Pronounce"
+
+#: packages/renderer/src/features/vocabulary/components/VocabularyDetail/index.tsx
+msgid "确认删除该生词？"
+msgstr "Delete this word?"
+
+#: packages/renderer/src/features/vocabulary/components/VocabularyDetail/index.tsx
+msgid "删除后 5 秒内可在屏幕底部撤销"
+msgstr "You can undo within 5 seconds at the bottom of the screen"
+
+#: packages/renderer/src/features/vocabulary/components/VocabularyDetail/index.tsx
+msgid "删除"
+msgstr "Delete"
+
+#: packages/renderer/src/features/vocabulary/components/VocabularyDetail/index.tsx
+msgid "取消"
+msgstr "Cancel"

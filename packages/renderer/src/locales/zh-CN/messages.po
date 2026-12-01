@@ -555,3 +555,27 @@ msgstr "划词"
 #: src/features/history/index.tsx
 msgid "手动"
 msgstr "手动"
+
+#: packages/renderer/src/features/vocabulary/components/VocabularyDetail/index.tsx
+msgid "选择左侧生词查看详情"
+msgstr "选择左侧生词查看详情"
+
+#: packages/renderer/src/features/vocabulary/components/VocabularyDetail/index.tsx
+msgid "发音"
+msgstr "发音"
+
+#: packages/renderer/src/features/vocabulary/components/VocabularyDetail/index.tsx
+msgid "确认删除该生词？"
+msgstr "确认删除该生词？"
+
+#: packages/renderer/src/features/vocabulary/components/VocabularyDetail/index.tsx
+msgid "删除后 5 秒内可在屏幕底部撤销"
+msgstr "删除后 5 秒内可在屏幕底部撤销"
+
+#: packages/renderer/src/features/vocabulary/components/VocabularyDetail/index.tsx
+msgid "删除"
+msgstr "删除"
+
+#: packages/renderer/src/features/vocabulary/components/VocabularyDetail/index.tsx
+msgid "取消"
+msgstr "取消"

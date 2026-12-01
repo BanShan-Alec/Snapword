@@ -126,14 +126,18 @@ export const CardFeature: React.FC = () => {
             ) : showSkeleton ? (
               <CardSkeleton mode={mode} isSlow={isSlow} />
             ) : mode === 'word' && wordResult ? (
-              <CardWordResult data={wordResult} />
+              <div key="word-content" className="card-content-fade">
+                <CardWordResult data={wordResult} />
+              </div>
             ) : (
-              <CardSentenceResult
-                streamingText={streamingText}
-                result={sentenceResult}
-                isLoading={isLoading}
-                isStopped={isStopped}
-              />
+              <div key="sentence-content" className="card-content-fade">
+                <CardSentenceResult
+                  streamingText={streamingText}
+                  result={sentenceResult}
+                  isLoading={isLoading}
+                  isStopped={isStopped}
+                />
+              </div>
             )}
           </div>
         </div>

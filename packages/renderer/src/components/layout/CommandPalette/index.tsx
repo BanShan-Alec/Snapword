@@ -10,9 +10,10 @@ import type { AppConfig } from '@app/shared/schemas/config';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Empty, Input } from 'antd';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { useAppStore } from '@/stores/useAppStore';
+import { useCommandPaletteData } from './hooks/useCommandPalette';
 import { filterPaletteEntries, type PaletteEntry } from './lib/palette';
 
 // 私有常量
@@ -28,30 +29,12 @@ const _CommandPalette = (props: CommandPaletteProps) => {
   const setThemeMode = useAppStore((s) => s.setThemeMode);
 
   const [query, setQuery] = useState('');
-  const [words, setWords] = useState<string[]>([]);
-
-  // 打开时重置输入并拉取已收藏单词
-  useEffect(() => {
-    if (!open) return;
-    setQuery('');
-    let mounted = true;
-    window.api?.vocabulary
-      ?.list({})
-      .then((res) => {
-        if (mounted && res?.success) {
-          setWords(res.data.items.map((item) => item.word).slice(0, 20));
-        }
-      })
-      .catch(() => {});
-    return () => {
-      mounted = false;
-    };
-  }, [open]);
+  const { words, updateTheme } = useCommandPaletteData(open);
 
   const handleToggleTheme = () => {
     const next: AppConfig['theme'] = resolvedTheme === 'dark' ? 'light' : 'dark';
     setThemeMode(next);
-    void window.api?.config?.update({ theme: next }).catch(() => {});
+    updateTheme(next);
     onClose();
   };
 

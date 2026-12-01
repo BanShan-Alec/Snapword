@@ -104,4 +104,18 @@
     bottom: 0;
     background: linear-gradient(to top, var(--color-bg-container), transparent);
   }
+
+  /* 骨架→内容交叉淡入（仅不透明度，无位移；约 120ms） */
+  @keyframes card-content-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .card-content-fade {
+    animation: card-content-fade-in 120ms ease-out;
+  }
 }

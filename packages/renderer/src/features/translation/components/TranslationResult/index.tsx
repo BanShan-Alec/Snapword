@@ -20,7 +20,7 @@ import {
   Tooltip,
   Typography,
 } from 'antd';
-import { memo, useEffect, useState } from 'react';
+import { memo, useState } from 'react';
 
 // 1. 私有常量
 
@@ -32,31 +32,19 @@ const _TranslationResult = (props: TranslationResultProps) => {
   const { message } = App.useApp();
 
   // ① 变量声明、解构
-  const { isLoading, streamingText, wordResult, sentenceResult, effectiveMode, error } = props;
+  const {
+    isLoading,
+    streamingText,
+    wordResult,
+    sentenceResult,
+    effectiveMode,
+    error,
+    isFavorite,
+    onToggleFavorite,
+  } = props;
 
   // ② 组件状态
   const [isPlaying, setIsPlaying] = useState(false);
-  const [isFavorite, setIsFavorite] = useState(false);
-
-  // ③ 网络IO
-  // 监听当前词条是否已收藏（仅单词模式）
-  useEffect(() => {
-    const word = wordResult?.word;
-    if (!word) {
-      setIsFavorite(false);
-      return;
-    }
-    let mounted = true;
-    window.api?.vocabulary
-      ?.getByWord(word)
-      .then((res) => {
-        if (mounted) setIsFavorite(Boolean(res?.success && res.data));
-      })
-      .catch(() => {});
-    return () => {
-      mounted = false;
-    };
-  }, [wordResult?.word]);
 
   // ④ 数据转换 / 派生
   const hasContent = Boolean(streamingText) || Boolean(wordResult) || Boolean(sentenceResult);
@@ -88,23 +76,8 @@ const _TranslationResult = (props: TranslationResultProps) => {
   };
 
   const handleFavorite = async () => {
-    if (!wordResult) return;
-    try {
-      const res = await window.api?.vocabulary?.save({
-        word: wordResult.word,
-        phoneticUs: wordResult.phonetic_us ?? undefined,
-        phoneticUk: wordResult.phonetic_uk ?? undefined,
-        contextSense: wordResult.context_sense ?? undefined,
-        contextSnippet: wordResult.context_snippet ?? undefined,
-        senses: wordResult.senses,
-      });
-      if (res?.success) {
-        setIsFavorite(true);
-        message.success(t`已加入生词本`);
-      }
-    } catch {
-      message.error(t`收藏失败`);
-    }
+    const ok = await onToggleFavorite();
+    if (ok) message.success(t`已加入生词本`);
   };
 
   // ⑥ 组件 Effect（见 ③）
@@ -286,6 +259,8 @@ export interface TranslationResultProps {
   sentenceResult: SentenceTranslationResult | null;
   effectiveMode: 'word' | 'sentence';
   error: string | null;
+  isFavorite: boolean;
+  onToggleFavorite: () => Promise<boolean>;
 }
 
 // 5. 导出与 Memo
