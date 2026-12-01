@@ -8,6 +8,8 @@ export const IPC_CHANNELS = {
   CONFIG_GET: 'config:get',
   CONFIG_UPDATE: 'config:update',
   CONFIG_RESET: 'config:reset',
+  CONFIG_SET_API_KEY: 'config:set-api-key',
+  CONFIG_CLEAR_API_KEY: 'config:clear-api-key',
 
   DIAGNOSTICS_LOG: 'diagnostics:log',
   DIAGNOSTICS_OPEN_LOG_FOLDER: 'diagnostics:open-log-folder',
@@ -46,6 +48,7 @@ export const IPC_CHANNELS = {
   // 流式翻译通道 (Translation Pipeline)
   TRANSLATION_TRANSLATE: 'translation:translate',
   TRANSLATION_ABORT: 'translation:abort',
+  TRANSLATION_TEST_CONNECTION: 'translation:test-connection',
   TRANSLATION_EVENT_CHUNK: 'translation:event:chunk',
   TRANSLATION_EVENT_FINISH: 'translation:event:finish',
   TRANSLATION_EVENT_ERROR: 'translation:event:error',

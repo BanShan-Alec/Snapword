@@ -1,4 +1,5 @@
 import { ErrorCode } from '@app/shared/constants/error-codes';
+import type { TranslationTestConnectionInput } from '@app/shared/schemas/config';
 import type {
   SentenceTranslationResult,
   TranslationInput,
@@ -8,6 +9,8 @@ import type {
 import type { TranslationResult } from '@app/shared/types/translate';
 import { net } from 'electron';
 import { AppError } from '../errors/AppError';
+import { getAppConfigStore } from '../modules/config.module';
+import { secretService } from './secret.service';
 
 export type FetchLike = (input: string | Request | URL, init?: RequestInit) => Promise<Response>;
 
@@ -311,9 +314,10 @@ function estimateTokens(text: string): number {
 
 export class TranslationService {
   private readonly fetchFn: FetchLike;
-  private readonly apiKey: string;
-  private readonly baseURL: string;
-  private readonly model: string;
+  private readonly explicitCreds: boolean;
+  private apiKey: string;
+  private baseURL: string;
+  private model: string;
   private readonly temperature: number;
   private readonly timeoutMs: number;
   private readonly disableThinking: boolean;
@@ -336,12 +340,94 @@ export class TranslationService {
     this.temperature = options.temperature ?? 0;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.disableThinking = options.disableThinking ?? true;
+    this.explicitCreds = Boolean(
+      options.fetchFn || options.apiKey || options.baseURL || options.model,
+    );
+  }
+
+  /**
+   * 解析生效凭据：环境变量（调试）> 用户配置 > 内置默认；每次请求调用，保存后即时生效。
+   */
+  private refreshCredentials(): void {
+    try {
+      const cfg = getAppConfigStore().getAll();
+      const envKey = process.env.SNAPWORD_API_KEY || process.env.OPENAI_API_KEY || '';
+      const cfgKey = cfg.apiKeyCipher ? secretService.decrypt(cfg.apiKeyCipher) : '';
+      this.apiKey = envKey || cfgKey || DEFAULT_API_KEY || '';
+      this.baseURL = process.env.SNAPWORD_API_BASE_URL || cfg.apiBaseUrl || DEFAULT_BASE_URL;
+      this.model = process.env.SNAPWORD_API_MODEL || cfg.apiModel || DEFAULT_MODEL;
+    } catch {
+      // 配置不可读时沿用当前值
+    }
+  }
+
+  /**
+   * 翻译接口连通测试：发送一条极短样本，返回 ok / 延迟 / 错误；不写入会话历史。
+   */
+  async testConnection(
+    input: TranslationTestConnectionInput = {},
+  ): Promise<{ ok: boolean; latencyMs: number; message: string }> {
+    const start = performance.now();
+    const envKey = process.env.SNAPWORD_API_KEY || process.env.OPENAI_API_KEY || '';
+    let cfgBase = '';
+    let cfgModel = '';
+    let cfgKey = '';
+    try {
+      const cfg = getAppConfigStore().getAll();
+      cfgBase = cfg.apiBaseUrl;
+      cfgModel = cfg.apiModel;
+      cfgKey = cfg.apiKeyCipher ? secretService.decrypt(cfg.apiKeyCipher) : '';
+    } catch {
+      // ignore
+    }
+    const apiKey = input.apiKey || envKey || cfgKey || DEFAULT_API_KEY || '';
+    const baseURL =
+      input.apiBaseUrl || process.env.SNAPWORD_API_BASE_URL || cfgBase || DEFAULT_BASE_URL;
+    const model = input.apiModel || process.env.SNAPWORD_API_MODEL || cfgModel || DEFAULT_MODEL;
+    if (!apiKey) {
+      return { ok: false, latencyMs: 0, message: '还没有配置 API Key' };
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error('TIMEOUT')), 15000);
+    try {
+      const response = await this.fetchFn(normalizeBaseUrl(baseURL), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: 'ping' }],
+          max_tokens: 1,
+          stream: false,
+        }),
+        signal: controller.signal,
+      });
+      const latencyMs = Math.round(performance.now() - start);
+      if (response.ok) {
+        return { ok: true, latencyMs, message: `连通正常（HTTP ${response.status}）` };
+      }
+      const text = await response.text().catch(() => '');
+      return { ok: false, latencyMs, message: `HTTP ${response.status}: ${text.slice(0, 140)}` };
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: Math.round(performance.now() - start),
+        message: err instanceof Error ? err.message : String(err),
+      };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async translate(
     input: TranslationInput,
     callbacks: StreamCallbacks = {},
   ): Promise<TranslationResult> {
+    if (!this.explicitCreds) {
+      this.refreshCredentials();
+    }
     if (input.mode === 'word') {
       const data = await this.translateWord(input, callbacks);
       return { mode: 'word', data };

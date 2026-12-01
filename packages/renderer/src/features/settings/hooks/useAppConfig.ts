@@ -56,6 +56,19 @@ export function useAppConfig() {
     },
   });
 
+  // 网络IO（显式触发）—— 设置/清除 API Key、连通测试
+  const { runAsync: setApiKeyAsync } = useIpc('config.setApiKey', {
+    onError: (err) => {
+      message.error(t`保存 API Key 失败: ${err.message}`);
+    },
+  });
+  const { runAsync: clearApiKeyAsync } = useIpc('config.clearApiKey', {
+    onError: (err) => {
+      message.error(t`清除 API Key 失败: ${err.message}`);
+    },
+  });
+  const { runAsync: testConnectionAsync } = useIpc('translation.testConnection');
+
   // 逻辑处理函数
   const handleUpdateConfig = async (partial: Partial<AppConfig>) => {
     try {
@@ -81,11 +94,42 @@ export function useAppConfig() {
     }
   };
 
+  const handleSetApiKey = async (apiKey: string): Promise<boolean> => {
+    try {
+      await setApiKeyAsync({ apiKey });
+      await fetchConfig();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleClearApiKey = async (): Promise<boolean> => {
+    try {
+      await clearApiKeyAsync();
+      await fetchConfig();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleTestConnection = async (input: {
+    apiBaseUrl?: string;
+    apiModel?: string;
+    apiKey?: string;
+  }): Promise<{ ok: boolean; latencyMs: number; message: string }> => {
+    return testConnectionAsync(input);
+  };
+
   return {
     appConfig: appConfig ?? null,
     isLoading: isFetching || isResetting,
     fetchConfig,
     handleUpdateConfig,
     handleResetConfig,
+    handleSetApiKey,
+    handleClearApiKey,
+    handleTestConnection,
   };
 }

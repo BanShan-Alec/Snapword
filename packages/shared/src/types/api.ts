@@ -49,6 +49,14 @@ export interface ElectronApi {
     get: (_payload?: void, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
     update: (input: UpdateConfigInput, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
     reset: (_payload?: void, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
+    setApiKey: (
+      input: { apiKey: string },
+      options?: IpcCallOptions,
+    ) => Promise<Result<{ hasApiKey: boolean }>>;
+    clearApiKey: (
+      _payload?: void,
+      options?: IpcCallOptions,
+    ) => Promise<Result<{ hasApiKey: boolean }>>;
     onChanged?: (cb: (config: AppConfig) => void) => () => void;
   };
   diagnostics: {
@@ -96,6 +104,10 @@ export interface ElectronApi {
       input: AbortTranslationInput,
       options?: IpcCallOptions,
     ) => Promise<Result<{ success: boolean }>>;
+    testConnection: (
+      input: { apiBaseUrl?: string; apiModel?: string; apiKey?: string },
+      options?: IpcCallOptions,
+    ) => Promise<Result<{ ok: boolean; latencyMs: number; message: string }>>;
     onChunk: (cb: (event: TranslationChunkEvent) => void) => () => void;
     onFinish: (cb: (event: TranslationFinishEvent) => void) => () => void;
     onError: (cb: (event: TranslationErrorEvent) => void) => () => void;

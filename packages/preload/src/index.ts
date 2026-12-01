@@ -75,6 +75,10 @@ export const apiBridge: ElectronApi = {
     update: (input: UpdateConfigInput, options) =>
       invokeTraced(IPC_CHANNELS.CONFIG_UPDATE, input, options),
     reset: (_payload, options) => invokeTraced(IPC_CHANNELS.CONFIG_RESET, undefined, options),
+    setApiKey: (input: { apiKey: string }, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_SET_API_KEY, input, options),
+    clearApiKey: (_payload, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_CLEAR_API_KEY, undefined, options),
     onChanged: (cb: (config: AppConfig) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, config: AppConfig) => cb(config);
       ipcRenderer.on(IPC_CHANNELS.CONFIG_EVENT_CHANGED, listener);
@@ -128,6 +132,8 @@ export const apiBridge: ElectronApi = {
       invokeTraced(IPC_CHANNELS.TRANSLATION_TRANSLATE, input, options),
     abort: (input: AbortTranslationInput, options) =>
       invokeTraced(IPC_CHANNELS.TRANSLATION_ABORT, input, options),
+    testConnection: (input: { apiBaseUrl?: string; apiModel?: string; apiKey?: string }, options) =>
+      invokeTraced(IPC_CHANNELS.TRANSLATION_TEST_CONNECTION, input, options),
     onChunk: (cb: (event: TranslationChunkEvent) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, data: TranslationChunkEvent) => cb(data);
       ipcRenderer.on(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, listener);

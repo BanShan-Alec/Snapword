@@ -9,7 +9,15 @@ import { useAppConfig } from './hooks/useAppConfig';
  */
 function SettingsFeature() {
   // 变量声明、解构
-  const { appConfig, isLoading, handleUpdateConfig, handleResetConfig } = useAppConfig();
+  const {
+    appConfig,
+    isLoading,
+    handleUpdateConfig,
+    handleResetConfig,
+    handleSetApiKey,
+    handleClearApiKey,
+    handleTestConnection,
+  } = useAppConfig();
 
   // 组件渲染
   return (
@@ -18,6 +26,9 @@ function SettingsFeature() {
       onUpdate={handleUpdateConfig}
       onReset={handleResetConfig}
       isLoading={isLoading}
+      onSetApiKey={handleSetApiKey}
+      onClearApiKey={handleClearApiKey}
+      onTestConnection={handleTestConnection}
     />
   );
 }

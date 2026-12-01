@@ -1,4 +1,5 @@
 import {
+  ApiOutlined,
   AppstoreOutlined,
   CloudDownloadOutlined,
   SettingOutlined,
@@ -8,8 +9,8 @@ import {
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { AppConfig } from '@shared/schemas/config';
-import { App, Button, Select, Skeleton, Switch } from 'antd';
-import { memo } from 'react';
+import { App, Button, Input, Select, Skeleton, Switch } from 'antd';
+import { memo, useState } from 'react';
 import { AppCard } from '@/components/ui/AppCard';
 import { CardTitle } from '@/components/ui/CardTitle';
 import { callIpc } from '@/lib/ipc';
@@ -22,11 +23,131 @@ const FIELD_BOX_CLASS =
 
 // 可抽离的逻辑处理函数/组件
 
+const TranslationEndpointGroup = (props: TranslationEndpointGroupProps) => {
+  useLingui();
+  const { appConfig, onUpdate, onSetApiKey, onClearApiKey, onTestConnection } = props;
+
+  const [baseUrl, setBaseUrl] = useState(appConfig?.apiBaseUrl ?? '');
+  const [model, setModel] = useState(appConfig?.apiModel ?? '');
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [hasKey, setHasKey] = useState(Boolean(appConfig?.apiKeyCipher));
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const handleSave = async () => {
+    onUpdate({ apiBaseUrl: baseUrl.trim(), apiModel: model.trim() });
+    if (apiKeyInput.trim()) {
+      const ok = await onSetApiKey(apiKeyInput.trim());
+      if (ok) {
+        setHasKey(true);
+        setApiKeyInput('');
+      }
+    }
+  };
+
+  const handleTest = async () => {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const r = await onTestConnection({
+        apiBaseUrl: baseUrl.trim() || undefined,
+        apiModel: model.trim() || undefined,
+        apiKey: apiKeyInput.trim() || undefined,
+      });
+      setTestResult({ ok: r.ok, message: `${r.message}${r.ok ? ` · ${r.latencyMs}ms` : ''}` });
+    } catch (err) {
+      setTestResult({ ok: false, message: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const handleClear = async () => {
+    const ok = await onClearApiKey();
+    if (ok) setHasKey(false);
+  };
+
+  return (
+    <AppCard
+      title={<CardTitle icon={<ApiOutlined />} title={t`翻译接口`} />}
+      extra={
+        <span className="text-xs text-foreground-muted">{t`API Key 使用系统加密本地保存`}</span>
+      }
+    >
+      <div className="flex flex-col gap-3 text-xs">
+        <div className={FIELD_BOX_CLASS}>
+          <label htmlFor="api-base-url" className="text-foreground-secondary font-medium">
+            {t`接口地址`}
+          </label>
+          <Input
+            id="api-base-url"
+            value={baseUrl}
+            onChange={(e) => setBaseUrl(e.target.value)}
+            placeholder="https://token.sensenova.cn/v1"
+          />
+        </div>
+        <div className={FIELD_BOX_CLASS}>
+          <label htmlFor="api-model" className="text-foreground-secondary font-medium">
+            {t`模型名`}
+          </label>
+          <Input
+            id="api-model"
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+            placeholder="sensenova-6.8-flash-lite"
+          />
+        </div>
+        <div className={FIELD_BOX_CLASS}>
+          <label htmlFor="api-key" className="text-foreground-secondary font-medium">
+            {t`API Key`}
+            {hasKey && <span className="ml-2 text-primary">{t`已配置（••••）`}</span>}
+          </label>
+          <Input.Password
+            id="api-key"
+            value={apiKeyInput}
+            onChange={(e) => setApiKeyInput(e.target.value)}
+            placeholder={hasKey ? t`已配置，输入以替换` : t`输入 API Key`}
+          />
+        </div>
+        {testResult && (
+          <div className={testResult.ok ? 'text-success' : 'text-danger'}>{testResult.message}</div>
+        )}
+        <div className="flex items-center justify-end gap-2">
+          <Button size="small" loading={testing} onClick={handleTest}>
+            {t`测试连通`}
+          </Button>
+          {hasKey && (
+            <Button size="small" danger onClick={handleClear}>
+              {t`清除 Key`}
+            </Button>
+          )}
+          <Button size="small" type="primary" onClick={handleSave}>
+            {t`保存`}
+          </Button>
+        </div>
+      </div>
+    </AppCard>
+  );
+};
+
+interface TranslationEndpointGroupProps {
+  appConfig: AppConfig | null;
+  onUpdate: (partial: Partial<AppConfig>) => void;
+  onSetApiKey: (apiKey: string) => Promise<boolean>;
+  onClearApiKey: () => Promise<boolean>;
+  onTestConnection: (input: {
+    apiBaseUrl?: string;
+    apiModel?: string;
+    apiKey?: string;
+  }) => Promise<{ ok: boolean; latencyMs: number; message: string }>;
+}
+
 const _SettingsCard = (props: SettingsCardProps) => {
   useLingui();
   const { message } = App.useApp();
   // 变量声明、解构
-  const { appConfig, onUpdate, onReset, isLoading } = props;
+  const { appConfig, onUpdate, onReset, isLoading, onSetApiKey, onClearApiKey, onTestConnection } =
+    props;
 
   // 组件状态
 
@@ -157,6 +278,15 @@ const _SettingsCard = (props: SettingsCardProps) => {
             </div>
           </AppCard>
 
+          {/* 分组：翻译接口（用户配置，API Key 系统加密本地存储） */}
+          <TranslationEndpointGroup
+            appConfig={appConfig}
+            onUpdate={onUpdate}
+            onSetApiKey={onSetApiKey}
+            onClearApiKey={onClearApiKey}
+            onTestConnection={onTestConnection}
+          />
+
           {/* 分组 3：托盘与窗口 */}
           <AppCard title={<CardTitle icon={<WindowsOutlined />} title={t`托盘与窗口`} />}>
             <div className="text-xs">
@@ -226,6 +356,13 @@ interface SettingsCardProps {
   onUpdate: (partial: Partial<AppConfig>) => void;
   onReset: () => void;
   isLoading: boolean;
+  onSetApiKey: (apiKey: string) => Promise<boolean>;
+  onClearApiKey: () => Promise<boolean>;
+  onTestConnection: (input: {
+    apiBaseUrl?: string;
+    apiModel?: string;
+    apiKey?: string;
+  }) => Promise<{ ok: boolean; latencyMs: number; message: string }>;
 }
 
 export const SettingsCard = memo(_SettingsCard);

@@ -579,3 +579,47 @@ msgstr "删除"
 #: packages/renderer/src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "取消"
 msgstr "取消"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "翻译接口"
+msgstr "翻译接口"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "API Key 使用系统加密本地保存"
+msgstr "API Key 使用系统加密本地保存"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "接口地址"
+msgstr "接口地址"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "模型名"
+msgstr "模型名"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "API Key"
+msgstr "API Key"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "已配置（••••）"
+msgstr "已配置（••••）"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "已配置，输入以替换"
+msgstr "已配置，输入以替换"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "输入 API Key"
+msgstr "输入 API Key"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "测试连通"
+msgstr "测试连通"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "清除 Key"
+msgstr "清除 Key"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "保存"
+msgstr "保存"

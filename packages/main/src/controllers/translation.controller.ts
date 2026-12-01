@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { ErrorCode } from '@app/shared/constants/error-codes';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
+import { translationTestConnectionInputSchema } from '@app/shared/schemas/config';
 import { abortTranslationInputSchema, translationInputSchema } from '@app/shared/schemas/translate';
 import type { Result } from '@app/shared/types/result';
 import type {
@@ -144,6 +145,27 @@ export function registerTranslationControllers(): void {
       }
 
       return successResult({ success: true });
+    },
+  );
+
+  // 翻译接口连通测试（发送极短样本，不写入会话历史）
+  handleTraced(
+    IPC_CHANNELS.TRANSLATION_TEST_CONNECTION,
+    async (
+      _event,
+      rawInput: unknown,
+    ): Promise<Result<{ ok: boolean; latencyMs: number; message: string }>> => {
+      const parsed = translationTestConnectionInputSchema.safeParse(rawInput ?? {});
+      if (!parsed.success) {
+        return failResult(parsed.error.issues[0].message, ErrorCode.VALIDATION_ERROR);
+      }
+      try {
+        const result = await translationService.testConnection(parsed.data);
+        return successResult(result);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return successResult({ ok: false, latencyMs: 0, message });
+      }
     },
   );
 }
