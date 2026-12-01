@@ -2,6 +2,19 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock('@lingui/core/macro', () => {
+  const t = (strings: TemplateStringsArray, ...values: unknown[]) =>
+    strings.reduce(
+      (acc, chunk, index) => acc + chunk + (index < values.length ? String(values[index]) : ''),
+      '',
+    );
+  return { t };
+});
+
+vi.mock('@lingui/react', () => ({
+  useLingui: () => ({}),
+}));
+
 import { CardBottomBar } from '@/features/card/components/CardBottomBar';
 import { CardEditBubble } from '@/features/card/components/CardEditBubble';
 
@@ -38,5 +51,7 @@ describe('Card 改词气泡按需弹出 (#30)', () => {
     );
     expect(html).toContain('改词输入框');
     expect(html).toContain('重新翻译');
+    expect(html).toContain('rounded-panel');
+    expect(html).toContain('shadow-overlay');
   });
 });

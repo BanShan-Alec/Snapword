@@ -15,8 +15,7 @@ import { CardTitle } from '@/components/ui/CardTitle';
 import { StatusTag } from '@/components/ui/StatusTag';
 
 // 1. 私有常量
-const FIELD_BOX_CLASS =
-  'flex flex-col gap-1.5 bg-background-sunken p-3 rounded-control border border-border';
+const FIELD_BOX_CLASS = 'flex flex-col gap-1.5 bg-background-sunken p-3 rounded-control';
 
 // 2. 可抽离的纯逻辑/子渲染函数
 
@@ -169,7 +168,10 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className={FIELD_BOX_CLASS}>
-                <label htmlFor="primary-base-url" className="text-foreground-secondary font-medium">
+                <label
+                  htmlFor="primary-base-url"
+                  className="text-foreground-secondary font-semibold"
+                >
                   Base URL
                 </label>
                 <Input
@@ -182,7 +184,7 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
               </div>
 
               <div className={FIELD_BOX_CLASS}>
-                <label htmlFor="primary-model" className="text-foreground-secondary font-medium">
+                <label htmlFor="primary-model" className="text-foreground-secondary font-semibold">
                   {t`模型名 (Model)`}
                 </label>
                 <Input
@@ -198,7 +200,7 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
                 <Flex justify="space-between" align="center">
                   <label
                     htmlFor="primary-api-key"
-                    className="text-foreground-secondary font-medium"
+                    className="text-foreground-secondary font-semibold"
                   >
                     API Key
                   </label>
@@ -226,7 +228,7 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
               <div className={FIELD_BOX_CLASS}>
                 <label
                   htmlFor="primary-temperature"
-                  className="text-foreground-secondary font-medium"
+                  className="text-foreground-secondary font-semibold"
                 >
                   {t`采样温度 (Temperature)`}
                 </label>
@@ -282,7 +284,7 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
               <div className={`${FIELD_BOX_CLASS} sm:col-span-2`}>
                 <label
                   htmlFor="judge-provider-select"
-                  className="text-foreground-secondary font-medium"
+                  className="text-foreground-secondary font-semibold"
                 >
                   {t`决策引擎模式`}
                 </label>
@@ -300,7 +302,7 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
                   <div className={FIELD_BOX_CLASS}>
                     <label
                       htmlFor="judge-base-url"
-                      className="text-foreground-secondary font-medium"
+                      className="text-foreground-secondary font-semibold"
                     >
                       TypeSafe Base URL
                     </label>
@@ -314,7 +316,10 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
                   </div>
 
                   <div className={FIELD_BOX_CLASS}>
-                    <label htmlFor="judge-model" className="text-foreground-secondary font-medium">
+                    <label
+                      htmlFor="judge-model"
+                      className="text-foreground-secondary font-semibold"
+                    >
                       {t`决策模型名`}
                     </label>
                     <Input
@@ -330,7 +335,7 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
                     <Flex justify="space-between" align="center">
                       <label
                         htmlFor="judge-api-key"
-                        className="text-foreground-secondary font-medium"
+                        className="text-foreground-secondary font-semibold"
                       >
                         TypeSafe API Key
                       </label>

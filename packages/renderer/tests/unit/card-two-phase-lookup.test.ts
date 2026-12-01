@@ -1,8 +1,21 @@
 import type { WordTranslationResult } from '@app/shared/schemas/translate';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CardWordResult } from '@/features/card/components/CardWordResult';
+
+vi.mock('@lingui/core/macro', () => {
+  const t = (strings: TemplateStringsArray, ...values: unknown[]) =>
+    strings.reduce(
+      (acc, chunk, index) => acc + chunk + (index < values.length ? String(values[index]) : ''),
+      '',
+    );
+  return { t };
+});
+
+vi.mock('@lingui/react', () => ({
+  useLingui: () => ({}),
+}));
 
 const baseLocalWord: WordTranslationResult = {
   word: 'thread',
@@ -31,6 +44,12 @@ describe('CardWordResult - 两阶段渐进式状态机接缝测试', () => {
     expect(html).toContain('线；细丝');
     expect(html).toContain('线程；线索');
     expect(html).toContain('本地词典');
+    expect(html).toContain('语境义');
+    expect(html).toContain('rounded-control');
+    expect(html).toContain('text-primary-text');
+    expect(html).not.toContain('▎');
+    expect(html).not.toContain('opacity-80');
+    expect(html).not.toContain('rounded-r-lg');
     expect(html).toContain('data-testid="context-sense-placeholder"');
     expect(html).toContain('正在结合语境分析…');
     expect(html).not.toContain('animate-pulse');

@@ -10,7 +10,7 @@ import type { AppConfig } from '@app/shared/schemas/config';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Empty, Input } from 'antd';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { useAppStore } from '@/stores/useAppStore';
 import { useCommandPaletteData } from './hooks/useCommandPalette';
@@ -28,21 +28,13 @@ const _CommandPalette = (props: CommandPaletteProps) => {
   const resolvedTheme = useAppStore((s) => s.resolvedTheme);
   const setThemeMode = useAppStore((s) => s.setThemeMode);
 
+  // ② 组件状态
   const [query, setQuery] = useState('');
+
+  // ③ 网络IO
   const { words, updateTheme } = useCommandPaletteData(open);
 
-  const handleToggleTheme = () => {
-    const next: AppConfig['theme'] = resolvedTheme === 'dark' ? 'light' : 'dark';
-    setThemeMode(next);
-    updateTheme(next);
-    onClose();
-  };
-
-  const go = (path: string) => {
-    navigate(path);
-    onClose();
-  };
-
+  // ④ 数据转换 / 派生
   const entries: PaletteEntry[] = (() => {
     const pages: PaletteEntry[] = [
       {
@@ -99,6 +91,32 @@ const _CommandPalette = (props: CommandPaletteProps) => {
 
   const filtered = filterPaletteEntries(entries, query);
 
+  // ⑤ 逻辑处理函数
+  function handleToggleTheme() {
+    const next: AppConfig['theme'] = resolvedTheme === 'dark' ? 'light' : 'dark';
+    setThemeMode(next);
+    updateTheme(next);
+    onClose();
+  }
+
+  function go(path: string) {
+    navigate(path);
+    onClose();
+  }
+
+  // ⑥ 组件 Effect
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   // 按 group 分组渲染
@@ -110,24 +128,24 @@ const _CommandPalette = (props: CommandPaletteProps) => {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[12vh]">
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:pt-24">
       <button
         type="button"
         aria-label={t`关闭命令面板`}
         onClick={onClose}
-        className="absolute inset-0 bg-black/30"
+        className="absolute inset-0 bg-mask"
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={t`命令面板`}
-        className="relative w-full max-w-lg overflow-hidden rounded-panel border border-border bg-background-elevated shadow-2xl"
+        className="relative w-full max-w-lg overflow-hidden rounded-panel border border-border bg-background-elevated shadow-overlay"
       >
         <div className="border-b border-border p-2">
           <Input
             autoFocus
             allowClear
-            size="middle"
+            size="small"
             placeholder={t`搜索页面、主题或生词…`}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -136,19 +154,19 @@ const _CommandPalette = (props: CommandPaletteProps) => {
             }}
           />
         </div>
-        <div className="max-h-[50vh] overflow-y-auto p-1">
+        <div className="max-h-80 overflow-y-auto p-1">
           {filtered.length === 0 ? (
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t`无匹配结果`} />
           ) : (
             Array.from(groups.entries()).map(([group, items]) => (
               <div key={group} className="mb-1">
-                <div className="px-2 py-1 text-xs font-medium text-foreground-muted">{group}</div>
+                <div className="px-2 py-1 text-xs font-semibold text-foreground-muted">{group}</div>
                 {items.map((entry) => (
                   <button
                     key={entry.key}
                     type="button"
                     onClick={entry.run}
-                    className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm text-foreground hover:bg-background-sunken"
+                    className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm text-foreground hover:bg-background-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <span className="text-foreground-secondary">{entry.icon}</span>
                     <span className="flex-1 truncate">{entry.label}</span>

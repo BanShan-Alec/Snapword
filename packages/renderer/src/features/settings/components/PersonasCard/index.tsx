@@ -82,7 +82,7 @@ const _PersonasCard = (props: PersonasCardProps) => {
         />
       }
       extra={
-        <Button type="primary" size="small" icon={<PlusOutlined />} onClick={openCreateModal}>
+        <Button size="small" icon={<PlusOutlined />} onClick={openCreateModal}>
           {t`新增角色`}
         </Button>
       }
@@ -94,7 +94,7 @@ const _PersonasCard = (props: PersonasCardProps) => {
           {personas.map((persona) => (
             <div
               key={persona.id}
-              className="flex items-start justify-between gap-3 bg-background-sunken p-3 rounded-control border border-border"
+              className="flex items-start justify-between gap-3 bg-background-sunken p-3 rounded-control"
             >
               <div className="flex items-start gap-2.5 flex-1 min-w-0">
                 <Radio
@@ -105,13 +105,13 @@ const _PersonasCard = (props: PersonasCardProps) => {
                 />
                 <div className="flex-1 min-w-0">
                   <Flex align="center" gap={6} wrap="wrap">
-                    <span className="text-sm font-medium text-foreground">{persona.name}</span>
+                    <span className="text-sm font-semibold text-foreground">{persona.name}</span>
                     {persona.isDefault && <StatusTag tone="info">{t`当前默认`}</StatusTag>}
                     {persona.isSystem && <Tag>{t`系统内置`}</Tag>}
                   </Flex>
                   <Typography.Paragraph
                     type="secondary"
-                    className="!mb-0 mt-1 text-xs leading-relaxed"
+                    className="!mb-0 mt-1 max-w-prose text-xs leading-relaxed"
                   >
                     {persona.prompt}
                   </Typography.Paragraph>
@@ -164,11 +164,12 @@ const _PersonasCard = (props: PersonasCardProps) => {
       >
         <div className="flex flex-col gap-3 pt-2 text-xs">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="persona-name-input" className="text-foreground-secondary font-medium">
+            <label htmlFor="persona-name-input" className="text-foreground-secondary font-semibold">
               {t`角色名称（最多 12 字）`}
             </label>
             <Input
               id="persona-name-input"
+              size="small"
               maxLength={12}
               showCount
               value={nameDraft}
@@ -178,7 +179,10 @@ const _PersonasCard = (props: PersonasCardProps) => {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="persona-prompt-input" className="text-foreground-secondary font-medium">
+            <label
+              htmlFor="persona-prompt-input"
+              className="text-foreground-secondary font-semibold"
+            >
               {t`专业背景描述（最多 300 字）`}
             </label>
             <Input.TextArea

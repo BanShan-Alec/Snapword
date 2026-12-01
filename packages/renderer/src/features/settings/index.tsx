@@ -43,7 +43,7 @@ function SettingsFeature() {
 
   // 组件渲染
   return (
-    <div className="flex flex-col gap-4">
+    <div className="max-w-4xl mx-auto flex flex-col gap-6">
       <SettingsCard
         appConfig={appConfig}
         autoLaunchStatus={autoLaunchStatus}

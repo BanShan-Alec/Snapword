@@ -73,15 +73,15 @@ const _TranslationInput = (props: TranslationInputProps) => {
 
         <Space orientation="horizontal" size="small">
           {isLoading ? (
-            <Button danger size="middle" onClick={onAbort}>
+            <Button danger size="small" onClick={onAbort}>
               {t`停止`}
             </Button>
           ) : (
-            <Button type="primary" size="middle" onClick={onTranslate} disabled={!text.trim()}>
+            <Button type="primary" size="small" onClick={onTranslate} disabled={!text.trim()}>
               {t`翻译 (Ctrl+Enter)`}
             </Button>
           )}
-          <Button size="middle" onClick={onClear} disabled={isLoading && !text}>
+          <Button size="small" onClick={onClear} disabled={isLoading && !text}>
             {t`清空`}
           </Button>
         </Space>

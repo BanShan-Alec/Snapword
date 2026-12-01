@@ -27,8 +27,8 @@ AI 在 renderer 写样式与实现界面的执行层单一事实源。**颜色�
 | color            | 文字三档 + 语义四色（§3）                                                                                                                                  | 语义色不做正文前景                                         |
 | margin / padding | Tailwind 4px 阶（主 Bento 区块间距 `14–16px`）                                                                                                             | 组间距 > 组内距                                            |
 | width            | 主窗口自适应容器；卡片固定 `400×280` DIPs                                                                                                                  | 同页不混用两种内容列宽                                     |
-| height           | 控件 28（SM）/ 32；主窗口顶栏 `46–48px` · 底栏 `28px`                                                                                                      | 行内等高由 flex / Bento 栅格承担                           |
-| box-shadow       | 浅色靠轻漫射纸卡投影拉出层次；深色靠表面亮度阶差分层                                                                                                       | 不另写重扩散阴影；卡片 hover 不削弱描边                    |
+| height           | 控件 32（SM）/ 40；主窗口顶栏 `48px` · 底栏 `28px`；卡片顶栏 `32px` · 底栏 `36px`                                                                          | 行内等高由 flex / Bento 栅格承担；同排控件统一 `size` 档位 |
+| box-shadow       | 浅色使用 `--shadow-raised` / `--shadow-overlay` 轻漫射纸卡投影；深色零投影，靠表面亮度阶差分层                                                             | 禁止 `color-mix(text-primary)` 造白光晕；hover 不削弱描边  |
 | border-radius    | `16`（主 Bento / 命令面板）/ `12`（弹出气泡）/ `10`（内嵌控件、语境高亮）/ `6`（小徽标、键帽、代码胶囊）/ `8`（Win11 原生 `400×280` 外框）/ `full`（圆点） | 内层半径 ≤ 外层 − padding；遵循 `16 / 10 / 6` 温润卡片阶梯 |
 | border-width     | 统一 1px                                                                                                                                                   | 更弱的分隔用透明度（`/40`、`/60`）或 `--color-split`       |
 | opacity          | 表面/描边只用 10/20/30/40/60/80                                                                                                                            | 文字不用 alpha 造灰，取三档文字色                          |
@@ -49,7 +49,7 @@ AI 在 renderer 写样式与实现界面的执行层单一事实源。**颜色�
 - 主色实心块上的文字用 `text-on-primary`（antd `colorTextLightSolid`，双主题均保证白字清晰可读），不写 `text-white`。
 - 颜色链路：`--ant-*`（antd cssVar，作用域 `.css-var-app` 必须挂在 `<html>`）→ `--color-*`（项目语义，`index.css` 的 `:root`）→ Tailwind 类。组件只消费最后一层。
 - React 渲染前的窗口画布由原生 `BrowserWindow.backgroundColor` 独家承担（窗口创建链 `resolveNativeTheme` 解析，与 WCO overlay 同源同时点）；renderer 的 `html, body` 恒透明叠于其上，首帧 `data-theme` 由主进程经 URL query 显式传入。React 根必须不透明满幅，否则切换主题后原生底色会从缝隙透出。
-- 语义色（success / warning / danger / primary）**只做图标、圆点、描边、表面**；承载信息的文字用中性色。
+- 语义色（success / warning / danger / primary）**只做图标、圆点、描边、表面**；承载信息的彩色文字必须用 `text-primary-text`（`--ant-color-primary-text`，禁止用 `text-primary` 写小号正文，否则深色仅 2.4–2.8:1）；其余文字用中性色。
 - 语义状态用 `StatusTag`（§7）。antd 的 `Tag color="warning|success|error"` 文字色是基色，浅色下 1.83–3.68:1，禁止承载信息。
 - 代码文字、音标、键帽与数字统计用 `font-mono` + `tabular-nums`。
 
@@ -69,7 +69,7 @@ AI 在 renderer 写样式与实现界面的执行层单一事实源。**颜色�
 ### 4.2 划词翻译卡片（`400×280` 固定视口 · 方案 3 改进版）
 
 - **物理边界**：严格保持 `400 × 280` DIPs 单一固定视口、Win11 原生无边框 DWM 8px 外圆角与系统投影；流式期间零 `card:resize` 重排，自由拖拽无松手回弹。
-- **顶栏与底栏减负**：顶栏压至 **`32px`**（拖拽握把 + 模式胶囊 + Pin / 在主窗口展开 / 关闭 3 个静默图标）；底栏 **`34px`**，常驻动作严格收敛至 ≤ 4 个（`✎ 改词`、`复制`、单词模式 `收藏`、`↗ 展开`）。
+- **顶栏与底栏减负**：顶栏压至 **`32px`**（拖拽握把 + 模式胶囊 + Pin / 在主窗口展开 / 关闭 3 个静默图标）；底栏 **`36px`**（对齐 4px 栅格），常驻动作严格收敛至 ≤ 4 个（`✎ 改词`、`复制`、单词模式 `收藏`、`↗ 展开`）。
 - **取消常驻顶部输入框，改为底部按需改词气泡**：卡片默认不占用顶部空间放编辑框；单词模式直接去掉冗余原文框（原句融进「本句含义」高亮块），句子模式保留单行可折叠原文条。当用户点击底栏 **`✎ 改词`** 时，在卡片靠下位置（底栏上方）向上气泡弹出 `12px` 圆角编辑框（含单行输入与 `↵ 重译` 主按钮，`Enter` 原地重译并收起，`Esc` 或点击气泡外部关闭）。
 - **Detach-to-Pin（拖拽即防误关）**：用户抓着顶栏将卡片拖离原位超过 `6px` 时，自动开启防误关状态并点亮图钉，卡内顶部弹出轻提示「已拖离原位 · 自动 Pin 防误关」；点击外部不再误关（切换应用仍关闭）。
 - **长文溢出与边界态**：正文视口超出 `208px` 时内部平滑滚动，底部自动出现 `24px` 渐变淡出遮罩并把底栏 `↗ 展开` 提升为主色按钮；长文分段保留卡内 30% 确认遮罩；所有错误态必须提供 `复制原文` 兜底。
@@ -140,7 +140,7 @@ function DeviceList({ items }: { items: Item[] }) {
 
 ### 卡片：`AppCard` / Bento 容器
 
-- 主窗口业务区块优先采用 `16px` 圆角强纸感 Bento 容器（`bg-background-container` / `bg-background-elevated` + `border-border`），浅色下配合轻漫射投影，深色下靠表面亮度阶差分层；不再嵌套多层大卡片。
+- 主窗口业务区块优先采用 `16px` 圆角强纸感 Bento 容器（`bg-background-container` / `bg-background-elevated` + `border-border`），浅色下配合 `--shadow-raised` / `--shadow-overlay` 轻漫射投影，深色下零投影、hover 仅通过高亮描边/表面亮度阶差分层；不再嵌套多层大卡片。
 - 卡片只有一个内容块时，给它 `flex-1`（body 已是 flex column），避免行内等高留下空白。
 - 卡内凹槽用 `bg-background-sunken`；浮起气泡与命令面板用 `bg-background-elevated`。
 
@@ -160,7 +160,7 @@ function DeviceList({ items }: { items: Item[] }) {
 
 ### 表单行
 
-- 标签 12px `text-foreground-secondary`；控件高度 28（small）或 32；行内 `gap-1.5`。
+- 标签 12px `text-foreground-secondary`；主窗口控件高度 32（small）或 40（middle），划词卡片紧凑动作按钮 28（`h-7`）；行内 `gap-1.5`。
 - 开关/下拉与说明同排时，说明用 12px secondary，不抢标签权重。
 
 ### 诊断输出

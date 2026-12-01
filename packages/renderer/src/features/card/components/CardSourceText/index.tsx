@@ -1,4 +1,6 @@
 import { CheckOutlined, CopyOutlined, SoundOutlined } from '@ant-design/icons';
+import { t } from '@lingui/core/macro';
+import { useLingui } from '@lingui/react';
 import { Button, Tooltip } from 'antd';
 import type React from 'react';
 import { useState } from 'react';
@@ -8,6 +10,7 @@ export interface CardSourceTextProps {
 }
 
 export const CardSourceText: React.FC<CardSourceTextProps> = ({ text }) => {
+  useLingui();
   const [isExpanded, setIsExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -45,7 +48,7 @@ export const CardSourceText: React.FC<CardSourceTextProps> = ({ text }) => {
   };
 
   return (
-    <div className="mx-3 mt-2.5 rounded-lg border border-border bg-background-sunken p-2.5 text-xs text-foreground">
+    <div className="mx-3 mt-2.5 rounded-control border border-border/60 bg-background-sunken p-2.5 text-xs text-foreground">
       <div
         className={`whitespace-pre-wrap font-sans leading-relaxed select-text ${
           !isExpanded && needsExpand ? 'line-clamp-1' : ''
@@ -55,27 +58,27 @@ export const CardSourceText: React.FC<CardSourceTextProps> = ({ text }) => {
       </div>
 
       <div className="mt-2 flex items-center justify-between border-t border-border/50 pt-1.5 text-xs">
-        <div className="flex items-center gap-1.5">
-          <Tooltip title={isPlaying ? '停止朗读' : '朗读原文'}>
+        <div className="flex items-center gap-1">
+          <Tooltip title={isPlaying ? t`停止朗读` : t`朗读原文`}>
             <Button
               type="text"
               size="small"
               icon={<SoundOutlined className={isPlaying ? 'text-primary' : ''} />}
               onClick={handleSpeak}
-              className="h-6 px-1.5 text-xs"
+              className="h-7 px-1.5 text-xs"
             >
-              朗读
+              {t`朗读`}
             </Button>
           </Tooltip>
-          <Tooltip title={copied ? '已复制' : '复制原文'}>
+          <Tooltip title={copied ? t`已复制` : t`复制原文`}>
             <Button
               type="text"
               size="small"
               icon={copied ? <CheckOutlined className="text-success" /> : <CopyOutlined />}
               onClick={handleCopy}
-              className="h-6 px-1.5 text-xs"
+              className="h-7 px-1.5 text-xs"
             >
-              {copied ? '已复制' : '复制'}
+              {copied ? t`已复制` : t`复制`}
             </Button>
           </Tooltip>
         </div>
@@ -85,9 +88,9 @@ export const CardSourceText: React.FC<CardSourceTextProps> = ({ text }) => {
             type="link"
             size="small"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="h-6 p-0 text-xs"
+            className="h-7 p-0 text-xs"
           >
-            {isExpanded ? '折叠内容' : '显示全部'}
+            {isExpanded ? t`折叠内容` : t`显示全部`}
           </Button>
         )}
       </div>

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro';
+import { useLingui } from '@lingui/react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { CardBottomBar } from './components/CardBottomBar';
@@ -16,6 +18,7 @@ function shouldShowBottomFade(el: HTMLElement): boolean {
 }
 
 export const CardFeature: React.FC = () => {
+  useLingui();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const scrollContentRef = useRef<HTMLDivElement>(null);
   const [showBottomFade, setShowBottomFade] = useState(false);
@@ -93,8 +96,8 @@ export const CardFeature: React.FC = () => {
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-background-container text-foreground select-none transition-colors duration-150">
       {autoPinNotice && (
-        <div className="pointer-events-none absolute inset-x-2 top-1 z-40 rounded-lg border border-border bg-background-elevated/95 px-2.5 py-1.5 text-center text-xs text-foreground-secondary shadow-md">
-          已拖离原位 · 自动 Pin 防误关
+        <div className="pointer-events-none absolute inset-x-2 top-1 z-40 rounded-control border border-border bg-background-elevated/95 px-2.5 py-1.5 text-center text-xs text-foreground-secondary shadow-overlay">
+          {t`已拖离原位 · 自动 Pin 防误关`}
         </div>
       )}
       <CardHeader

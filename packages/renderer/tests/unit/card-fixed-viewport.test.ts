@@ -4,6 +4,19 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@lingui/core/macro', () => {
+  const t = (strings: TemplateStringsArray, ...values: unknown[]) =>
+    strings.reduce(
+      (acc, chunk, index) => acc + chunk + (index < values.length ? String(values[index]) : ''),
+      '',
+    );
+  return { t };
+});
+
+vi.mock('@lingui/react', () => ({
+  useLingui: () => ({}),
+}));
+
 const capturedButtons = vi.hoisted(() => [] as Array<{ children?: unknown; onClick?: () => void }>);
 
 const hookState = vi.hoisted(() => ({
@@ -102,6 +115,10 @@ describe('Card Fixed Viewport UI Seam (400x280 / ADR-0006)', () => {
 
     expect(html).toContain('w-screen');
     expect(html).toContain('h-screen');
+    expect(html).toContain('h-8');
+    expect(html).toContain('h-9');
+    expect(html).not.toContain('h-[32px]');
+    expect(html).not.toContain('h-[34px]');
     expect(html).not.toContain('w-[452px]');
     expect(html).not.toContain('w-[420px]');
     expect(html).not.toContain('floating-card-shadow');

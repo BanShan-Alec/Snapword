@@ -25,7 +25,7 @@ const _CardTitle = (props: CardTitleProps) => {
   return (
     <div className="flex items-center gap-2.5 min-w-0">
       {icon && (
-        <div className="w-7 h-7 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0 text-base">
+        <div className="w-7 h-7 rounded-chip bg-primary/10 text-primary flex items-center justify-center shrink-0 text-base">
           {icon}
         </div>
       )}

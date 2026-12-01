@@ -35,19 +35,21 @@ export const VocabularyFeature: React.FC = () => {
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-[2fr_3fr] gap-4 items-start">
+      <div className="h-full min-h-0 grid grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[2fr_3fr] gap-4">
         {/* 左栏：工具栏 + 紧凑列表 */}
         <AppCard
+          className="h-full min-h-0"
           title={t`生词本`}
           extra={
-            <div className="flex items-center gap-2 text-xs text-foreground-secondary">
+            <div className="flex items-center gap-2 text-xs text-foreground-secondary tabular-nums">
               <span>
-                {t`已收藏`} <strong className="text-primary font-semibold">{total}</strong> {t`词`}
+                {t`已收藏`} <strong className="text-primary-text font-semibold">{total}</strong>{' '}
+                {t`词`}
               </span>
             </div>
           }
         >
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-1 min-h-0 flex-col gap-3">
             <VocabularyToolbar
               total={total}
               search={search}
@@ -71,8 +73,10 @@ export const VocabularyFeature: React.FC = () => {
         </AppCard>
 
         {/* 右栏：详情 */}
-        <AppCard title={t`详情`}>
-          <VocabularyDetail word={selectedWord} onDeleteWord={handleDeleteWord} />
+        <AppCard title={t`详情`} className="h-full min-h-0">
+          <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+            <VocabularyDetail word={selectedWord} onDeleteWord={handleDeleteWord} />
+          </div>
         </AppCard>
       </div>
 

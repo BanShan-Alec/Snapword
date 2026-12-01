@@ -52,6 +52,8 @@ const _App = () => {
     }
   };
 
+  const isSplitScrollRoute = location === '/history' || location === '/vocabulary';
+
   return (
     <div className="h-screen flex flex-col bg-background text-foreground selection:bg-primary/20">
       {/* App Header & Navigation */}
@@ -60,9 +62,17 @@ const _App = () => {
 
       {/* Main Content Area */}
       <main className="relative flex-1 min-h-0 w-full overflow-hidden">
-        <div className="h-full w-full overflow-y-auto stable-scrollbar">
-          <div className="max-w-7xl mx-auto p-6">{renderContent()}</div>
-        </div>
+        {isSplitScrollRoute ? (
+          <div className="h-full w-full overflow-hidden flex flex-col">
+            <div className="max-w-7xl w-full flex-1 min-h-0 mx-auto p-6 flex flex-col">
+              {renderContent()}
+            </div>
+          </div>
+        ) : (
+          <div className="h-full w-full overflow-y-auto stable-scrollbar">
+            <div className="max-w-7xl mx-auto p-6">{renderContent()}</div>
+          </div>
+        )}
       </main>
 
       {/* 底部快捷键提示条 */}

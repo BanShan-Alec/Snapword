@@ -9,6 +9,11 @@ const tokensCss = readFileSync(
   'utf8',
 );
 
+const indexCss = readFileSync(
+  fileURLToPath(new URL('../../src/styles/index.css', import.meta.url)),
+  'utf8',
+);
+
 /** tokens.css 里按出现顺序取 --window-* 值：第一段 :root 为浅色，第二段 [data-theme="dark"] 为深色 */
 function windowVar(name: '--window-bg' | '--window-fg', mode: 'light' | 'dark'): string {
   const matches = [...tokensCss.matchAll(new RegExp(`${name}:\\s*([^;]+);`, 'g'))].map((m) =>
@@ -44,5 +49,15 @@ describe('paseo 主题链（temp5 机制 + paseo token/behavior 注入）', () =
     expect(tokensCss.match(/--color-scrollbar-thumb:/g)?.length).toBe(2);
     expect(tokensCss.match(/--color-scrollbar-thumb-hover:/g)?.length).toBe(2);
     expect(tokensCss.match(/--color-scrollbar-thumb-active:/g)?.length).toBe(2);
+  });
+
+  it('index.css 映射 primary-text、遮罩、分隔线与投影令牌，且禁止暗色白光晕混色', () => {
+    expect(indexCss).toContain('--color-primary-text: var(--ant-color-primary-text);');
+    expect(indexCss).toContain('--color-bg-mask: var(--ant-color-bg-mask);');
+    expect(indexCss).toContain('--color-split: var(--ant-color-split);');
+    expect(indexCss).toContain('--color-border-secondary: var(--ant-color-border-secondary);');
+    expect(indexCss).toContain('--shadow-raised: var(--ant-box-shadow-tertiary);');
+    expect(indexCss).toContain('--shadow-overlay: var(--ant-box-shadow-secondary);');
+    expect(indexCss).not.toMatch(/color-mix\([^)]*--color-text-primary/);
   });
 });

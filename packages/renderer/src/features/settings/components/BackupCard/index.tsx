@@ -113,18 +113,17 @@ const _BackupCard = (props: BackupCardProps) => {
         />
       }
     >
-      <div className="flex flex-col gap-4 text-xs">
+      <div className="flex flex-col gap-3 text-xs">
         {/* 导出备份区块 */}
-        <div className="flex flex-col gap-3 bg-background-sunken p-3 rounded-control border border-border">
+        <div className="flex flex-col gap-3 bg-background-sunken p-3 rounded-control">
           <Flex justify="space-between" align="center" wrap="wrap" gap={8}>
             <div>
-              <span className="text-sm font-medium text-foreground block">{t`导出迁移备份包`}</span>
-              <span className="text-xs text-foreground-secondary">
+              <span className="text-sm font-semibold text-foreground block">{t`导出迁移备份包`}</span>
+              <span className="max-w-prose text-xs text-foreground-secondary block">
                 {t`生成单文件 JSON 快照，默认不含 API Key 与 Base URL`}
               </span>
             </div>
             <Button
-              type="primary"
               size="small"
               icon={<CloudDownloadOutlined />}
               disabled={!canExport}
@@ -168,10 +167,10 @@ const _BackupCard = (props: BackupCardProps) => {
         </div>
 
         {/* 导入迁移区块 */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-background-sunken p-3 rounded-control border border-border">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-background-sunken p-3 rounded-control">
           <div className="flex-1 min-w-0">
-            <span className="text-sm font-medium text-foreground block">{t`导入备份迁移包`}</span>
-            <span className="text-xs text-foreground-secondary">
+            <span className="text-sm font-semibold text-foreground block">{t`导入备份迁移包`}</span>
+            <span className="max-w-prose text-xs text-foreground-secondary block">
               {t`支持智能合并（默认）与完整覆盖；导入前自动备份当前数据库与配置，失败自动回滚`}
             </span>
           </div>
@@ -237,7 +236,7 @@ const _BackupCard = (props: BackupCardProps) => {
             </div>
 
             {preview.hasEncryptedCredentials && (
-              <div className="flex flex-col gap-2 bg-background-sunken p-2.5 rounded-control border border-border">
+              <div className="flex flex-col gap-2 bg-background-sunken p-2.5 rounded-control">
                 <Checkbox
                   checked={skipCredentials}
                   onChange={(e) => setSkipCredentials(e.target.checked)}

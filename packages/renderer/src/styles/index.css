@@ -29,12 +29,18 @@
     --color-text-muted: var(--ant-color-text-tertiary);
     --color-text-on-primary: var(--ant-color-text-light-solid);
     --color-border: var(--ant-color-border);
+    --color-border-secondary: var(--ant-color-border-secondary);
+    --color-split: var(--ant-color-split);
+    --color-bg-mask: var(--ant-color-bg-mask);
     --color-primary: var(--ant-color-primary);
     --color-primary-hover: var(--ant-color-primary-hover);
     --color-primary-light: var(--ant-color-primary-bg);
+    --color-primary-text: var(--ant-color-primary-text);
     --color-success: var(--ant-color-success);
     --color-warning: var(--ant-color-warning);
     --color-danger: var(--ant-color-error);
+    --shadow-raised: var(--ant-box-shadow-tertiary);
+    --shadow-overlay: var(--ant-box-shadow-secondary);
   }
 }
 
@@ -55,10 +61,16 @@
   --color-primary: var(--color-primary);
   --color-primary-hover: var(--color-primary-hover);
   --color-primary-light: var(--color-primary-light);
+  --color-primary-text: var(--color-primary-text);
   --color-border: var(--color-border);
+  --color-border-secondary: var(--color-border-secondary);
+  --color-split: var(--color-split);
+  --color-mask: var(--color-bg-mask);
   --color-success: var(--color-success);
   --color-warning: var(--color-warning);
   --color-danger: var(--color-danger);
+  --shadow-raised: var(--shadow-raised);
+  --shadow-overlay: var(--shadow-overlay);
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: "Fira Code", "Cascadia Code", "JetBrains Mono", Consolas, monospace;
   /* Bento 强卡片圆角阶梯（DESIGN.md §2：16 / 10 / 6，气泡 12，原生 8） */
@@ -70,21 +82,27 @@
 }
 
 @layer components {
-  /* 项目卡片：Bento 16px 强圆角 + 轻漫射纸感投影；描边与底色交给 antd 默认令牌 */
+  /* 项目卡片：Bento 16px 强圆角 + 浅色轻漫射纸感投影（深色靠表面亮度阶差，不用投影/白光晕） */
   .app-card {
     background: var(--color-bg-container);
-    border-radius: 16px;
-    box-shadow:
-      0 1px 2px 0 rgba(0, 0, 0, 0.03),
-      0 1px 6px -1px rgba(0, 0, 0, 0.02),
-      0 2px 4px 0 rgba(0, 0, 0, 0.02);
-    transition: box-shadow 200ms ease;
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-raised);
+    transition:
+      box-shadow 160ms ease,
+      border-color 160ms ease;
   }
 
   .app-card-hover:hover {
-    box-shadow:
-      0 4px 8px -2px color-mix(in srgb, var(--color-text-primary) 12%, transparent),
-      0 8px 16px -4px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  :root[data-theme="dark"] .app-card,
+  :root[data-theme="dark"] .app-card-hover:hover {
+    box-shadow: none;
+  }
+
+  :root[data-theme="dark"] .app-card-hover:hover {
+    border-color: var(--ant-color-fill);
   }
 
   .usb-scroll-fade {

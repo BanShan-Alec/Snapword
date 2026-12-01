@@ -9,21 +9,21 @@ import { memo } from 'react';
 const _HintBar = () => {
   useLingui();
   return (
-    <footer className="flex h-7 shrink-0 items-center gap-4 border-t border-border bg-background-container px-4 text-xs text-foreground-muted select-none">
+    <footer className="flex h-7 shrink-0 items-center gap-4 border-t border-border/60 bg-background-sunken px-4 text-xs text-foreground-muted select-none">
       <span className="flex items-center gap-1.5">
-        <kbd className="rounded-chip border border-border bg-background-sunken px-1 font-mono">
+        <kbd className="rounded-chip border border-border bg-background-container px-1 font-mono">
           Ctrl K
         </kbd>
         {t`命令面板`}
       </span>
       <span className="flex items-center gap-1.5">
-        <kbd className="rounded-chip border border-border bg-background-sunken px-1 font-mono">
+        <kbd className="rounded-chip border border-border bg-background-container px-1 font-mono">
           Ctrl ↵
         </kbd>
         {t`立即翻译`}
       </span>
       <span className="flex items-center gap-1.5">
-        <kbd className="rounded-chip border border-border bg-background-sunken px-1 font-mono">
+        <kbd className="rounded-chip border border-border bg-background-container px-1 font-mono">
           Alt W
         </kbd>
         {t`全局划词`}

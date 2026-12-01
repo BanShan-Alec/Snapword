@@ -11,7 +11,6 @@ import {
   App,
   Badge,
   Button,
-  Card,
   Divider,
   Empty,
   Flex,
@@ -91,11 +90,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
   }
 
   if (isLoading && !hasContent) {
-    return (
-      <Card size="small" className="bg-background-container">
-        <Skeleton active paragraph={{ rows: 3 }} />
-      </Card>
-    );
+    return <Skeleton active paragraph={{ rows: 3 }} />;
   }
 
   if (!hasContent && !isLoading) {
@@ -126,9 +121,9 @@ const _TranslationResult = (props: TranslationResultProps) => {
     }
 
     return (
-      <Card size="small" className="bg-background-container border-border">
+      <div className="flex flex-col gap-3">
         {/* 词头与音标 */}
-        <Flex justify="space-between" align="center" className="mb-2">
+        <Flex justify="space-between" align="center" wrap="wrap" gap={8}>
           <Space align="baseline" size="middle">
             <Typography.Title level={4} className="!mb-0 font-bold">
               {wordResult.word}
@@ -145,7 +140,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
             )}
           </Space>
 
-          <Space size="small">
+          <Space size="small" wrap>
             {wordResult.source === 'local_dict' ? (
               <StatusTag tone={wordResult.offline_context ? 'info' : 'success'}>
                 {lookupPhase === 'local_ready'
@@ -185,25 +180,25 @@ const _TranslationResult = (props: TranslationResultProps) => {
 
         {/* 语境释义（支持两阶段占位与离线降级态） */}
         {lookupPhase === 'local_ready' ? (
-          <div className="bg-primary/5 border border-primary/20 rounded-control p-2.5 mb-3">
-            <div className="h-4 w-2/3 rounded bg-background-sunken opacity-70 mb-1" />
-            <Typography.Text type="secondary" className="text-xs">
-              {t`正在结合语境分析…`}
-            </Typography.Text>
+          <div className="bg-primary-light border-l-4 border-primary rounded-control p-2.5">
+            <div className="h-4 w-2/3 rounded-chip bg-primary/20 mb-1" />
+            <span className="text-xs text-foreground-secondary">{t`正在结合语境分析…`}</span>
           </div>
         ) : wordResult.offline_context ? (
-          <div className="bg-background-sunken border border-border rounded-control p-2.5 mb-3">
-            <Typography.Text type="secondary" className="text-xs">
+          <div className="bg-background-sunken rounded-control p-2.5">
+            <span className="text-xs text-foreground-secondary">
               {t`离线词典 · 语境理解暂不可用`}
-            </Typography.Text>
+            </span>
           </div>
         ) : (
           wordResult.context_sense && (
-            <div className="bg-primary/5 border border-primary/20 rounded-control p-2.5 mb-3">
-              <Space align="center" size="small" className="mb-1">
+            <div className="bg-primary-light border-l-4 border-primary rounded-control p-2.5">
+              <Space align="baseline" size="small" className="mb-1">
                 <Badge status="processing" color="var(--color-primary)" />
-                <span className="text-xs font-semibold text-primary">{t`语境释义`}:</span>
-                <span className="text-sm font-medium">{wordResult.context_sense}</span>
+                <span className="text-xs font-semibold text-primary-text">{t`语境释义`}:</span>
+                <span className="text-sm font-semibold text-foreground">
+                  {wordResult.context_sense}
+                </span>
               </Space>
               {wordResult.context_snippet && (
                 <Typography.Paragraph
@@ -218,27 +213,27 @@ const _TranslationResult = (props: TranslationResultProps) => {
           )
         )}
 
-        <Divider className="my-2" />
+        <Divider className="my-1" />
 
         {/* 常见义项列表 */}
-        <Typography.Text strong className="text-xs text-foreground-secondary mb-2 block">
-          {t`常用词典义项`}:
-        </Typography.Text>
+        <div className="flex flex-col gap-2">
+          <Typography.Text strong className="text-xs text-foreground-secondary block">
+            {t`常用词典义项`}:
+          </Typography.Text>
 
-        <div className="flex flex-col gap-2.5">
           {orderedSenses.map((sense) => (
             <div
               key={`${sense.pos}-${sense.originalIndex}`}
               className={
                 sense.isMatched
-                  ? 'text-sm rounded-control p-1.5 bg-primary/5 border border-primary/30'
+                  ? 'text-sm rounded-control p-2 bg-primary-light border border-primary/30'
                   : 'text-sm'
               }
             >
               <Space align="start" size="small">
-                <Tag className="font-mono text-xs font-medium">{sense.pos}</Tag>
+                <Tag className="font-mono text-xs">{sense.pos}</Tag>
                 <div className="flex-1">
-                  <div className="font-medium text-foreground flex items-center gap-2">
+                  <div className="text-foreground flex items-baseline gap-2">
                     <span>{sense.def}</span>
                     {sense.isMatched && <StatusTag tone="info">{t`语境命中`}</StatusTag>}
                   </div>
@@ -252,15 +247,15 @@ const _TranslationResult = (props: TranslationResultProps) => {
             </div>
           ))}
         </div>
-      </Card>
+      </div>
     );
   }
 
   // 句子模式流式展示
   return (
-    <Card size="small" className="bg-background-container border-border">
-      <Flex justify="space-between" align="center" className="mb-2">
-        <Space size="small">
+    <div className="flex flex-col gap-3">
+      <Flex justify="space-between" align="center" wrap="wrap" gap={8}>
+        <Space size="small" wrap>
           <Typography.Text strong className="text-xs text-foreground-secondary">
             {t`译文结果`}
           </Typography.Text>
@@ -294,13 +289,13 @@ const _TranslationResult = (props: TranslationResultProps) => {
         </Space>
       </Flex>
 
-      <div className="min-h-24 p-3 bg-background rounded border border-border/50 text-sm leading-relaxed whitespace-pre-wrap select-text font-sans">
+      <div className="min-h-24 max-w-prose p-3 bg-background-sunken rounded-control border border-border/50 text-sm leading-relaxed whitespace-pre-wrap select-text font-sans">
         {streamingText}
         {isLoading && (
           <span className="inline-block w-2 h-4 ml-0.5 bg-primary animate-pulse align-middle" />
         )}
       </div>
-    </Card>
+    </div>
   );
 };
 

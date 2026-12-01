@@ -79,9 +79,7 @@ function TranslationFeature() {
           />
         </AppCard>
 
-        <AppCard>
-          <RecentTranslations onSelect={handleReplay} />
-        </AppCard>
+        <RecentTranslations onSelect={handleReplay} />
       </div>
 
       {/* 右栏：全高结果舞台 */}

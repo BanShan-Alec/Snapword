@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro';
+import { useLingui } from '@lingui/react';
 import { Button, Input, type InputRef, Tooltip } from 'antd';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -18,6 +20,7 @@ export const CardEditBubble: React.FC<CardEditBubbleProps> = ({
   onClose,
   onSubmit,
 }) => {
+  useLingui();
   const [value, setValue] = useState(initialValue);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<InputRef>(null);
@@ -57,24 +60,24 @@ export const CardEditBubble: React.FC<CardEditBubbleProps> = ({
   return (
     <div
       ref={containerRef}
-      className="absolute bottom-full left-2 right-2 z-50 mb-1.5 rounded-xl border border-border bg-background-elevated p-2 shadow-lg"
+      className="absolute bottom-full left-2 right-2 z-50 mb-1.5 rounded-panel border border-border bg-background-elevated p-2 shadow-overlay"
       role="dialog"
-      aria-label="改词"
+      aria-label={t`改词`}
     >
       <div className="flex items-center gap-2">
         <Input
           ref={inputRef}
           size="small"
           value={value}
-          placeholder="改词 / 改句，回车重新翻译"
+          placeholder={t`改词 / 改句，回车重新翻译`}
           onChange={(event) => setValue(event.target.value)}
           onPressEnter={submit}
           className="flex-1 text-xs"
-          aria-label="改词输入框"
+          aria-label={t`改词输入框`}
         />
-        <Tooltip title="回车重新翻译">
+        <Tooltip title={t`回车重新翻译`}>
           <Button type="primary" size="small" onClick={submit} className="text-xs">
-            重译
+            {t`重译`}
           </Button>
         </Tooltip>
       </div>

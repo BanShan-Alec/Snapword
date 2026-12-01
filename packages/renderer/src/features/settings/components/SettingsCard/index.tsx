@@ -20,9 +20,8 @@ import { callIpc } from '@/lib/ipc';
 
 // 私有常量
 const TOGGLE_ROW_CLASS =
-  'settings-toggle-row flex flex-wrap items-center justify-between gap-y-2 bg-background-sunken p-3 rounded-control border border-border';
-const FIELD_BOX_CLASS =
-  'flex flex-col gap-1.5 bg-background-sunken p-3 rounded-control border border-border';
+  'settings-toggle-row flex flex-wrap items-center justify-between gap-y-2 bg-background-sunken p-3 rounded-control';
+const FIELD_BOX_CLASS = 'flex flex-col gap-1.5 bg-background-sunken p-3 rounded-control';
 
 // 可抽离的逻辑处理函数/组件
 
@@ -67,11 +66,12 @@ const HotkeyWhitelistGroup = (props: {
     <AppCard title={<CardTitle icon={<FireOutlined />} title={t`热键与白名单`} />}>
       <div className="flex flex-col gap-3 text-xs">
         <div className={FIELD_BOX_CLASS}>
-          <label htmlFor="hotkey-input" className="text-foreground-secondary font-medium">
+          <label htmlFor="hotkey-input" className="text-foreground-secondary font-semibold">
             {t`全局划词热键`}
           </label>
           <Input
             id="hotkey-input"
+            size="small"
             readOnly
             value={recording ? t`请按下新的快捷键…` : hotkey}
             onKeyDown={handleKeyDown}
@@ -79,11 +79,11 @@ const HotkeyWhitelistGroup = (props: {
             onBlur={() => setRecording(false)}
             placeholder={t`点击后按下组合键`}
           />
-          <span className="text-foreground-muted">
+          <span className="max-w-prose text-foreground-muted">
             {t`点击输入框后按下新的组合键（需含 Ctrl/Alt/Shift 之一），保存后即时生效`}
           </span>
         </div>
-        <div className="flex items-start gap-2 rounded-control border border-dashed border-border p-2 text-foreground-secondary">
+        <div className="flex items-start gap-2 max-w-prose rounded-control border border-dashed border-border/60 p-2.5 text-foreground-secondary">
           <InfoCircleOutlined className="mt-0.5 shrink-0 text-foreground-muted" />
           <span>{t`白名单过滤已暂时解除（当前所有程序均可划词）；可配置白名单待后续版本恢复。`}</span>
         </div>
@@ -170,24 +170,26 @@ const _SettingsCard = (props: SettingsCardProps) => {
         <>
           {/* 分组 1：外观与语言 */}
           <AppCard title={<CardTitle icon={<SkinOutlined />} title={t`外观与语言`} />}>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className={FIELD_BOX_CLASS}>
-                <label htmlFor="theme-select" className="text-foreground-secondary font-medium">
+                <label htmlFor="theme-select" className="text-foreground-secondary font-semibold">
                   {t`外观主题 (Theme)`}
                 </label>
                 <Select
                   id="theme-select"
+                  size="small"
                   value={appConfig.theme}
                   options={themeOptions}
                   onChange={(value) => onUpdate({ theme: value as AppConfig['theme'] })}
                 />
               </div>
               <div className={FIELD_BOX_CLASS}>
-                <label htmlFor="lang-select" className="text-foreground-secondary font-medium">
+                <label htmlFor="lang-select" className="text-foreground-secondary font-semibold">
                   {t`界面语言 (Language)`}
                 </label>
                 <Select
                   id="lang-select"
+                  size="small"
                   value={appConfig.language}
                   options={languageOptions}
                   onChange={(value) => onUpdate({ language: value as AppConfig['language'] })}
@@ -222,11 +224,11 @@ const _SettingsCard = (props: SettingsCardProps) => {
               </div>
             }
           >
-            <div className="flex flex-col gap-3 text-xs">
+            <div className="flex flex-col gap-2.5 text-xs">
               <div className={TOGGLE_ROW_CLASS}>
                 <label htmlFor="dot-logo-switch" className="cursor-pointer select-none flex-1 pr-3">
-                  <span className="text-foreground font-medium block">{t`圆点内显示 Logo`}</span>
-                  <span className="text-xs text-foreground-secondary block mt-0.5">
+                  <span className="text-foreground font-semibold block">{t`圆点内显示 Logo`}</span>
+                  <span className="max-w-prose text-xs text-foreground-secondary block mt-0.5">
                     {t`在圆点中心叠放极简微标，更易辨认`}
                   </span>
                 </label>
@@ -241,8 +243,8 @@ const _SettingsCard = (props: SettingsCardProps) => {
                   htmlFor="dot-invert-switch"
                   className="cursor-pointer select-none flex-1 pr-3"
                 >
-                  <span className="text-foreground font-medium block">{t`圆点反色模式`}</span>
-                  <span className="text-xs text-foreground-secondary block mt-0.5">
+                  <span className="text-foreground font-semibold block">{t`圆点反色模式`}</span>
+                  <span className="max-w-prose text-xs text-foreground-secondary block mt-0.5">
                     {t`高对比容器底与品牌色描边，适合接近品牌色的背景`}
                   </span>
                 </label>
@@ -257,19 +259,20 @@ const _SettingsCard = (props: SettingsCardProps) => {
               <div className={FIELD_BOX_CLASS}>
                 <label
                   htmlFor="word-lookup-mode-select"
-                  className="text-foreground-secondary font-medium"
+                  className="text-foreground-secondary font-semibold"
                 >
                   {t`单词查词链路 (Word Lookup)`}
                 </label>
                 <Select
                   id="word-lookup-mode-select"
+                  size="small"
                   value={appConfig.wordLookupMode}
                   options={wordLookupModeOptions}
                   onChange={(value) =>
                     onUpdate({ wordLookupMode: value as AppConfig['wordLookupMode'] })
                   }
                 />
-                <span className="text-xs text-foreground-secondary">
+                <span className="max-w-prose text-xs text-foreground-secondary">
                   {appConfig.wordLookupMode === 'two-phase'
                     ? t`本地词典 0ms 秒开音标与释义，决策模型异步补全语境义（未收录词自动回退至大模型）`
                     : t`沿用原有纯大模型端到端链路（word-v1），完整生成音标、语境义与英文例句`}
@@ -283,11 +286,11 @@ const _SettingsCard = (props: SettingsCardProps) => {
 
           {/* 分组 3：托盘与窗口 */}
           <AppCard title={<CardTitle icon={<WindowsOutlined />} title={t`托盘与窗口`} />}>
-            <div className="flex flex-col gap-3 text-xs">
+            <div className="flex flex-col gap-2.5 text-xs">
               <div className={TOGGLE_ROW_CLASS}>
                 <label htmlFor="tray-switch" className="cursor-pointer select-none flex-1 pr-3">
-                  <span className="text-foreground font-medium block">{t`关闭后保留在托盘`}</span>
-                  <span className="text-xs text-foreground-secondary block mt-0.5">
+                  <span className="text-foreground font-semibold block">{t`关闭后保留在托盘`}</span>
+                  <span className="max-w-prose text-xs text-foreground-secondary block mt-0.5">
                     {t`点击托盘图标可重新打开`}
                   </span>
                 </label>
@@ -308,7 +311,7 @@ const _SettingsCard = (props: SettingsCardProps) => {
                   htmlFor="open-at-login-switch"
                   className={`select-none flex-1 pr-3 ${isAutoLaunchSupported ? 'cursor-pointer' : 'cursor-not-allowed'}`}
                 >
-                  <span className="text-foreground font-medium flex items-center gap-1.5">
+                  <span className="text-foreground font-semibold flex items-center gap-1.5">
                     <span>{t`开机自动启动`}</span>
                     {isAutoLaunchSupported &&
                     appConfig.autoLaunch &&
@@ -318,7 +321,7 @@ const _SettingsCard = (props: SettingsCardProps) => {
                       </Tooltip>
                     ) : null}
                   </span>
-                  <span className="text-xs text-foreground-secondary block mt-0.5">
+                  <span className="max-w-prose text-xs text-foreground-secondary block mt-0.5">
                     {autoLaunchHint}
                   </span>
                 </label>
@@ -338,14 +341,13 @@ const _SettingsCard = (props: SettingsCardProps) => {
             <div className="text-xs">
               <div className={TOGGLE_ROW_CLASS}>
                 <div className="flex-1 pr-3">
-                  <span className="text-foreground font-medium block">{t`软件更新 (Updater)`}</span>
-                  <span className="text-xs text-foreground-secondary block mt-0.5">
+                  <span className="text-foreground font-semibold block">{t`软件更新 (Updater)`}</span>
+                  <span className="max-w-prose text-xs text-foreground-secondary block mt-0.5">
                     {t`检查最新版本与下载安装`}
                   </span>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2">
                   <Button
-                    type="primary"
                     size="small"
                     onClick={() => {
                       // 检查动作内聚在 updater 窗口（开窗即查），此处只负责唤起窗口

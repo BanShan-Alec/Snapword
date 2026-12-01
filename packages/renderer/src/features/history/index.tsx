@@ -15,11 +15,12 @@ import {
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Button, Empty, Input, Popconfirm, Radio, Tag, Tooltip } from 'antd';
+import { Button, Empty, Input, Popconfirm, Radio, Tooltip } from 'antd';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { AppCard } from '@/components/ui/AppCard';
+import { StatusTag } from '@/components/ui/StatusTag';
 import { useAppStore } from '@/stores/useAppStore';
 import { useHistory } from './hooks/useHistory';
 
@@ -141,32 +142,34 @@ export const HistoryFeature: React.FC = () => {
     favoriteWords.has(selectedItem.text.trim().toLowerCase());
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[2fr_3fr] gap-4 items-start">
+    <div className="h-full min-h-0 grid grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[2fr_3fr] gap-4">
       {/* 左栏：搜索 / 筛选 + 紧凑列表 */}
       <AppCard
+        className="h-full min-h-0"
         title={t`翻译历史`}
         extra={
-          <span className="text-xs text-foreground-secondary">
-            {t`共`} <strong className="text-primary font-semibold">{rawCount}</strong> {t`/ 20 条`}
+          <span className="text-xs text-foreground-secondary tabular-nums">
+            {t`共`} <strong className="text-primary-text font-semibold">{rawCount}</strong>{' '}
+            {t`/ 20 条`}
           </span>
         }
       >
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-1 min-h-0 flex-col gap-3">
           {/* 安静单行提示：仅存内存 */}
-          <div className="flex items-center gap-1.5 text-xs text-foreground-secondary">
+          <div className="shrink-0 flex items-center gap-1.5 text-xs text-foreground-secondary">
             <InfoCircleOutlined className="text-foreground-muted" />
             <span>{t`仅保留本次运行（上限 20 条），退出后清空`}</span>
           </div>
 
           {/* 工具栏 */}
-          <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-border select-none">
+          <div className="shrink-0 flex flex-wrap items-center gap-2 pb-2 border-b border-border/60 select-none">
             <Input
               placeholder={t`搜索原文或译文...`}
               prefix={<SearchOutlined className="text-foreground-secondary" />}
               allowClear
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="flex-1 min-w-[140px]"
+              className="flex-1 min-w-36"
               size="small"
             />
             <Radio.Group
@@ -203,27 +206,27 @@ export const HistoryFeature: React.FC = () => {
           {loading && items.length === 0 ? (
             <div className="flex flex-col gap-2 py-2">
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="h-11 rounded-control bg-background-sunken/60" />
+                <div key={i} className="h-11 rounded-control bg-background-sunken" />
               ))}
             </div>
           ) : items.length === 0 ? (
-            <div className="py-12 text-center">
+            <div className="flex-1 flex items-center justify-center py-6 text-center">
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description={
                   <div className="flex flex-col gap-1 text-sm text-foreground-secondary">
-                    <span className="font-medium text-foreground">{t`还没有翻译记录`}</span>
+                    <span className="font-semibold text-foreground">{t`还没有翻译记录`}</span>
                     <span>{t`在划词浮窗或主窗口发起的翻译将自动记录于此`}</span>
                   </div>
                 }
               >
-                <Button type="primary" onClick={() => navigate('/')}>
+                <Button type="primary" size="small" onClick={() => navigate('/')}>
                   {t`去翻译`}
                 </Button>
               </Empty>
             </div>
           ) : (
-            <div className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto">
+            <div className="flex flex-1 min-h-0 flex-col gap-1 overflow-y-auto pr-1">
               {items.map((item) => {
                 const isWord = item.mode === 'word';
                 const active = item.id === selectedItem?.id;
@@ -235,11 +238,12 @@ export const HistoryFeature: React.FC = () => {
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={active ? 'true' : undefined}
                     onClick={() => setSelectedId(item.id)}
-                    className={`flex items-center gap-2 rounded-control px-2 py-2 text-left transition-colors ${
+                    className={`flex items-center gap-2 rounded-control border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                       active
-                        ? 'bg-primary/10 border border-primary/30'
-                        : 'hover:bg-background-sunken'
+                        ? 'bg-primary/10 border-primary/30'
+                        : 'border-transparent hover:bg-background-sunken'
                     }`}
                   >
                     {isWord ? (
@@ -248,7 +252,7 @@ export const HistoryFeature: React.FC = () => {
                       <TranslationOutlined className="shrink-0 text-success" />
                     )}
                     <span className="flex-1 truncate text-sm text-foreground">{item.text}</span>
-                    <span className="shrink-0 font-mono text-xs text-foreground-muted">
+                    <span className="shrink-0 font-mono text-xs tabular-nums text-foreground-muted">
                       {timeStr}
                     </span>
                   </button>
@@ -260,19 +264,19 @@ export const HistoryFeature: React.FC = () => {
       </AppCard>
 
       {/* 右栏：详情 */}
-      <AppCard title={t`详情`}>
+      <AppCard title={t`详情`} className="h-full min-h-0">
         {selectedItem ? (
-          <div className="flex flex-col gap-3 text-sm">
+          <div className="flex flex-1 min-h-0 flex-col gap-3 overflow-y-auto pr-1 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Tag color={selectedItem.source === 'card' ? 'purple' : 'blue'}>
+                <StatusTag tone={selectedItem.source === 'card' ? 'info' : 'success'}>
                   {selectedItem.source === 'card' ? t`划词` : t`手动`}
-                </Tag>
-                <span className="font-mono text-xs text-foreground-secondary">
+                </StatusTag>
+                <span className="font-mono text-xs tabular-nums text-foreground-secondary">
                   {new Date(selectedItem.timestamp).toLocaleString()}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 <Tooltip title={t`带回翻译页编辑`}>
                   <Button
                     size="small"
@@ -334,29 +338,31 @@ export const HistoryFeature: React.FC = () => {
 
             {/* 原文 */}
             <div className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-foreground-secondary">{t`原文`}</span>
-              <div className="select-text rounded-control border border-border/50 bg-background-sunken p-2.5 leading-relaxed">
+              <span className="text-xs font-semibold text-foreground-secondary">{t`原文`}</span>
+              <div className="select-text max-w-prose rounded-control border border-border/50 bg-background-sunken p-2.5 leading-relaxed">
                 {selectedItem.text}
               </div>
             </div>
 
             {/* 译文 / 词义 */}
             <div className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-foreground-secondary">
+              <span className="text-xs font-semibold text-foreground-secondary">
                 {selectedIsWord ? t`义项` : t`译文`}
               </span>
               {selectedIsWord && 'senses' in selectedItem.result.data ? (
                 <div className="flex flex-col gap-2">
                   {'context_sense' in selectedItem.result.data &&
                     selectedItem.result.data.context_sense && (
-                      <div className="rounded-control border-l-2 border-primary bg-primary/5 p-2 text-sm">
-                        <span className="text-xs font-semibold text-primary">{t`语境义`}: </span>
+                      <div className="rounded-control border-l-4 border-primary bg-primary-light p-2.5 text-sm">
+                        <span className="text-xs font-semibold text-primary-text">
+                          {t`语境义`}:{' '}
+                        </span>
                         {selectedItem.result.data.context_sense}
                       </div>
                     )}
                   {selectedItem.result.data.senses.map((sense, idx) => (
                     <div key={`${sense.pos}-${idx}`} className="text-sm">
-                      <span className="mr-1.5 font-mono font-semibold text-primary">
+                      <span className="mr-1.5 font-mono font-semibold text-primary-text">
                         {sense.pos}
                       </span>
                       <span className="text-foreground">{sense.def}</span>
@@ -369,7 +375,7 @@ export const HistoryFeature: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <div className="select-text whitespace-pre-wrap rounded-control border border-border/50 bg-background-sunken p-2.5 leading-relaxed">
+                <div className="select-text max-w-prose whitespace-pre-wrap rounded-control border border-border/50 bg-background-sunken p-2.5 leading-relaxed">
                   {resultTextOf(selectedItem)}
                 </div>
               )}
@@ -377,15 +383,17 @@ export const HistoryFeature: React.FC = () => {
 
             {selectedItem.context && (
               <div className="flex flex-col gap-1">
-                <span className="text-xs font-medium text-foreground-secondary">{t`语境`}</span>
-                <div className="rounded-control border border-border/40 bg-background-elevated p-2 text-xs italic text-foreground-secondary">
+                <span className="text-xs font-semibold text-foreground-secondary">{t`语境`}</span>
+                <div className="max-w-prose rounded-control border border-border/40 bg-background-sunken p-2.5 text-xs italic text-foreground-secondary">
                   &ldquo;{selectedItem.context}&rdquo;
                 </div>
               </div>
             )}
           </div>
         ) : (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t`选择左侧记录查看详情`} />
+          <div className="flex flex-1 items-center justify-center">
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t`选择左侧记录查看详情`} />
+          </div>
         )}
       </AppCard>
     </div>

@@ -83,7 +83,7 @@ const _Header = (props: HeaderProps) => {
         <span data-testid="nav-vocabulary" className="flex items-center gap-1.5">
           <span>{t`生词本`}</span>
           {vocabCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full text-xs bg-primary/10 text-primary font-medium">
+            <span className="px-1.5 py-0.5 rounded-full text-xs bg-primary/10 text-primary-text font-semibold tabular-nums">
               {vocabCount}
             </span>
           )}
@@ -102,7 +102,7 @@ const _Header = (props: HeaderProps) => {
 
   // 组件渲染
   return (
-    <header className="drag-region relative h-12 shrink-0 flex items-center gap-3 px-4 bg-background-container border-b border-border select-none">
+    <header className="drag-region relative h-12 shrink-0 flex items-center gap-3 pl-4 bg-background-sunken border-b border-border/60 select-none">
       {/* 左侧品牌区（随顶栏拖拽） */}
       <div className="flex items-center gap-2 min-w-0 shrink-0">
         <img src={logoCompact} alt="" draggable={false} className="w-4 h-4 shrink-0" />
@@ -121,17 +121,18 @@ const _Header = (props: HeaderProps) => {
         <Segmented size="small" value={activeNav} options={navOptions} onChange={handleNavChange} />
       </div>
 
-      {/* 居中命令面板触发条（窄窗隐藏，避免与原生窗口控制重叠） */}
-      <div className="pointer-events-none absolute left-1/2 hidden -translate-x-1/2 md:block">
+      {/* 命令面板触发条：弹性避让左侧导航与右侧 WCO，窄窗（720–767px）折叠为纯图标按钮 */}
+      <div className="flex-1 min-w-0 flex items-center justify-end md:justify-center">
         <Tooltip title={t`打开命令面板`}>
           <button
             type="button"
+            aria-label={t`打开命令面板`}
             onClick={props.onOpenPalette}
-            className="no-drag pointer-events-auto flex h-7 items-center gap-2 rounded-chip border border-border bg-background-sunken px-3 text-xs text-foreground-secondary transition-colors hover:border-primary hover:text-foreground"
+            className="no-drag flex h-8 w-8 md:w-auto items-center justify-center gap-2 rounded-control border border-border bg-background-container md:px-3 text-xs text-foreground-secondary transition-colors hover:border-primary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            <SearchOutlined className="text-xs" />
-            <span>{t`搜索或跳转`}</span>
-            <kbd className="rounded border border-border bg-background-container px-1 font-mono text-xs text-foreground-muted">
+            <SearchOutlined className="text-xs shrink-0" />
+            <span className="hidden md:inline truncate">{t`搜索或跳转`}</span>
+            <kbd className="hidden md:inline rounded-chip border border-border bg-background-sunken px-1 font-mono text-xs text-foreground-muted shrink-0">
               Ctrl K
             </kbd>
           </button>
