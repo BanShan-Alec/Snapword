@@ -16,7 +16,7 @@ import type {
 import type { CardActionPayload } from './card';
 import type { ActionResult, OpenLogFolderResult } from './diagnostics';
 import type { Result } from './result';
-import type { PingResult, SystemInfo } from './system';
+import type { AutoLaunchStatus, PingResult, SystemInfo } from './system';
 import type { IpcCallOptions } from './telemetry';
 import type {
   TranslationChunkEvent,
@@ -32,6 +32,10 @@ export interface ElectronApi {
   system: {
     ping: (_payload?: void, options?: IpcCallOptions) => Promise<Result<PingResult>>;
     getSystemInfo: (_payload?: void, options?: IpcCallOptions) => Promise<Result<SystemInfo>>;
+    getAutoLaunchStatus: (
+      _payload?: void,
+      options?: IpcCallOptions,
+    ) => Promise<Result<AutoLaunchStatus>>;
     getPlatform: () => string;
   };
   window: {

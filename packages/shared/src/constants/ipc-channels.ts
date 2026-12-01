@@ -4,6 +4,7 @@
 export const IPC_CHANNELS = {
   SYSTEM_PING: 'system:ping',
   SYSTEM_GET_INFO: 'system:get-info',
+  SYSTEM_GET_AUTO_LAUNCH_STATUS: 'system:get-auto-launch-status',
 
   CONFIG_GET: 'config:get',
   CONFIG_UPDATE: 'config:update',
