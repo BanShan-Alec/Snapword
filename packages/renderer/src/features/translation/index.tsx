@@ -25,6 +25,7 @@ function TranslationFeature() {
     mode,
     setMode,
     effectiveMode,
+    lookupPhase,
     isLoading,
     streamingText,
     wordResult,
@@ -65,6 +66,7 @@ function TranslationFeature() {
           wordResult={wordResult}
           sentenceResult={sentenceResult}
           effectiveMode={effectiveMode}
+          lookupPhase={lookupPhase}
           error={error}
         />
 

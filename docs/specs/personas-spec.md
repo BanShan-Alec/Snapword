@@ -58,18 +58,21 @@
 
 ```ts
 export interface Persona {
-  id: string; // 主键 UUID
-  name: string; // 角色简称 (≤12 字符，供卡片胶囊展示)
+  id: string; // 主键 UUID（系统内置为 "sys-default"）
+  name: string; // 角色简称 (≤12 字符，供设置与卡片胶囊展示)
   prompt: string; // 角色背景设定 (≤300 字符，注入 Prompt)
   isSystem: boolean; // 是否为系统内置保底角色 (系统角色禁止删除)
-  isDefault: boolean; // 是否为全局默认角色 (唯一性约束)
-  sortOrder: number; // 卡片标签排序权重
+  sortOrder: number; // 标签排序权重
   createdAt: string; // ISO 8601 时间戳
   updatedAt: string; // ISO 8601 时间戳
+  rev: number; // 同步版本号（每次本地修改 +1）
+  deletedAt: string | null; // 软删除时间戳（供备份合并与多端同步传播）
+  originDevice: string; // 来源设备 UUID
 }
 ```
 
-- 系统初始化时注入默认保底记录：`{ id: "sys-default", name: "通用技术", prompt: "精通计算机科学与主流软硬件开发的技术专家", isSystem: true, isDefault: true, sortOrder: 0 }`。
+- 默认角色指针独立存于 `setting['persona.defaultId']`（默认 `"sys-default"`），避免多端合并产生双默认冲突；若指向角色已软删则自动回退到 `"sys-default"`。
+- 系统初始化时注入默认保底记录：`{ id: "sys-default", name: "通用技术", prompt: "精通计算机科学与主流软硬件开发的技术专家", isSystem: true, sortOrder: 0 }`。
 
 ### 2. IPC 传输契约扩展
 

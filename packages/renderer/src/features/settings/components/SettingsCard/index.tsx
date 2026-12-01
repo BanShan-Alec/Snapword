@@ -36,6 +36,10 @@ const _SettingsCard = (props: SettingsCardProps) => {
     { label: '简体中文 (zh-CN)', value: 'zh-CN' },
     { label: 'English (en-US)', value: 'en-US' },
   ];
+  const wordLookupModeOptions = [
+    { label: t`两阶段极速查词（本地词典 + 语境决策）`, value: 'two-phase' },
+    { label: t`传统纯大模型查词（word-v1）`, value: 'legacy-llm' },
+  ];
 
   // 逻辑处理函数
 
@@ -85,6 +89,29 @@ const _SettingsCard = (props: SettingsCardProps) => {
               options={languageOptions}
               onChange={(value) => onUpdate({ language: value as AppConfig['language'] })}
             />
+          </div>
+
+          {/* 单词查词链路 */}
+          <div className="sm:col-span-2 flex flex-col gap-1.5 bg-background-sunken p-3 rounded-lg border border-border">
+            <label
+              htmlFor="word-lookup-mode-select"
+              className="text-foreground-secondary font-medium"
+            >
+              {t`单词查词链路 (Word Lookup)`}
+            </label>
+            <Select
+              id="word-lookup-mode-select"
+              value={appConfig.wordLookupMode}
+              options={wordLookupModeOptions}
+              onChange={(value) =>
+                onUpdate({ wordLookupMode: value as AppConfig['wordLookupMode'] })
+              }
+            />
+            <span className="text-xs text-foreground-secondary">
+              {appConfig.wordLookupMode === 'two-phase'
+                ? t`本地词典 0ms 秒开音标与释义，决策模型异步补全语境义（未收录词自动回退至大模型）`
+                : t`沿用原有纯大模型端到端链路（word-v1），完整生成音标、语境义与英文例句`}
+            </span>
           </div>
 
           {/* 关闭窗口后保留在托盘 */}

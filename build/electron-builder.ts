@@ -64,6 +64,11 @@ const config: Configuration = {
       to: 'drizzle',
       filter: ['**/*'],
     },
+    {
+      from: 'resources/dict',
+      to: 'dict',
+      filter: ['**/*.db'],
+    },
   ],
   /**
    * 采用 package.json 的 name (snapword)，零空格小写规范

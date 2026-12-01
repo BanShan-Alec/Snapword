@@ -1,7 +1,25 @@
+import type {
+  ExportBackupInput,
+  ExportBackupResult,
+  ImportBackupInput,
+  ImportBackupResult,
+  SelectBackupResult,
+} from '../schemas/backup';
 import type { CloseBehaviorChoice } from '../schemas/close-behavior';
-import type { AppConfig, UpdateConfigInput } from '../schemas/config';
+import type {
+  AppConfig,
+  TestConnectionInput,
+  TestConnectionResult,
+  UpdateConfigInput,
+} from '../schemas/config';
 import type { LogInput, PerformActionInput } from '../schemas/diagnostics';
 import type { DeleteHistoryInput, TranslationHistoryItem } from '../schemas/history';
+import type {
+  DeletePersonaInput,
+  PersonaDto,
+  SavePersonaInput,
+  SetDefaultPersonaInput,
+} from '../schemas/personas';
 import type { ShowItemInFolderInput } from '../schemas/shell';
 import type { AbortTranslationInput, TranslationInput } from '../schemas/translate';
 import type {
@@ -20,8 +38,10 @@ import type { PingResult, SystemInfo } from './system';
 import type { IpcCallOptions } from './telemetry';
 import type {
   TranslationChunkEvent,
+  TranslationDecidedEvent,
   TranslationErrorEvent,
   TranslationFinishEvent,
+  TranslationLocalReadyEvent,
 } from './translate';
 import type { UpdaterProgress, UpdaterSnapshot } from './updater';
 
@@ -49,7 +69,38 @@ export interface ElectronApi {
     get: (_payload?: void, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
     update: (input: UpdateConfigInput, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
     reset: (_payload?: void, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
+    testConnection: (
+      input: TestConnectionInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<TestConnectionResult>>;
     onChanged?: (cb: (config: AppConfig) => void) => () => void;
+  };
+  personas: {
+    list: (_payload?: void, options?: IpcCallOptions) => Promise<Result<PersonaDto[]>>;
+    save: (input: SavePersonaInput, options?: IpcCallOptions) => Promise<Result<PersonaDto>>;
+    delete: (
+      input: DeletePersonaInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<{ deleted: boolean; fallbackDefaultId: string }>>;
+    setDefault: (
+      input: SetDefaultPersonaInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<{ defaultId: string }>>;
+    onChanged: (cb: (personas: PersonaDto[]) => void) => () => void;
+  };
+  backup: {
+    export: (
+      input: ExportBackupInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<ExportBackupResult>>;
+    selectAndInspect: (
+      _payload?: void,
+      options?: IpcCallOptions,
+    ) => Promise<Result<SelectBackupResult>>;
+    import: (
+      input: ImportBackupInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<ImportBackupResult>>;
   };
   diagnostics: {
     log: (input: LogInput, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
@@ -97,6 +148,8 @@ export interface ElectronApi {
       options?: IpcCallOptions,
     ) => Promise<Result<{ success: boolean }>>;
     onChunk: (cb: (event: TranslationChunkEvent) => void) => () => void;
+    onLocalReady: (cb: (event: TranslationLocalReadyEvent) => void) => () => void;
+    onDecided: (cb: (event: TranslationDecidedEvent) => void) => () => void;
     onFinish: (cb: (event: TranslationFinishEvent) => void) => () => void;
     onError: (cb: (event: TranslationErrorEvent) => void) => () => void;
   };

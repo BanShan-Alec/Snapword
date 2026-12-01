@@ -13,6 +13,7 @@ const hookState = vi.hoisted(() => ({
     text: 'ephemeral',
     context: 'Ephemeral state disappears after reload.',
     mode: 'word' as 'word' | 'sentence',
+    lookupPhase: 'decided' as 'idle' | 'local_ready' | 'decided' | 'fallback',
     isLoading: false,
     isSlow: false,
     streamingText: '',

@@ -2,6 +2,7 @@ import type {
   SentenceTranslationResult,
   WordTranslationResult,
 } from '@app/shared/schemas/translate';
+import type { WordLookupPhase } from '@app/shared/types/translate';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import {
@@ -30,7 +31,15 @@ const _TranslationResult = (props: TranslationResultProps) => {
   const { message } = App.useApp();
 
   // ① 变量声明、解构
-  const { isLoading, streamingText, wordResult, sentenceResult, effectiveMode, error } = props;
+  const {
+    isLoading,
+    streamingText,
+    wordResult,
+    sentenceResult,
+    effectiveMode,
+    lookupPhase = 'decided',
+    error,
+  } = props;
 
   // ② 组件状态
 
@@ -75,6 +84,22 @@ const _TranslationResult = (props: TranslationResultProps) => {
 
   // 单词模式卡片展示
   if (effectiveMode === 'word' && wordResult) {
+    const matchedIdx =
+      typeof wordResult.matched_index === 'number' &&
+      wordResult.matched_index >= 0 &&
+      wordResult.matched_index < wordResult.senses.length
+        ? wordResult.matched_index
+        : null;
+    const orderedSenses = wordResult.senses.map((sense, originalIndex) => ({
+      ...sense,
+      originalIndex,
+      isMatched: matchedIdx === originalIndex,
+    }));
+    if (matchedIdx !== null && matchedIdx > 0) {
+      const [matched] = orderedSenses.splice(matchedIdx, 1);
+      orderedSenses.unshift(matched);
+    }
+
     return (
       <Card size="small" className="bg-background-container border-border">
         {/* 词头与音标 */}
@@ -96,6 +121,17 @@ const _TranslationResult = (props: TranslationResultProps) => {
           </Space>
 
           <Space size="small">
+            {wordResult.source === 'local_dict' ? (
+              <Tag color={wordResult.offline_context ? 'default' : 'green'}>
+                {lookupPhase === 'local_ready'
+                  ? t`本地词典`
+                  : wordResult.offline_context
+                    ? t`离线词典`
+                    : t`本地词典 · AI 语境`}
+              </Tag>
+            ) : (
+              <Tag color="default">{t`AI 生成`}</Tag>
+            )}
             {wordResult.context_missing && <Tag color="warning">{t`未结合语境`}</Tag>}
             {wordResult.example_missing && <Tag color="default">{t`例句暂缺`}</Tag>}
             <Button size="small" type="text" onClick={() => handleCopy(wordResult.word)}>
@@ -104,24 +140,39 @@ const _TranslationResult = (props: TranslationResultProps) => {
           </Space>
         </Flex>
 
-        {/* 语境释义 */}
-        {wordResult.context_sense && (
+        {/* 语境释义（支持两阶段占位与离线降级态） */}
+        {lookupPhase === 'local_ready' ? (
           <div className="bg-primary/5 border border-primary/20 rounded p-2.5 mb-3">
-            <Space align="center" size="small" className="mb-1">
-              <Badge status="processing" color="var(--color-primary)" />
-              <span className="text-xs font-semibold text-primary">{t`语境释义`}:</span>
-              <span className="text-sm font-medium">{wordResult.context_sense}</span>
-            </Space>
-            {wordResult.context_snippet && (
-              <Typography.Paragraph
-                type="secondary"
-                italic
-                className="!mb-0 text-xs pl-4 border-l-2 border-primary/30"
-              >
-                "{wordResult.context_snippet}"
-              </Typography.Paragraph>
-            )}
+            <div className="h-4 w-2/3 rounded bg-background-sunken opacity-70 mb-1" />
+            <Typography.Text type="secondary" className="text-xs">
+              {t`正在结合语境分析…`}
+            </Typography.Text>
           </div>
+        ) : wordResult.offline_context ? (
+          <div className="bg-background-sunken border border-border rounded p-2.5 mb-3">
+            <Typography.Text type="secondary" className="text-xs">
+              {t`离线词典 · 语境理解暂不可用`}
+            </Typography.Text>
+          </div>
+        ) : (
+          wordResult.context_sense && (
+            <div className="bg-primary/5 border border-primary/20 rounded p-2.5 mb-3">
+              <Space align="center" size="small" className="mb-1">
+                <Badge status="processing" color="var(--color-primary)" />
+                <span className="text-xs font-semibold text-primary">{t`语境释义`}:</span>
+                <span className="text-sm font-medium">{wordResult.context_sense}</span>
+              </Space>
+              {wordResult.context_snippet && (
+                <Typography.Paragraph
+                  type="secondary"
+                  italic
+                  className="!mb-0 text-xs pl-4 border-l-2 border-primary/30"
+                >
+                  "{wordResult.context_snippet}"
+                </Typography.Paragraph>
+              )}
+            </div>
+          )
         )}
 
         <Divider className="my-2" />
@@ -132,14 +183,28 @@ const _TranslationResult = (props: TranslationResultProps) => {
         </Typography.Text>
 
         <div className="flex flex-col gap-2.5">
-          {wordResult.senses.map((sense, idx) => (
-            <div key={`${sense.pos}-${idx}`} className="text-sm">
+          {orderedSenses.map((sense) => (
+            <div
+              key={`${sense.pos}-${sense.originalIndex}`}
+              className={
+                sense.isMatched
+                  ? 'text-sm rounded p-1.5 bg-primary/5 border border-primary/30'
+                  : 'text-sm'
+              }
+            >
               <Space align="start" size="small">
                 <Tag color="blue" className="font-mono text-xs font-medium">
                   {sense.pos}
                 </Tag>
                 <div className="flex-1">
-                  <div className="font-medium text-foreground">{sense.def}</div>
+                  <div className="font-medium text-foreground">
+                    {sense.def}
+                    {sense.isMatched && (
+                      <Tag color="blue" className="ml-2 text-xs">
+                        {t`语境命中`}
+                      </Tag>
+                    )}
+                  </div>
                   {sense.example && (
                     <Typography.Text type="secondary" italic className="text-xs block mt-0.5">
                       {sense.example}
@@ -199,6 +264,7 @@ export interface TranslationResultProps {
   wordResult: WordTranslationResult | null;
   sentenceResult: SentenceTranslationResult | null;
   effectiveMode: 'word' | 'sentence';
+  lookupPhase?: WordLookupPhase;
   error: string | null;
 }
 

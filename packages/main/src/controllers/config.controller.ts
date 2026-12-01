@@ -1,9 +1,15 @@
 import { ErrorCode } from '@app/shared/constants/error-codes';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import { type AppConfig, updateConfigInputSchema } from '@app/shared/schemas/config';
+import {
+  type AppConfig,
+  type TestConnectionResult,
+  testConnectionInputSchema,
+  updateConfigInputSchema,
+} from '@app/shared/schemas/config';
 import type { Result } from '@app/shared/types/result';
 import { broadcast } from '../modules/window/window-registry';
 import { configService } from '../services/config.service';
+import { translationService } from '../services/translation.service';
 import { handleTraced } from '../telemetry/ipc-tracer';
 import { catchToResult, failResult, successResult } from './utils';
 
@@ -42,4 +48,20 @@ export function registerConfigControllers(): void {
       return catchToResult(err);
     }
   });
+
+  handleTraced(
+    IPC_CHANNELS.CONFIG_TEST_CONNECTION,
+    async (_event, rawInput: unknown): Promise<Result<TestConnectionResult>> => {
+      const parseResult = testConnectionInputSchema.safeParse(rawInput ?? {});
+      if (!parseResult.success) {
+        return failResult(parseResult.error.issues[0].message, ErrorCode.VALIDATION_ERROR);
+      }
+      try {
+        const result = await translationService.testConnection(parseResult.data);
+        return successResult(result);
+      } catch (err) {
+        return catchToResult(err);
+      }
+    },
+  );
 }

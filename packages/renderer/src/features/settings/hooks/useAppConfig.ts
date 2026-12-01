@@ -1,5 +1,9 @@
 import { t } from '@lingui/core/macro';
-import type { AppConfig } from '@shared/schemas/config';
+import type {
+  TestConnectionInput,
+  TestConnectionResult,
+  UpdateConfigInput,
+} from '@shared/schemas/config';
 import { App } from 'antd';
 import { useEffect } from 'react';
 import { useIpc } from '@/hooks/useIpc';
@@ -36,8 +40,20 @@ export function useAppConfig() {
     fetchConfigRun();
   }, [fetchConfigRun]);
 
+  // 监听主进程广播（如导入备份或切换默认角色后即时刷新配置）
+  useEffect(() => {
+    const unbind = window.api?.config?.onChanged?.((updated) => {
+      setThemeMode(updated.theme);
+      setLanguage(updated.language);
+      fetchConfigRun();
+    });
+    return () => {
+      unbind?.();
+    };
+  }, [fetchConfigRun, setThemeMode, setLanguage]);
+
   // 网络IO（显式触发）—— 局部更新后回填
-  const { runAsync: updateConfigAsync } = useIpc('config.update', {
+  const { runAsync: updateConfigAsync, loading: isUpdating } = useIpc('config.update', {
     onError: (err) => {
       const detail = err.message;
       message.error(t`更新偏好设置失败: ${detail}`);
@@ -56,8 +72,19 @@ export function useAppConfig() {
     },
   });
 
+  // 网络IO（显式触发）—— 模型连通性测试
+  const { runAsync: testConnectionAsync, loading: isTestingConnection } = useIpc(
+    'config.testConnection',
+    {
+      onError: (err) => {
+        const detail = err.message;
+        message.error(t`测试连接失败: ${detail}`);
+      },
+    },
+  );
+
   // 逻辑处理函数
-  const handleUpdateConfig = async (partial: Partial<AppConfig>) => {
+  const handleUpdateConfig = async (partial: UpdateConfigInput) => {
     try {
       await updateConfigAsync(partial);
       if (partial.theme !== undefined) {
@@ -81,11 +108,23 @@ export function useAppConfig() {
     }
   };
 
+  const handleTestConnection = async (
+    input: TestConnectionInput,
+  ): Promise<TestConnectionResult | null> => {
+    try {
+      return await testConnectionAsync(input);
+    } catch {
+      return null;
+    }
+  };
+
   return {
     appConfig: appConfig ?? null,
-    isLoading: isFetching || isResetting,
+    isLoading: isFetching || isResetting || isUpdating,
+    isTestingConnection,
     fetchConfig,
     handleUpdateConfig,
     handleResetConfig,
+    handleTestConnection,
   };
 }

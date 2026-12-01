@@ -5,12 +5,16 @@ import { abortTranslationInputSchema, translationInputSchema } from '@app/shared
 import type { Result } from '@app/shared/types/result';
 import type {
   TranslationChunkEvent,
+  TranslationDecidedEvent,
   TranslationErrorEvent,
   TranslationFinishEvent,
+  TranslationLocalReadyEvent,
 } from '@app/shared/types/translate';
 import { AppError } from '../errors/AppError';
 import { getLogManager } from '../modules/log.module';
+import { configService } from '../services/config.service';
 import { translationHistoryService } from '../services/history.service';
+import { personasService } from '../services/personas.service';
 import { translationService } from '../services/translation.service';
 import { handleTraced } from '../telemetry/ipc-tracer';
 import { failResult, successResult } from './utils';
@@ -63,19 +67,52 @@ export function registerTranslationControllers(): void {
         let firstChunkTime: number | null = null;
 
         try {
-          const result = await translationService.translate(input, {
-            signal: abortController.signal,
-            onChunk: (chunk: string) => {
-              if (firstChunkTime === null) {
-                firstChunkTime = performance.now() - startTime;
-              }
-              // 句子模式流式推送到前端；单词模式在完成时一次性渲染结构化结果
-              if (input.mode === 'sentence' && !sender.isDestroyed()) {
-                const chunkEvent: TranslationChunkEvent = { requestId, chunk };
-                sender.send(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, chunkEvent);
-              }
+          const lookupMode = input.lookupMode ?? configService.getConfig().wordLookupMode;
+          const resolvedPersona =
+            input.persona?.trim() || personasService.getActiveDefaultPersona().prompt;
+          const result = await translationService.translate(
+            { ...input, persona: resolvedPersona },
+            {
+              signal: abortController.signal,
+              lookupMode,
+              onLocalReady: ({ entry, contextSnippet }) => {
+                if (firstChunkTime === null) {
+                  firstChunkTime = performance.now() - startTime;
+                }
+                if (!sender.isDestroyed()) {
+                  const localEvent: TranslationLocalReadyEvent = {
+                    requestId,
+                    entry,
+                    contextSnippet,
+                  };
+                  sender.send(IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY, localEvent);
+                }
+              },
+              onDecided: ({ contextSense, matchedIndex, offline, confidence, contextSnippet }) => {
+                if (!sender.isDestroyed()) {
+                  const decidedEvent: TranslationDecidedEvent = {
+                    requestId,
+                    contextSense,
+                    matchedIndex,
+                    offline,
+                    confidence,
+                    contextSnippet,
+                  };
+                  sender.send(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED, decidedEvent);
+                }
+              },
+              onChunk: (chunk: string) => {
+                if (firstChunkTime === null) {
+                  firstChunkTime = performance.now() - startTime;
+                }
+                // 句子模式流式推送到前端；单词模式在完成时一次性渲染结构化结果
+                if (input.mode === 'sentence' && !sender.isDestroyed()) {
+                  const chunkEvent: TranslationChunkEvent = { requestId, chunk };
+                  sender.send(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, chunkEvent);
+                }
+              },
             },
-          });
+          );
 
           const totalTime = performance.now() - startTime;
           const ttfbStr =

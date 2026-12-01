@@ -6,8 +6,11 @@ import {
 } from '@app/shared/schemas/translate';
 import type {
   TranslationChunkEvent,
+  TranslationDecidedEvent,
   TranslationErrorEvent,
   TranslationFinishEvent,
+  TranslationLocalReadyEvent,
+  WordLookupPhase,
 } from '@app/shared/types/translate';
 import { t } from '@lingui/core/macro';
 import { App } from 'antd';
@@ -21,6 +24,7 @@ export function useTranslation() {
   const [text, setText] = useState('');
   const [context, setContext] = useState('');
   const [mode, setMode] = useState<TranslationMode>('auto');
+  const [lookupPhase, setLookupPhase] = useState<WordLookupPhase>('idle');
   const [isLoading, setIsLoading] = useState(false);
   const [streamingText, setStreamingText] = useState('');
   const [wordResult, setWordResult] = useState<WordTranslationResult | null>(null);
@@ -29,6 +33,7 @@ export function useTranslation() {
 
   // 记录当前活跃的 requestId 引用，避免闭包捕获旧值
   const activeRequestIdRef = useRef<string | null>(null);
+  const hasLocalWordResultRef = useRef(false);
 
   // 自动推断模式：纯单英文单词走 word，多词或包含标点/句子走 sentence
   const trimmed = text.trim();
@@ -47,12 +52,47 @@ export function useTranslation() {
       }
     });
 
+    const unbindLocalReady = translationApi.onLocalReady?.((event: TranslationLocalReadyEvent) => {
+      if (event.requestId === activeRequestIdRef.current) {
+        hasLocalWordResultRef.current = true;
+        setLookupPhase('local_ready');
+        setWordResult({
+          word: event.entry.word,
+          phonetic_us: event.entry.phoneticUs,
+          phonetic_uk: event.entry.phoneticUk ?? null,
+          context_sense: null,
+          context_snippet: event.contextSnippet ?? null,
+          senses: event.entry.senses.map((s) => ({ pos: s.pos, def: s.def })),
+          matched_index: null,
+          source: 'local_dict',
+        });
+      }
+    });
+
+    const unbindDecided = translationApi.onDecided?.((event: TranslationDecidedEvent) => {
+      if (event.requestId === activeRequestIdRef.current) {
+        setLookupPhase('decided');
+        setWordResult((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            context_sense: event.contextSense,
+            matched_index: event.matchedIndex,
+            offline_context: event.offline ? true : undefined,
+            judge_confidence: event.confidence,
+            context_snippet: event.contextSnippet ?? prev.context_snippet,
+          };
+        });
+      }
+    });
+
     const unbindFinish = translationApi.onFinish((event: TranslationFinishEvent) => {
       if (event.requestId === activeRequestIdRef.current) {
         setIsLoading(false);
         activeRequestIdRef.current = null;
         if (event.result.mode === 'word') {
           setWordResult(event.result.data);
+          setLookupPhase(event.result.data.source === 'local_dict' ? 'decided' : 'fallback');
         } else {
           setSentenceResult(event.result.data);
           setStreamingText(event.result.data.text);
@@ -64,13 +104,20 @@ export function useTranslation() {
       if (event.requestId === activeRequestIdRef.current) {
         setIsLoading(false);
         activeRequestIdRef.current = null;
-        setError(event.error);
-        message.error(event.error);
+        if (hasLocalWordResultRef.current) {
+          setLookupPhase('decided');
+          setWordResult((prev) => (prev ? { ...prev, offline_context: true } : prev));
+        } else {
+          setError(event.error);
+          message.error(event.error);
+        }
       }
     });
 
     return () => {
       unbindChunk();
+      unbindLocalReady?.();
+      unbindDecided?.();
       unbindFinish();
       unbindError();
       if (activeRequestIdRef.current) {
@@ -140,7 +187,9 @@ export function useTranslation() {
       await translationApi.abort({ requestId: activeRequestIdRef.current });
     }
 
+    hasLocalWordResultRef.current = false;
     setError(null);
+    setLookupPhase(effectiveMode === 'word' ? 'fallback' : 'idle');
     setStreamingText('');
     setWordResult(null);
     setSentenceResult(null);
@@ -183,6 +232,7 @@ export function useTranslation() {
   const handleClear = () => {
     setText('');
     setContext('');
+    setLookupPhase('idle');
     setStreamingText('');
     setWordResult(null);
     setSentenceResult(null);
@@ -196,12 +246,15 @@ export function useTranslation() {
     setMode(item.mode);
     setError(null);
     if (item.mode === 'word') {
-      setWordResult(item.result.data as WordTranslationResult);
+      const data = item.result.data as WordTranslationResult;
+      setWordResult(data);
+      setLookupPhase(data.source === 'local_dict' ? 'decided' : 'fallback');
       setSentenceResult(null);
       setStreamingText('');
     } else {
       setSentenceResult(item.result.data as SentenceTranslationResult);
       setWordResult(null);
+      setLookupPhase('idle');
       setStreamingText((item.result.data as SentenceTranslationResult).text || '');
     }
   };
@@ -214,6 +267,7 @@ export function useTranslation() {
     mode,
     setMode,
     effectiveMode,
+    lookupPhase,
     isLoading,
     streamingText,
     wordResult,

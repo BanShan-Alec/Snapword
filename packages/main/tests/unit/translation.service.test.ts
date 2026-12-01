@@ -1,13 +1,16 @@
 import { ErrorCode } from '@app/shared/constants/error-codes';
+import type { DictEntry } from '@app/shared/schemas/translate';
 import { describe, expect, it, vi } from 'vitest';
 import {
   normalizeBaseUrl,
+  normalizeTypeSafeUrl,
   PUA_END,
   PUA_START,
   PuaTailBuffer,
   protectPlaceholders,
   resolveDelimiters,
   TranslationService,
+  WORD_JUDGE_JSON_SCHEMA,
 } from '../../src/services/translation.service';
 
 /**
@@ -132,7 +135,7 @@ describe('TranslationService - 契约与算法单元测试', () => {
 
       const result = await service.translate(
         { mode: 'word', text: 'inspect', context: 'Please inspect the logs' },
-        { onChunk: (c) => chunks.push(c) },
+        { lookupMode: 'legacy-llm', onChunk: (c) => chunks.push(c) },
       );
 
       expect(result.mode).toBe('word');
@@ -141,6 +144,7 @@ describe('TranslationService - 契约与算法单元测试', () => {
         expect(result.data.phonetic_us).toBe('ɪnˈspekt');
         expect(result.data.senses).toHaveLength(1);
         expect(result.data.senses[0].def).toBe('检查；视察');
+        expect(result.data.source).toBe('llm');
       }
       expect(chunks.length).toBeGreaterThan(0);
     });
@@ -178,7 +182,10 @@ describe('TranslationService - 契约与算法单元测试', () => {
       });
 
       const service = new TranslationService({ fetchFn: mockFetch });
-      const result = await service.translate({ mode: 'word', text: 'test' });
+      const result = await service.translate(
+        { mode: 'word', text: 'test' },
+        { lookupMode: 'legacy-llm' },
+      );
 
       expect(callCount).toBe(2);
       expect(result.mode).toBe('word');
@@ -231,6 +238,264 @@ describe('TranslationService - 契约与算法单元测试', () => {
       ).rejects.toMatchObject({
         code: ErrorCode.TRANSLATION_ABORTED,
       });
+    });
+  });
+
+  describe('两阶段单词查词管线（本地词典 + 决策模型）', () => {
+    const sampleEntry: DictEntry = {
+      word: 'thread',
+      phoneticUs: 'θred',
+      senses: [
+        { pos: 'n.', def: '线；细丝' },
+        { pos: '[计]', def: '线程；线索' },
+        { pos: 'v.', def: '穿线；穿过' },
+      ],
+    };
+
+    it('TypeSafe Base URL 归一化正确处理根域、/v1 与完整路径', () => {
+      expect(normalizeTypeSafeUrl('https://api.typesafe.ai')).toBe(
+        'https://api.typesafe.ai/v1/systemone',
+      );
+      expect(normalizeTypeSafeUrl('https://api.typesafe.ai/v1/')).toBe(
+        'https://api.typesafe.ai/v1/systemone',
+      );
+      expect(normalizeTypeSafeUrl('https://api.typesafe.ai/v1/systemone')).toBe(
+        'https://api.typesafe.ai/v1/systemone',
+      );
+    });
+
+    it('命中词典 + TypeSafe AI 决策：先派发 local-ready，再派发 decided 并高亮对应索引', async () => {
+      const eventOrder: string[] = [];
+      const mockDict = { lookup: vi.fn().mockReturnValue(sampleEntry) };
+
+      const mockFetch = vi.fn().mockImplementation((url, init) => {
+        eventOrder.push('fetch');
+        expect(url).toBe('https://api.typesafe.ai/v1/systemone');
+        const body = JSON.parse(init.body as string);
+        expect(body.model).toBe('jev-latest');
+        expect(body.state.word).toBe('thread');
+        expect(body.questions.matched_sense.type).toBe('choice');
+        expect(body.questions.matched_sense.criteria['1']).toBe('[计] 线程；线索');
+        expect(body.questions.matched_sense.criteria.none).toBeDefined();
+
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            model: 'jev-1.14.0',
+            answers: {
+              matched_sense: {
+                type: 'choice',
+                choice: '1',
+                confidence: 0.99,
+              },
+            },
+          }),
+        });
+      });
+
+      const service = new TranslationService({
+        fetchFn: mockFetch,
+        judgeProvider: 'typesafe',
+        judgeApiKey: 'test-typesafe-key',
+        dictService: mockDict,
+      });
+
+      const onLocalReady = vi.fn(() => eventOrder.push('local-ready'));
+      const onDecided = vi.fn(() => eventOrder.push('decided'));
+
+      const result = await service.translate(
+        {
+          mode: 'word',
+          text: 'thread',
+          context: 'The runtime spawns a background worker thread.',
+        },
+        { lookupMode: 'two-phase', onLocalReady, onDecided },
+      );
+
+      expect(eventOrder).toEqual(['local-ready', 'fetch', 'decided']);
+      expect(onLocalReady).toHaveBeenCalledOnce();
+      expect(onDecided).toHaveBeenCalledWith(
+        expect.objectContaining({
+          matchedIndex: 1,
+          contextSense: '线程；线索',
+          offline: false,
+          confidence: 0.99,
+        }),
+      );
+      expect(result.mode).toBe('word');
+      if (result.mode === 'word') {
+        expect(result.data.source).toBe('local_dict');
+        expect(result.data.matched_index).toBe(1);
+        expect(result.data.context_sense).toBe('线程；线索');
+      }
+    });
+
+    it('命中词典 + OpenAI word-judge-v1：正确组装编号候选列表与 JSON Schema', async () => {
+      const mockDict = { lookup: vi.fn().mockReturnValue(sampleEntry) };
+      const mockFetch = vi.fn().mockImplementation((_url, init) => {
+        const body = JSON.parse(init.body as string);
+        expect(body.temperature).toBe(0);
+        expect(body.response_format.json_schema.schema).toEqual(WORD_JUDGE_JSON_SCHEMA);
+        const userMessage = body.messages[1].content as string;
+        expect(userMessage).toContain('0: n. 线；细丝');
+        expect(userMessage).toContain('1: [计] 线程；线索');
+        expect(userMessage).toContain('2: v. 穿线；穿过');
+        expect(userMessage).toContain('Persona: 前端架构师');
+
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          body: createMockSseStream([
+            JSON.stringify({ context_sense: '计算机中的执行线程', matched_index: 1 }),
+          ]),
+        });
+      });
+
+      const service = new TranslationService({
+        fetchFn: mockFetch,
+        judgeProvider: 'openai',
+        apiKey: 'test-openai-key',
+        dictService: mockDict,
+      });
+
+      const result = await service.translate(
+        {
+          mode: 'word',
+          text: 'thread',
+          context: 'Worker thread executes JS.',
+          persona: '前端架构师',
+        },
+        { lookupMode: 'two-phase' },
+      );
+
+      expect(result.mode).toBe('word');
+      if (result.mode === 'word') {
+        expect(result.data.context_sense).toBe('计算机中的执行线程');
+        expect(result.data.matched_index).toBe(1);
+        expect(result.data.source).toBe('local_dict');
+      }
+    });
+
+    it('未命中词典时无缝降级到传统 word-v1 端到端链路', async () => {
+      const mockDict = { lookup: vi.fn().mockReturnValue(null) };
+      const mockJson = JSON.stringify({
+        word: 'turbopack',
+        phonetic_us: 'ˈtɜːrboʊpæk',
+        phonetic_uk: null,
+        context_sense: '新一代 Rust 前端打包工具',
+        context_snippet: 'migrated to turbopack',
+        senses: [{ pos: 'n.', def: '前端构建打包器', example: 'We migrated to turbopack.' }],
+      });
+
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        body: createMockSseStream([mockJson]),
+      });
+
+      const service = new TranslationService({
+        fetchFn: mockFetch,
+        dictService: mockDict,
+      });
+
+      const onLocalReady = vi.fn();
+      const onDecided = vi.fn();
+      const result = await service.translate(
+        { mode: 'word', text: 'turbopack', context: 'We migrated to turbopack.' },
+        { lookupMode: 'two-phase', onLocalReady, onDecided },
+      );
+
+      expect(onLocalReady).not.toHaveBeenCalled();
+      expect(onDecided).not.toHaveBeenCalled();
+      expect(result.mode).toBe('word');
+      if (result.mode === 'word') {
+        expect(result.data.source).toBe('llm');
+        expect(result.data.word).toBe('turbopack');
+      }
+    });
+
+    it('决策模型断网或报错时优雅降级为离线词典只读态，不抛错', async () => {
+      const mockDict = { lookup: vi.fn().mockReturnValue(sampleEntry) };
+      const mockFetch = vi.fn().mockRejectedValue(new Error('Network offline'));
+
+      const service = new TranslationService({
+        fetchFn: mockFetch,
+        judgeProvider: 'typesafe',
+        judgeApiKey: 'test-key',
+        dictService: mockDict,
+      });
+
+      const onLocalReady = vi.fn();
+      const onDecided = vi.fn();
+
+      const result = await service.translate(
+        { mode: 'word', text: 'thread', context: 'Spawn a new thread.' },
+        { lookupMode: 'two-phase', onLocalReady, onDecided },
+      );
+
+      expect(onLocalReady).toHaveBeenCalledOnce();
+      expect(onDecided).toHaveBeenCalledWith(
+        expect.objectContaining({
+          offline: true,
+          contextSense: null,
+          matchedIndex: null,
+        }),
+      );
+      expect(result.mode).toBe('word');
+      if (result.mode === 'word') {
+        expect(result.data.offline_context).toBe(true);
+        expect(result.data.senses).toHaveLength(3);
+      }
+    });
+
+    it('句子模式绝不调用本地词典服务', async () => {
+      const mockDict = { lookup: vi.fn() };
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        body: createMockSseStream(['这是一句完整翻译。']),
+      });
+
+      const service = new TranslationService({
+        fetchFn: mockFetch,
+        dictService: mockDict,
+      });
+
+      const result = await service.translate({
+        mode: 'sentence',
+        text: 'This is a full sentence translation.',
+      });
+
+      expect(mockDict.lookup).not.toHaveBeenCalled();
+      expect(result.mode).toBe('sentence');
+    });
+
+    it('testConnection 支持主翻译模型 ping 与 TypeSafe AI /v1/models 连通性测试', async () => {
+      const mockFetch = vi.fn().mockImplementation((url: string) => {
+        if (url.endsWith('/v1/models')) {
+          return Promise.resolve({ ok: true, status: 200, json: async () => ({ models: [] }) });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ model: 'test-model', choices: [{ message: { content: 'pong' } }] }),
+        });
+      });
+
+      const service = new TranslationService({
+        fetchFn: mockFetch,
+        apiKey: 'sk-test',
+        judgeApiKey: 'apikey_test',
+        judgeProvider: 'typesafe',
+      });
+
+      const primaryRes = await service.testConnection({ target: 'primary' });
+      expect(primaryRes.ok).toBe(true);
+      expect(primaryRes.resolvedModel).toBe('test-model');
+
+      const judgeRes = await service.testConnection({ target: 'judge' });
+      expect(judgeRes.ok).toBe(true);
     });
   });
 });

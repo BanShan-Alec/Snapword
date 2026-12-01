@@ -3,13 +3,57 @@ msgstr ""
 "Language: en-US\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+#: src/features/history/index.tsx
+msgid "/ 20 条"
+msgstr "/ 20 items"
+
 #: src/features/translation/index.tsx
 msgid "AI 流式翻译与词典"
 msgstr "AI Streaming Translation & Dictionary"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "AI 生成"
+msgstr "AI Generated"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "API Key 经系统安全存储加密落盘，优先级高于 .env.local，保存即生效"
+msgstr "API keys are encrypted via OS secure storage, override .env.local, and take effect immediately"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "TypeSafe AI（独立极速决策模型）"
+msgstr "TypeSafe AI (Dedicated Fast Decision Model)"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "一键导出/导入生词本、术语表、翻译角色与可同步偏好（兼容多端 LWW 合并规则）"
+msgstr "Export or import vocabulary, glossary, personas, and syncable preferences (LWW merge compatible)"
+
 #: src/features/updater/components/ProgressCard/index.tsx
 msgid "下载进度"
 msgstr "Download progress"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "不含敏感凭据"
+msgstr "No sensitive credentials"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "专业背景描述（最多 300 字）"
+msgstr "Domain expertise description (up to 300 chars)"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "两次输入的迁移口令不一致"
+msgstr "Passphrases do not match"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "两阶段极速查词（本地词典 + 语境决策）"
+msgstr "Two-Phase Instant Lookup (Local Dict + Context Judge)"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "主翻译模型（OpenAI 兼容）"
+msgstr "Primary Translation Model (OpenAI-Compatible)"
+
+#: src/features/history/index.tsx
+msgid "仅保留本次运行，退出后清空"
+msgstr "Kept for this session only; cleared on exit"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "代码保护还原失败"
@@ -19,6 +63,10 @@ msgstr "Code protection restore failed"
 msgid "企业级端到端类型安全桌面客户端脚手架"
 msgstr "Type-safe desktop starter"
 
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "传统纯大模型查词（word-v1）"
+msgstr "Legacy End-to-End LLM Lookup (word-v1)"
+
 #: src/features/updater/components/ProgressCard/index.tsx
 msgid "传输速率"
 msgstr "Transfer speed"
@@ -27,13 +75,49 @@ msgstr "Transfer speed"
 msgid "例句暂缺"
 msgstr "Example missing"
 
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "例如：前端工程师 / 金融量化 / 生物医学"
+msgstr "e.g. Frontend Engineer / Quant Finance / Biomedicine"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "例如：精通 React、TypeScript 与浏览器底层标准的资深前端工程师"
+msgstr "e.g. Senior frontend engineer specializing in React, TypeScript, and Web standards"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "保存"
+msgstr "Save"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "保存主模型配置"
+msgstr "Save Primary Model"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "保存决策模型配置"
+msgstr "Save Decision Model"
+
+#: src/features/settings/hooks/usePersonas.ts
+msgid "保存角色失败: {detail}"
+msgstr "Failed to save persona: {detail}"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "保留原文"
 msgstr "Kept source text"
 
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "偏好设置"
+msgstr "Preferences"
+
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "停止"
 msgstr "Stop"
+
+#: src/features/history/index.tsx
+msgid "全部"
+msgstr "All"
+
+#: src/features/history/index.tsx
+msgid "共"
+msgstr "Total"
 
 #: src/features/updater/index.tsx
 msgid "关闭"
@@ -51,13 +135,69 @@ msgstr "The app stays in the tray; click its icon to reopen."
 msgid "关闭窗口还是退出应用？"
 msgstr "Close the window or quit the app?"
 
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "再次确认迁移口令"
+msgstr "Confirm migration passphrase"
+
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "最近翻译（点击恢复展示）"
+msgstr "Recent translations (click to restore)"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "冲突处理模式"
+msgstr "Conflict Resolution Mode"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "决策引擎模式"
+msgstr "Decision Engine Mode"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "决策模型名"
+msgstr "Decision Model"
+
+#: src/features/history/index.tsx
+msgid "划词"
+msgstr "Selection"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "删除"
+msgstr "Delete"
+
+#: src/features/history/index.tsx
+msgid "删除此条"
+msgstr "Delete item"
+
+#: src/features/settings/hooks/usePersonas.ts
+msgid "删除角色失败: {detail}"
+msgstr "Failed to delete persona: {detail}"
+
 #: src/components/layout/ErrorBoundary/index.tsx
 msgid "刷新重试"
 msgstr "Reload and retry"
 
+#: src/features/history/index.tsx
+msgid "加入生词本"
+msgstr "Save to vocabulary"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "加密凭据"
+msgstr "Encrypted Credentials"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "包含加密 API Key / Base URL"
+msgstr "Includes encrypted API Key / Base URL"
+
 #: src/features/updater/components/ChangelogCard/index.tsx
 msgid "包含常规稳定性改进与性能优化。"
 msgstr "Includes stability and performance fixes."
+
+#: src/features/history/index.tsx
+msgid "单词"
+msgstr "Word"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "单词查词链路 (Word Lookup)"
+msgstr "Word Lookup Pipeline"
 
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "单词自动走词典模式，长句走翻译管线"
@@ -67,13 +207,27 @@ msgstr "Words use dictionary mode; sentences use translation pipeline"
 msgid "单词词典"
 msgstr "Dictionary"
 
+#: src/features/history/index.tsx
+msgid "去翻译"
+msgstr "Go to Translate"
+
 #: src/features/updater/index.tsx
 msgid "发现新版本"
 msgstr "Update available"
 
+#: src/features/history/index.tsx
+#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "取消"
+msgstr "Cancel"
+
 #: src/features/updater/index.tsx
 msgid "取消下载"
 msgstr "Cancel download"
+
+#: src/features/history/index.tsx
+msgid "句子"
+msgstr "Sentence"
 
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "句子翻译"
@@ -83,6 +237,25 @@ msgstr "Sentence Translation"
 msgid "可选上下文语境 (Context)"
 msgstr "Optional Context"
 
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "在两阶段单词查词中根据上下文与角色挑选最贴切的词典义项"
+msgstr "Selects the best-matching dictionary sense based on context and persona during two-phase lookup"
+
+#: src/features/history/index.tsx
+msgid "在划词浮窗或主窗口发起的翻译将自动记录于此"
+msgstr "Translations from the floating card or main window appear here automatically"
+
+#: src/features/settings/hooks/useBackup.ts
+msgid "备份包已导出"
+msgstr "Backup exported"
+
+#. placeholder {0}: counts.vocabulary
+#. placeholder {1}: counts.personas
+#. placeholder {2}: counts.settings
+#: src/features/settings/hooks/useBackup.ts
+msgid "备份已导出（生词 {0} · 角色 {1} · 设置 {2}）"
+msgstr "Backup exported (words {0} · personas {1} · settings {2})"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "复制"
 msgstr "Copy"
@@ -91,9 +264,14 @@ msgstr "Copy"
 msgid "复制失败"
 msgstr "Failed to copy"
 
+#: src/features/history/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "复制译文"
 msgstr "Copy translation"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "复用主翻译模型（word-judge-v1）"
+msgstr "Reuse Primary Translation Model (word-judge-v1)"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "外观主题 (Theme)"
@@ -103,13 +281,64 @@ msgstr "Theme"
 msgid "安装包下载中，完成后即可进行安装升级。"
 msgstr "Downloading the update. Install when it finishes."
 
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "完整覆盖：清空本机现有数据并完全替换为备份包内容"
+msgstr "Full Overwrite: clear local data and replace completely with backup contents"
+
+#: src/features/settings/hooks/useBackup.ts
+msgid "导入备份失败: {detail}"
+msgstr "Failed to import backup: {detail}"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "导入备份迁移包"
+msgstr "Import Migration Backup"
+
+#. placeholder {0}: res.applied.vocabulary
+#. placeholder {1}: res.applied.personas
+#. placeholder {2}: res.applied.settings
+#: src/features/settings/hooks/useBackup.ts
+msgid "导入成功（应用生词 {0} · 角色 {1} · 设置 {2}）"
+msgstr "Import succeeded (applied words {0} · personas {1} · settings {2})"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "导出备份包"
+msgstr "Export Backup"
+
+#: src/features/settings/hooks/useBackup.ts
+msgid "导出备份失败: {detail}"
+msgstr "Failed to export backup: {detail}"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "导出迁移备份包"
+msgstr "Export Migration Backup"
+
+#: src/features/history/index.tsx
+msgid "将清空本次运行的全部 20 条记录，不会影响生词本。"
+msgstr "Clears all 20 session history items without affecting your vocabulary book."
+
 #: src/features/updater/components/ChangelogCard/index.tsx
 msgid "展开全部"
 msgstr "Expand all"
 
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "已加密保存"
+msgstr "Saved (Encrypted)"
+
+#: src/features/history/index.tsx
+msgid "已在生词本"
+msgstr "Saved in vocabulary"
+
+#: src/features/history/index.tsx
+msgid "已复制"
+msgstr "Copied"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "已复制到剪贴板"
 msgstr "Copied to clipboard"
+
+#: src/features/vocabulary/index.tsx
+msgid "已收藏"
+msgstr "Saved"
 
 #: src/features/updater/index.tsx
 msgid "已是最新版本"
@@ -123,9 +352,17 @@ msgstr "Common Dictionary Senses"
 msgid "应用偏好设置 (ConfigStore)"
 msgstr "Preferences"
 
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "开始导入"
+msgstr "Start Import"
+
 #: src/features/updater/index.tsx
 msgid "当前安装的应用已包含所有最新功能与安全更新。"
 msgstr "You're on the latest version."
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "当前默认"
+msgstr "Default"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "恢复默认值"
@@ -139,6 +376,10 @@ msgstr "Couldn't restore defaults: {detail}"
 msgid "您的应用已保持在最新版本，无需更新。"
 msgstr "You're up to date; no update needed."
 
+#: src/features/history/index.tsx
+msgid "手动"
+msgstr "Manual"
+
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "打开更新窗口失败"
 msgstr "Couldn't open the update window"
@@ -147,9 +388,29 @@ msgstr "Couldn't open the update window"
 msgid "提交关闭选择失败"
 msgstr "Couldn't save the close choice"
 
+#: src/features/history/index.tsx
+msgid "搜索原文或译文..."
+msgstr "Search source or translation..."
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "支持智能合并（默认）与完整覆盖；导入前自动备份当前数据库与配置，失败自动回滚"
+msgstr "Supports smart LWW merge (default) and full overwrite; automatically backs up local data before import with rollback on failure"
+
 #: src/features/updater/components/ChangelogCard/index.tsx
 msgid "收起"
 msgstr "Collapse"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "数据备份与换机迁移"
+msgstr "Backup & Migration"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "新增翻译角色"
+msgstr "New Persona"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "新增角色"
+msgstr "Add Persona"
 
 #: src/features/updater/index.tsx
 msgid "新版本已完成下载，重启应用后即可完成升级。"
@@ -163,6 +424,10 @@ msgstr "A new version is ready with the latest features."
 msgid "日日新 SenseNova LLM 驱动"
 msgstr "Powered by SenseNova LLM"
 
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "智能合并（推荐）：按时间戳与版本保留最新记录，不误删本机独有数据"
+msgstr "Smart Merge (Recommended): keeps newer records by timestamp & revision without removing local-only data"
+
 #: src/features/updater/index.tsx
 msgid "暂无可用更新信息。"
 msgstr "No update info yet."
@@ -170,6 +435,10 @@ msgstr "No update info yet."
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "暂无翻译结果，请在上方输入后点击翻译"
 msgstr "No translation result yet. Enter text above and click Translate."
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "暂无翻译角色"
+msgstr "No personas yet"
 
 #: src/features/settings/hooks/useAppConfig.ts
 msgid "更新偏好设置失败: {detail}"
@@ -199,9 +468,37 @@ msgstr "Update service is not configured."
 msgid "更新过程中出现未知错误，请稍后重试。"
 msgstr "Something went wrong during the update. Try again."
 
+#: src/features/history/index.tsx
+msgid "朗读原文"
+msgstr "Speak source text"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "未结合语境"
 msgstr "Context unapplied"
+
+#: src/features/card/hooks/useCardTranslation.ts
+msgid "未获取到选中文本"
+msgstr "No selected text captured"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "未配置"
+msgstr "Not configured"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "本地词典"
+msgstr "Local Dict"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "本地词典 · AI 语境"
+msgstr "Local Dict · AI Context"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "本地词典 0ms 秒开音标与释义，决策模型异步补全语境义（未收录词自动回退至大模型）"
+msgstr "Local dictionary shows IPA & definitions in 0ms; decision model resolves contextual sense asynchronously (auto-fallback to LLM on misses)"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "术语表"
+msgstr "Glossary"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "检查最新版本与下载安装"
@@ -219,6 +516,14 @@ msgstr "Check for updates"
 msgid "检查更新中"
 msgstr "Checking for updates"
 
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "模型与接口配置"
+msgstr "Models & API Configuration"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "模型名 (Model)"
+msgstr "Model"
+
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "模式"
 msgstr "Mode"
@@ -235,29 +540,72 @@ msgstr "Connecting to the update server…"
 msgid "正在检查更新..."
 msgstr "Checking for updates…"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "正在结合语境分析…"
+msgstr "Analyzing context…"
+
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "正在读取偏好设置..."
 msgstr "Loading preferences…"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "正在读取模型配置..."
+msgstr "Loading model configuration…"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "沿用原有纯大模型端到端链路（word-v1），完整生成音标、语境义与英文例句"
+msgstr "Uses the legacy end-to-end LLM pipeline (word-v1) to generate IPA, contextual sense, and English examples"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "浅色模式 (Light)"
 msgstr "Light"
 
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "测试连接"
+msgstr "Test Connection"
+
+#: src/features/settings/hooks/useAppConfig.ts
+msgid "测试连接失败: {detail}"
+msgstr "Connection test failed: {detail}"
+
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "深色模式 (Dark)"
 msgstr "Dark"
 
+#: src/features/history/index.tsx
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "清空"
 msgstr "Clear"
+
+#: src/features/history/index.tsx
+msgid "清空历史"
+msgstr "Clear history"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "清除已存密钥"
+msgstr "Clear saved key"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "点击托盘图标可重新打开"
 msgstr "Click the tray icon to reopen."
 
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "环境变量"
+msgstr "Env Var"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "生成中..."
 msgstr "Generating..."
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "生成单文件 JSON 快照，默认不含 API Key 与 Base URL"
+msgstr "Generates a single JSON snapshot; excludes API keys and Base URLs by default"
+
+#: src/components/layout/Header/index.tsx
+#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/vocabulary/index.tsx
+msgid "生词本"
+msgstr "Vocabulary"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "界面语言 (Language)"
@@ -266,6 +614,30 @@ msgstr "Language"
 #: src/components/close-behavior/CloseBehaviorDialog/index.tsx
 msgid "留在托盘"
 msgstr "Keep in tray"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "留空保持当前密钥不变；输入新值覆盖保存"
+msgstr "Leave blank to keep existing key; enter a new value to overwrite"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "确认删除该角色？"
+msgstr "Delete this persona?"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "确认导入备份迁移包"
+msgstr "Confirm Backup Import"
+
+#: src/features/history/index.tsx
+msgid "确认清空翻译历史？"
+msgstr "Clear all translation history?"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "离线词典"
+msgstr "Offline Dict"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "离线词典 · 语境理解暂不可用"
+msgstr "Offline Dict · Context analysis unavailable"
 
 #: src/features/updater/index.tsx
 msgid "稍后安装"
@@ -283,6 +655,22 @@ msgstr "Update now"
 msgid "类型安全主进程本地持久化存储与动态生效"
 msgstr "Type-safe local config, applied at runtime"
 
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "系统内置"
+msgstr "Built-in"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "系统内置保底角色不可删除"
+msgstr "Built-in default persona cannot be deleted"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "编辑"
+msgstr "Edit"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "编辑翻译角色"
+msgstr "Edit Persona"
+
 #: src/features/updater/index.tsx
 msgid "网络连接失败或超时，请检查网络后重试。"
 msgstr "Network failed or timed out. Check your connection."
@@ -299,30 +687,92 @@ msgstr "Translate (Ctrl+Enter)"
 msgid "翻译出错"
 msgstr "Translation error"
 
+#: src/components/layout/Header/index.tsx
+#: src/features/history/index.tsx
+msgid "翻译历史"
+msgstr "History"
+
+#: src/features/history/index.tsx
+msgid "翻译历史存储在内存中（上限 20 条），方便本次会话随时回顾与重放。如需长期保存请收藏至生词本。"
+msgstr "History is kept in memory (up to 20 items) for this session. Save words to Vocabulary for long-term storage."
+
 #: src/features/translation/hooks/useTranslation.ts
 msgid "翻译已中止"
 msgstr "Translation aborted"
 
+#: src/features/card/hooks/useCardTranslation.ts
 #: src/features/translation/hooks/useTranslation.ts
 msgid "翻译接口未初始化"
 msgstr "Translation API not initialized"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "翻译角色"
+msgstr "Personas"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "翻译角色管理 (Personas)"
+msgstr "Translation Personas"
 
 #. placeholder {0}: effectiveMode === 'word' ? '词典' : '句子'
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "自动识别 ({0})"
 msgstr "Auto ({0})"
 
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "自定义专业背景，用于无语境词义推断与技术领域偏向决策（随备份同步迁移）"
+msgstr "Customize domain background for contextless sense inference and technical domain bias (included in backup & migration)"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "若为当前默认角色，将自动回退至「通用技术」"
+msgstr "If this is the default persona, it will fall back to General Tech"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "角色名称（最多 12 字）"
+msgstr "Persona Name (up to 12 chars)"
+
+#: src/features/settings/hooks/usePersonas.ts
+msgid "角色已保存"
+msgstr "Persona saved"
+
+#: src/features/settings/hooks/usePersonas.ts
+msgid "角色已删除"
+msgstr "Persona deleted"
+
+#: src/features/settings/hooks/useBackup.ts
+msgid "解析备份文件失败: {detail}"
+msgstr "Failed to inspect backup file: {detail}"
+
 #: src/components/layout/Header/index.tsx
 msgid "设置"
 msgstr "Settings"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "设置迁移口令（换机导入时需输入）"
+msgstr "Set migration passphrase (required on import)"
+
+#: src/features/settings/hooks/usePersonas.ts
+msgid "设置默认角色失败: {detail}"
+msgstr "Failed to set default persona: {detail}"
+
+#: src/features/vocabulary/index.tsx
+msgid "词"
+msgstr "words"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "译文结果"
 msgstr "Translation Result"
 
 #: src/features/translation/components/TranslationResult/index.tsx
+msgid "语境命中"
+msgstr "Context Match"
+
+#: src/features/translation/components/TranslationResult/index.tsx
 msgid "语境释义"
 msgstr "Contextual Sense"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "请输入导出时设置的迁移口令"
+msgstr "Enter the migration passphrase used during export"
 
 #: src/features/translation/hooks/useTranslation.ts
 msgid "请输入待翻译内容"
@@ -336,9 +786,21 @@ msgstr "Enter English words or sentences, press Ctrl+Enter to translate..."
 msgid "读取偏好设置失败: {detail}"
 msgstr "Couldn't read preferences: {detail}"
 
+#: src/features/settings/hooks/usePersonas.ts
+msgid "读取翻译角色失败: {detail}"
+msgstr "Failed to load personas: {detail}"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "负责句子翻译、传统 word-v1 查词与词典未命中自动回退"
+msgstr "Handles sentence translation, legacy word-v1 lookups, and dictionary-miss fallback"
+
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "跟随系统 (System)"
 msgstr "System"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "跳过凭据解密，仅导入生词/角色/普通偏好"
+msgstr "Skip credential decryption and import only vocabulary, personas, and settings"
 
 #: src/features/updater/index.tsx
 msgid "软件更新"
@@ -352,9 +814,25 @@ msgstr "Updates"
 msgid "输入词句所在的上下文段落（帮助词典模式精准匹配语境义，≤2000字）"
 msgstr "Enter context paragraph (helps dictionary mode match contextual sense, ≤2000 chars)"
 
+#: src/features/history/index.tsx
+msgid "还没有翻译记录"
+msgstr "No translation history yet"
+
 #: src/components/close-behavior/CloseBehaviorDialog/index.tsx
 msgid "退出应用"
 msgstr "Quit app"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "选择备份文件导入"
+msgstr "Select Backup File"
+
+#: src/features/settings/components/BackupCard/index.tsx
+msgid "选择性包含 API Key 与 Base URL（使用迁移口令 AES-256-GCM 加密，绝不明文落盘）"
+msgstr "Optionally include API Keys & Base URLs (encrypted with passphrase via AES-256-GCM; never stored in plaintext)"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "采样温度 (Temperature)"
+msgstr "Temperature"
 
 #: src/features/updater/index.tsx
 msgid "重启并安装"
@@ -368,6 +846,10 @@ msgstr "Retry"
 msgid "长度比例异常"
 msgstr "Length anomaly"
 
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "阶段 2 语境决策模型"
+msgstr "Phase 2 Context Decision Model"
+
 #: src/features/updater/index.tsx
 msgid "隐藏到后台"
 msgstr "Hide to background"
@@ -375,3 +857,7 @@ msgstr "Hide to background"
 #: src/components/layout/ErrorBoundary/index.tsx
 msgid "页面出错啦~"
 msgstr "Something went wrong~"
+
+#: src/features/settings/hooks/usePersonas.ts
+msgid "默认角色已更新"
+msgstr "Default persona updated"
