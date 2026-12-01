@@ -77,7 +77,7 @@ const repositoryUrl =
   typeof rootPkg.repository === 'string' ? rootPkg.repository : rootPkg.repository?.url;
 const { owner, repo } = parseGitHubRepo(repositoryUrl);
 
-const productName = rootPkg.productName || rootPkg.name || 'Electron React Template';
+const productName = rootPkg.productName || rootPkg.name || 'Snapword';
 
 /**
  * 仓库展示地址：统一成 https 形式并去掉 `.git` 后缀与尾部斜杠，

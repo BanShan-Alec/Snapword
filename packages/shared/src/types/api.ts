@@ -26,6 +26,16 @@ import type {
 import type { UpdaterProgress, UpdaterSnapshot } from './updater';
 
 /**
+ * 主进程 ➔ 渲染层推送通道订阅器类型（粘性 / 瞬态显式区分，见 packages/renderer/AGENTS.md §4）
+ * - StickyEventSubscriber：最新一条即当前状态，preload 经 createStickyChannel 包装
+ * - TransientEventSubscriber：错过即错过，preload 经 ipcRenderer.on 包装并返回取消函数
+ */
+export type StickyEventSubscriber<T> = (cb: (payload: T) => void) => () => void;
+export type TransientEventSubscriber<T = void> = [T] extends [void]
+  ? (cb: () => void) => () => void
+  : (cb: (payload: T) => void) => () => void;
+
+/**
  * Window.api 跨端统一契约接口 (ElectronApi)
  */
 export interface ElectronApi {
@@ -39,7 +49,7 @@ export interface ElectronApi {
     getPlatform: () => string;
   };
   window: {
-    onCloseRequested: (cb: () => void) => () => void;
+    onCloseRequested: TransientEventSubscriber;
     closeReady: (
       _payload?: void,
       options?: IpcCallOptions,
@@ -88,8 +98,8 @@ export interface ElectronApi {
       options?: IpcCallOptions,
     ) => Promise<Result<{ success: boolean }>>;
     /** 返回取消订阅函数，渲染层必须在 useEffect cleanup 中调用 */
-    onStateChanged: (cb: (s: UpdaterSnapshot) => void) => () => void;
-    onProgressChanged: (cb: (p: UpdaterProgress) => void) => () => void;
+    onStateChanged: StickyEventSubscriber<UpdaterSnapshot>;
+    onProgressChanged: TransientEventSubscriber<UpdaterProgress>;
   };
   translation: {
     translate: (

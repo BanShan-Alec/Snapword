@@ -95,10 +95,10 @@ const _StatusSection = (props: StatusSectionProps) => {
 
       <div className="mt-3 flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <h3 className="text-base leading-5 font-semibold tracking-tight text-foreground m-0">
+          <h3 className="text-base leading-tight font-semibold tracking-tight text-foreground m-0">
             {title}
           </h3>
-          <p className="mt-1 text-xs leading-normal text-foreground-secondary m-0">{subtitle}</p>
+          <p className="mt-1 text-xs text-foreground-secondary m-0">{subtitle}</p>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">

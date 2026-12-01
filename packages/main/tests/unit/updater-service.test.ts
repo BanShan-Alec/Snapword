@@ -11,7 +11,7 @@ vi.mock('electron', () => {
   return {
     app: {
       getVersion: () => '1.14.0',
-      getName: () => 'Electron React Template',
+      getName: () => 'Snapword',
       isPackaged: false,
       quit: vi.fn(),
     },
@@ -157,7 +157,7 @@ describe('UpdaterService error classification through public API', () => {
 });
 
 describe('UpdaterService publish feed resolution', () => {
-  const repository = { owner: 'BanShan-Alec', repo: 'electron-react-monorepo-template' };
+  const repository = { owner: 'BanShan-Alec', repo: 'Snapword' };
 
   it('falls back to bundled repository feed when packaged build ships without app-update.yml', () => {
     const mockUpdater = createMockUpdater();

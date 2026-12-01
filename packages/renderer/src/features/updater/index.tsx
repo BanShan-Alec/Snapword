@@ -17,6 +17,7 @@ export const UpdaterFeature: React.FC = () => {
     handleInstall,
     handleClose,
     handleRetry,
+    handleOpenExternal,
   } = useUpdater();
   const autoCheck = useAutoCheckSetting();
 
@@ -28,7 +29,10 @@ export const UpdaterFeature: React.FC = () => {
       {/* 应用信息区：静音底 + 图标 + 版本 + 元数据 + 资源链接，兼作窗口拖拽区（单一真源 APP_INFO）；
           右上角悬浮「更多（偏好）+ 关闭」，底栏已移除（偏好挪进更多菜单） */}
       <div className="relative shrink-0">
-        <AppInfoHeader currentVersion={snapshot.currentVersion} />
+        <AppInfoHeader
+          currentVersion={snapshot.currentVersion}
+          onOpenExternal={handleOpenExternal}
+        />
         <HeaderActions
           autoCheck={autoCheck}
           isDownloading={snapshot.state === 'downloading'}
@@ -57,6 +61,7 @@ export const UpdaterFeature: React.FC = () => {
             version={snapshot.version}
             releaseDate={snapshot.releaseDate}
             releaseNotes={snapshot.releaseNotes}
+            onOpenExternal={handleOpenExternal}
           />
         )}
       </div>

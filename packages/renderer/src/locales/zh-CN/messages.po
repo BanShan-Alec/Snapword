@@ -51,10 +51,6 @@ msgstr "仓库"
 msgid "代码保护还原失败"
 msgstr "代码保护还原失败"
 
-#: src/components/layout/Header/index.tsx
-msgid "企业级端到端类型安全桌面客户端脚手架"
-msgstr "企业级端到端类型安全桌面客户端脚手架"
-
 #: src/features/updater/components/ProgressCard/index.tsx
 msgid "传输速率"
 msgstr "传输速率"

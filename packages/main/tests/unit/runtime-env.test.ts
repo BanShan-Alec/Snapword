@@ -7,7 +7,7 @@ vi.mock('electron', () => ({
     isPackaged: false,
     isReady: vi.fn(() => true),
     getVersion: vi.fn(() => '1.14.0'),
-    getName: vi.fn(() => 'Electron React Template'),
+    getName: vi.fn(() => 'Snapword'),
   },
 }));
 

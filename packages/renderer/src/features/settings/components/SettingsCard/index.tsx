@@ -20,6 +20,13 @@ const _SettingsCard = (props: SettingsCardProps) => {
   const { message } = App.useApp();
   // 变量声明、解构
   const { appConfig, autoLaunchStatus, onUpdate, onReset, isLoading } = props;
+
+  // 组件状态
+
+  // 网络IO
+
+  // 数据转换
+  const showSkeleton = isLoading && appConfig === null;
   // 乐观判定：状态未到达前按支持渲染，到达后若明确不支持再禁用并切换文案
   const isAutoLaunchSupported = autoLaunchStatus?.isSupported !== false;
   const autoLaunchHint = (() => {
@@ -39,13 +46,6 @@ const _SettingsCard = (props: SettingsCardProps) => {
         return t`当前平台不支持开机自启`;
     }
   })();
-
-  // 组件状态
-
-  // 网络IO
-
-  // 数据转换
-  const showSkeleton = isLoading && appConfig === null;
   const themeOptions = [
     { label: t`跟随系统 (System)`, value: 'system' },
     { label: t`浅色模式 (Light)`, value: 'light' },

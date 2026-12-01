@@ -76,7 +76,7 @@ const _HeaderActions = (props: HeaderActionsProps) => {
       <Dropdown
         trigger={['click']}
         placement="bottomRight"
-        // 浮层落在信息区拖拽区矩形内：`no-drag` 必须挂 popup 根节点才能点到（AGENTS §4.3）
+        // 浮层落在信息区拖拽区矩形内：`no-drag` 必须挂 popup 根节点才能点到（AGENTS §5.3）
         rootClassName="no-drag"
         menu={{
           items: menuItems,

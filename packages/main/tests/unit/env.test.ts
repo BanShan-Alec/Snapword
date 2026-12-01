@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
  * 由 auto-launch.test.ts 经公开 API 驱动验证。
  */
 describe('isInstalledCopy 路径边界', () => {
-  const repoRoot = path.join('H:', 'electron-app-temp5');
+  const repoRoot = path.join('H:', 'snapword');
 
   it('仓库内的就地副本判为未安装（拒绝写自启）', () => {
     const installed = isInstalledCopy({
@@ -44,7 +44,7 @@ describe('isInstalledCopy 路径边界', () => {
     const installed = isInstalledCopy({
       packaged: true,
       repoRoot,
-      execPath: path.join('H:', 'electron-app-temp5-usb', 'App.exe'),
+      execPath: path.join('H:', 'snapword-portable', 'App.exe'),
     });
 
     expect(installed).toBe(true);
@@ -54,7 +54,7 @@ describe('isInstalledCopy 路径边界', () => {
     const installed = isInstalledCopy({
       packaged: true,
       repoRoot,
-      execPath: path.join('D:', 'Program Files', 'Electron React Template', 'App.exe'),
+      execPath: path.join('D:', 'Program Files', 'Snapword', 'App.exe'),
     });
 
     expect(installed).toBe(true);
@@ -64,7 +64,7 @@ describe('isInstalledCopy 路径边界', () => {
     const installed = isInstalledCopy({
       packaged: false,
       repoRoot,
-      execPath: path.join('D:', 'Program Files', 'Electron React Template', 'App.exe'),
+      execPath: path.join('D:', 'Program Files', 'Snapword', 'App.exe'),
     });
 
     expect(installed).toBe(false);

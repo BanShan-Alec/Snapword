@@ -4,13 +4,15 @@ import { Tag } from 'antd';
 import type React from 'react';
 import { memo } from 'react';
 import { AppCard } from '@/components/ui/AppCard';
-import { openExternal } from '../../utils/open-external';
 
 // 私有常量
 
 // 可抽离的逻辑处理函数/组件
 
-function formatInlineMarkdown(text: string): React.ReactNode[] {
+function formatInlineMarkdown(
+  text: string,
+  onOpenExternal: (url: string) => void,
+): React.ReactNode[] {
   const tokens = text.split(/(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[^*]+\*\*|https?:\/\/[^\s]+)/g);
   let counter = 0;
   return tokens.map((token) => {
@@ -24,7 +26,7 @@ function formatInlineMarkdown(text: string): React.ReactNode[] {
           href={url}
           onClick={(e) => {
             e.preventDefault();
-            openExternal(url);
+            onOpenExternal(url);
           }}
           className="text-primary hover:underline cursor-pointer"
         >
@@ -47,7 +49,7 @@ function formatInlineMarkdown(text: string): React.ReactNode[] {
           href={token}
           onClick={(e) => {
             e.preventDefault();
-            openExternal(token);
+            onOpenExternal(token);
           }}
           className="text-primary hover:underline cursor-pointer"
         >
@@ -61,7 +63,7 @@ function formatInlineMarkdown(text: string): React.ReactNode[] {
 
 const _ChangelogCard = (props: ChangelogCardProps) => {
   // ① 变量声明、解构
-  const { version, releaseDate, releaseNotes } = props;
+  const { version, releaseDate, releaseNotes, onOpenExternal } = props;
   const { i18n } = useLingui();
 
   // ② 组件状态
@@ -108,7 +110,7 @@ const _ChangelogCard = (props: ChangelogCardProps) => {
             <ul className="list-disc space-y-1 pl-4">
               {normalizedNotes.map((item) => (
                 <li key={item.id} className="leading-relaxed break-words">
-                  {formatInlineMarkdown(item.text)}
+                  {formatInlineMarkdown(item.text, onOpenExternal)}
                 </li>
               ))}
             </ul>
@@ -126,6 +128,7 @@ export interface ChangelogCardProps {
   version?: string;
   releaseDate?: string;
   releaseNotes?: string[];
+  onOpenExternal: (url: string) => void;
 }
 
 // 5. 导出与 Memo

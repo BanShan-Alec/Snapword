@@ -1,7 +1,8 @@
 import type { UpdaterSnapshot } from '@shared/types/updater';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { callIpc } from '@/lib/ipc';
 import { shouldAutoCheckOnOpen } from '../status-mapping';
+import { openExternal } from '../utils/open-external';
 
 const INITIAL_SNAPSHOT: UpdaterSnapshot = {
   state: 'idle',
@@ -129,6 +130,10 @@ export function useUpdater() {
     }
   }, [snapshot.state, snapshot.code, snapshot.error]);
 
+  const handleOpenExternal = useCallback((url: string) => {
+    openExternal(url);
+  }, []);
+
   return {
     snapshot,
     handleCheck,
@@ -137,5 +142,6 @@ export function useUpdater() {
     handleInstall,
     handleClose,
     handleRetry,
+    handleOpenExternal,
   };
 }

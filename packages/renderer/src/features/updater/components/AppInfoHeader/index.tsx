@@ -5,7 +5,6 @@ import type React from 'react';
 import { memo } from 'react';
 import appIcon from '@/assets/logo.svg?url';
 import { appTagline } from '@/lib/brand';
-import { openExternal } from '../../utils/open-external';
 
 // 私有常量
 /** 资源链接导航项（顺序即展示顺序，来源统一为 APP_INFO 单一真源）
@@ -46,7 +45,7 @@ const _AppInfoHeader = (props: AppInfoHeaderProps) => {
   useLingui();
 
   // ① 变量声明、解构
-  const { currentVersion } = props;
+  const { currentVersion, onOpenExternal } = props;
 
   // ② 组件状态
 
@@ -59,7 +58,7 @@ const _AppInfoHeader = (props: AppInfoHeaderProps) => {
   /** 外链统一走主进程白名单出口：拒绝 default 导航把渲染进程整页带走 */
   const handleOpen = (event: React.MouseEvent<HTMLAnchorElement>, url: string) => {
     event.preventDefault();
-    openExternal(url);
+    onOpenExternal(url);
   };
 
   // ⑥ 组件 Effect
@@ -73,18 +72,13 @@ const _AppInfoHeader = (props: AppInfoHeaderProps) => {
       <div className="flex gap-4 pe-16">
         {/* 图标盒 64（h-16，内边距 p-1 后可见图形 56）；右侧三行文字靠 mt-auto
             把详情行压到列底，两者底边对齐后再由下文的 pb-1 抵消 logo 的 p-1 */}
-        <img
-          src={appIcon}
-          alt=""
-          draggable={false}
-          className="size-16 shrink-0 p-1 drop-shadow-sm"
-        />
+        <img src={appIcon} alt="" draggable={false} className="size-16 shrink-0 p-1" />
         {/* pb-1 与 logo 的 p-1 配对：详情行要跟「可见图形」的底边齐平，而不是图片盒的底边 */}
         <div className="flex min-w-0 flex-1 flex-col pb-1">
           <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
             <h2
               id="updater-app-name"
-              className="text-xl leading-tight font-semibold tracking-tight text-foreground m-0"
+              className="text-2xl leading-tight font-semibold tracking-tight text-foreground m-0"
             >
               {APP_INFO.name}
             </h2>
@@ -94,9 +88,7 @@ const _AppInfoHeader = (props: AppInfoHeaderProps) => {
               </p>
             )}
           </div>
-          <p className="max-w-md text-xs leading-normal text-foreground-secondary m-0">
-            {appTagline()}
-          </p>
+          <p className="max-w-md text-xs text-foreground-secondary m-0">{appTagline()}</p>
           <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-foreground-secondary">
             <span>
               {t`开发者`}{' '}
@@ -149,6 +141,8 @@ const _AppInfoHeader = (props: AppInfoHeaderProps) => {
 export interface AppInfoHeaderProps {
   /** 当前运行版本：来自主进程快照，缺失时不渲染版本行 */
   currentVersion?: string;
+  /** 外链打开回调（经主进程白名单出口） */
+  onOpenExternal: (url: string) => void;
 }
 
 // 5. 导出与 Memo
