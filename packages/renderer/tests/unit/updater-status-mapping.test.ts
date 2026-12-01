@@ -37,7 +37,7 @@ function handlers() {
 describe('getStatusHeader', () => {
   it('maps every state to its title and subtitle', () => {
     expect(getStatusHeader(snapshot({ state: 'idle', currentVersion: '1.14.0' }))).toEqual({
-      title: '让 Electron React Template 保持最新',
+      title: '让 Snapword 保持最新',
       subtitle: '当前安装的是版本 v1.14.0。立即检查，或让应用在启动时自动检查。',
     });
     expect(getStatusHeader(snapshot({ state: 'checking' }))).toEqual({
