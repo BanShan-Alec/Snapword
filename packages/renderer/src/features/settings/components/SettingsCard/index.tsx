@@ -6,12 +6,14 @@ import {
   InfoCircleOutlined,
   SettingOutlined,
   SkinOutlined,
+  WarningOutlined,
   WindowsOutlined,
 } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { AppConfig } from '@shared/schemas/config';
-import { App, Button, Input, Select, Skeleton, Switch } from 'antd';
+import type { AutoLaunchStatus } from '@shared/types/system';
+import { App, Button, Input, Select, Skeleton, Switch, Tooltip } from 'antd';
 import { type KeyboardEvent, memo, useState } from 'react';
 import { AppCard } from '@/components/ui/AppCard';
 import { CardTitle } from '@/components/ui/CardTitle';
@@ -219,8 +221,16 @@ const _SettingsCard = (props: SettingsCardProps) => {
   useLingui();
   const { message } = App.useApp();
   // 变量声明、解构
-  const { appConfig, onUpdate, onReset, isLoading, onSetApiKey, onClearApiKey, onTestConnection } =
-    props;
+  const {
+    appConfig,
+    autoLaunchStatus,
+    onUpdate,
+    onReset,
+    isLoading,
+    onSetApiKey,
+    onClearApiKey,
+    onTestConnection,
+  } = props;
 
   // 组件状态
 
@@ -228,6 +238,25 @@ const _SettingsCard = (props: SettingsCardProps) => {
 
   // 数据转换
   const showSkeleton = isLoading && appConfig === null;
+  // 乐观判定：状态未到达前按支持渲染，到达后若明确不支持再禁用并切换文案
+  const isAutoLaunchSupported = autoLaunchStatus?.isSupported !== false;
+  const autoLaunchHint = (() => {
+    if (isAutoLaunchSupported) return t`开机后自动在后台启动运行`;
+    // 与 AutoLaunchUnsupportedReason 一一对应，新增原因时 TypeScript 会在此暴露未覆盖分支
+    switch (autoLaunchStatus?.unsupportedReason) {
+      case 'source-run':
+        // 从源码运行没有稳定的安装位置，注册项无法与后续构建对齐
+        return t`开发或预览模式不管理系统开机自启`;
+      case 'unpacked-copy':
+        // 免安装副本与安装版共用同一启动项，写入会互相覆盖，因此只开放给安装版
+        return t`仅安装版支持开机自启，当前为免安装副本`;
+      case 'platform':
+        return t`当前平台不支持开机自启`;
+      default:
+        // 状态未到达或原因未知时，保守地归到平台不支持
+        return t`当前平台不支持开机自启`;
+    }
+  })();
   const themeOptions = [
     { label: t`跟随系统 (System)`, value: 'system' },
     { label: t`浅色模式 (Light)`, value: 'light' },
@@ -366,7 +395,7 @@ const _SettingsCard = (props: SettingsCardProps) => {
 
           {/* 分组 3：托盘与窗口 */}
           <AppCard title={<CardTitle icon={<WindowsOutlined />} title={t`托盘与窗口`} />}>
-            <div className="text-xs">
+            <div className="flex flex-col gap-3 text-xs">
               <div className={TOGGLE_ROW_CLASS}>
                 <label htmlFor="tray-switch" className="cursor-pointer select-none flex-1 pr-3">
                   <span className="text-foreground font-medium block">{t`关闭后保留在托盘`}</span>
@@ -383,6 +412,34 @@ const _SettingsCard = (props: SettingsCardProps) => {
                       closeBehaviorConfirmed: true,
                     })
                   }
+                />
+              </div>
+
+              <div className={TOGGLE_ROW_CLASS}>
+                <label
+                  htmlFor="open-at-login-switch"
+                  className={`select-none flex-1 pr-3 ${isAutoLaunchSupported ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+                >
+                  <span className="text-foreground font-medium flex items-center gap-1.5">
+                    <span>{t`开机自动启动`}</span>
+                    {isAutoLaunchSupported &&
+                    appConfig.autoLaunch &&
+                    autoLaunchStatus?.isBlockedBySystem ? (
+                      <Tooltip title={t`系统启动项已被禁用，开机自启可能无法生效`}>
+                        <WarningOutlined className="text-warning cursor-help" />
+                      </Tooltip>
+                    ) : null}
+                  </span>
+                  <span className="text-xs text-foreground-secondary block mt-0.5">
+                    {autoLaunchHint}
+                  </span>
+                </label>
+                <Switch
+                  id="open-at-login-switch"
+                  // 不支持的平台上归一为未选中：残留的配置值既不可操作也不应显示为「已开启」
+                  checked={isAutoLaunchSupported && appConfig.autoLaunch}
+                  disabled={!isAutoLaunchSupported}
+                  onChange={(checked) => onUpdate({ autoLaunch: checked })}
                 />
               </div>
             </div>
@@ -428,8 +485,9 @@ const _SettingsCard = (props: SettingsCardProps) => {
 };
 
 // props 类型定义
-interface SettingsCardProps {
+export interface SettingsCardProps {
   appConfig: AppConfig | null;
+  autoLaunchStatus?: AutoLaunchStatus | null;
   onUpdate: (partial: Partial<AppConfig>) => void;
   onReset: () => void;
   isLoading: boolean;

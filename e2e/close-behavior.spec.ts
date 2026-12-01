@@ -18,7 +18,7 @@ async function closeHomeWindow(
 ) {
   await electronApp.evaluate(({ BrowserWindow }) => {
     const homeWindow = BrowserWindow.getAllWindows().find(
-      (window) => !window.isDestroyed() && !window.webContents.getURL().includes('updater'),
+      (window) => !window.isDestroyed() && !window.webContents.getURL().includes('entries/updater'),
     );
     homeWindow?.close();
   });
@@ -42,7 +42,7 @@ async function homeWindowExists(
         return false;
       }
       try {
-        return !window.webContents.getURL().includes('updater');
+        return !window.webContents.getURL().includes('entries/updater');
       } catch {
         return false;
       }

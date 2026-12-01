@@ -5,7 +5,8 @@
   "description": "Snapword:划词取词翻译桌面应用(Electron + utilityProcess + Native Addon)",
   "version": "0.1.0",
   "author": {
-    "name": "BanShan-Alec"
+    "name": "BanShan-Alec",
+    "url": "https://github.com/BanShan-Alec"
   },
   "repository": {
     "type": "git",

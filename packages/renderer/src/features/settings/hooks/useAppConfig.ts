@@ -1,5 +1,6 @@
 import { t } from '@lingui/core/macro';
 import type { AppConfig } from '@shared/schemas/config';
+import type { AutoLaunchStatus } from '@shared/types/system';
 import { App } from 'antd';
 import { useEffect } from 'react';
 import { useIpc } from '@/hooks/useIpc';
@@ -8,8 +9,23 @@ import { useAppStore } from '@/stores/useAppStore';
 // 私有常量
 
 // 可抽离的逻辑处理函数/组件
+export interface UseAppConfigResult {
+  appConfig: AppConfig | null;
+  autoLaunchStatus: AutoLaunchStatus | null;
+  isLoading: boolean;
+  fetchConfig: () => void;
+  handleUpdateConfig: (partial: Partial<AppConfig>) => Promise<void>;
+  handleResetConfig: () => Promise<void>;
+  handleSetApiKey: (apiKey: string) => Promise<boolean>;
+  handleClearApiKey: () => Promise<boolean>;
+  handleTestConnection: (input: {
+    apiBaseUrl?: string;
+    apiModel?: string;
+    apiKey?: string;
+  }) => Promise<{ ok: boolean; latencyMs: number; message: string }>;
+}
 
-export function useAppConfig() {
+export function useAppConfig(): UseAppConfigResult {
   const { message } = App.useApp();
   const setThemeMode = useAppStore((state) => state.setThemeMode);
   const setLanguage = useAppStore((state) => state.setLanguage);
@@ -31,10 +47,18 @@ export function useAppConfig() {
     },
   });
 
+  // 网络IO（显式挂载触发）—— 查询开机自启状态（含平台能力与系统侧拦截标记）
+  const {
+    data: autoLaunchStatus,
+    refresh: fetchAutoLaunchStatus,
+    run: fetchAutoLaunchStatusRun,
+  } = useIpc('system.getAutoLaunchStatus');
+
   // 显式挂载触发：初次拉取（run 引用稳定，不会自触循环）
   useEffect(() => {
     fetchConfigRun();
-  }, [fetchConfigRun]);
+    fetchAutoLaunchStatusRun();
+  }, [fetchConfigRun, fetchAutoLaunchStatusRun]);
 
   // 网络IO（显式触发）—— 局部更新后回填
   const { runAsync: updateConfigAsync } = useIpc('config.update', {
@@ -70,6 +94,10 @@ export function useAppConfig() {
   const { runAsync: testConnectionAsync } = useIpc('translation.testConnection');
 
   // 逻辑处理函数
+  const refreshAll = async () => {
+    await Promise.all([fetchConfig(), fetchAutoLaunchStatus()]);
+  };
+
   const handleUpdateConfig = async (partial: Partial<AppConfig>) => {
     try {
       await updateConfigAsync(partial);
@@ -79,7 +107,7 @@ export function useAppConfig() {
       if (partial.language !== undefined) {
         setLanguage(partial.language);
       }
-      await fetchConfig();
+      await refreshAll();
     } catch {
       // 过期响应 CancelledError 与业务异常均已丢弃/提示，此处防止未处理拒绝
     }
@@ -88,7 +116,7 @@ export function useAppConfig() {
   const handleResetConfig = async () => {
     try {
       await resetConfigAsync();
-      await fetchConfig();
+      await refreshAll();
     } catch {
       // 同上
     }
@@ -124,6 +152,7 @@ export function useAppConfig() {
 
   return {
     appConfig: appConfig ?? null,
+    autoLaunchStatus: autoLaunchStatus ?? null,
     isLoading: isFetching || isResetting,
     fetchConfig,
     handleUpdateConfig,

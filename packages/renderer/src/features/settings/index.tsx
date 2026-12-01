@@ -11,6 +11,7 @@ function SettingsFeature() {
   // 变量声明、解构
   const {
     appConfig,
+    autoLaunchStatus,
     isLoading,
     handleUpdateConfig,
     handleResetConfig,
@@ -23,6 +24,7 @@ function SettingsFeature() {
   return (
     <SettingsCard
       appConfig={appConfig}
+      autoLaunchStatus={autoLaunchStatus}
       onUpdate={handleUpdateConfig}
       onReset={handleResetConfig}
       isLoading={isLoading}
