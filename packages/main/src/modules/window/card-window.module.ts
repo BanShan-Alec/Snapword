@@ -103,7 +103,7 @@ export class CardWindowModule implements AppModule {
     });
   }
 
-  private registerHotkey(accelerator: string): void {
+  private registerHotkey(accelerator: string): boolean {
     try {
       const registered = globalShortcut.register(accelerator, () => {
         this.handleHotkey().catch((err) => {
@@ -113,28 +113,29 @@ export class CardWindowModule implements AppModule {
       if (registered) {
         this.currentHotkey = accelerator;
         this.logger.info(`Registered card global shortcut ${accelerator} successfully`);
-      } else {
-        this.logger.warn(
-          `Failed to register card global shortcut ${accelerator} (may be occupied)`,
-        );
+        return true;
       }
+      this.logger.warn(`Failed to register card global shortcut ${accelerator} (may be occupied)`);
+      return false;
     } catch (err) {
       this.logger.error(`Exception registering card global shortcut ${accelerator}:`, err);
+      return false;
     }
   }
 
-  /** 配置热键变更后重新注册（先解绑旧键，再注册新键） */
+  /** 配置热键变更后重新注册：先注册新键，成功后再解绑旧键；失败则保留旧键不丢失 */
   public reregisterHotkey(next: string): void {
     const accelerator = next || 'Alt+W';
-    if (this.currentHotkey) {
+    if (accelerator === this.currentHotkey) return;
+    const previous = this.currentHotkey;
+    const ok = this.registerHotkey(accelerator);
+    if (ok && previous && previous !== accelerator) {
       try {
-        globalShortcut.unregister(this.currentHotkey);
+        globalShortcut.unregister(previous);
       } catch {
         // ignore
       }
-      this.currentHotkey = null;
     }
-    this.registerHotkey(accelerator);
   }
 
   /**

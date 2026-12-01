@@ -15,7 +15,7 @@ API Key 是机密：不能明文落盘、不应回传渲染进程。
 2. **API Key** 走 **Electron `safeStorage`**（Windows 下即 **DPAPI**，按当前 OS 用户加密）：
    - 用户在主进程 `safeStorage.encryptStringAsync(plain)` 得到密文，`base64` 后存进 `AppConfig.apiKeyCipher`；
    - **明文永不落盘、永不回传渲染进程**；渲染层只知道“是否已配置”（`apiKeyCipher` 非空）。
-   - 用**异步 API**（`isAsyncEncryptionAvailable/encryptStringAsync/decryptStringAsync`），因同步 API 已弃用、Electron 46 移除。
+   - 使用 `safeStorage` 加解密（Electron 45 下同步 `encryptString/decryptString` 仍可用；升级到 Electron 46 前迁移到异步 `encryptStringAsync/decryptStringAsync`）。
    - `safeStorage` 不可用（非 Windows 或未就绪）时拒绝持久化并提示，不退化明文。
 3. **优先级**：`环境变量（若设置，用于调试）> 用户配置 > 内置默认`。
 4. **生效时机**：`TranslationService` 在**每次请求时解析生效凭据**（env ?? config ?? default），而非构造时定死；保存配置后无需重启即生效。

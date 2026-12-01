@@ -1106,3 +1106,42 @@ mod imp {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 }
+
+#[cfg(test)]
+mod disc_tests {
+    use super::{render_dot_pixels, DOT_CANVAS_SIZE};
+
+    fn opaque_count(v: &[u32]) -> usize {
+        v.iter().filter(|p| ((*p >> 24) & 0xff) > 0).count()
+    }
+
+    #[test]
+    fn default_disc_diameter_about_20px() {
+        let px = render_dot_pixels(false, false, false, 1.0, 1.0);
+        let row = DOT_CANVAS_SIZE / 2;
+        let mut span = 0;
+        for x in 0..DOT_CANVAS_SIZE {
+            if ((px[row * DOT_CANVAS_SIZE + x] >> 24) & 0xff) > 128 {
+                span += 1;
+            }
+        }
+        assert!(span >= 16 && span <= 24, "disc center-row opaque span = {span}");
+    }
+
+    #[test]
+    fn scale_reduces_opaque_area() {
+        let full = opaque_count(&render_dot_pixels(false, false, false, 1.0, 1.0));
+        let half = opaque_count(&render_dot_pixels(false, false, false, 0.5, 1.0));
+        assert!(half < full, "half={half} full={full}");
+    }
+
+    #[test]
+    fn alpha_scales_opacity() {
+        let a1 = render_dot_pixels(false, false, false, 1.0, 1.0);
+        let a05 = render_dot_pixels(false, false, false, 1.0, 0.5);
+        let c = (DOT_CANVAS_SIZE / 2) * DOT_CANVAS_SIZE + DOT_CANVAS_SIZE / 2;
+        let a1v = (a1[c] >> 24) & 0xff;
+        let a05v = (a05[c] >> 24) & 0xff;
+        assert!(a05v > 0 && a05v < a1v, "alpha05={a05v} alpha1={a1v}");
+    }
+}

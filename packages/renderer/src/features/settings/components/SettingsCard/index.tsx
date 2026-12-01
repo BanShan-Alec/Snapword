@@ -344,6 +344,7 @@ const _SettingsCard = (props: SettingsCardProps) => {
 
           {/* 分组：翻译接口（用户配置，API Key 系统加密本地存储） */}
           <TranslationEndpointGroup
+            key={`${appConfig.apiBaseUrl}|${appConfig.apiModel}|${appConfig.apiKeyCipher}`}
             appConfig={appConfig}
             onUpdate={onUpdate}
             onSetApiKey={onSetApiKey}
@@ -352,7 +353,7 @@ const _SettingsCard = (props: SettingsCardProps) => {
           />
 
           {/* 分组：热键与白名单 */}
-          <HotkeyWhitelistGroup appConfig={appConfig} onUpdate={onUpdate} />
+          <HotkeyWhitelistGroup key={appConfig.hotkey} appConfig={appConfig} onUpdate={onUpdate} />
 
           {/* 分组 3：托盘与窗口 */}
           <AppCard title={<CardTitle icon={<WindowsOutlined />} title={t`托盘与窗口`} />}>
