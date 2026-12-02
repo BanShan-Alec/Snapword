@@ -35,8 +35,8 @@ Playwright（E2E，真实 Electron 窗口）· pnpm 12 monorepo · Node >= 24
 新增跨端业务领域严格遵照「契约先行、单向穿透」流水线，代码骨架由各包自包含实现：
 1. **契约先行 (`@app/shared`)**：在 `schemas/` 定义 Zod 入参模型与推导类型，在 `constants/ipc-channels.ts` 声明通道，在 `types/api.ts` 扩充 `ElectronApi`。
 2. **安全桥接 (`@app/preload`)**：在 `index.ts` 经 `invokeTraced` 包装透明转发至对应 IPC 通道，挂载至 `window.api`（严禁泄露 Node 原生模块）。
-3. **主进程处理 (`@app/main`)**：编写纯业务 `services/<domain>.service.ts`（单例无状态），在 `controllers/<domain>.controller.ts` 中通过 `handleTraced` 校验入参并调用 Service，统一返回 `Result<T>`，并在 `controllers/index.ts` 集中登记。
-4. **渲染层消费 (`@app/renderer`)**：在 `features/<domain>/hooks/` 统一通过 `useIpc` 或 `useManualRequest` 发起调用，卡片组件遵循七段式语义模板纯展示渲染。
+3. **主进程处理 (`@app/main`)**：编写纯业务 `services/<domain>.service.ts`（单例无状态），在 `controllers/<domain>.controller.ts` 中通过 `handleTraced(channel, { schema }, handler)` 声明式校验入参并委托 Service，由 `handleTraced` 统一包装返回 `Result<T>`，并在 `controllers/index.ts` 集中登记。
+4. **渲染层消费 (`@app/renderer`)**：在 `features/<domain>/hooks/` 统一通过 `useIpc` 或 `useManualRequest` 发起调用、经 `subscribeIpc` 消费推送事件，卡片组件遵循七段式语义模板纯展示渲染。
 
 ### 4.2 任务路由导航
 

@@ -8,25 +8,25 @@
 
 | 目录/切片      | 核心职责                                                          | 依赖方向与约束                                 | 隐形陷阱 / 机器门禁                                                                 |
 | :------------- | ----------------------------------------------------------------- | ---------------------------------------------- | :---------------------------------------------------------------------------------- |
-| `controllers/` | 统一监听 IPC、Zod 校验入参、转发 Service                          | 依赖 `services/`、`telemetry/`、`@app/shared`  | 必须集中在 `controllers/index.ts` 显式挂载，严禁裸写 `ipcMain.handle`               |
+| `controllers/` | 统一监听 IPC、声明式挂载 Schema 与转发 Service                    | 依赖 `services/`、`telemetry/`、`@app/shared`  | 必须集中在 `controllers/index.ts` 显式挂载，严禁裸写 `ipcMain.handle`               |
 | `services/`    | 纯业务逻辑与 Node.js / Electron 原生 API 调用                     | 纯数据输入/输出，**严禁**感知 IPC 协议细节     | 单例对象导出（`export const xxxService = new XxxService()`），保持无状态            |
 | `db/`          | SQLite 数据库底座与仓储层（Drizzle ORM + node:sqlite）            | 纯底层数据访问，为 Service 层提供领域模型契约  | 双连接模型（迁移关外键、运行时开外键与 WAL）、setting.key NOT NULL 防御、事务禁异步 |
 | `capture/`     | 取词守护进程与 Native Addon 桥接（utilityProcess + Rust napi-rs） | 独立进程运行，通过 MessagePort 与主进程通信    | 专用 COM MTA 线程 500ms 孤儿超时、Win32 分层免激活圆点窗口、Mock 模式无缝兼容 CI    |
 | `modules/`     | 实现 `AppModule` 接口的横切系统切片（窗口、托盘、CSP、单实例）    | 由 `ModuleRunner` 在 `index.ts` 中统一按序装配 | 依赖生命周期时序，末窗口行为由 `lifecycle.ts` 裁决                                  |
-| `telemetry/`   | 基于 AsyncLocalStorage 的 W3C Trace 全链路追踪 + 事件循环滞后采样 | 提供 `handleTraced` IPC 包装原语               | 必须经 `handleTraced` 提取 `__trace_carrier` 创建 span，裸写会导致链路断裂          |
+| `telemetry/`   | 基于 AsyncLocalStorage 的 W3C Trace 全链路追踪 + 事件循环滞后采样 | 提供 `handleTraced` IPC 注册原语               | 统一承载封包解包、Zod 校验、W3C span 追踪与 `Result<T>` 异常兜底                    |
 
 ## 2. 核心架构铁律
 
 1. **单向调用禁止逆流**：依赖链路严格遵循 `IPC 事件 ➔ Controller ➔ Service`，Service 严禁引入 `ipcMain`、`IpcMainInvokeEvent` 或向渲染端回推消息。
-2. **入参必须通过 Zod 校验**：Controller 入口必须使用 `@app/shared/schemas` 进行 `.safeParse(rawInput)` 校验，非法入参直接通过 `failResult` 拦截。
-3. **IPC 返回值必须统一包装为 `Result<T>`**：Controller 必须使用 `catchToResult(err)` 或 `try...catch` 兜底，严禁向前端抛出未捕获异常。
+2. **入参必须通过 Zod 校验**：Controller 通过 `handleTraced(channel, { schema }, handler)` 声明 `@app/shared/schemas` 校验模型，非法入参由 `handleTraced` 统一以 `ErrorCode.VALIDATION_ERROR` 拦截。
+3. **IPC 返回值由 `handleTraced` 统一包装为 `Result<T>`**：Controller 处理器直接返回纯业务数据 `R` 或抛出 `AppError`；`handleTraced` 自动包装为 `Result<R>` 并注入 `traceId`，严禁向前端泄露未捕获异常。
 4. **统一经 handleTraced 显式注册**：所有通信入口命名为 `register<Domain>Controllers()` 并在 `controllers/index.ts` 挂载。
-   - **架构唯一豁免**：`IPC_CHANNELS.DIAGNOSTICS_LOG` 作为日志落盘底层管道，禁止包裹 `handleTraced`，避免日志双写引发 span 循环自噪。
+   - **架构唯一豁免**：`IPC_CHANNELS.DIAGNOSTICS_LOG` 作为日志落盘底层管道，通过 `handleTraced(IPC_CHANNELS.DIAGNOSTICS_LOG, { schema: logInputSchema, trace: false }, ...)` 豁免 span 与 IPC 调试日志，避免递归自噪，同时仍统一解包 `TracedIpcPayload`、校验入参并包装 `Result`。
 
 ## 3. Anti-Patterns（避坑清单）
 
 - **Controller 越界实现业务** — 在 Controller 中写复杂计算、文件读写或数据库操作；业务必须下沉到 Service。
-- **返回裸 Error 对象** — 必须映射为带 `ErrorCode` 的 `Result<never>`，杜绝向渲染端抛出未捕获 Promise rejection。
+- **绕过 `handleTraced` 裸注册或返回裸 Error** — 所有通道必须经 `handleTraced` 注册，由其统一将业务异常（`AppError`）与未知异常收敛为带 `ErrorCode` 的 `Result<never>`，杜绝向渲染端抛出未捕获 Promise rejection。
 - **反向依赖 Renderer 源码** — 主进程代码仅消费 `@app/shared`，严禁 import 渲染层源码（唯一例外：`index.ts` 装配时经 `require.resolve` 动态定位编译产物 HTML 物理路径）。
 - **为单测生硬抽离微型纯函数** — 严禁为了所谓的“测试方便”破坏面向对象/深模块封装，将类的私有分类、状态映射或策略逻辑生硬剥离成外部微型文件（如原 `updater-classify.ts`、`csp-policy.ts`）；应当通过构造函数可选注入底层依赖测试接缝（Dependency Injection），由公开 API（如 `service.check()`）驱动端到端单元测试。
 - **窗口模块间越权操纵** — 窗口模块（如 `HomeWindowModule`、`UpdaterWindowModule`）自治管理自身生命周期，严禁在一个窗口关闭时跨模块显式销毁其他窗口；所有原生窗口的创建与销毁收敛至 `window-registry` 集中感知与清理。

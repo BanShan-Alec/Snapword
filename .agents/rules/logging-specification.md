@@ -56,7 +56,7 @@ logger.error(`Renderer process gone unexpectedly: reason=${details.reason}`);
 
 ## 7. 渲染层 IPC 调用合规基线（2026-10-24 全量审计）
 
-渲染层每个 `window.api.*` 消费点必须归入下表六类之一；新增调用一律经 `callIpc` / `useIpc` / `useManualRequest`（`packages/renderer/src/lib/ipc.ts` 头注释纪律：禁止裸调 + 自行消费 Result），code review 按类别核对——各类条数随迭代漂移，本表不维护计数：
+渲染层每个 `window.api.*` 消费点必须归入下表六类之一；新增请求调用一律经 `callIpc` / `useIpc` / `useManualRequest`，新增推送订阅一律经 `subscribeIpc`（`packages/renderer/src/lib/ipc.ts` 头注释纪律：禁止裸调 `window.api.*`），code review 按类别核对——各类条数随迭代漂移，本表不维护计数：
 
 | 类别                                 | 失败日志                                        | UI 反馈                         |
 | :----------------------------------- | :---------------------------------------------- | :------------------------------ |
@@ -64,7 +64,7 @@ logger.error(`Renderer process gone unexpectedly: reason=${details.reason}`);
 | useIpc hook                          | 同上                                            | 同上，附带 loading 状态机       |
 | useManualRequest 包裹（manual-only） | 同上（内层 callIpc 落盘）                       | 调用方承接 runAsync，附 loading |
 | fire-and-forget                      | `callIpc` + 空 catch（如 `shell.openExternal`） | 不打扰用户                      |
-| 事件订阅（onXxx）                    | 失败语义由快照承载，消费方记呈现行              | 随快照状态渲染                  |
+| 事件订阅（`subscribeIpc`）           | 失败语义由快照承载，消费方记呈现行              | 随快照状态渲染                  |
 | 同步读取                             | 不适用（`usePlatform`，非 Result）              | 不适用                          |
 
 裸调违规于 2026-10-24 审计后清零（修复见 PR #54、#55）。
