@@ -2,7 +2,7 @@ import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
 import { t } from '@lingui/core/macro';
 import { App, Button } from 'antd';
 import { memo, useEffect, useRef } from 'react';
-import { callIpc } from '@/lib/ipc';
+import { callIpc, subscribeIpc } from '@/lib/ipc';
 
 const _CloseBehaviorDialog = (_props: CloseBehaviorDialogProps) => {
   const { message, modal } = App.useApp();
@@ -60,7 +60,7 @@ const _CloseBehaviorDialog = (_props: CloseBehaviorDialogProps) => {
       requestAnimationFrame(() => trayActionRef.current?.focus());
     };
 
-    const unsubscribe = window.api.window.onCloseRequested(showPrompt);
+    const unsubscribe = subscribeIpc('window.onCloseRequested', showPrompt);
     void callIpc('window.closeReady').catch((error) => {
       logger.warn('Failed to register close prompt handler:', error);
     });

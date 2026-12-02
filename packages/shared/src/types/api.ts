@@ -20,7 +20,7 @@ import type {
   SavePersonaInput,
   SetDefaultPersonaInput,
 } from '../schemas/personas';
-import type { ShowItemInFolderInput } from '../schemas/shell';
+import type { OpenExternalInput, ShowItemInFolderInput } from '../schemas/shell';
 import type { AbortTranslationInput, TranslationInput } from '../schemas/translate';
 import type {
   DeleteWordInput,
@@ -45,15 +45,27 @@ import type {
 } from './translate';
 import type { UpdaterProgress, UpdaterSnapshot } from './updater';
 
+export type Unsubscribe = () => void;
+
+declare const STICKY_EVENT_BRAND: unique symbol;
+declare const EVENT_CHANNEL_BRAND: unique symbol;
+
 /**
- * 主进程 ➔ 渲染层推送通道订阅器类型（粘性 / 瞬态显式区分，见 packages/renderer/AGENTS.md §4）
- * - StickyEventSubscriber：最新一条即当前状态，preload 经 createStickyChannel 包装
- * - TransientEventSubscriber：错过即错过，preload 经 ipcRenderer.on 包装并返回取消函数
+ * 粘性状态推送通道：常驻监听 + 微任务缓存重放，挂载即得最新状态（须由 preload createStickyChannel 创建）。
  */
-export type StickyEventSubscriber<T> = (cb: (payload: T) => void) => () => void;
-export type TransientEventSubscriber<T = void> = [T] extends [void]
-  ? (cb: () => void) => () => void
-  : (cb: (payload: T) => void) => () => void;
+export type StickyEventSubscriber<T> = ((cb: (data: T) => void) => Unsubscribe) & {
+  readonly [STICKY_EVENT_BRAND]: 'sticky';
+};
+
+/**
+ * 普通事件推送通道：标准发布订阅，错过即错过，订阅必须成对释放（须由 preload createEventChannel 创建）。
+ * T 为 void 时表示无载荷通知（主进程 send 不传 payload），回调零参。
+ */
+export type EventChannelSubscriber<T = void> = ([T] extends [void]
+  ? (cb: () => void) => Unsubscribe
+  : (cb: (data: T) => void) => Unsubscribe) & {
+  readonly [EVENT_CHANNEL_BRAND]: 'event';
+};
 
 /**
  * Window.api 跨端统一契约接口 (ElectronApi)
@@ -69,7 +81,7 @@ export interface ElectronApi {
     getPlatform: () => string;
   };
   window: {
-    onCloseRequested: TransientEventSubscriber;
+    onCloseRequested: EventChannelSubscriber;
     closeReady: (
       _payload?: void,
       options?: IpcCallOptions,
@@ -87,7 +99,7 @@ export interface ElectronApi {
       input: TestConnectionInput,
       options?: IpcCallOptions,
     ) => Promise<Result<TestConnectionResult>>;
-    onChanged?: (cb: (config: AppConfig) => void) => () => void;
+    onChanged: StickyEventSubscriber<AppConfig>;
   };
   personas: {
     list: (_payload?: void, options?: IpcCallOptions) => Promise<Result<PersonaDto[]>>;
@@ -100,7 +112,7 @@ export interface ElectronApi {
       input: SetDefaultPersonaInput,
       options?: IpcCallOptions,
     ) => Promise<Result<{ defaultId: string }>>;
-    onChanged: (cb: (personas: PersonaDto[]) => void) => () => void;
+    onChanged: EventChannelSubscriber<PersonaDto[]>;
   };
   backup: {
     export: (
@@ -132,7 +144,10 @@ export interface ElectronApi {
       input: ShowItemInFolderInput,
       options?: IpcCallOptions,
     ) => Promise<Result<{ success: boolean }>>;
-    openExternal: (url: string, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
+    openExternal: (
+      url: OpenExternalInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<{ success: boolean }>>;
   };
   updater: {
     getState: (_payload?: void, options?: IpcCallOptions) => Promise<Result<UpdaterSnapshot>>;
@@ -148,9 +163,8 @@ export interface ElectronApi {
       _payload?: void,
       options?: IpcCallOptions,
     ) => Promise<Result<{ success: boolean }>>;
-    /** 返回取消订阅函数，渲染层必须在 useEffect cleanup 中调用 */
     onStateChanged: StickyEventSubscriber<UpdaterSnapshot>;
-    onProgressChanged: TransientEventSubscriber<UpdaterProgress>;
+    onProgressChanged: EventChannelSubscriber<UpdaterProgress>;
   };
   translation: {
     translate: (
@@ -161,19 +175,19 @@ export interface ElectronApi {
       input: AbortTranslationInput,
       options?: IpcCallOptions,
     ) => Promise<Result<{ success: boolean }>>;
-    onChunk: (cb: (event: TranslationChunkEvent) => void) => () => void;
-    onLocalReady: (cb: (event: TranslationLocalReadyEvent) => void) => () => void;
-    onDecided: (cb: (event: TranslationDecidedEvent) => void) => () => void;
-    onFinish: (cb: (event: TranslationFinishEvent) => void) => () => void;
-    onError: (cb: (event: TranslationErrorEvent) => void) => () => void;
+    onChunk: EventChannelSubscriber<TranslationChunkEvent>;
+    onLocalReady: EventChannelSubscriber<TranslationLocalReadyEvent>;
+    onDecided: EventChannelSubscriber<TranslationDecidedEvent>;
+    onFinish: EventChannelSubscriber<TranslationFinishEvent>;
+    onError: EventChannelSubscriber<TranslationErrorEvent>;
   };
   card: {
     hide: (_payload?: void, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
     setPin: (pin: boolean, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
     copyText: (text: string, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
     openInHome: (data?: unknown, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
-    onAction: (cb: (payload: CardActionPayload) => void) => () => void;
-    onOpenInHome?: (cb: (payload: unknown) => void) => () => void;
+    onAction: StickyEventSubscriber<CardActionPayload>;
+    onOpenInHome: EventChannelSubscriber<unknown>;
   };
   vocabulary: {
     save: (input: SaveWordInput, options?: IpcCallOptions) => Promise<Result<SaveWordResult>>;
@@ -199,7 +213,7 @@ export interface ElectronApi {
       _payload?: void,
       options?: IpcCallOptions,
     ) => Promise<Result<{ csv: string; count: number }>>;
-    onChanged: (cb: (payload?: unknown) => void) => () => void;
+    onChanged: EventChannelSubscriber<unknown>;
   };
   history: {
     get: (_payload?: void, options?: IpcCallOptions) => Promise<Result<TranslationHistoryItem[]>>;
@@ -208,13 +222,8 @@ export interface ElectronApi {
       options?: IpcCallOptions,
     ) => Promise<Result<{ success: boolean }>>;
     clear: (_payload?: void, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
-    onChanged: (cb: (items: TranslationHistoryItem[]) => void) => () => void;
+    onChanged: EventChannelSubscriber<TranslationHistoryItem[]>;
   };
   // 遵循 specs-electron-fullstack / renderer/ipc-consumption.md 安全规范
   getPathForFile: (file: File) => string;
-  invokeTraced?: <R = unknown, T = unknown>(
-    channel: string,
-    data?: T,
-    options?: IpcCallOptions,
-  ) => Promise<R>;
 }

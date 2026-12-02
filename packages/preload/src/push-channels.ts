@@ -1,3 +1,8 @@
+import type {
+  EventChannelSubscriber,
+  StickyEventSubscriber,
+  Unsubscribe,
+} from '@app/shared/types/api';
 import { ipcRenderer } from 'electron';
 
 /**
@@ -8,9 +13,7 @@ import { ipcRenderer } from 'electron';
  * 2. 任何新监听器注册时，若已有已到达的缓存事件，立即通过微任务（queueMicrotask）向其重放；
  * 3. 彻底消除主进程先发推与渲染层 React 挂载迟到导致的时序竞争（Race Condition）。
  */
-export function createStickyChannel<T>(
-  channel: string,
-): (callback: (data: T) => void) => () => void {
+export function createStickyChannel<T>(channel: string): StickyEventSubscriber<T> {
   let latestData: T | null = null;
   const listeners = new Set<(data: T) => void>();
 
@@ -25,7 +28,7 @@ export function createStickyChannel<T>(
     }
   });
 
-  return (callback: (data: T) => void): (() => void) => {
+  const subscribe = (callback: (data: T) => void): Unsubscribe => {
     listeners.add(callback);
 
     if (latestData !== null) {
@@ -47,4 +50,33 @@ export function createStickyChannel<T>(
       listeners.delete(callback);
     };
   };
+
+  return subscribe as StickyEventSubscriber<T>;
+}
+
+/**
+ * 创建普通事件推送通道（Event Channel）：标准发布订阅，错过即错过，订阅与取消成对管理底层监听。
+ * 无载荷通知（主进程 send 未传 payload）以零参调用回调，不泄露占位值。
+ * 需要「挂载即得最新快照」的状态型推送请改用 createStickyChannel。
+ */
+export function createEventChannel<T = void>(channel: string): EventChannelSubscriber<T> {
+  const subscribe = (callback: (...args: unknown[]) => void): Unsubscribe => {
+    const listener = (_event: Electron.IpcRendererEvent, data: unknown) => {
+      try {
+        if (data === undefined) {
+          callback();
+        } else {
+          callback(data);
+        }
+      } catch (err) {
+        console.error(`[preload] Error in event channel listener for "${channel}":`, err);
+      }
+    };
+    ipcRenderer.on(channel, listener);
+    return () => {
+      ipcRenderer.removeListener(channel, listener);
+    };
+  };
+
+  return subscribe as EventChannelSubscriber<T>;
 }

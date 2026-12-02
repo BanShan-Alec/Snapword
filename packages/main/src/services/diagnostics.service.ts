@@ -1,11 +1,11 @@
 import { ErrorCode } from '@app/shared/constants/error-codes';
 import type { LogInput, PerformActionInput } from '@app/shared/schemas/diagnostics';
 import type { ActionResult } from '@app/shared/types/diagnostics';
-import { BrowserWindow, shell } from 'electron';
+import { BrowserWindow } from 'electron';
 import { RENDER_LOG_THROTTLE_LIMIT, RENDER_LOG_THROTTLE_WINDOW_MS } from '../constants/logging';
 import { AppError } from '../errors/AppError';
 import { getLogManager } from '../modules/log.module';
-import { isAllowedExternalUrl } from '../modules/security/external-urls';
+import { openExternalUrl } from '../modules/security/external-urls';
 
 /**
  * 渲染日志滑窗节流器（D3）：每调用方每秒准入上限，超限静默丢弃并延迟汇总一条告警。
@@ -92,17 +92,7 @@ export class DiagnosticsService {
     }
 
     if (input.action === 'openUrl' && input.url) {
-      const parsed = new URL(input.url);
-      if (!['https:', 'http:'].includes(parsed.protocol)) {
-        throw new AppError(
-          'Invalid URL protocol. Only http: and https: are allowed.',
-          ErrorCode.INVALID_PROTOCOL,
-        );
-      }
-      if (!isAllowedExternalUrl(input.url)) {
-        throw new AppError(`Disallowed external URL: ${input.url}`, ErrorCode.INVALID_ARGUMENT);
-      }
-      await shell.openExternal(input.url);
+      await openExternalUrl(input.url);
       return { success: true, message: `Opened ${input.url}` };
     }
 

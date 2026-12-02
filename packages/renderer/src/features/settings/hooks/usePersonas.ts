@@ -3,6 +3,7 @@ import type { SavePersonaInput } from '@shared/schemas/personas';
 import { App } from 'antd';
 import { useEffect } from 'react';
 import { useIpc } from '@/hooks/useIpc';
+import { subscribeIpc } from '@/lib/ipc';
 
 export function usePersonas() {
   const { message } = App.useApp();
@@ -24,11 +25,11 @@ export function usePersonas() {
   }, [fetchPersonasRun]);
 
   useEffect(() => {
-    const unbind = window.api?.personas?.onChanged?.(() => {
+    const unbind = subscribeIpc('personas.onChanged', () => {
       fetchPersonasRun();
     });
     return () => {
-      unbind?.();
+      unbind();
     };
   }, [fetchPersonasRun]);
 

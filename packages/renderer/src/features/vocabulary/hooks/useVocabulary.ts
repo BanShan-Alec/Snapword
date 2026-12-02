@@ -1,6 +1,7 @@
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { App } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { subscribeIpc } from '@/lib/ipc';
 
 export interface UndoDeleteState {
   batchId: string;
@@ -220,7 +221,7 @@ export function useVocabulary() {
 
   // 监听跨窗口生词本变更广播
   useEffect(() => {
-    const unbind = window.api?.vocabulary?.onChanged((payload) => {
+    const unbind = subscribeIpc('vocabulary.onChanged', (payload) => {
       // 若在 5 秒内重新收藏同一词，撤销条自动收起 (IA-40)
       if (
         payload &&

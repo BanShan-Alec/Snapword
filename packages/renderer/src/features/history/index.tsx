@@ -21,6 +21,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { AppCard } from '@/components/ui/AppCard';
 import { StatusTag } from '@/components/ui/StatusTag';
+import { subscribeIpc } from '@/lib/ipc';
 import { useAppStore } from '@/stores/useAppStore';
 import { useHistory } from './hooks/useHistory';
 
@@ -87,13 +88,13 @@ export const HistoryFeature: React.FC = () => {
       });
 
     void check();
-    const unbind = window.api?.vocabulary?.onChanged(() => {
+    const unbind = subscribeIpc('vocabulary.onChanged', () => {
       void check();
     });
 
     return () => {
       mounted = false;
-      unbind?.();
+      unbind();
     };
   }, [items]);
 
