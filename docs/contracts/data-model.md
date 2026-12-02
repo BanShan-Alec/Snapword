@@ -15,7 +15,7 @@
 - 只持久化**用户主动收藏的生词**、**用户维护的术语表**、**可同步的设置项**。
 - 收藏**仅适用于单词模式**；句子模式不提供收藏，本库不存储句子或译文。
 - 会话历史、卡片当前结果、翻译页最近结果**不落盘**。
-- API Key **不进数据库**；只在 `config.json` 以 `safeStorage` 密文保存。
+- API Key **不进数据库**；由主进程以 `safeStorage` 密文存于独立的 `secrets.json`（ADR-0007），不随可同步设置走。
 - 数据库为明文 SQLite（本地个人数据）；README 明示路径；不包含完整原文段落。
 - 单写者：只有 Electron 主进程写；导出/批量操作在 worker 线程执行，但写事务仍串行。
 - `src/main/db/schema.ts` 是**唯一事实源**；DDL 由 `drizzle-kit generate` 生成；禁止手改生成的迁移 SQL。
@@ -378,7 +378,7 @@ CREATE TABLE `setting` (
 | `rev`           | INTEGER | 否  | 同一键每次本地变更 +1；同步平局判定；默认 0 |
 | `origin_device` | TEXT    | 否  | 来源设备 UUID                               |
 
-**只存可同步设置**；密钥与设备本地项仍在 `config.json`。默认值**不落行**：键不存在 = "本设备没有意见"，避免新设备用默认值覆盖远端设置。
+**只存可同步设置**；密钥在 `secrets.json`，其它设备本地项在 `config.json`。默认值**不落行**：键不存在 = "本设备没有意见"，避免新设备用默认值覆盖远端设置。
 
 **可同步设置白名单**：
 
@@ -653,7 +653,7 @@ db.delete(vocabulary)
 - 删除后 5 秒内重新收藏同一个词：upsert 复活同一行并清掉 `deleted_batch`；toast 应主动消失，撤销成为 no-op。
 - 撤销时该行已被远端同步改写：`deleted_batch` 已不匹配，撤销为 no-op；UI 静默关闭 toast。
 - 远端墓碑：应用时立即删除并清内容（没有本地撤销条）；若本地记录更新，则本地赢，保留。
-- 清空全部数据：不提供 5 秒撤销；要求输入 `delete`，并在清空前自动写一份完整备份（DB + config.json）。
+- 清空全部数据：不提供 5 秒撤销；要求输入 `delete`，并在清空前自动写一份完整备份（DB + config.json，凭据按用户选择加密写入）。
 - 术语删除：同一套字段与撤销逻辑。术语墓碑在 5 秒后把 `translation` 清为 NULL；`ck_term_translation_pair` 已允许 `deleted_at IS NOT NULL` 时跳过 keep/translate 配对约束。
 
 ### 6.4 设置写入
@@ -961,7 +961,7 @@ if (missing.length > 0) {
 | 写锁超时                    | 重试 1 次（50ms/150ms）；仍失败内联错误「保存失败 · 重试」                |
 | 磁盘满                      | 内联错误；不删除旧数据；提示清理                                          |
 | 用户误删                    | 5 秒撤销；之后从备份恢复（README 说明备份路径）                           |
-| 清空全部数据                | 输入 `delete` 确认；清空前自动备份 DB + config.json                       |
+| 清空全部数据                | 输入 `delete` 确认；清空前自动备份 DB + config.json（凭据可选加密包含）   |
 
 备份文件保留最近 3 份；迁移备份不计入 3 份上限。
 
