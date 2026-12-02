@@ -1,6 +1,7 @@
 # Snapword 规格说明书：翻译卡片固定视口与原生无边框重构
 
 > **文档状态**：已定稿（通过 `/grill-with-docs` 充分论证并敲定）  
+> **状态**：现行（2026-12-02 复核）
 > **适用范围**：三窗口划词翻译体系中的「翻译卡片」窗口渲染、几何定位与生命周期交互  
 > **上游依据**：`docs/specs/PRD.md`（FR-11/12/20/21）、`docs/specs/interaction-spec-v2.md`（RC-01/02/03/13/18）、`docs/adr/0006-card-fixed-viewport-native-frameless.md`  
 > **领域词汇**：严格遵循 [GLOSSARY.md](../../GLOSSARY.md)（划词、取词、翻译卡片、固定视口、主窗口、单词模式、句子模式、译文）

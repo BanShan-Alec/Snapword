@@ -1,6 +1,7 @@
 # Snapword 规格说明书：设置页模型配置、翻译角色（Personas）与备份迁移（Phase A + B）
 
 > **文档状态**：已定稿（已通过多轮设计访谈逐条确认）  
+> **状态**：现行（2026-12-02 复核）
 > **适用范围**：主进程双层配置存储、`vocab.db` Drizzle Schema、`safeStorage` 凭据管理、主窗口「设置」页与备份迁移闭环  
 > **上游依据**：`docs/contracts/data-model.md`、`docs/contracts/architecture.md`、`docs/specs/personas-spec.md`、`docs/specs/two-phase-word-lookup-spec.md`
 

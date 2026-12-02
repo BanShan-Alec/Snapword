@@ -31,14 +31,7 @@ Snapword 把划词链路压到 2 个动作：**选中 → 点圆点**；主窗�
 
 ## 当前进度
 
-| 阶段           | 状态                                                                                  |
-| -------------- | ------------------------------------------------------------------------------------- |
-| 产品与交互设计 | ✅ PRD v3.0（圆点 / 翻译卡片 / 主窗口）+ 交互规格 v2.1 + 4 份功能规格                 |
-| 技术契约       | ✅ 架构（B-01）、取词服务协议（B-02）、DB schema v2.0（B-03）、提示词（B-04）         |
-| UIA 技术验证   | ✅ D-1 30/30、Q-6 93.3%、同源 iframe 10/10；Q-2 / Q-7 / 多屏等明确不支持              |
-| P4 工程底座    | ✅ temp5 基座 + paseo 双主题（token/behavior）+ 设置/主题切换 + WCO 配色              |
-| P5 主链路      | ✅ 取词 → 圆点 → 卡片 → 收藏 全通（PR #22 + 后续加固）                                |
-| P6 发布        | 🔶 进行中：安装包 / 便携版构建与发布物料（流程见 [.github/CICD.md](.github/CICD.md)） |
+当前阶段、完成度与待办以 [docs/progress-checklist.md](docs/progress-checklist.md) 为唯一真源；本文件不维护状态副本。
 
 ## 仓库架构
 
@@ -103,7 +96,7 @@ pnpm dev       # 开发模式：Vite DevServer + Electron 双进程热重载
 | **术语**     | [GLOSSARY.md](GLOSSARY.md)                                           | 划词/取词、三窗口、语境、请求分段、会话历史、固定视口等标准用词                                    |
 | **决策**     | [docs/adr/](docs/adr/)                                               | 7 条架构决策记录：占位符 PUA、temperature=0、Drizzle、Sentry、粘性事件重放、卡片固定视口、凭据存储 |
 | **视觉**     | [packages/renderer/docs/DESIGN.md](packages/renderer/docs/DESIGN.md) | 设计令牌、双主题、字号 / 间距、对比度规则                                                          |
-| **调研**     | [docs/research/](docs/research/)                                     | UIA 取词验证、沉浸式翻译交互剖析、PR #39/#37 合并风险调研                                          |
+| **调研**     | [docs/research/](docs/research/)                                     | UIA 取词验证、沉浸式翻译交互剖析（均为带日期的快照，非现行口径）                                   |
 | **完整索引** | [docs/README.md](docs/README.md)                                     | 文档体系、分类代号（P/B/C/FR/IA/ADR）与研发阅读路线                                                |
 
 ## 关键设计决策

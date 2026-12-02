@@ -25,11 +25,11 @@ flowchart TD
         D1["D-1/Q-6 UIA 技术验证<br/>30/30 通过 / P95 16.2ms"] --> Base["工程底座就绪 (P4)<br/>Clean Monorepo / Paseo双主题 / 安全Fuses"]
     end
 
-    subgraph S4 ["阶段四: 业务主链路落地 (P5 - 已完成)"]
+    subgraph S4 ["阶段四: 业务主链路落地"]
         B02 & B03 & B04 & Base ==> Code["主链路编码与装配<br/>取词 Addon → Capture 服务 → DB 接线 → 翻译管线 → 三窗口交互"]
     end
 
-    subgraph S5 ["阶段五: 验收与发版闭环 (P6 - 当前阶段)"]
+    subgraph S5 ["阶段五: 验收与发版闭环"]
         Code --> IA["IA-01 ~ IA-44 连续唯一验收矩阵<br/>Given-When-Then 全量跑通"]
     end
 
@@ -44,8 +44,10 @@ flowchart TD
 
 1. **门槛纪律：契约没完成，不写业务代码**：
    - 契约文档（B-01～B-04）直接决定了界面的数据结构（例如 `context_snippet` 字段的有无，直接反向决定前端卡片语境块的设计）。没有确定契约前编写业务代码属于无效返工。
-2. **单一事实源（Single Source of Truth）**：
-   - 会变的事实（如 IPC 消息结构、错误码、表结构）只在一处定义；其他文档与代码只保留引用或指针，杜绝多处复制造成的状态漂移。
+2. **单一事实源（Single Source of Truth）**，四层单向链（详见 [ADR-0008](adr/0008-doc-authority-chain.md)）：
+   - **ADR** 记「为什么」；**contracts**（B-01～B-04）是代码的硬约束与事实真源；**specs** 消费 contracts，只描述行为与验收；**本索引**不写任何事实。
+   - 几何常量、通道目录、表结构以代码为真源（`window-geometry.ts`、`ipc-channels.ts`、`db/schema.ts`），契约只写不变量与指针。
+   - **回写规则**：规格若改变契约已冻结的事实（字段、表结构、通道、尺寸/数值、提示词文本），必须同 PR 回写对应 contract；只在规格里改视为未完成。
 3. **文档与代码同 PR 同步**：
    - 严禁「代码已变、文档依然写着旧方案」。修改模块、契约或路由时，同一 PR 内必须同步更新对应的规格与包级 `AGENTS.md`。
 
@@ -148,12 +150,12 @@ docs/
 │   ├── 0004-sentry-production-optin.md             # Sentry 仅在生产构建中按 DSN 显式启用
 │   ├── 0005-preload-sticky-action-replay.md        # 卡片启动动作采用 Preload 粘性事件重放
 │   ├── 0006-card-fixed-viewport-native-frameless.md # 卡片改为固定视口 + 原生无边框
-│   └── 0007-translation-credentials-storage.md     # 凭据存 secrets.json (safeStorage)
+│   ├── 0007-translation-credentials-storage.md     # 凭据存 secrets.json (safeStorage)
+│   └── 0008-doc-authority-chain.md                 # 文档权威链：规格改契约必须回写
 │
 ├── research/                          # 技术探针与预研数据 (Spikes & Feasibility Reports)
 │   ├── uia-validation-2026-11.md          # Windows UIA 自动化选区取词验证报告 (30/30)
-│   ├── immersive-translate-interaction-2026-11.md # 本机沉浸式翻译 1.34.4 交互实测剖析
-│   └── pr-39-37-merge-research-2026-12.md # PR #39 与 #37 合并冲突及风险调研
+│   └── immersive-translate-interaction-2026-11.md # 本机沉浸式翻译 1.34.4 交互实测剖析
 │
 └── agents/                            # 代理协作规则 (Issue 映射与标签体系)
     ├── domain.md                      # 领域文档导读指引

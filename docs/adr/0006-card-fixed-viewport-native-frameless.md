@@ -21,7 +21,7 @@
    - 废除任何动态 `win.setSize` 机制，翻译卡片在唤起时不分单词或长句模式，均采用统一基准尺寸：**`400px 宽 × 280px 高` (DIPs)**。
    - 在低分辨率或高缩放比小屏幕设备上，叠加屏幕工作区保护上限夹限：`height = Math.min(280, Math.floor(workArea.height * 0.45))`。
 2. **重构为原生无边框窗口（Native Frameless Window）**：
-   - 彻底关闭 `transparent: false`，开启 `hasShadow: true` 与 `frame: false`。
+   - 将窗口 `transparent` 置为 `false`（改用原生不透明窗口），开启 `hasShadow: true` 与 `frame: false`。
    - 删除外层呼吸留白（`CARD_WINDOW_SHADOW_PADDING` 归零），物理窗口边界与肉眼可见的卡片边界 100% 契合（纯净 400×280）。
    - 阴影交由操作系统 DWM 投射原生阴影；Windows 11 下自动获得系统原生 8px 标准圆角，与主窗口、更新窗口达成 100% 视觉同源。
 3. **长文视口内平滑滚动与主窗口协同承接**：

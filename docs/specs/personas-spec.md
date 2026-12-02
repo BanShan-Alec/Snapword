@@ -1,6 +1,7 @@
 # Snapword 规格说明书：自定义翻译角色（Personas）
 
 > **文档状态**：已定稿（已通过 `/brainstorming` 与用户对齐并确认）  
+> **状态**：现行（2026-12-02 复核）
 > **适用范围**：三窗口划词翻译体系中的主窗口「设置」与「翻译卡片」  
 > **上游依据**：`docs/specs/PRD.md`（FR-11/12/17~23）、`docs/specs/interaction-spec-v2.md`（RC-01~20、RM-01~20）、`docs/contracts/prompt-contract.md`、`docs/contracts/data-model.md`  
 > **领域词汇**：严格遵循 [GLOSSARY.md](../../GLOSSARY.md)（划词、取词、翻译卡片、主窗口、单词模式、句子模式、语境、语境义、会话历史等）

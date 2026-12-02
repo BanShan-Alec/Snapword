@@ -74,6 +74,7 @@ Playwright（E2E，真实 Electron 窗口）· pnpm 12 monorepo · Node >= 24
 - 全局工程规范与协作基础设施（Git 规范 / PR 闭环 / pnpm 12 机制 / build/lib）：[CONTRIBUTING.md](CONTRIBUTING.md)
 - PR / CI 门禁清单与发版 SOP：[.github/CICD.md](.github/CICD.md)
 - 落盘日志语言、异常上报与日志链路规范（按日志任务路由）：[.agents/rules/logging-specification.md](.agents/rules/logging-specification.md)
+- 文档权威链（ADR → contracts → specs → 索引）与「规格改契约必须回写」：[docs/adr/0008-doc-authority-chain.md](docs/adr/0008-doc-authority-chain.md)
 
 ## 7. 模块系统与脚本执行约定
 

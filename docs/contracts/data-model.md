@@ -1,4 +1,4 @@
-# Snapword 数据库 Schema 与迁移契约 v2.0（B-03）
+# Snapword 数据库 Schema 与迁移契约 v2.1（B-03）
 
 > 文档状态：**已定稿，可据此实现**
 > 数据库：SQLite（Node 内置 `node:sqlite` / `DatabaseSync`；JSON1）
@@ -7,6 +7,7 @@
 > 上游依据：`docs/specs/PRD.md` FR-33~FR-38、10.1 数据实体、A-03/A-04/A-05/A-08；`docs/specs/interaction-spec-v2.md` 13.4 RM-05/RM-06/RM-07、13.5 RX-10；`docs/adr/0003-use-drizzle-orm.md`
 > 本契约解决：schema 事实源、表结构、唯一键、索引、搜索、软删除与撤销、同步（v1.1 预留）、导出映射、迁移、备份/损坏恢复、并发与隐私边界。
 > 本版变更（v2.0，2026-11-04）：数据库访问改为 Drizzle ORM；驱动改为 `node:sqlite`；删除改为软删除 + 墓碑；新增 `setting` 表与同步预留字段；删除 `schema_version` / `user_version`。
+> 本版变更（v2.1，2026-12-02）：补 `personas` 表（翻译角色）字段字典与索引，回写 P5 已实装但未入契约的表。
 
 ---
 
@@ -400,7 +401,30 @@ CREATE TABLE `setting` (
 
 **不同步**：`api.key`、`api.baseUrl`、`judge.key`、`judge.baseUrl`（可能含凭据或指向本机代理；仅支持在手动迁移备份包中经用户口令 AES-256-GCM 加密后选择性携带）、全局热键、白名单进程、开机自启、托盘提示、TTS 引擎/语音/语速、窗口大小/位置、数据库路径、同步目录/设备 ID、日志。
 
-### 4.6 JSON 形状
+### 4.6 字段字典：`personas`
+
+翻译角色（`GLOSSARY.md`）的持久化。与 `setting` 同属可同步数据，但角色是实体而非键值，因此独立成表。
+
+| 字段            | 类型    | 空  | 说明                                                               |
+| --------------- | ------- | --- | ------------------------------------------------------------------ |
+| `id`            | TEXT    | 否  | 主键；内置角色为 `sys-default`，新建角色用 UUID                    |
+| `name`          | TEXT    | 否  | 角色名；`trim` 后 1–12 字符                                        |
+| `prompt`        | TEXT    | 否  | 角色提示词；`trim` 后 1–300 字符，注入 `word-v1` / `word-judge-v1` |
+| `is_system`     | INTEGER | 否  | 0/1；1 为内置角色，不可删除（`sys-default` = 通用技术）            |
+| `sort_order`    | INTEGER | 否  | 升序展示；新建角色取当前最大值 +1                                  |
+| `created_at`    | TEXT    | 否  | 创建时间                                                           |
+| `updated_at`    | TEXT    | 否  | 最近一次变更                                                       |
+| `rev`           | INTEGER | 否  | 同一行每次本地变更 +1；同步平局判定；默认 0                        |
+| `deleted_at`    | TEXT    | 是  | 软删除时间；内置角色禁止写此列                                     |
+| `origin_device` | TEXT    | 否  | 同步 LWW 平局判定                                                  |
+
+- 默认角色不由 `personas` 表表达，而是 `setting['persona.defaultId']`，避免两处默认值在合并时冲突。
+- 删除角色若命中默认角色，默认角色回落 `sys-default`；`personas` 参与软删除与 5 秒撤销，规则与 `vocabulary` 一致。
+- `prompt` 是用户文本：不写日志、不进普通导出；只有备份包在用户勾选凭据时才加密包含。
+
+---
+
+### 4.7 JSON 形状
 
 `senses_json`：
 
@@ -425,7 +449,7 @@ CREATE TABLE `setting` (
 
 - 字符串数组；最多 5 个；每个 ≤32 字符；去重、trim、忽略空串。
 
-### 4.7 索引与约束清单
+### 4.8 索引与约束清单
 
 | 名称                            | 解决什么                                                                  |
 | ------------------------------- | ------------------------------------------------------------------------- |
@@ -440,6 +464,10 @@ CREATE TABLE `setting` (
 | `ck_*_json`                     | 防手写 SQL/导入写坏 JSON；`json_valid` 不够，必须再加 `json_type='array'` |
 | `ck_*_len`                      | 防模型输出超长撑爆 UI/导出                                                |
 | `ck_term_translation_pair`      | 数据库层面保证 keep/translate 配对，不写半成品                            |
+| `ix_personas_sort_live`         | 角色列表按 `sort_order` 升序，只索引存活行                                |
+| `ix_personas_deleted_at`        | 清理任务按 `deleted_at` 扫描                                              |
+| `ck_personas_name_len`          | 角色名 1–12 字符，防撑爆卡片顶部标签                                      |
+| `ck_personas_prompt_len`        | 角色提示词 1–300 字符，防挤占 `word-judge-v1` 的上下文预算                |
 
 ---
 
@@ -741,7 +769,7 @@ db.select()
 
 ### 7.6 不用的能力
 
-- 不启用 Drizzle Relations / `db.query`：两张表无关联，core builder 足够。
+- 不启用 Drizzle Relations / `db.query`：`vocabulary` / `term` / `personas` 之间无外键关联，core builder 足够。
 - 不使用 FTS5：<10k 行 LIKE 足够。
 - 不使用视图：过滤集中在 repository 一层，review 一个文件即可。
 
@@ -1025,7 +1053,7 @@ if (missing.length > 0) {
 ```sql
 -- 1. 表存在
 SELECT name FROM sqlite_master
-WHERE type = 'table' AND name IN ('vocabulary', 'term', 'setting');
+WHERE type = 'table' AND name IN ('vocabulary', 'term', 'setting', 'personas');
 
 -- 2. 唯一键 + 复活（第二次应更新而非新增，且 deleted_at 为 NULL）
 INSERT INTO vocabulary (

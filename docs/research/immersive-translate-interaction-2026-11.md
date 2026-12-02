@@ -1,5 +1,7 @@
 # 沉浸式翻译（本地安装版）三窗口交互调研
 
+> **快照说明**：本文是 2026-11 的实测/调研记录，正文保留当时的结论与数值；其中与现行实现不同之处（例如卡片曾为 420px 宽、高度随内容自适应）**已被后续决策取代**，现行口径见 `docs/adr/` 与 `docs/contracts/`。
+
 > 调研日期：2026-11-02
 > 调研对象：本机已安装的「沉浸式翻译」浏览器扩展
 > Chrome：`bpoadfkcbjbfhfodiogcnhhhpibjhbnh`，版本 `1.34.4`，路径 `%LOCALAPPDATA%\Google\Chrome\User Data\Default\Extensions\...`
