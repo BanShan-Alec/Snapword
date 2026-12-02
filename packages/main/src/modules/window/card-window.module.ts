@@ -347,7 +347,7 @@ export class CardWindowModule implements AppModule {
         .restoreOrCreateWindow(true)
         .then((win) => {
           if (win && !win.isDestroyed() && data) {
-            sendToWindow(WINDOW_IDS.HOME, IPC_CHANNELS.CARD_OPEN_IN_HOME, data);
+            sendToWindow(WINDOW_IDS.HOME, IPC_CHANNELS.CARD_EVENT_OPEN_IN_HOME, data);
           }
         })
         .catch((err) => {

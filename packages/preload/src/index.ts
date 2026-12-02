@@ -142,7 +142,7 @@ export const apiBridge: ElectronApi = {
       invokeTraced(IPC_CHANNELS.CARD_COPY_TEXT, { text }, options),
     openInHome: (data, options) => invokeTraced(IPC_CHANNELS.CARD_OPEN_IN_HOME, data, options),
     onAction: createStickyChannel<CardActionPayload>(IPC_CHANNELS.CARD_EVENT_ACTION),
-    onOpenInHome: createEventChannel<unknown>(IPC_CHANNELS.CARD_OPEN_IN_HOME),
+    onOpenInHome: createEventChannel<unknown>(IPC_CHANNELS.CARD_EVENT_OPEN_IN_HOME),
   },
   vocabulary: {
     save: (input: SaveWordInput, options?: IpcCallOptions) =>

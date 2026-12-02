@@ -73,6 +73,7 @@ export const IPC_CHANNELS = {
   CARD_COPY_TEXT: 'card:copy-text',
   CARD_OPEN_IN_HOME: 'card:open-in-home',
   CARD_EVENT_ACTION: 'card:event:action',
+  CARD_EVENT_OPEN_IN_HOME: 'card:event:open-in-home',
 
   // 生词本通道 (Vocabulary IPC Channels)
   VOCABULARY_SAVE: 'vocabulary:save',

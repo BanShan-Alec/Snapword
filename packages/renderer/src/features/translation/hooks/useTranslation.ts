@@ -15,7 +15,7 @@ import type {
 import { t } from '@lingui/core/macro';
 import { App } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { subscribeIpc } from '@/lib/ipc';
+import { callIpc, subscribeIpc } from '@/lib/ipc';
 
 export type TranslationMode = 'auto' | 'word' | 'sentence';
 
@@ -61,8 +61,6 @@ export function useTranslation() {
 
   // 挂载主进程流式 IPC 事件监听
   useEffect(() => {
-    const translationApi = window.api?.translation;
-
     const unbindChunk = subscribeIpc('translation.onChunk', (event: TranslationChunkEvent) => {
       if (event.requestId === activeRequestIdRef.current) {
         setStreamingText((prev) => prev + event.chunk);
@@ -144,7 +142,9 @@ export function useTranslation() {
       unbindFinish();
       unbindError();
       if (activeRequestIdRef.current) {
-        translationApi?.abort({ requestId: activeRequestIdRef.current });
+        void callIpc('translation.abort', [{ requestId: activeRequestIdRef.current }]).catch(
+          () => {},
+        );
       }
     };
   }, [message]);
