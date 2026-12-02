@@ -19,7 +19,7 @@ permissions:
 jobs:
   review:
     name: AI Code Review
-    timeout-minutes: 20
+    timeout-minutes: 45
     # 触发条件过滤：同源 PR 直接运行（跳过 Fork PR 避免缺 Secrets 必败）；issue_comment 须为 open 状态的 PR、协作者及以上身份，且以 /review 或 /ocr 开头
     if: >
       (github.event_name == 'pull_request' &&
@@ -66,6 +66,9 @@ jobs:
           llm_use_anthropic: "true"
           # Step Fun 按 key 限并发（limit 5），OCR 多分组并行会 429 partial，压到 4 留余量
           review_concurrency: "4"
+          # 大 diff 评审单任务默认 15min 上限不够（PR #41 曾在 20min job timeout 整点被硬杀、
+          # artifact 被 skip），放宽到 40，job 级 45min 兜底
+          review_task_timeout: "40"
 
           # ===== 输出与语言配置 =====
           language: "Chinese"
