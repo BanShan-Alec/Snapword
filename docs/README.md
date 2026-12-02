@@ -16,7 +16,7 @@ flowchart TD
 
     subgraph S2 ["阶段二: 阻塞契约锁定 - B01~B04"]
         Spec --> B01["B-01 架构契约 (docs/contracts/architecture.md)<br/>进程拓扑 / utilityProcess 隔离"]
-        B01 --> B02["B-02 IPC 契约 (docs/contracts/ipc-contract.md)<br/>Channel 目录 / DIP 坐标 / 错误码"]
+        B01 --> B02["B-02 取词服务协议 (docs/contracts/ipc-contract.md)<br/>utilityProcess 消息 / DIP 坐标 / 错误码"]
         B01 --> B03["B-03 数据契约 (docs/contracts/data-model.md)<br/>Drizzle Schema / 软删除与撤销"]
         B01 --> B04["B-04 提示词契约 (docs/contracts/prompt-contract.md)<br/>词句双Prompt / JSON Schema 约束"]
     end
@@ -81,7 +81,7 @@ B 类文档代表研发团队的**交付基线与质量屏障**：
 
 ```text
 B-01 技术架构契约  ──> docs/contracts/architecture.md    (进程拓扑 / 崩溃恢复)
-B-02 IPC 通信契约    ──> docs/contracts/ipc-contract.md    (Channel 目录 / DIP 坐标)
+B-02 取词服务协议    ──> docs/contracts/ipc-contract.md    (utilityProcess 消息 / DIP 坐标)
 B-03 数据库 Schema   ──> docs/contracts/data-model.md     (Drizzle ORM / 软删除撤销)
 B-04 提示词契约      ──> docs/contracts/prompt-contract.md (词句双 Prompt / 占位符保护)
 B-05~B-08 质量规格  ──> 测试用例集 / 错误码表 / 50条评测集 / 构建说明
@@ -127,31 +127,41 @@ docs/
 ├── README.md                          # [本文件] 文档体系、工程玩法与分类总索引
 ├── progress-checklist.md              # [开发看板] P0~P6 进度度量、技术欠账与待办总表
 │
-├── specs/                             # 需求与交互规格 (What & How it behaves)
+├── specs/                             # 需求、交互与功能规格 (What & How it behaves)
 │   ├── PRD.md                         # 产品需求文档 v3.0 (功能需求、边界、验收大纲)
-│   └── interaction-spec-v2.md         # 交互规格细则 v2.1 (三窗口状态机、逐帧时序、坐标算法)
+│   ├── interaction-spec-v2.md         # 交互规格细则 v2.1 (三窗口状态机、逐帧时序、坐标算法)
+│   ├── personas-spec.md               # 自定义翻译角色的配置与卡片展示
+│   ├── two-phase-word-lookup-spec.md  # 两阶段单词查词 (本地词典召回 + 大模型语境决策)
+│   ├── settings-models-backup-spec.md # 设置页模型配置、双层存储与备份迁移
+│   └── card-fixed-viewport-spec.md    # 翻译卡片 400×280 固定视口与原生无边框
 │
 ├── contracts/                         # 核心技术契约 (Single Source of Truth for Code)
 │   ├── architecture.md                # B-01 技术架构契约 (进程拓扑、utilityProcess、崩溃恢复)
-│   ├── ipc-contract.md                # B-02 IPC 通信契约 (通道目录、DIP 物理坐标系、错误处理)
+│   ├── ipc-contract.md                # B-02 取词服务协议 (主进程 ↔ 取词 utilityProcess 的消息与坐标系)
 │   ├── data-model.md                  # B-03 数据库契约 (Drizzle ORM、软删除/撤销、迁移约定)
 │   └── prompt-contract.md             # B-04 提示词契约 (词/句双 Prompt 模板、JSON Schema 约束)
 │
 ├── adr/                               # 架构决策记录 (Architecture Decision Records)
-│   ├── 0001-placeholder-token-format.md  # 占位符 Token 采用 Unicode 私有区 (PUA)
-│   ├── 0002-temperature-default-zero.md  # 翻译请求默认锁定 temperature=0
-│   ├── 0003-use-drizzle-orm.md            # 数据库访问改用 Drizzle ORM + node:sqlite
-│   └── 0004-sentry-production-optin.md   # Sentry 仅在生产构建中按 DSN 显式启用
+│   ├── 0001-placeholder-token-format.md            # 占位符 Token 采用 Unicode 私有区 (PUA)
+│   ├── 0002-temperature-default-zero.md            # 翻译请求默认锁定 temperature=0
+│   ├── 0003-use-drizzle-orm.md                     # 数据库访问改用 Drizzle ORM + node:sqlite
+│   ├── 0004-sentry-production-optin.md             # Sentry 仅在生产构建中按 DSN 显式启用
+│   ├── 0005-preload-sticky-action-replay.md        # 卡片启动动作采用 Preload 粘性事件重放
+│   ├── 0006-card-fixed-viewport-native-frameless.md # 卡片改为固定视口 + 原生无边框
+│   └── 0007-translation-credentials-storage.md     # 凭据存 secrets.json (safeStorage)
 │
 ├── research/                          # 技术探针与预研数据 (Spikes & Feasibility Reports)
 │   ├── uia-validation-2026-11.md          # Windows UIA 自动化选区取词验证报告 (30/30)
-│   └── immersive-translate-interaction-2026-11.md # 本机沉浸式翻译 1.34.4 交互实测剖析
+│   ├── immersive-translate-interaction-2026-11.md # 本机沉浸式翻译 1.34.4 交互实测剖析
+│   └── pr-39-37-merge-research-2026-12.md # PR #39 与 #37 合并冲突及风险调研
 │
 └── agents/                            # 代理协作规则 (Issue 映射与标签体系)
     ├── domain.md                      # 领域文档导读指引
     ├── issue-tracker.md               # GitHub Issue 跟踪与协作规范
     └── triage-labels.md               # 任务分类与分流标签映射表
 ```
+
+> **Electron IPC 通道**（渲染进程 ↔ 主进程）不在 `contracts/` 内：B-02 只覆盖主进程 ↔ 取词 utilityProcess。通道目录与入参类型的唯一真源是 `packages/shared/src/constants/ipc-channels.ts` 与 `packages/shared/src/types/api.ts`。
 
 ---
 
