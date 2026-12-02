@@ -488,7 +488,16 @@ export class UpdaterService {
    * js/incomplete-multi-character-sanitization 的既有修法一致。
    */
   private stripHtmlTags(input: string): string {
-    return input.replace(/<\/?[a-z][^>]*>/gi, '').replace(/[<>]/g, '');
+    // 循环剥壳至不动点：单遍正则删掉嵌套内层标签后，外层残片可能重新拼成完整标签
+    //（<scr<script>ipt> 单遍后剩 <script>），CodeQL
+    // js/incomplete-multi-character-sanitization 无法证明单遍足够，须迭代到稳定。
+    let sanitized = input;
+    let previous = input;
+    do {
+      previous = sanitized;
+      sanitized = previous.replace(/<\/?[a-z][^>]*>/gi, '');
+    } while (sanitized !== previous);
+    return sanitized.replace(/[<>]/g, '');
   }
 
   private decodeHtmlEntities(input: string): string {
