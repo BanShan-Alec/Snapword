@@ -27,7 +27,7 @@ function assertAllowedExternalUrl(
 
   if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
     throw new AppError(
-      'Invalid URL protocol. Only http: and https: are allowed.',
+      `Invalid URL protocol (${parsedUrl.protocol}). Only http: and https: are allowed: ${urlString}`,
       ErrorCode.INVALID_PROTOCOL,
     );
   }

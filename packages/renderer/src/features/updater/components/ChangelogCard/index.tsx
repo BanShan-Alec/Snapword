@@ -138,9 +138,9 @@ const _ChangelogCard = (props: ChangelogCardProps) => {
             <p className="text-foreground-secondary italic">{t`正在获取更新日志…`}</p>
           ) : hasContent ? (
             <div className="space-y-3">
-              {primarySections.map((section) => (
+              {primarySections.map((section, index) => (
                 <ChangelogSectionList
-                  key={`${section.tier}-${section.title}`}
+                  key={`${section.tier}-${section.title}-${index}`}
                   section={section}
                   onOpenExternal={onOpenExternal}
                 />
@@ -160,9 +160,9 @@ const _ChangelogCard = (props: ChangelogCardProps) => {
                   {/* 次分类靠已有的 secondary 文字色降级，不用 opacity 给文字造灰（§2） */}
                   {secondaryExpanded && (
                     <div className="space-y-3">
-                      {secondarySections.map((section) => (
+                      {secondarySections.map((section, index) => (
                         <ChangelogSectionList
-                          key={`${section.tier}-${section.title}`}
+                          key={`${section.tier}-${section.title}-${index}`}
                           section={section}
                           onOpenExternal={onOpenExternal}
                         />

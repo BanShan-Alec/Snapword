@@ -102,7 +102,7 @@ export function shouldAutoCheckOnOpen(state: UpdaterSnapshot['state']): boolean 
   return state === 'idle' || state === 'up-to-date';
 }
 
-/** 是否渲染变更日志卡片：已拿到版本元数据且处于可参考阶段（cancelled/error 保留元数据供用户参考） */
+/** 是否渲染变更日志卡片：已拿到版本元数据且处于可参考阶段（cancelled 保留元数据供用户参考；error 只渲染警示卡，不渲染日志卡） */
 export function showsChangelog(snapshot: UpdaterSnapshot): boolean {
   if (!snapshot.version) {
     return false;

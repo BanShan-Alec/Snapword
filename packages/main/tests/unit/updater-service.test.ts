@@ -536,6 +536,127 @@ ${items}
     expect(service.getSnapshot().changelog?.sections[0].items).toEqual(['fix: 修复渲染']);
   });
 
+  it('Keep a Changelog 惯例标题（## [1.15.0] - 日期 / ## 1.15.0 (日期)）也能命中版本小节', async () => {
+    const markdown = `# Changelog
+
+## [1.15.0] - 2026-01-01
+
+### 🚀 新增特性 (Features)
+
+- **settings:** KAC 标题适配 ([#104](https://example.com/pull/104))
+
+## [1.14.0] - 2025-12-01
+
+### 🩹 缺陷修复 (Bug Fixes)
+
+- 旧版本条目不应被抓到
+`;
+    const updater = createMockUpdater();
+    const service = createService(updater, {
+      fetchChangelog: vi.fn().mockResolvedValue(markdown),
+    });
+
+    emitAvailable(updater, '1.15.0');
+    await vi.waitFor(() => expect(service.getSnapshot().changelog).toBeTruthy());
+
+    const items = service.getSnapshot().changelog?.sections.flatMap((s) => s.items) ?? [];
+    expect(items).toContain('**settings:** KAC 标题适配 ([#104](https://example.com/pull/104))');
+    expect(items.some((item) => item.includes('旧版本条目'))).toBe(false);
+  });
+
+  it('有序列表条目被归一化保留，不再整行丢弃', async () => {
+    const markdown = `## 1.15.0
+
+### 🩹 缺陷修复 (Bug Fixes)
+
+1. 修复有序列表条目丢失
+2) 兼容另一种有序语法
+`;
+    const updater = createMockUpdater();
+    const service = createService(updater, {
+      fetchChangelog: vi.fn().mockResolvedValue(markdown),
+    });
+
+    emitAvailable(updater, '1.15.0');
+    await vi.waitFor(() => expect(service.getSnapshot().changelog).toBeTruthy());
+
+    expect(service.getSnapshot().changelog?.sections[0].items).toEqual([
+      '修复有序列表条目丢失',
+      '兼容另一种有序语法',
+    ]);
+  });
+
+  it('常用字符实体与数字实体被解码，且不二次展开', async () => {
+    const updater = createMockUpdater();
+    const service = createService(updater, { fetchChangelog: vi.fn().mockResolvedValue(null) });
+
+    emitAvailable(
+      updater,
+      '1.15.0',
+      "<p>引导段</p><h2>What's Changed</h2><ul><li>fix: &copy; 2026 &mdash; &#8212; &amp;lt;b&amp;gt;</li></ul>",
+    );
+    await vi.waitFor(() => expect(service.getSnapshot().changelog).toBeTruthy());
+
+    const serialized = JSON.stringify(service.getSnapshot().changelog);
+    expect(serialized).toContain('fix: © 2026 — — &lt;b&gt;');
+    // &amp;lt; 单遍解码后是字面 &lt; 文本，不应再展开成 < 被剝掉
+    expect(serialized).not.toContain('<b>');
+  });
+
+  it('抓取期间状态离开 available/cancelled 则丢弃，避免注入下载/检查界面', async () => {
+    const pending: Array<{ resolve: (text: string | null) => void }> = [];
+    const fetchChangelog = vi.fn(
+      () =>
+        new Promise<string | null>((resolve) => {
+          pending.push({ resolve });
+        }),
+    );
+    const updater = createMockUpdater();
+    const service = createService(updater, { fetchChangelog });
+
+    emitAvailable(updater, '1.15.0');
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    // 版本未变、但用户重新点了检查：state 离开 available
+    await service.check();
+
+    pending[0].resolve(changelogSample('1.15.0'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(service.getSnapshot().changelog).toBeNull();
+  });
+
+  it('默认实现：tag 无 v 前缀时按无前缀重试，fullLogUrl 同步切换', async () => {
+    const netFetch = vi.mocked(net.fetch);
+    netFetch.mockImplementation(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/v1.15.0/')) {
+        return { ok: false, status: 404 } as unknown as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: () => Promise.resolve(changelogSample()),
+      } as unknown as Response;
+    });
+
+    const updater = createMockUpdater();
+    const service = createService(updater);
+
+    emitAvailable(updater, '1.15.0');
+    await vi.waitFor(() => expect(service.getSnapshot().changelog).toBeTruthy());
+
+    expect(netFetch).toHaveBeenCalledWith(
+      'https://raw.githubusercontent.com/test-owner/test-repo/v1.15.0/CHANGELOG.md',
+      expect.objectContaining({ signal: expect.anything() }),
+    );
+    expect(netFetch).toHaveBeenCalledWith(
+      'https://raw.githubusercontent.com/test-owner/test-repo/1.15.0/CHANGELOG.md',
+      expect.objectContaining({ signal: expect.anything() }),
+    );
+    expect(service.getSnapshot().changelog?.fullLogUrl).toBe(
+      'https://github.com/test-owner/test-repo/blob/1.15.0/CHANGELOG.md',
+    );
+  });
+
   it('两源都不可用时 changelog 保持 undefined，交给渲染端兜底文案', async () => {
     const updater = createMockUpdater();
     const service = createService(updater, {

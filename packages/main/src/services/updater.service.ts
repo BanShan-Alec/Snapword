@@ -83,6 +83,9 @@ const CHANGELOG_PRIMARY_KEYWORDS = /新增特性|缺陷修复|行为变更|性�
 // Contributors 整段对更新窗口无信息量（直接丢弃）
 const CHANGELOG_TITLELESS_SECTION = /What'?s Changed/iu;
 const CHANGELOG_DROPPED_SECTION = /Contributors/iu;
+// 补发 changelog 允许落盘的快照态：available 弹窗还在；cancelled 用户关了还能重开。
+// downloading/checking 界面已被进度卡占据，注入日志会错乱
+const ATTACHABLE_STATES = new Set<UpdaterState>(['available', 'cancelled']);
 // GitHub 自动生成日志的条目就是 PR 标题（conventional commit）：这些前缀对用户无信息量
 const CHANGELOG_ENGINEERING_PREFIX = /^(docs|chore|ci|test|tests|build|style|refactor)(\(|!|:)/i;
 
@@ -110,6 +113,8 @@ export class UpdaterService {
     close?: () => void;
   } | null = null;
   private userDismissedWindow = false;
+  // CHANGELOG.md 抓取成功时解析出的 tag 前缀（'v' 或 ''），fullLogUrl 与之保持一致
+  private changelogTagPrefix: 'v' | '' = 'v';
   private readonly customUpdater?: AppUpdater;
   private readonly resolveIsPackaged: () => boolean;
   private readonly detectAppUpdateConfig: () => boolean;
@@ -217,16 +222,23 @@ export class UpdaterService {
     if (!owner || !repo) {
       return null;
     }
-    const url = `https://raw.githubusercontent.com/${owner}/${repo}/v${encodeURIComponent(version)}/CHANGELOG.md`;
+    // tag 前缀不假设：先试常规 v 前缀，404 再试无前缀形态，避免仓库 tag 无 v 时双数据源静默失效
+    const encoded = encodeURIComponent(version);
+    const tagCandidates = [`v${encoded}`, encoded];
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), CHANGELOG_FETCH_TIMEOUT_MS);
     try {
-      const response = await net.fetch(url, { signal: controller.signal });
-      if (!response.ok) {
-        this.logger.warn(`CHANGELOG.md unavailable (${response.status}): ${url}`);
-        return null;
+      for (const tag of tagCandidates) {
+        const url = `https://raw.githubusercontent.com/${owner}/${repo}/${tag}/CHANGELOG.md`;
+        const response = await net.fetch(url, { signal: controller.signal });
+        if (!response.ok) {
+          this.logger.warn(`CHANGELOG.md unavailable (${response.status}): ${url}`);
+          continue;
+        }
+        this.changelogTagPrefix = tag === encoded ? '' : 'v';
+        return await response.text();
       }
-      return await response.text();
+      return null;
     } catch (err) {
       this.logger.warn('Failed to fetch CHANGELOG.md, falling back to release notes:', err);
       return null;
@@ -254,8 +266,10 @@ export class UpdaterService {
 
       changelog ??= this.buildChangelogFromReleaseNotes(version, releaseNotes);
 
-      if (this.snapshot.version !== version) {
-        this.logger.info(`Discarding stale changelog for version ${version}`);
+      if (this.snapshot.version !== version || !ATTACHABLE_STATES.has(this.snapshot.state)) {
+        this.logger.info(
+          `Discarding stale changelog for version ${version} (state: ${this.snapshot.state})`,
+        );
         return;
       }
       this.snapshot.changelog = changelog;
@@ -280,7 +294,9 @@ export class UpdaterService {
   }
 
   private extractVersionSection(markdown: string, version: string): string | null {
-    const target = new RegExp(`^##\\s+v?${escapeRegExp(version)}\\s*$`, 'i');
+    // 前缀匹配而非整行匹配：兼容 Keep a Changelog 惯例标题（## [1.2.3] - 2026-01-01、
+    // ## v1.2.3 (2026-01-01)），整行匹配会静默回落 release notes
+    const target = new RegExp(`^##\\s+v?\\[?${escapeRegExp(version)}(?:\\]|\\s|\\[|\\(|$)`, 'i');
     const lines = markdown.split(/\r?\n/);
     const start = lines.findIndex((line) => target.test(line.trim()));
     if (start === -1) {
@@ -296,7 +312,7 @@ export class UpdaterService {
     return body.join('\n');
   }
 
-  /** 只认三种语法（标题 / 无序列表 / 行内 Markdown），源文件实测无表格、图片与嵌套列表 */
+  /** 只认三种语法（标题 / 列表 / 行内 Markdown），源文件实测无表格、图片与嵌套列表；有序列表归一化为无序条目，避免整行丢弃 */
   private parseChangelogSections(markdown: string): ChangelogSection[] {
     const sections: ChangelogSection[] = [];
     let current: ChangelogSection | null = null;
@@ -312,7 +328,7 @@ export class UpdaterService {
         sections.push(current);
         continue;
       }
-      const item = /^[-*]\s+(.*)$/.exec(line);
+      const item = /^(?:[-*]|\d+[.)])\s+(.*)$/.exec(line);
       if (!item) {
         continue;
       }
@@ -425,7 +441,7 @@ export class UpdaterService {
     if (!owner || !repo) {
       return '';
     }
-    return `https://github.com/${owner}/${repo}/blob/v${version}/CHANGELOG.md`;
+    return `https://github.com/${owner}/${repo}/blob/${this.changelogTagPrefix}${version}/CHANGELOG.md`;
   }
 
   private buildChangelogFromReleaseNotes(version: string, raw: unknown): Changelog | undefined {
@@ -500,18 +516,50 @@ export class UpdaterService {
     return sanitized.replace(/[<>]/g, '');
   }
 
+  // 单遍解码：&amp;lt; 只解出字面 &lt; 文本，不会二次展开成 <（与剥标签的顺序契约一致）
+  private static readonly HTML_NAMED_ENTITIES: Record<string, string> = {
+    amp: '&',
+    lt: '<',
+    gt: '>',
+    quot: '"',
+    apos: "'",
+    nbsp: ' ',
+    copy: '©',
+    reg: '®',
+    trade: '™',
+    mdash: '—',
+    ndash: '–',
+    hellip: '…',
+    middot: '·',
+    bull: '•',
+    deg: '°',
+    sect: '§',
+    laquo: '«',
+    raquo: '»',
+    ldquo: '“',
+    rdquo: '”',
+    lsquo: '‘',
+    rsquo: '’',
+  };
+
   private decodeHtmlEntities(input: string): string {
-    const entities: Record<string, string> = {
-      '&amp;': '&',
-      '&lt;': '<',
-      '&gt;': '>',
-      '&quot;': '"',
-      '&#39;': "'",
-      '&#x27;': "'",
-      '&nbsp;': ' ',
-    };
-    return input.replace(/&(?:amp|lt|gt|quot|#39|#x27|nbsp);/gi, (match) => {
-      return entities[match.toLowerCase()] ?? entities[match] ?? match;
+    return input.replace(/&([a-z][a-z0-9]*|#\d+|#x[0-9a-f]+);/gi, (match, body: string) => {
+      if (body.startsWith('#')) {
+        const codePoint =
+          body[1] === 'x' || body[1] === 'X'
+            ? Number.parseInt(body.slice(2), 16)
+            : Number.parseInt(body.slice(1), 10);
+        if (!Number.isInteger(codePoint) || codePoint > 0x10ffff || codePoint <= 0) {
+          return match;
+        }
+        try {
+          return String.fromCodePoint(codePoint);
+        } catch {
+          return match;
+        }
+      }
+      const named = UpdaterService.HTML_NAMED_ENTITIES[body.toLowerCase()];
+      return named ?? match;
     });
   }
 
