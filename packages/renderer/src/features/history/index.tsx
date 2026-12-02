@@ -4,6 +4,7 @@ import {
   ClearOutlined,
   CopyOutlined,
   DeleteOutlined,
+  EditOutlined,
   InfoCircleOutlined,
   SearchOutlined,
   SoundOutlined,
@@ -14,16 +15,32 @@ import {
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Alert, Button, Empty, Input, Popconfirm, Radio, Spin, Tag, Tooltip } from 'antd';
+import { Button, Empty, Input, Popconfirm, Radio, Tooltip } from 'antd';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { AppCard } from '@/components/ui/AppCard';
+import { StatusTag } from '@/components/ui/StatusTag';
+import { useAppStore } from '@/stores/useAppStore';
 import { useHistory } from './hooks/useHistory';
+
+// 私有常量
+
+// 可抽离的逻辑处理函数/组件
+function resultTextOf(item: TranslationHistoryItem): string {
+  if (item.mode === 'sentence' && 'text' in item.result.data) {
+    return item.result.data.text;
+  }
+  if (item.mode === 'word' && 'senses' in item.result.data) {
+    return item.result.data.senses.map((s) => `${s.pos} ${s.def}`).join('; ');
+  }
+  return '';
+}
 
 export const HistoryFeature: React.FC = () => {
   useLingui();
   const [, navigate] = useLocation();
+  const setPendingReplay = useAppStore((s) => s.setPendingReplay);
   const {
     items,
     rawCount,
@@ -36,6 +53,7 @@ export const HistoryFeature: React.FC = () => {
     handleClearHistory,
   } = useHistory();
 
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [favoriteWords, setFavoriteWords] = useState<Set<string>>(new Set());
 
@@ -48,27 +66,7 @@ export const HistoryFeature: React.FC = () => {
 
     if (wordsToCheck.length === 0) return;
 
-    Promise.all(
-      wordsToCheck.map(async (w) => {
-        try {
-          const res = await window.api?.vocabulary?.getByWord(w);
-          return { word: w, isSaved: Boolean(res?.success && res.data && !res.data.deletedAt) };
-        } catch {
-          return { word: w, isSaved: false };
-        }
-      }),
-    ).then((results) => {
-      if (mounted) {
-        const nextSet = new Set<string>();
-        for (const r of results) {
-          if (r.isSaved) nextSet.add(r.word);
-        }
-        setFavoriteWords(nextSet);
-      }
-    });
-
-    const unbind = window.api?.vocabulary?.onChanged(() => {
-      // 当生词本变更时重查
+    const check = () =>
       Promise.all(
         wordsToCheck.map(async (w) => {
           try {
@@ -87,6 +85,10 @@ export const HistoryFeature: React.FC = () => {
           setFavoriteWords(nextSet);
         }
       });
+
+    void check();
+    const unbind = window.api?.vocabulary?.onChanged(() => {
+      void check();
     });
 
     return () => {
@@ -113,215 +115,288 @@ export const HistoryFeature: React.FC = () => {
     if (item.mode !== 'word' || !('senses' in item.result.data)) return;
     const wordData = item.result.data;
     const norm = item.text.trim().toLowerCase();
-    const isSaved = favoriteWords.has(norm);
-
-    if (!isSaved) {
-      const res = await window.api?.vocabulary?.save({
-        word: wordData.word,
-        phoneticUs: wordData.phonetic_us,
-        phoneticUk: wordData.phonetic_uk,
-        contextSense: wordData.context_sense,
-        contextSnippet: item.context,
-        senses: wordData.senses,
-      });
-      if (res?.success) {
-        setFavoriteWords((prev) => new Set([...prev, norm]));
-      }
+    if (favoriteWords.has(norm)) return;
+    const res = await window.api?.vocabulary?.save({
+      word: wordData.word,
+      phoneticUs: wordData.phonetic_us,
+      phoneticUk: wordData.phonetic_uk,
+      contextSense: wordData.context_sense,
+      contextSnippet: item.context,
+      senses: wordData.senses,
+    });
+    if (res?.success) {
+      setFavoriteWords((prev) => new Set([...prev, norm]));
     }
   };
 
-  return (
-    <AppCard
-      title={t`翻译历史`}
-      extra={
-        <span className="text-xs text-foreground-secondary">
-          {t`共`} <strong className="text-primary font-semibold">{rawCount}</strong> {t`/ 20 条`}
-        </span>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        {/* 顶部强提示：仅保留本次运行，退出后清空 (RM-04) */}
-        <Alert
-          type="info"
-          showIcon
-          icon={<InfoCircleOutlined />}
-          message={t`仅保留本次运行，退出后清空`}
-          description={t`翻译历史存储在内存中（上限 20 条），方便本次会话随时回顾与重放。如需长期保存请收藏至生词本。`}
-          className="rounded-xl border border-border"
-        />
+  const handleReplayToTranslation = (item: TranslationHistoryItem) => {
+    setPendingReplay(item);
+    navigate('/');
+  };
 
-        {/* 工具栏：搜索、类型筛选、清空历史 */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border select-none">
-          <div className="flex items-center gap-3 flex-1 min-w-[260px]">
+  const selectedItem = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
+  const selectedIsWord = selectedItem?.mode === 'word';
+  const selectedIsSaved =
+    selectedItem != null &&
+    selectedIsWord &&
+    favoriteWords.has(selectedItem.text.trim().toLowerCase());
+
+  return (
+    <div className="h-full min-h-0 grid grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[2fr_3fr] gap-4">
+      {/* 左栏：搜索 / 筛选 + 紧凑列表 */}
+      <AppCard
+        className="h-full min-h-0"
+        title={t`翻译历史`}
+        extra={
+          <span className="text-xs text-foreground-secondary tabular-nums">
+            {t`共`} <strong className="text-primary-text font-semibold">{rawCount}</strong>{' '}
+            {t`/ 20 条`}
+          </span>
+        }
+      >
+        <div className="flex flex-1 min-h-0 flex-col gap-3">
+          {/* 安静单行提示：仅存内存 */}
+          <div className="shrink-0 flex items-center gap-1.5 text-xs text-foreground-secondary">
+            <InfoCircleOutlined className="text-foreground-muted" />
+            <span>{t`仅保留本次运行（上限 20 条），退出后清空`}</span>
+          </div>
+
+          {/* 工具栏 */}
+          <div className="shrink-0 flex flex-wrap items-center gap-2 pb-2 border-b border-border/60 select-none">
             <Input
               placeholder={t`搜索原文或译文...`}
               prefix={<SearchOutlined className="text-foreground-secondary" />}
               allowClear
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-64"
+              className="flex-1 min-w-36"
+              size="small"
             />
-
             <Radio.Group
               value={modeFilter}
               onChange={(e) => setModeFilter(e.target.value)}
               optionType="button"
               buttonStyle="solid"
+              size="small"
             >
               <Radio.Button value="all">{t`全部`}</Radio.Button>
               <Radio.Button value="word">{t`单词`}</Radio.Button>
               <Radio.Button value="sentence">{t`句子`}</Radio.Button>
             </Radio.Group>
-          </div>
-
-          <Popconfirm
-            title={t`确认清空翻译历史？`}
-            description={t`将清空本次运行的全部 20 条记录，不会影响生词本。`}
-            okText={t`清空`}
-            cancelText={t`取消`}
-            okButtonProps={{ danger: true }}
-            onConfirm={handleClearHistory}
-            disabled={rawCount === 0}
-          >
-            <Button danger icon={<ClearOutlined />} disabled={rawCount === 0}>
-              {t`清空历史`}
-            </Button>
-          </Popconfirm>
-        </div>
-
-        {/* 历史记录列表 */}
-        {loading && items.length === 0 ? (
-          <div className="flex h-64 items-center justify-center">
-            <Spin size="large" />
-          </div>
-        ) : items.length === 0 ? (
-          <div className="py-16 text-center">
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={
-                <div className="flex flex-col gap-1 text-sm text-foreground-secondary">
-                  <span className="font-medium text-foreground">{t`还没有翻译记录`}</span>
-                  <span>{t`在划词浮窗或主窗口发起的翻译将自动记录于此`}</span>
-                </div>
-              }
+            <Popconfirm
+              title={t`确认清空翻译历史？`}
+              description={t`将清空本次运行的全部记录，不会影响生词本。`}
+              okText={t`清空`}
+              cancelText={t`取消`}
+              okButtonProps={{ danger: true }}
+              onConfirm={handleClearHistory}
+              disabled={rawCount === 0}
             >
-              <Button type="primary" onClick={() => navigate('/')}>
-                {t`去翻译`}
-              </Button>
-            </Empty>
+              <Button
+                danger
+                size="small"
+                icon={<ClearOutlined />}
+                disabled={rawCount === 0}
+                aria-label={t`清空历史`}
+              />
+            </Popconfirm>
+          </div>
+
+          {/* 列表 */}
+          {loading && items.length === 0 ? (
+            <div className="flex flex-col gap-2 py-2">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-11 rounded-control bg-background-sunken" />
+              ))}
+            </div>
+          ) : items.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center py-6 text-center">
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={
+                  <div className="flex flex-col gap-1 text-sm text-foreground-secondary">
+                    <span className="font-semibold text-foreground">{t`还没有翻译记录`}</span>
+                    <span>{t`在划词浮窗或主窗口发起的翻译将自动记录于此`}</span>
+                  </div>
+                }
+              >
+                <Button type="primary" size="small" onClick={() => navigate('/')}>
+                  {t`去翻译`}
+                </Button>
+              </Empty>
+            </div>
+          ) : (
+            <div className="flex flex-1 min-h-0 flex-col gap-1 overflow-y-auto pr-1">
+              {items.map((item) => {
+                const isWord = item.mode === 'word';
+                const active = item.id === selectedItem?.id;
+                const timeStr = new Date(item.timestamp).toLocaleTimeString(undefined, {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                });
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={active ? 'true' : undefined}
+                    onClick={() => setSelectedId(item.id)}
+                    className={`flex items-center gap-2 rounded-control border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      active
+                        ? 'bg-primary/10 border-primary/30'
+                        : 'border-transparent hover:bg-background-sunken'
+                    }`}
+                  >
+                    {isWord ? (
+                      <BookOutlined className="shrink-0 text-primary" />
+                    ) : (
+                      <TranslationOutlined className="shrink-0 text-success" />
+                    )}
+                    <span className="flex-1 truncate text-sm text-foreground">{item.text}</span>
+                    <span className="shrink-0 font-mono text-xs tabular-nums text-foreground-muted">
+                      {timeStr}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </AppCard>
+
+      {/* 右栏：详情 */}
+      <AppCard title={t`详情`} className="h-full min-h-0">
+        {selectedItem ? (
+          <div className="flex flex-1 min-h-0 flex-col gap-3 overflow-y-auto pr-1 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <StatusTag tone={selectedItem.source === 'card' ? 'info' : 'success'}>
+                  {selectedItem.source === 'card' ? t`划词` : t`手动`}
+                </StatusTag>
+                <span className="font-mono text-xs tabular-nums text-foreground-secondary">
+                  {new Date(selectedItem.timestamp).toLocaleString()}
+                </span>
+              </div>
+              <div className="flex items-center gap-1">
+                <Tooltip title={t`带回翻译页编辑`}>
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={<EditOutlined />}
+                    aria-label={t`带回翻译页编辑`}
+                    onClick={() => handleReplayToTranslation(selectedItem)}
+                  />
+                </Tooltip>
+                <Tooltip title={copiedId === selectedItem.id ? t`已复制` : t`复制译文`}>
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={
+                      copiedId === selectedItem.id ? (
+                        <CheckOutlined className="text-success" />
+                      ) : (
+                        <CopyOutlined />
+                      )
+                    }
+                    aria-label={t`复制译文`}
+                    onClick={() => handleCopy(selectedItem.id, resultTextOf(selectedItem))}
+                  />
+                </Tooltip>
+                <Tooltip title={t`朗读原文`}>
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={<SoundOutlined />}
+                    aria-label={t`朗读原文`}
+                    onClick={() => handleSpeak(selectedItem.text)}
+                  />
+                </Tooltip>
+                {selectedIsWord && (
+                  <Tooltip title={selectedIsSaved ? t`已在生词本` : t`加入生词本`}>
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={
+                        selectedIsSaved ? <StarFilled className="text-warning" /> : <StarOutlined />
+                      }
+                      aria-label={selectedIsSaved ? t`已在生词本` : t`加入生词本`}
+                      onClick={() => handleToggleFavoriteWord(selectedItem)}
+                    />
+                  </Tooltip>
+                )}
+                <Tooltip title={t`删除此条`}>
+                  <Button
+                    size="small"
+                    type="text"
+                    danger
+                    icon={<DeleteOutlined />}
+                    aria-label={t`删除此条`}
+                    onClick={() => handleDeleteItem(selectedItem.id)}
+                  />
+                </Tooltip>
+              </div>
+            </div>
+
+            {/* 原文 */}
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-semibold text-foreground-secondary">{t`原文`}</span>
+              <div className="select-text max-w-prose rounded-control border border-border/50 bg-background-sunken p-2.5 leading-relaxed">
+                {selectedItem.text}
+              </div>
+            </div>
+
+            {/* 译文 / 词义 */}
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-semibold text-foreground-secondary">
+                {selectedIsWord ? t`义项` : t`译文`}
+              </span>
+              {selectedIsWord && 'senses' in selectedItem.result.data ? (
+                <div className="flex flex-col gap-2">
+                  {'context_sense' in selectedItem.result.data &&
+                    selectedItem.result.data.context_sense && (
+                      <div className="rounded-control border-l-4 border-primary bg-primary-light p-2.5 text-sm">
+                        <span className="text-xs font-semibold text-primary-text">
+                          {t`语境义`}:{' '}
+                        </span>
+                        {selectedItem.result.data.context_sense}
+                      </div>
+                    )}
+                  {selectedItem.result.data.senses.map((sense, idx) => (
+                    <div key={`${sense.pos}-${idx}`} className="text-sm">
+                      <span className="mr-1.5 font-mono font-semibold text-primary-text">
+                        {sense.pos}
+                      </span>
+                      <span className="text-foreground">{sense.def}</span>
+                      {sense.example && (
+                        <span className="ml-2 text-xs italic text-foreground-secondary">
+                          {sense.example}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="select-text max-w-prose whitespace-pre-wrap rounded-control border border-border/50 bg-background-sunken p-2.5 leading-relaxed">
+                  {resultTextOf(selectedItem)}
+                </div>
+              )}
+            </div>
+
+            {selectedItem.context && (
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-semibold text-foreground-secondary">{t`语境`}</span>
+                <div className="max-w-prose rounded-control border border-border/40 bg-background-sunken p-2.5 text-xs italic text-foreground-secondary">
+                  &ldquo;{selectedItem.context}&rdquo;
+                </div>
+              </div>
+            )}
           </div>
         ) : (
-          <div className="flex flex-col divide-y divide-border/60">
-            {items.map((item) => {
-              const isWord = item.mode === 'word';
-              const isSaved = isWord && favoriteWords.has(item.text.trim().toLowerCase());
-              const timeStr = new Date(item.timestamp).toLocaleTimeString(undefined, {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-              });
-
-              let resultText = '';
-              if (item.mode === 'sentence' && 'text' in item.result.data) {
-                resultText = item.result.data.text;
-              } else if (item.mode === 'word' && 'senses' in item.result.data) {
-                const senses = item.result.data.senses;
-                resultText = senses.map((s) => `${s.pos} ${s.def}`).join('; ');
-              }
-
-              return (
-                <div
-                  key={item.id}
-                  className="flex flex-col gap-2 py-3 px-2 hover:bg-background-elevated/40 rounded-xl transition-colors"
-                >
-                  {/* 行首元信息 */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      {isWord ? (
-                        <BookOutlined className="text-primary text-base" />
-                      ) : (
-                        <TranslationOutlined className="text-success text-base" />
-                      )}
-
-                      <Tag color={item.source === 'card' ? 'purple' : 'blue'}>
-                        {item.source === 'card' ? t`划词` : t`手动`}
-                      </Tag>
-
-                      <span className="text-xs text-foreground-secondary font-mono">{timeStr}</span>
-                    </div>
-
-                    {/* 行操作 */}
-                    <div className="flex items-center gap-1.5">
-                      <Tooltip title={copiedId === item.id ? t`已复制` : t`复制译文`}>
-                        <Button
-                          type="text"
-                          size="small"
-                          icon={
-                            copiedId === item.id ? (
-                              <CheckOutlined className="text-success" />
-                            ) : (
-                              <CopyOutlined />
-                            )
-                          }
-                          onClick={() => handleCopy(item.id, resultText)}
-                          className="h-7 w-7 p-0"
-                        />
-                      </Tooltip>
-
-                      <Tooltip title={t`朗读原文`}>
-                        <Button
-                          type="text"
-                          size="small"
-                          icon={<SoundOutlined />}
-                          onClick={() => handleSpeak(item.text)}
-                          className="h-7 w-7 p-0"
-                        />
-                      </Tooltip>
-
-                      {/* 收藏仅对单词条目提供 (RM-04 / IA-43/44) */}
-                      {isWord && (
-                        <Tooltip title={isSaved ? t`已在生词本` : t`加入生词本`}>
-                          <Button
-                            type="text"
-                            size="small"
-                            icon={
-                              isSaved ? <StarFilled className="text-warning" /> : <StarOutlined />
-                            }
-                            onClick={() => handleToggleFavoriteWord(item)}
-                            className="h-7 w-7 p-0"
-                          />
-                        </Tooltip>
-                      )}
-
-                      <Tooltip title={t`删除此条`}>
-                        <Button
-                          type="text"
-                          size="small"
-                          danger
-                          icon={<DeleteOutlined />}
-                          onClick={() => handleDeleteItem(item.id)}
-                          className="h-7 w-7 p-0"
-                        />
-                      </Tooltip>
-                    </div>
-                  </div>
-
-                  {/* 原文 */}
-                  <div className="text-sm font-medium text-foreground line-clamp-2">
-                    {item.text}
-                  </div>
-
-                  {/* 译文 */}
-                  <div className="text-xs text-foreground-secondary line-clamp-3 bg-background-elevated/60 p-2 rounded-lg border border-border/40">
-                    {resultText}
-                  </div>
-                </div>
-              );
-            })}
+          <div className="flex flex-1 items-center justify-center">
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t`选择左侧记录查看详情`} />
           </div>
         )}
-      </div>
-    </AppCard>
+      </AppCard>
+    </div>
   );
 };
 

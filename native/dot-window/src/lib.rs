@@ -25,6 +25,9 @@ pub struct DotWindowManager {
     current_selection: Arc<Mutex<Option<SelectionData>>>,
     event_callback: Arc<Mutex<Option<DotEventCallback>>>,
     hwnd_holder: Arc<AtomicU64>,
+    is_dark: Arc<AtomicBool>,
+    show_logo: Arc<AtomicBool>,
+    inverted: Arc<AtomicBool>,
 }
 
 static DOT_MGR: Mutex<Option<Arc<DotWindowManager>>> = Mutex::new(None);
@@ -48,6 +51,46 @@ impl DotWindowManager {
             current_selection: Arc::new(Mutex::new(None)),
             event_callback: Arc::new(Mutex::new(None)),
             hwnd_holder: Arc::new(AtomicU64::new(0)),
+            is_dark: Arc::new(AtomicBool::new(false)),
+            show_logo: Arc::new(AtomicBool::new(false)),
+            inverted: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    pub fn set_theme(&self, is_dark: bool) {
+        self.is_dark.store(is_dark, Ordering::SeqCst);
+        #[cfg(windows)]
+        {
+            let hwnd_raw = self.hwnd_holder.load(Ordering::SeqCst);
+            if hwnd_raw > 0 {
+                unsafe {
+                    let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+                        Some(windows::Win32::Foundation::HWND(hwnd_raw as *mut _)),
+                        imp::WM_DOT_THEME_CHANGED,
+                        windows::Win32::Foundation::WPARAM(if is_dark { 1 } else { 0 }),
+                        windows::Win32::Foundation::LPARAM(0),
+                    );
+                }
+            }
+        }
+    }
+
+    pub fn set_appearance(&self, show_logo: bool, inverted: bool) {
+        self.show_logo.store(show_logo, Ordering::SeqCst);
+        self.inverted.store(inverted, Ordering::SeqCst);
+        #[cfg(windows)]
+        {
+            let hwnd_raw = self.hwnd_holder.load(Ordering::SeqCst);
+            if hwnd_raw > 0 {
+                unsafe {
+                    let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+                        Some(windows::Win32::Foundation::HWND(hwnd_raw as *mut _)),
+                        imp::WM_DOT_APPEARANCE_CHANGED,
+                        windows::Win32::Foundation::WPARAM(0),
+                        windows::Win32::Foundation::LPARAM(0),
+                    );
+                }
+            }
         }
     }
 
@@ -73,6 +116,9 @@ impl DotWindowManager {
             let current_sel = self.current_selection.clone();
             let cb_holder = self.event_callback.clone();
             let hwnd_holder = self.hwnd_holder.clone();
+            let is_dark = self.is_dark.clone();
+            let show_logo = self.show_logo.clone();
+            let inverted = self.inverted.clone();
 
             thread::Builder::new()
                 .name("host-dot-win32".to_string())
@@ -84,6 +130,9 @@ impl DotWindowManager {
                         current_sel,
                         cb_holder,
                         hwnd_holder,
+                        is_dark,
+                        show_logo,
+                        inverted,
                     );
                 })
                 .map_err(|e| format!("Failed to spawn dot thread: {:?}", e))?;
@@ -151,8 +200,8 @@ pub fn calculate_dot_position(
     screen_width: f64,
     screen_height: f64,
 ) -> (f64, f64) {
-    let dot_w = 24.0;
-    let dot_h = 24.0;
+    let dot_w = 48.0;
+    let dot_h = 48.0;
     let offset = 8.0;
 
     // RD-01 Flip Order:
@@ -191,21 +240,557 @@ pub fn calculate_dot_position(
     )
 }
 
+pub const DOT_CANVAS_SIZE: usize = 48;
+const DOT_FILL_RADIUS: f64 = 9.0;
+const DOT_RING_RADIUS: f64 = 10.0;
+
+/// 圆点绘制纯函数：返回 48×48 画布的 32bit 像素（0xAARRGGBB，直通 alpha，与 DIB 约定一致）。
+/// - is_dark: 深色主题翡翠 / 浅色主题赤陶
+/// - show_logo: 居中叠放极简燕子微标
+/// - inverted: 反色模式（浅色高对比容器底 + 品牌色描边与微标）
+/// 纯函数无 Windows 依赖，供跨平台单元测试断言尺寸、居中与样式开关对输出的影响。
+pub fn render_dot_pixels(
+    is_dark: bool,
+    show_logo: bool,
+    inverted: bool,
+    scale: f64,
+    alpha_mul: f64,
+) -> Vec<u32> {
+    let size = DOT_CANVAS_SIZE;
+    let center = size as f64 / 2.0;
+    const SAMPLES: i32 = 4;
+    let fill_radius = (DOT_FILL_RADIUS * scale).max(0.0);
+    let ring_radius = (DOT_RING_RADIUS * scale).max(0.0);
+
+    // 品牌色：浅色赤陶 #BA5B37 / 深色翡翠 #20744A
+    let brand = if is_dark {
+        (32u32, 116u32, 74u32)
+    } else {
+        (186u32, 91u32, 55u32)
+    };
+    let bright = if is_dark {
+        (250u32, 250u32, 250u32)
+    } else {
+        (255u32, 255u32, 255u32)
+    };
+    // 反色容器底：高对比浅色（双主题一致）
+    let container = (245u32, 245u32, 240u32);
+
+    // 反色：浅底 + 品牌描边 + 品牌微标；默认：品牌填充 + 亮色描边 + 亮色微标
+    let (fill_r, fill_g, fill_b) = if inverted { container } else { brand };
+    let (ring_r, ring_g, ring_b) = if inverted { brand } else { bright };
+    let (logo_r, logo_g, logo_b) = if inverted { brand } else { bright };
+
+    let mut pixels = vec![0u32; size * size];
+    for y in 0..size {
+        for x in 0..size {
+            let mut alpha_sum = 0u32;
+            let mut r_sum = 0u32;
+            let mut g_sum = 0u32;
+            let mut b_sum = 0u32;
+            for sy in 0..SAMPLES {
+                for sx in 0..SAMPLES {
+                    let px = x as f64 + (sx as f64 + 0.5) / SAMPLES as f64;
+                    let py = y as f64 + (sy as f64 + 0.5) / SAMPLES as f64;
+                    let distance = ((px - center).powi(2) + (py - center).powi(2)).sqrt();
+                    if distance <= fill_radius {
+                        if show_logo && point_in_logo(px, py, center) {
+                            alpha_sum += 255;
+                            r_sum += logo_r;
+                            g_sum += logo_g;
+                            b_sum += logo_b;
+                        } else {
+                            alpha_sum += 255;
+                            r_sum += fill_r;
+                            g_sum += fill_g;
+                            b_sum += fill_b;
+                        }
+                    } else if distance <= ring_radius {
+                        alpha_sum += 255;
+                        r_sum += ring_r;
+                        g_sum += ring_g;
+                        b_sum += ring_b;
+                    }
+                }
+            }
+            let samples = (SAMPLES * SAMPLES) as u32;
+            let coverage = alpha_sum / samples;
+            let alpha = (((coverage as f64) * alpha_mul.clamp(0.0, 1.0)).round() as u32).min(255);
+            let r = r_sum / samples;
+            let g = g_sum / samples;
+            let b = b_sum / samples;
+            pixels[y * size + x] = (alpha << 24) | (r << 16) | (g << 8) | b;
+        }
+    }
+    pixels
+}
+
+/// 极简燕子微标：居中下行三角，半径约 3.4px
+fn point_in_logo(px: f64, py: f64, center: f64) -> bool {
+    let ax = center;
+    let ay = center - 3.4;
+    let bx = center - 3.2;
+    let by = center + 2.6;
+    let cx = center + 3.2;
+    let cy = center + 2.6;
+    let d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
+    let d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
+    let d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
+    let has_neg = d1 < 0.0 || d2 < 0.0 || d3 < 0.0;
+    let has_pos = d1 > 0.0 || d2 > 0.0 || d3 > 0.0;
+    !(has_neg && has_pos)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dot_canvas_size_stable() {
+        assert_eq!(
+            render_dot_pixels(false, false, false, 1.0, 1.0).len(),
+            DOT_CANVAS_SIZE * DOT_CANVAS_SIZE
+        );
+    }
+
+    #[test]
+    fn default_dot_centered_and_opaque() {
+        let px = render_dot_pixels(false, false, false, 1.0, 1.0);
+        let mid = DOT_CANVAS_SIZE / 2;
+        let center = px[mid * DOT_CANVAS_SIZE + mid];
+        assert_eq!((center >> 24) & 0xff, 255, "center pixel must be opaque");
+        let corner = px[0];
+        assert_eq!((corner >> 24) & 0xff, 0, "corner must be transparent");
+    }
+
+    #[test]
+    fn inverted_style_changes_pixels() {
+        assert_ne!(
+            render_dot_pixels(false, false, false, 1.0, 1.0),
+            render_dot_pixels(false, false, true, 1.0, 1.0),
+            "inverted must change output"
+        );
+    }
+
+    #[test]
+    fn logo_style_changes_pixels() {
+        assert_ne!(
+            render_dot_pixels(false, false, false, 1.0, 1.0),
+            render_dot_pixels(false, true, false, 1.0, 1.0),
+            "show_logo must change output"
+        );
+    }
+}
+
 #[cfg(windows)]
 mod imp {
     use super::*;
     use windows::core::*;
     use windows::Win32::Foundation::*;
     use windows::Win32::Graphics::Gdi::*;
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::System::LibraryLoader::{
+        GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+        GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+    };
     use windows::Win32::UI::WindowsAndMessaging::*;
 
-    static mut HOOK_HANDLE: HHOOK = HHOOK(std::ptr::null_mut());
-    static mut DOT_HWND: HWND = HWND(std::ptr::null_mut());
+    pub const WM_DOT_THEME_CHANGED: u32 = WM_USER + 104;
+    pub const WM_DOT_APPEARANCE_CHANGED: u32 = WM_USER + 105;
+    pub const DOT_WINDOW_SIZE: i32 = 48;
+    const TIMER_ID: usize = 1;
+    const TIMER_ANIM_ID: usize = 2;
+    const ANIM_FRAME_MS: u32 = 16;
 
-    const WM_DOT_MOUSE_UP: u32 = WM_USER + 101;
-    const WM_DOT_MOUSE_DOWN: u32 = WM_USER + 102;
-    const WM_DOT_MOUSE_WHEEL: u32 = WM_USER + 103;
+    #[allow(dead_code)]
+    struct GlobalDotContext {
+        is_running: Arc<AtomicBool>,
+        dot_visible: Arc<AtomicBool>,
+        last_click: Arc<Mutex<Instant>>,
+        current_sel: Arc<Mutex<Option<SelectionData>>>,
+        cb_holder: Arc<Mutex<Option<DotEventCallback>>>,
+        is_dark: Arc<AtomicBool>,
+        show_logo: Arc<AtomicBool>,
+        inverted: Arc<AtomicBool>,
+    }
+
+    static mut CTX: Option<GlobalDotContext> = None;
+    static mut DOT_HWND: HWND = HWND(std::ptr::null_mut());
+    static mut HOOK_HANDLE: HHOOK = HHOOK(std::ptr::null_mut());
+    static mut DOT_RECT: RECT = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    static mut TARGET_HWND: HWND = HWND(std::ptr::null_mut());
+    static mut SUPPRESS_MOUSE_UP: bool = false;
+
+    // 逐帧动画状态（Win32 分层窗口重绘）
+    static mut ANIM_SCALE: f64 = 1.0;
+    static mut ANIM_ALPHA: f64 = 1.0;
+    static mut ANIM_FROM_SCALE: f64 = 1.0;
+    static mut ANIM_TO_SCALE: f64 = 1.0;
+    static mut ANIM_FROM_ALPHA: f64 = 1.0;
+    static mut ANIM_TO_ALPHA: f64 = 1.0;
+    static mut ANIM_START: Option<Instant> = None;
+    static mut ANIM_DUR_MS: f64 = 0.0;
+    static mut ANIM_HIDE_ON_DONE: Option<String> = None;
+
+    fn empty_selection(source: &str, reason: &str) -> SelectionData {
+        SelectionData {
+            source: source.to_string(),
+            seq: 0,
+            text: String::new(),
+            text_truncated: false,
+            rects: Vec::new(),
+            anchor: PointData { x: 0.0, y: 0.0 },
+            pointer: PointData { x: 0.0, y: 0.0 },
+            process_name: "unknown.exe".to_string(),
+            process_id: 0,
+            window_title: String::new(),
+            paragraph: String::new(),
+            paragraph_error: None,
+            paragraph_truncated: false,
+            captured_at: "2026-11-14T00:00:00.000Z".to_string(),
+            elapsed_ms: 0.0,
+            dpi_scale: 1.0,
+            coordinate_space: "dip".to_string(),
+            selection_ranges: 0,
+            is_english: false,
+            warnings: vec![reason.to_string()],
+        }
+    }
+
+    unsafe fn is_fullscreen(hwnd: HWND) -> bool {
+        let mut rect = RECT::default();
+        if GetWindowRect(hwnd, &mut rect).is_err() {
+            return false;
+        }
+        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        let mut info = MONITORINFO {
+            cbSize: core::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if !GetMonitorInfoW(monitor, &mut info).as_bool() {
+            return false;
+        }
+        let mon = info.rcMonitor;
+        rect.left <= mon.left && rect.top <= mon.top && rect.right >= mon.right && rect.bottom >= mon.bottom
+    }
+
+    fn is_dot_hit(pt: POINT, dot_rect: RECT, hwnd: HWND) -> bool {
+        if pt.x >= dot_rect.left
+            && pt.x <= dot_rect.right
+            && pt.y >= dot_rect.top
+            && pt.y <= dot_rect.bottom
+        {
+            return true;
+        }
+
+        if !hwnd.0.is_null() {
+            let mut wr = RECT::default();
+            if unsafe { GetWindowRect(hwnd, &mut wr) }.is_ok() {
+                if pt.x >= wr.left
+                    && pt.x <= wr.right
+                    && pt.y >= wr.top
+                    && pt.y <= wr.bottom
+                {
+                    return true;
+                }
+            }
+            let from_pt = unsafe { WindowFromPoint(pt) };
+            if from_pt == hwnd {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn ease_out_cubic(t: f64) -> f64 {
+        let t = t.clamp(0.0, 1.0);
+        1.0 - (1.0 - t).powi(3)
+    }
+
+    unsafe fn start_anim(to_scale: f64, to_alpha: f64, dur_ms: f64, hide_on_done: Option<String>) {
+        ANIM_FROM_SCALE = ANIM_SCALE;
+        ANIM_FROM_ALPHA = ANIM_ALPHA;
+        ANIM_TO_SCALE = to_scale;
+        ANIM_TO_ALPHA = to_alpha;
+        ANIM_START = Some(Instant::now());
+        ANIM_DUR_MS = dur_ms;
+        ANIM_HIDE_ON_DONE = hide_on_done;
+        if !DOT_HWND.0.is_null() {
+            let _ = SetTimer(Some(DOT_HWND), TIMER_ANIM_ID, ANIM_FRAME_MS, None);
+        }
+    }
+
+    unsafe fn render_current() {
+        if DOT_HWND.0.is_null() {
+            return;
+        }
+        let (is_dark, show_logo, inverted) = if let Some(ref ctx) = CTX {
+            (
+                ctx.is_dark.load(Ordering::Relaxed),
+                ctx.show_logo.load(Ordering::Relaxed),
+                ctx.inverted.load(Ordering::Relaxed),
+            )
+        } else {
+            (false, false, false)
+        };
+        let _ = update_dot_surface(DOT_HWND, is_dark, show_logo, inverted, ANIM_SCALE, ANIM_ALPHA);
+    }
+
+    unsafe fn step_anim() {
+        let Some(start) = ANIM_START else {
+            if !DOT_HWND.0.is_null() {
+                let _ = KillTimer(Some(DOT_HWND), TIMER_ANIM_ID);
+            }
+            return;
+        };
+        let t = if ANIM_DUR_MS <= 0.0 {
+            1.0
+        } else {
+            (start.elapsed().as_secs_f64() * 1000.0) / ANIM_DUR_MS
+        };
+        let e = ease_out_cubic(t);
+        ANIM_SCALE = ANIM_FROM_SCALE + (ANIM_TO_SCALE - ANIM_FROM_SCALE) * e;
+        ANIM_ALPHA = ANIM_FROM_ALPHA + (ANIM_TO_ALPHA - ANIM_FROM_ALPHA) * e;
+        render_current();
+        if t >= 1.0 {
+            ANIM_START = None;
+            if !DOT_HWND.0.is_null() {
+                let _ = KillTimer(Some(DOT_HWND), TIMER_ANIM_ID);
+            }
+            if let Some(reason) = ANIM_HIDE_ON_DONE.take() {
+                if let Some(ref ctx) = CTX {
+                    if ctx.dot_visible.swap(false, Ordering::SeqCst) {
+                        if !DOT_HWND.0.is_null() {
+                            let _ = ShowWindow(DOT_HWND, SW_HIDE);
+                        }
+                        let seq = ctx
+                            .current_sel
+                            .lock()
+                            .unwrap()
+                            .as_ref()
+                            .map(|s| s.seq)
+                            .unwrap_or(0);
+                        let guard = ctx.cb_holder.lock().unwrap();
+                        if let Some(ref cb) = *guard {
+                            cb(DotEvent::Hidden { seq, reason });
+                        }
+                    }
+                }
+                ANIM_SCALE = 1.0;
+                ANIM_ALPHA = 1.0;
+            }
+        }
+    }
+
+    unsafe fn begin_dismiss(reason: &str) {
+        let visible = if let Some(ref ctx) = CTX {
+            ctx.dot_visible.load(Ordering::SeqCst)
+        } else {
+            false
+        };
+        if !visible || ANIM_HIDE_ON_DONE.is_some() {
+            return;
+        }
+        start_anim(0.78, 0.0, 70.0, Some(reason.to_string()));
+    }
+
+    unsafe fn hide_dot_internal(reason: &str) {
+        begin_dismiss(reason);
+    }
+
+    unsafe fn handle_dot_click() {
+        if let Some(ref ctx) = CTX {
+            let now = Instant::now();
+            let mut last = ctx.last_click.lock().unwrap();
+            if now.duration_since(*last) < Duration::from_millis(300) {
+                return;
+            }
+            *last = now;
+        }
+
+        let (target, sel) = if let Some(ref ctx) = CTX {
+            let mut guard = ctx.current_sel.lock().unwrap();
+            let s = guard.take();
+            (TARGET_HWND, s)
+        } else {
+            (HWND::default(), None)
+        };
+
+        // Hide dot window without emitting premature hidden event
+        if let Some(ref ctx) = CTX {
+            ctx.dot_visible.store(false, Ordering::SeqCst);
+        }
+        if !DOT_HWND.0.is_null() {
+            let _ = ShowWindow(DOT_HWND, SW_HIDE);
+        }
+
+        let final_sel = if let Some(s) = sel {
+            s
+        } else if !target.0.is_null() {
+            let probe_mgr = uia_probe::get_probe_manager();
+            // TODO(#35): 白名单已解除（allow-all）
+            let whitelist: Vec<String> = Vec::new();
+            match probe_mgr.probe_selection(300, whitelist) {
+                Ok(s) => s,
+                Err(_) => empty_selection("dot_click", "Selection lost on dot click"),
+            }
+        } else {
+            empty_selection("dot_click", "No target window for dot click")
+        };
+
+        if let Some(ref ctx) = CTX {
+            let guard = ctx.cb_holder.lock().unwrap();
+            if let Some(ref cb) = *guard {
+                cb(DotEvent::Clicked(final_sel));
+            }
+        }
+    }
+
+    unsafe fn handle_mouse_up() {
+        let target = GetForegroundWindow();
+        if target.0.is_null() || is_fullscreen(target) {
+            return;
+        }
+
+        let is_visible = if let Some(ref ctx) = CTX {
+            ctx.dot_visible.load(Ordering::Relaxed)
+        } else {
+            false
+        };
+        if is_visible {
+            return;
+        }
+
+        let probe_mgr = uia_probe::get_probe_manager();
+        // TODO(#35): 白名单已解除（allow-all）
+        let whitelist: Vec<String> = Vec::new();
+        if let Ok(selection) = probe_mgr.probe_selection(300, whitelist) {
+            let proc_lower = selection.process_name.to_lowercase();
+            if proc_lower == "electron.exe" || proc_lower.contains("snapword") {
+                return;
+            }
+            if selection.text.is_empty() || !selection.is_english {
+                return;
+            }
+
+            let Some(rect) = selection
+                .rects
+                .iter()
+                .rev()
+                .find(|r| r.width > 1.0)
+                .or_else(|| selection.rects.last())
+            else {
+                return;
+            };
+
+            let mut x = (rect.x + rect.width) as i32 + 8;
+            let mut y = (rect.y + rect.height) as i32 + 8;
+
+            let monitor = MonitorFromPoint(
+                POINT {
+                    x: rect.x as i32,
+                    y: rect.y as i32,
+                },
+                MONITOR_DEFAULTTONEAREST,
+            );
+            let mut info = MONITORINFO {
+                cbSize: core::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if GetMonitorInfoW(monitor, &mut info).as_bool() {
+                let work = info.rcWork;
+                if x + DOT_WINDOW_SIZE > work.right {
+                    x = (rect.x as i32) - 8 - DOT_WINDOW_SIZE;
+                }
+                if y + DOT_WINDOW_SIZE > work.bottom {
+                    y = (rect.y as i32) - 8 - DOT_WINDOW_SIZE;
+                }
+                x = x.max(work.left).min(work.right - DOT_WINDOW_SIZE);
+                y = y.max(work.top).min(work.bottom - DOT_WINDOW_SIZE);
+            }
+
+            DOT_RECT = RECT {
+                left: x,
+                top: y,
+                right: x + DOT_WINDOW_SIZE,
+                bottom: y + DOT_WINDOW_SIZE,
+            };
+            TARGET_HWND = target;
+
+            if let Some(ref ctx) = CTX {
+                *ctx.current_sel.lock().unwrap() = Some(selection);
+                ctx.dot_visible.store(true, Ordering::SeqCst);
+            }
+
+            let _ = SetWindowPos(
+                DOT_HWND,
+                Some(HWND_TOPMOST),
+                x,
+                y,
+                DOT_WINDOW_SIZE,
+                DOT_WINDOW_SIZE,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+            let _ = ShowWindow(DOT_HWND, SW_SHOWNOACTIVATE);
+
+            // 出现动效：0.72 -> 1.0，90ms ease-out
+            ANIM_SCALE = 0.72;
+            ANIM_ALPHA = 1.0;
+            ANIM_HIDE_ON_DONE = None;
+            render_current();
+            start_anim(1.0, 1.0, 90.0, None);
+        }
+    }
+
+    unsafe fn check_visibility() {
+        let is_visible = if let Some(ref ctx) = CTX {
+            ctx.dot_visible.load(Ordering::Relaxed)
+        } else {
+            false
+        };
+        if !is_visible {
+            return;
+        }
+
+        let foreground = GetForegroundWindow();
+        if foreground.0.is_null() {
+            hide_dot_internal("focus_lost");
+            return;
+        }
+
+        if is_fullscreen(foreground) {
+            hide_dot_internal("fullscreen_suppression");
+            return;
+        }
+
+        // If foreground window changed away from target application and not our dot
+        if foreground != TARGET_HWND && foreground != DOT_HWND {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(foreground, Some(&mut pid));
+            if pid != std::process::id() {
+                hide_dot_internal("focus_lost");
+            }
+        }
+
+        // 悬停离开：光标移出热区则中性回落 1.08 -> 1.0
+        let mut pt = POINT::default();
+        if GetCursorPos(&mut pt).is_ok() {
+            let inside = pt.x >= DOT_RECT.left
+                && pt.x <= DOT_RECT.right
+                && pt.y >= DOT_RECT.top
+                && pt.y <= DOT_RECT.bottom;
+            if !inside
+                && ANIM_HIDE_ON_DONE.is_none()
+                && (ANIM_TO_SCALE - 1.0).abs() > f64::EPSILON
+            {
+                start_anim(1.0, 1.0, 100.0, None);
+            }
+        }
+    }
 
     unsafe extern "system" fn low_level_mouse_proc(
         ncode: i32,
@@ -214,15 +799,46 @@ mod imp {
     ) -> LRESULT {
         if ncode >= 0 && !DOT_HWND.0.is_null() {
             let msg = wparam.0 as u32;
-            if msg == WM_LBUTTONUP {
-                let _ = PostMessageW(Some(DOT_HWND), WM_DOT_MOUSE_UP, WPARAM(0), LPARAM(0));
-            } else if msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN {
-                let _ = PostMessageW(Some(DOT_HWND), WM_DOT_MOUSE_DOWN, WPARAM(0), LPARAM(0));
-            } else if msg == WM_MOUSEWHEEL {
-                let _ = PostMessageW(Some(DOT_HWND), WM_DOT_MOUSE_WHEEL, WPARAM(0), LPARAM(0));
+            let ms = *(lparam.0 as *const MSLLHOOKSTRUCT);
+
+            match msg {
+                WM_LBUTTONDOWN => {
+                    let is_vis = if let Some(ref ctx) = CTX {
+                        ctx.dot_visible.load(Ordering::Relaxed)
+                    } else {
+                        false
+                    };
+                    let in_rect = is_dot_hit(ms.pt, DOT_RECT, DOT_HWND);
+                    if is_vis && in_rect {
+                        SUPPRESS_MOUSE_UP = true;
+                        handle_dot_click();
+                        return LRESULT(1); // Swallow mouse down on dot!
+                    } else if is_vis {
+                        hide_dot_internal("outside_click");
+                    }
+                }
+                WM_LBUTTONUP => {
+                    if SUPPRESS_MOUSE_UP {
+                        SUPPRESS_MOUSE_UP = false;
+                        return LRESULT(1); // Swallow mouse up on dot!
+                    } else {
+                        handle_mouse_up();
+                    }
+                }
+                WM_MOUSEWHEEL | WM_MBUTTONDOWN | WM_RBUTTONDOWN => {
+                    let is_vis = if let Some(ref ctx) = CTX {
+                        ctx.dot_visible.load(Ordering::Relaxed)
+                    } else {
+                        false
+                    };
+                    if is_vis {
+                        hide_dot_internal("outside_click");
+                    }
+                }
+                _ => {}
             }
         }
-        CallNextHookEx(Some(HOOK_HANDLE), ncode, wparam, lparam)
+        CallNextHookEx(None, ncode, wparam, lparam)
     }
 
     unsafe extern "system" fn dot_wnd_proc(
@@ -232,38 +848,66 @@ mod imp {
         lparam: LPARAM,
     ) -> LRESULT {
         match msg {
-            WM_PAINT => {
-                let mut ps = PAINTSTRUCT::default();
-                let hdc = BeginPaint(hwnd, &mut ps);
-
-                // Fill background with magenta color key RGB(255, 0, 255)
-                let bg_brush = CreateSolidBrush(COLORREF(0x00FF00FF));
-                let rect = RECT {
-                    left: 0,
-                    top: 0,
-                    right: 24,
-                    bottom: 24,
+            WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+            WM_SETCURSOR | WM_MOUSEMOVE => {
+                let cursor = LoadCursorW(None, IDC_HAND).unwrap_or_default();
+                let _ = SetCursor(Some(cursor));
+                if msg == WM_MOUSEMOVE {
+                    // 悬停中性抬升：1.0 -> 1.08，100ms（无主题色光晕）
+                    let visible = if let Some(ref ctx) = CTX {
+                        ctx.dot_visible.load(Ordering::Relaxed)
+                    } else {
+                        false
+                    };
+                    if visible
+                        && ANIM_HIDE_ON_DONE.is_none()
+                        && (ANIM_TO_SCALE - 1.08).abs() > f64::EPSILON
+                    {
+                        start_anim(1.08, 1.0, 100.0, None);
+                    }
+                }
+                LRESULT(1)
+            }
+            WM_LBUTTONDOWN => {
+                handle_dot_click();
+                LRESULT(0)
+            }
+            WM_TIMER => {
+                if wparam.0 == TIMER_ANIM_ID {
+                    step_anim();
+                } else {
+                    check_visibility();
+                }
+                LRESULT(0)
+            }
+            WM_DOT_THEME_CHANGED => {
+                let (is_dark, show_logo, inverted) = if let Some(ref ctx) = CTX {
+                    (
+                        wparam.0 == 1,
+                        ctx.show_logo.load(Ordering::Relaxed),
+                        ctx.inverted.load(Ordering::Relaxed),
+                    )
+                } else {
+                    (false, false, false)
                 };
-                let _ = FillRect(hdc, &rect, bg_brush);
-                let _ = DeleteObject(bg_brush.into());
-
-                // Draw 10x10 circle in the center (from x:7, y:7 to x:17, y:17)
-                // Border: 1px white
-                let white_pen = CreatePen(PS_SOLID, 1, COLORREF(0x00FFFFFF));
-                // Fill: brand blue #1677ff -> 0x00FF7716 in BGR
-                let brand_brush = CreateSolidBrush(COLORREF(0x00FF7716));
-
-                let old_pen = SelectObject(hdc, white_pen.into());
-                let old_brush = SelectObject(hdc, brand_brush.into());
-
-                let _ = Ellipse(hdc, 7, 7, 17, 17);
-
-                let _ = SelectObject(hdc, old_pen);
-                let _ = SelectObject(hdc, old_brush);
-                let _ = DeleteObject(white_pen.into());
-                let _ = DeleteObject(brand_brush.into());
-
-                let _ = EndPaint(hwnd, &ps);
+                let _ = update_dot_surface(hwnd, is_dark, show_logo, inverted, ANIM_SCALE, ANIM_ALPHA);
+                LRESULT(0)
+            }
+            WM_DOT_APPEARANCE_CHANGED => {
+                let (is_dark, show_logo, inverted) = if let Some(ref ctx) = CTX {
+                    (
+                        ctx.is_dark.load(Ordering::Relaxed),
+                        ctx.show_logo.load(Ordering::Relaxed),
+                        ctx.inverted.load(Ordering::Relaxed),
+                    )
+                } else {
+                    (false, false, false)
+                };
+                let _ = update_dot_surface(hwnd, is_dark, show_logo, inverted, ANIM_SCALE, ANIM_ALPHA);
+                LRESULT(0)
+            }
+            WM_CLOSE => {
+                let _ = DestroyWindow(hwnd);
                 LRESULT(0)
             }
             WM_DESTROY => {
@@ -274,6 +918,75 @@ mod imp {
         }
     }
 
+    /// Draw antialiased dot on 32-bit premultiplied DIB section
+    unsafe fn update_dot_surface(
+        hwnd: HWND,
+        is_dark: bool,
+        show_logo: bool,
+        inverted: bool,
+        scale: f64,
+        alpha: f64,
+    ) -> windows::core::Result<()> {
+        let screen_dc: HDC = GetDC(None);
+        let memory_dc = CreateCompatibleDC(Some(screen_dc));
+        let mut bits: *mut core::ffi::c_void = core::ptr::null_mut();
+        let bitmap_info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: core::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: DOT_WINDOW_SIZE,
+                biHeight: -DOT_WINDOW_SIZE, // top-down
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let bitmap = CreateDIBSection(
+            Some(memory_dc),
+            &bitmap_info,
+            DIB_RGB_COLORS,
+            &mut bits,
+            None,
+            0,
+        )?;
+        let previous = SelectObject(memory_dc, bitmap.into());
+        let pixels = std::slice::from_raw_parts_mut(
+            bits.cast::<u32>(),
+            (DOT_WINDOW_SIZE * DOT_WINDOW_SIZE) as usize,
+        );
+        pixels.copy_from_slice(&super::render_dot_pixels(is_dark, show_logo, inverted, scale, alpha));
+
+        let size = SIZE {
+            cx: DOT_WINDOW_SIZE,
+            cy: DOT_WINDOW_SIZE,
+        };
+        let source = POINT { x: 0, y: 0 };
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        let _ = UpdateLayeredWindow(
+            hwnd,
+            Some(screen_dc),
+            None,
+            Some(&size),
+            Some(memory_dc),
+            Some(&source),
+            COLORREF(0),
+            Some(&blend),
+            ULW_ALPHA,
+        );
+
+        let _ = SelectObject(memory_dc, previous);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(memory_dc);
+        ReleaseDC(None, screen_dc);
+        Ok(())
+    }
+
     pub fn run_dot_window_loop(
         is_running: Arc<AtomicBool>,
         dot_visible: Arc<AtomicBool>,
@@ -281,16 +994,32 @@ mod imp {
         current_sel: Arc<Mutex<Option<SelectionData>>>,
         cb_holder: Arc<Mutex<Option<DotEventCallback>>>,
         hwnd_holder: Arc<AtomicU64>,
+        is_dark: Arc<AtomicBool>,
+        show_logo: Arc<AtomicBool>,
+        inverted: Arc<AtomicBool>,
     ) {
         unsafe {
-            let instance = GetModuleHandleW(None).unwrap_or(HMODULE(std::ptr::null_mut()));
+            let _ = windows::Win32::UI::HiDpi::SetThreadDpiAwarenessContext(
+                windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+            );
+
+            let mut module = windows::Win32::Foundation::HMODULE::default();
+            let _ = GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+                    | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                PCWSTR(low_level_mouse_proc as *const u16),
+                &mut module,
+            );
+            let instance = HINSTANCE(module.0);
+
             let class_name = wide_null("SnapwordNativeDotClass");
+            let cursor = LoadCursorW(None, IDC_HAND).unwrap_or_default();
 
             let wc = WNDCLASSW {
                 style: CS_HREDRAW | CS_VREDRAW,
                 lpfnWndProc: Some(dot_wnd_proc),
-                hInstance: instance.into(),
-                hCursor: LoadCursorW(None, IDC_HAND).unwrap_or_default(),
+                hInstance: instance,
+                hCursor: cursor,
                 hbrBackground: HBRUSH(std::ptr::null_mut()),
                 lpszClassName: PCWSTR(class_name.as_ptr()),
                 ..Default::default()
@@ -304,11 +1033,11 @@ mod imp {
                 WS_POPUP,
                 0,
                 0,
-                24,
-                24,
+                DOT_WINDOW_SIZE,
+                DOT_WINDOW_SIZE,
                 None,
                 None,
-                Some(instance.into()),
+                Some(instance),
                 None,
             );
 
@@ -320,60 +1049,44 @@ mod imp {
                 }
             };
 
-            // Layered window color key: RGB(255, 0, 255) is transparent
-            let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0x00FF00FF), 255, LWA_COLORKEY);
-
             DOT_HWND = hwnd;
             hwnd_holder.store(hwnd.0 as u64, Ordering::SeqCst);
 
-            // Install low level mouse hook
+            CTX = Some(GlobalDotContext {
+                is_running: is_running.clone(),
+                dot_visible: dot_visible.clone(),
+                last_click,
+                current_sel,
+                cb_holder,
+                is_dark: is_dark.clone(),
+                show_logo: show_logo.clone(),
+                inverted: inverted.clone(),
+            });
+
+            // Initial surface rendering using UpdateLayeredWindow
+            let init_dark = is_dark.load(Ordering::Relaxed);
+            let init_show_logo = show_logo.load(Ordering::Relaxed);
+            let init_inverted = inverted.load(Ordering::Relaxed);
+            let _ = update_dot_surface(hwnd, init_dark, init_show_logo, init_inverted, 1.0, 1.0);
+
+            // Install low-level mouse hook using module HINSTANCE
             HOOK_HANDLE = SetWindowsHookExW(
                 WH_MOUSE_LL,
                 Some(low_level_mouse_proc),
-                Some(instance.into()),
+                Some(instance),
                 0,
             )
             .unwrap_or(HHOOK(std::ptr::null_mut()));
 
+            SetTimer(Some(hwnd), TIMER_ID, 200, None);
+
             let mut msg = MSG::default();
             while is_running.load(Ordering::Relaxed) && GetMessageW(&mut msg, None, 0, 0).as_bool() {
-                match msg.message {
-                    WM_DOT_MOUSE_UP => {
-                        handle_mouse_up(
-                            hwnd,
-                            &dot_visible,
-                            &current_sel,
-                            &cb_holder,
-                        );
-                    }
-                    WM_DOT_MOUSE_DOWN => {
-                        handle_mouse_down(
-                            hwnd,
-                            &dot_visible,
-                            &last_click,
-                            &current_sel,
-                            &cb_holder,
-                        );
-                    }
-                    WM_DOT_MOUSE_WHEEL => {
-                        if dot_visible.swap(false, Ordering::SeqCst) {
-                            let _ = ShowWindow(hwnd, SW_HIDE);
-                            let seq = current_sel.lock().unwrap().as_ref().map(|s| s.seq).unwrap_or(0);
-                            let guard = cb_holder.lock().unwrap();
-                            if let Some(ref cb) = *guard {
-                                cb(DotEvent::Hidden {
-                                    seq,
-                                    reason: "scroll".to_string(),
-                                });
-                            }
-                        }
-                    }
-                    _ => {
-                        let _ = TranslateMessage(&msg);
-                        DispatchMessageW(&msg);
-                    }
-                }
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
             }
+
+            let _ = KillTimer(Some(hwnd), TIMER_ID);
 
             if !HOOK_HANDLE.0.is_null() {
                 let _ = UnhookWindowsHookEx(HOOK_HANDLE);
@@ -383,119 +1096,52 @@ mod imp {
                 let _ = DestroyWindow(DOT_HWND);
                 DOT_HWND = HWND(std::ptr::null_mut());
             }
+            CTX = None;
             hwnd_holder.store(0, Ordering::SeqCst);
             is_running.store(false, Ordering::SeqCst);
         }
     }
 
-    fn handle_mouse_up(
-        hwnd: HWND,
-        dot_visible: &Arc<AtomicBool>,
-        current_sel: &Arc<Mutex<Option<SelectionData>>>,
-        _cb_holder: &Arc<Mutex<Option<DotEventCallback>>>,
-    ) {
-        if dot_visible.load(Ordering::Relaxed) {
-            return;
-        }
-
-        let probe_mgr = uia_probe::get_probe_manager();
-        let default_whitelist = vec!["chrome.exe".to_string(), "msedge.exe".to_string()];
-        if let Ok(selection) = probe_mgr.probe_selection(100, default_whitelist) {
-            if selection.text.is_empty() || !selection.is_english {
-                return;
-            }
-
-            unsafe {
-                let primary_w = GetSystemMetrics(SM_CXSCREEN) as f64;
-                let primary_h = GetSystemMetrics(SM_CYSCREEN) as f64;
-
-                let target_rect = selection.rects.last().cloned().unwrap_or(RectData {
-                    x: selection.pointer.x,
-                    y: selection.pointer.y,
-                    width: 0.0,
-                    height: 0.0,
-                });
-
-                let (x, y) = calculate_dot_position(
-                    &target_rect,
-                    &selection.pointer,
-                    primary_w,
-                    primary_h,
-                );
-
-                *current_sel.lock().unwrap() = Some(selection);
-
-                let _ = SetWindowPos(
-                    hwnd,
-                    Some(HWND_TOPMOST),
-                    x as i32,
-                    y as i32,
-                    24,
-                    24,
-                    SWP_SHOWWINDOW | SWP_NOACTIVATE,
-                );
-                dot_visible.store(true, Ordering::SeqCst);
-            }
-        }
-    }
-
-    fn handle_mouse_down(
-        hwnd: HWND,
-        dot_visible: &Arc<AtomicBool>,
-        last_click: &Arc<Mutex<Instant>>,
-        current_sel: &Arc<Mutex<Option<SelectionData>>>,
-        cb_holder: &Arc<Mutex<Option<DotEventCallback>>>,
-    ) {
-        if !dot_visible.load(Ordering::Relaxed) {
-            return;
-        }
-
-        unsafe {
-            let mut pt = POINT::default();
-            let _ = GetCursorPos(&mut pt);
-
-            let mut w_rect = RECT::default();
-            let _ = GetWindowRect(hwnd, &mut w_rect);
-
-            if pt.x >= w_rect.left
-                && pt.x <= w_rect.right
-                && pt.y >= w_rect.top
-                && pt.y <= w_rect.bottom
-            {
-                let now = Instant::now();
-                let mut last = last_click.lock().unwrap();
-                if now.duration_since(*last) < Duration::from_millis(300) {
-                    return;
-                }
-                *last = now;
-                drop(last);
-
-                dot_visible.store(false, Ordering::SeqCst);
-                let _ = ShowWindow(hwnd, SW_HIDE);
-
-                if let Some(sel) = current_sel.lock().unwrap().take() {
-                    let guard = cb_holder.lock().unwrap();
-                    if let Some(ref cb) = *guard {
-                        cb(DotEvent::Clicked(sel));
-                    }
-                }
-            } else {
-                dot_visible.store(false, Ordering::SeqCst);
-                let _ = ShowWindow(hwnd, SW_HIDE);
-
-                let seq = current_sel.lock().unwrap().as_ref().map(|s| s.seq).unwrap_or(0);
-                let guard = cb_holder.lock().unwrap();
-                if let Some(ref cb) = *guard {
-                    cb(DotEvent::Hidden {
-                        seq,
-                        reason: "outside_click".to_string(),
-                    });
-                }
-            }
-        }
-    }
-
     fn wide_null(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+}
+
+#[cfg(test)]
+mod disc_tests {
+    use super::{render_dot_pixels, DOT_CANVAS_SIZE};
+
+    fn opaque_count(v: &[u32]) -> usize {
+        v.iter().filter(|p| ((*p >> 24) & 0xff) > 0).count()
+    }
+
+    #[test]
+    fn default_disc_diameter_about_20px() {
+        let px = render_dot_pixels(false, false, false, 1.0, 1.0);
+        let row = DOT_CANVAS_SIZE / 2;
+        let mut span = 0;
+        for x in 0..DOT_CANVAS_SIZE {
+            if ((px[row * DOT_CANVAS_SIZE + x] >> 24) & 0xff) > 128 {
+                span += 1;
+            }
+        }
+        assert!(span >= 16 && span <= 24, "disc center-row opaque span = {span}");
+    }
+
+    #[test]
+    fn scale_reduces_opaque_area() {
+        let full = opaque_count(&render_dot_pixels(false, false, false, 1.0, 1.0));
+        let half = opaque_count(&render_dot_pixels(false, false, false, 0.5, 1.0));
+        assert!(half < full, "half={half} full={full}");
+    }
+
+    #[test]
+    fn alpha_scales_opacity() {
+        let a1 = render_dot_pixels(false, false, false, 1.0, 1.0);
+        let a05 = render_dot_pixels(false, false, false, 1.0, 0.5);
+        let c = (DOT_CANVAS_SIZE / 2) * DOT_CANVAS_SIZE + DOT_CANVAS_SIZE / 2;
+        let a1v = (a1[c] >> 24) & 0xff;
+        let a05v = (a05[c] >> 24) & 0xff;
+        assert!(a05v > 0 && a05v < a1v, "alpha05={a05v} alpha1={a1v}");
     }
 }

@@ -4,10 +4,24 @@
 export const IPC_CHANNELS = {
   SYSTEM_PING: 'system:ping',
   SYSTEM_GET_INFO: 'system:get-info',
+  SYSTEM_GET_AUTO_LAUNCH_STATUS: 'system:get-auto-launch-status',
 
   CONFIG_GET: 'config:get',
   CONFIG_UPDATE: 'config:update',
   CONFIG_RESET: 'config:reset',
+  CONFIG_TEST_CONNECTION: 'config:test-connection',
+
+  // 翻译角色通道 (Personas IPC Channels)
+  PERSONAS_LIST: 'personas:list',
+  PERSONAS_SAVE: 'personas:save',
+  PERSONAS_DELETE: 'personas:delete',
+  PERSONAS_SET_DEFAULT: 'personas:set-default',
+  PERSONAS_EVENT_CHANGED: 'personas:event:changed',
+
+  // 备份与迁移通道 (Backup & Migration IPC Channels)
+  BACKUP_EXPORT: 'backup:export',
+  BACKUP_SELECT_AND_INSPECT: 'backup:select-and-inspect',
+  BACKUP_IMPORT: 'backup:import',
 
   DIAGNOSTICS_LOG: 'diagnostics:log',
   DIAGNOSTICS_OPEN_LOG_FOLDER: 'diagnostics:open-log-folder',
@@ -47,13 +61,14 @@ export const IPC_CHANNELS = {
   TRANSLATION_TRANSLATE: 'translation:translate',
   TRANSLATION_ABORT: 'translation:abort',
   TRANSLATION_EVENT_CHUNK: 'translation:event:chunk',
+  TRANSLATION_EVENT_LOCAL_READY: 'translation:event:local-ready',
+  TRANSLATION_EVENT_DECIDED: 'translation:event:decided',
   TRANSLATION_EVENT_FINISH: 'translation:event:finish',
   TRANSLATION_EVENT_ERROR: 'translation:event:error',
 
   // 翻译卡片通道 (Card Window IPC Channels)
   CARD_SHOW: 'card:show',
   CARD_HIDE: 'card:hide',
-  CARD_RESIZE: 'card:resize',
   CARD_PIN_TOGGLE: 'card:pin-toggle',
   CARD_COPY_TEXT: 'card:copy-text',
   CARD_OPEN_IN_HOME: 'card:open-in-home',

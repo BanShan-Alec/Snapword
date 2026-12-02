@@ -133,9 +133,33 @@ export const setting = sqliteTable(
   (t) => [check('ck_setting_value_json', sql`json_valid(${t.valueJson})`)],
 );
 
+export const personas = sqliteTable(
+  'personas',
+  {
+    id: text('id').primaryKey().notNull(),
+    name: text('name').notNull(),
+    prompt: text('prompt').notNull(),
+    isSystem: integer('is_system', { mode: 'boolean' }).notNull().default(false),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    rev: integer('rev').notNull().default(0),
+    deletedAt: text('deleted_at'),
+    originDevice: text('origin_device').notNull(),
+  },
+  (t) => [
+    index('ix_personas_sort_live').on(t.sortOrder).where(sql`${t.deletedAt} IS NULL`),
+    index('ix_personas_deleted_at').on(t.deletedAt),
+    check('ck_personas_name_len', sql`length(trim(${t.name})) BETWEEN 1 AND 12`),
+    check('ck_personas_prompt_len', sql`length(trim(${t.prompt})) BETWEEN 1 AND 300`),
+  ],
+);
+
 export type VocabularyTable = typeof vocabulary.$inferSelect;
 export type NewVocabularyTable = typeof vocabulary.$inferInsert;
 export type TermTable = typeof term.$inferSelect;
 export type NewTermTable = typeof term.$inferInsert;
 export type SettingTable = typeof setting.$inferSelect;
 export type NewSettingTable = typeof setting.$inferInsert;
+export type PersonaTable = typeof personas.$inferSelect;
+export type NewPersonaTable = typeof personas.$inferInsert;

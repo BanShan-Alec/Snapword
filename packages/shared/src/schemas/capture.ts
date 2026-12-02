@@ -299,6 +299,21 @@ export const captureServiceToMainMessageSchema = z.discriminatedUnion('type', [
 ]);
 export type CaptureServiceToMainMessage = z.infer<typeof captureServiceToMainMessageSchema>;
 
+// 19. set_dot_theme (主 -> 服务)
+export const setDotThemeMessageSchema = captureEnvelopeBaseSchema.extend({
+  type: z.literal('set_dot_theme'),
+  isDark: z.boolean(),
+});
+export type SetDotThemeMessage = z.infer<typeof setDotThemeMessageSchema>;
+
+// 19.1 set_dot_appearance (主 -> 服务) 圆点外观配置推送
+export const setDotAppearanceMessageSchema = captureEnvelopeBaseSchema.extend({
+  type: z.literal('set_dot_appearance'),
+  showLogo: z.boolean(),
+  inverted: z.boolean(),
+});
+export type SetDotAppearanceMessage = z.infer<typeof setDotAppearanceMessageSchema>;
+
 /**
  * 主进程发往服务进程的消息模型联合 (Main -> Service)
  */
@@ -307,6 +322,8 @@ export const mainToCaptureServiceMessageSchema = z.discriminatedUnion('type', [
   configUpdateMessageSchema,
   captureCurrentMessageSchema,
   hideDotMessageSchema,
+  setDotThemeMessageSchema,
+  setDotAppearanceMessageSchema,
   shutdownMessageSchema,
   diagnoseMessageSchema,
   mockEmitSelectionMessageSchema,

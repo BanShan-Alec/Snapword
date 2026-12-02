@@ -1,4 +1,4 @@
-# Snapword 数据库 Schema 与迁移契约 v2.0（B-03）
+# Snapword 数据库 Schema 与迁移契约 v2.1（B-03）
 
 > 文档状态：**已定稿，可据此实现**
 > 数据库：SQLite（Node 内置 `node:sqlite` / `DatabaseSync`；JSON1）
@@ -7,6 +7,7 @@
 > 上游依据：`docs/specs/PRD.md` FR-33~FR-38、10.1 数据实体、A-03/A-04/A-05/A-08；`docs/specs/interaction-spec-v2.md` 13.4 RM-05/RM-06/RM-07、13.5 RX-10；`docs/adr/0003-use-drizzle-orm.md`
 > 本契约解决：schema 事实源、表结构、唯一键、索引、搜索、软删除与撤销、同步（v1.1 预留）、导出映射、迁移、备份/损坏恢复、并发与隐私边界。
 > 本版变更（v2.0，2026-11-04）：数据库访问改为 Drizzle ORM；驱动改为 `node:sqlite`；删除改为软删除 + 墓碑；新增 `setting` 表与同步预留字段；删除 `schema_version` / `user_version`。
+> 本版变更（v2.1，2026-12-02）：补 `personas` 表（翻译角色）字段字典与索引，回写 P5 已实装但未入契约的表。
 
 ---
 
@@ -15,7 +16,7 @@
 - 只持久化**用户主动收藏的生词**、**用户维护的术语表**、**可同步的设置项**。
 - 收藏**仅适用于单词模式**；句子模式不提供收藏，本库不存储句子或译文。
 - 会话历史、卡片当前结果、翻译页最近结果**不落盘**。
-- API Key **不进数据库**；只在 `config.json` 以 `safeStorage` 密文保存。
+- API Key **不进数据库**；由主进程以 `safeStorage` 密文存于独立的 `secrets.json`（ADR-0007），不随可同步设置走。
 - 数据库为明文 SQLite（本地个人数据）；README 明示路径；不包含完整原文段落。
 - 单写者：只有 Electron 主进程写；导出/批量操作在 worker 线程执行，但写事务仍串行。
 - `src/main/db/schema.ts` 是**唯一事实源**；DDL 由 `drizzle-kit generate` 生成；禁止手改生成的迁移 SQL。
@@ -378,25 +379,52 @@ CREATE TABLE `setting` (
 | `rev`           | INTEGER | 否  | 同一键每次本地变更 +1；同步平局判定；默认 0 |
 | `origin_device` | TEXT    | 否  | 来源设备 UUID                               |
 
-**只存可同步设置**；密钥与设备本地项仍在 `config.json`。默认值**不落行**：键不存在 = "本设备没有意见"，避免新设备用默认值覆盖远端设置。
+**只存可同步设置**；密钥在 `secrets.json`，其它设备本地项在 `config.json`。默认值**不落行**：键不存在 = "本设备没有意见"，避免新设备用默认值覆盖远端设置。
 
 **可同步设置白名单**：
 
-| key                             | 类型    | 默认值   |
-| ------------------------------- | ------- | -------- |
-| `ui.theme`                      | string  | `system` |
-| `ui.fontSize`                   | number  | `14`     |
-| `ui.language`                   | string  | `system` |
-| `capture.dotEnabled`            | boolean | `true`   |
-| `capture.fullscreenSuppression` | boolean | `true`   |
-| `capture.snippetEnabled`        | boolean | `true`   |
-| `api.model`                     | string  | `''`     |
-| `api.temperature`               | number  | `0`      |
-| `api.timeoutMs`                 | number  | `30000`  |
+| key                             | 类型    | 默认值          |
+| ------------------------------- | ------- | --------------- |
+| `ui.theme`                      | string  | `system`        |
+| `ui.fontSize`                   | number  | `14`            |
+| `ui.language`                   | string  | `system`        |
+| `capture.dotEnabled`            | boolean | `true`          |
+| `capture.fullscreenSuppression` | boolean | `true`          |
+| `capture.snippetEnabled`        | boolean | `true`          |
+| `api.model`                     | string  | `''`            |
+| `api.temperature`               | number  | `0`             |
+| `api.timeoutMs`                 | number  | `30000`         |
+| `lookup.mode`                   | string  | `'two-phase'`   |
+| `judge.provider`                | string  | `'typesafe'`    |
+| `judge.model`                   | string  | `'jev-latest'`  |
+| `persona.defaultId`             | string  | `'sys-default'` |
 
-**不同步**：`api.key`、`api.baseUrl`（可能含凭据或指向本机代理）、全局热键、白名单进程、开机自启、托盘提示、TTS 引擎/语音/语速、窗口大小/位置、数据库路径、同步目录/设备 ID、日志。
+**不同步**：`api.key`、`api.baseUrl`、`judge.key`、`judge.baseUrl`（可能含凭据或指向本机代理；仅支持在手动迁移备份包中经用户口令 AES-256-GCM 加密后选择性携带）、全局热键、白名单进程、开机自启、托盘提示、TTS 引擎/语音/语速、窗口大小/位置、数据库路径、同步目录/设备 ID、日志。
 
-### 4.6 JSON 形状
+### 4.6 字段字典：`personas`
+
+翻译角色（`GLOSSARY.md`）的持久化。与 `setting` 同属可同步数据，但角色是实体而非键值，因此独立成表。
+
+| 字段            | 类型    | 空  | 说明                                                               |
+| --------------- | ------- | --- | ------------------------------------------------------------------ |
+| `id`            | TEXT    | 否  | 主键；内置角色为 `sys-default`，新建角色用 UUID                    |
+| `name`          | TEXT    | 否  | 角色名；`trim` 后 1–12 字符                                        |
+| `prompt`        | TEXT    | 否  | 角色提示词；`trim` 后 1–300 字符，注入 `word-v1` / `word-judge-v1` |
+| `is_system`     | INTEGER | 否  | 0/1；1 为内置角色，不可删除（`sys-default` = 通用技术）            |
+| `sort_order`    | INTEGER | 否  | 升序展示；新建角色取当前最大值 +1                                  |
+| `created_at`    | TEXT    | 否  | 创建时间                                                           |
+| `updated_at`    | TEXT    | 否  | 最近一次变更                                                       |
+| `rev`           | INTEGER | 否  | 同一行每次本地变更 +1；同步平局判定；默认 0                        |
+| `deleted_at`    | TEXT    | 是  | 软删除时间；内置角色禁止写此列                                     |
+| `origin_device` | TEXT    | 否  | 同步 LWW 平局判定                                                  |
+
+- 默认角色不由 `personas` 表表达，而是 `setting['persona.defaultId']`，避免两处默认值在合并时冲突。
+- 删除角色若命中默认角色，默认角色回落 `sys-default`；`personas` 参与软删除与 5 秒撤销，规则与 `vocabulary` 一致。
+- `prompt` 是用户文本：不写日志、不进普通导出；只有备份包在用户勾选凭据时才加密包含。
+
+---
+
+### 4.7 JSON 形状
 
 `senses_json`：
 
@@ -421,7 +449,7 @@ CREATE TABLE `setting` (
 
 - 字符串数组；最多 5 个；每个 ≤32 字符；去重、trim、忽略空串。
 
-### 4.7 索引与约束清单
+### 4.8 索引与约束清单
 
 | 名称                            | 解决什么                                                                  |
 | ------------------------------- | ------------------------------------------------------------------------- |
@@ -436,6 +464,10 @@ CREATE TABLE `setting` (
 | `ck_*_json`                     | 防手写 SQL/导入写坏 JSON；`json_valid` 不够，必须再加 `json_type='array'` |
 | `ck_*_len`                      | 防模型输出超长撑爆 UI/导出                                                |
 | `ck_term_translation_pair`      | 数据库层面保证 keep/translate 配对，不写半成品                            |
+| `ix_personas_sort_live`         | 角色列表按 `sort_order` 升序，只索引存活行                                |
+| `ix_personas_deleted_at`        | 清理任务按 `deleted_at` 扫描                                              |
+| `ck_personas_name_len`          | 角色名 1–12 字符，防撑爆卡片顶部标签                                      |
+| `ck_personas_prompt_len`        | 角色提示词 1–300 字符，防挤占 `word-judge-v1` 的上下文预算                |
 
 ---
 
@@ -649,7 +681,7 @@ db.delete(vocabulary)
 - 删除后 5 秒内重新收藏同一个词：upsert 复活同一行并清掉 `deleted_batch`；toast 应主动消失，撤销成为 no-op。
 - 撤销时该行已被远端同步改写：`deleted_batch` 已不匹配，撤销为 no-op；UI 静默关闭 toast。
 - 远端墓碑：应用时立即删除并清内容（没有本地撤销条）；若本地记录更新，则本地赢，保留。
-- 清空全部数据：不提供 5 秒撤销；要求输入 `delete`，并在清空前自动写一份完整备份（DB + config.json）。
+- 清空全部数据：不提供 5 秒撤销；要求输入 `delete`，并在清空前自动写一份完整备份（DB + config.json，凭据按用户选择加密写入）。
 - 术语删除：同一套字段与撤销逻辑。术语墓碑在 5 秒后把 `translation` 清为 NULL；`ck_term_translation_pair` 已允许 `deleted_at IS NOT NULL` 时跳过 keep/translate 配对约束。
 
 ### 6.4 设置写入
@@ -737,7 +769,7 @@ db.select()
 
 ### 7.6 不用的能力
 
-- 不启用 Drizzle Relations / `db.query`：两张表无关联，core builder 足够。
+- 不启用 Drizzle Relations / `db.query`：`vocabulary` / `term` / `personas` 之间无外键关联，core builder 足够。
 - 不使用 FTS5：<10k 行 LIKE 足够。
 - 不使用视图：过滤集中在 repository 一层，review 一个文件即可。
 
@@ -957,7 +989,7 @@ if (missing.length > 0) {
 | 写锁超时                    | 重试 1 次（50ms/150ms）；仍失败内联错误「保存失败 · 重试」                |
 | 磁盘满                      | 内联错误；不删除旧数据；提示清理                                          |
 | 用户误删                    | 5 秒撤销；之后从备份恢复（README 说明备份路径）                           |
-| 清空全部数据                | 输入 `delete` 确认；清空前自动备份 DB + config.json                       |
+| 清空全部数据                | 输入 `delete` 确认；清空前自动备份 DB + config.json（凭据可选加密包含）   |
 
 备份文件保留最近 3 份；迁移备份不计入 3 份上限。
 
@@ -1021,7 +1053,7 @@ if (missing.length > 0) {
 ```sql
 -- 1. 表存在
 SELECT name FROM sqlite_master
-WHERE type = 'table' AND name IN ('vocabulary', 'term', 'setting');
+WHERE type = 'table' AND name IN ('vocabulary', 'term', 'setting', 'personas');
 
 -- 2. 唯一键 + 复活（第二次应更新而非新增，且 deleted_at 为 NULL）
 INSERT INTO vocabulary (

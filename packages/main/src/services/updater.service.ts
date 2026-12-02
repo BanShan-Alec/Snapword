@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { ErrorCode, type ErrorCodeType } from '@app/shared/constants/error-codes';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { APP_FEATURES, buildSentryTags, SENTRY_TAGS } from '@app/shared/constants/telemetry';
@@ -15,7 +17,7 @@ import {
   PROGRESS_EMIT_THROTTLE_MS,
   UPDATE_CHECK_TIMEOUT_MS,
 } from '../constants/updater';
-import { bundledRepository, getEnv, isDev, isPackaged, isTest } from '../env';
+import { bundledRepository, isDev, isPackaged, isTest } from '../env';
 import { AppError } from '../errors/AppError';
 import { mainMessage } from '../i18n';
 import { getAppConfigStore } from '../modules/config.module';
@@ -24,9 +26,7 @@ import { getWindow, sendToWindow } from '../modules/window/window-registry';
 
 function isOtaSentryEnabled(): boolean {
   if (isTest || !isPackaged) return false;
-  const dsn =
-    typeof __SENTRY_DSN__ !== 'undefined' && __SENTRY_DSN__ ? __SENTRY_DSN__ : getEnv('SENTRY_DSN');
-  return Boolean(dsn);
+  return Boolean(process.env.EL_SENTRY_DSN);
 }
 
 /**
@@ -41,6 +41,34 @@ export const OTA_STAGES = {
 } as const;
 
 export type OtaStage = (typeof OTA_STAGES)[keyof typeof OTA_STAGES];
+
+const APP_UPDATE_CONFIG_FILE = 'app-update.yml';
+
+/**
+ * UpdaterService 可注入依赖
+ *
+ * 默认实现面向真实运行环境；测试通过注入覆盖打包态判定、配置文件探测与发布源坐标，
+ * 由公开 API（check / checkSilently）驱动端到端验证，不额外剥离内部逻辑。
+ */
+export interface UpdaterServiceDeps {
+  /** electron-updater 实例（默认取 electronUpdater.autoUpdater） */
+  updater?: AppUpdater;
+  /** 是否处于已打包形态（默认 app.isPackaged） */
+  isPackaged?: () => boolean;
+  /** 已打包形态下 resources/app-update.yml 是否存在（默认探测 process.resourcesPath） */
+  hasAppUpdateConfig?: () => boolean;
+  /** GitHub 发布源坐标（默认编译期注入的 bundledRepository） */
+  repository?: { readonly owner: string; readonly repo: string };
+}
+
+/**
+ * 已打包形态下 electron-updater 只会读取 resources/app-update.yml；
+ * 目录构建（build:unpack）、便携版或手工拷贝的安装目录可能缺失该文件。
+ */
+function hasBundledAppUpdateConfig(): boolean {
+  const resourcesPath = process.resourcesPath;
+  return Boolean(resourcesPath) && existsSync(join(resourcesPath, APP_UPDATE_CONFIG_FILE));
+}
 
 /**
  * release notes 在本应用里只按纯文本渲染（ChangelogCard 直接插文本，不走 innerHTML），
@@ -97,6 +125,9 @@ export class UpdaterService {
   private windowDelegate: { show: () => Promise<unknown>; close?: () => void } | null = null;
   private userDismissedWindow = false;
   private readonly customUpdater?: AppUpdater;
+  private readonly resolveIsPackaged: () => boolean;
+  private readonly detectAppUpdateConfig: () => boolean;
+  private readonly repository: { readonly owner: string; readonly repo: string };
 
   private classifyError(err: unknown, fallback: ErrorCodeType): ErrorCodeType {
     if (err instanceof AppError) {
@@ -174,9 +205,30 @@ export class UpdaterService {
     }
   }
 
-  constructor(customUpdater?: AppUpdater) {
-    this.customUpdater = customUpdater;
+  constructor(deps: UpdaterServiceDeps = {}) {
+    this.customUpdater = deps.updater;
+    this.resolveIsPackaged = deps.isPackaged ?? (() => isPackaged);
+    this.detectAppUpdateConfig = deps.hasAppUpdateConfig ?? hasBundledAppUpdateConfig;
+    this.repository = deps.repository ?? bundledRepository;
     this.initElectronUpdater();
+  }
+
+  /**
+   * 是否需要显式配置发布源：未打包形态（源码运行）或已打包但缺少 app-update.yml
+   * 两种情况 electron-updater 都拿不到发布配置，需要回退到编译期注入的仓库坐标。
+   */
+  private needsBundledFeed(): boolean {
+    return !this.resolveIsPackaged() || !this.detectAppUpdateConfig();
+  }
+
+  /**
+   * 解析编译期注入的发布源坐标；owner / repo 任一缺失则视为未配置。
+   * 三处消费方（设定 feed、检查前置守卫、静默检查守卫）共享同一判定，
+   * 区别只在于拿不到坐标时的后续处理。
+   */
+  private resolveFeedSource(): { owner: string; repo: string } | null {
+    const { owner, repo } = this.repository;
+    return owner && repo ? { owner, repo } : null;
   }
 
   public setWindowDelegate(delegate: { show: () => Promise<unknown>; close?: () => void }): void {
@@ -211,25 +263,30 @@ export class UpdaterService {
       updater.autoInstallOnAppQuit = false;
       updater.fullChangelog = true;
 
-      const channel = getEnv('DISTRIBUTION_CHANNEL');
+      const channel = process.env.EL_DISTRIBUTION_CHANNEL ?? '';
       if (channel) {
         updater.channel = channel;
       }
 
-      // 已打包生产态 (app.isPackaged) 下由 electron-updater 自动读取 resources/app-update.yml；
-      // 未打包形态（源码运行）用编译期注入的 package.json repository.url 坐标手动 setFeedURL
-      if (!isPackaged) {
-        const { owner, repo } = bundledRepository;
+      // 已打包生产态 (app.isPackaged) 且存在 resources/app-update.yml 时由 electron-updater
+      // 自动读取发布配置；未打包形态或配置文件缺失（目录构建 / 便携分发）则用编译期注入的
+      // package.json repository.url 坐标手动 setFeedURL，避免检查更新直接抛 ENOENT
+      if (this.needsBundledFeed()) {
+        const feedSource = this.resolveFeedSource();
 
-        if (owner && repo) {
+        if (feedSource) {
           updater.setFeedURL({
             provider: 'github',
-            owner,
-            repo,
+            ...feedSource,
           });
+          if (this.resolveIsPackaged()) {
+            this.logger.warn(
+              `Auto-updater fell back to bundled repository feed: resources/${APP_UPDATE_CONFIG_FILE} is missing in the packaged app.`,
+            );
+          }
         } else {
           this.logger.warn(
-            'Auto-updater skipped setFeedURL: repository.url missing in package.json (unpackaged mode).',
+            'Auto-updater skipped setFeedURL: repository.url missing in package.json and app-update.yml unavailable.',
           );
         }
       }
@@ -255,6 +312,11 @@ export class UpdaterService {
           code: null,
         };
         this.emitState();
+        // 用户在 checking 阶段主动关过窗口就不再强行弹回：状态已落库，下次打开窗口即可看到
+        if (this.userDismissedWindow) {
+          this.logger.info('Update available while updater window dismissed; keeping it hidden');
+          return;
+        }
         this.windowDelegate?.show().catch((err) => {
           this.logger.error('Failed to show updater window on update-available:', err);
         });
@@ -330,7 +392,9 @@ export class UpdaterService {
   }
 
   public getSnapshot(): UpdaterSnapshot {
-    return { ...this.snapshot };
+    // currentVersion 统一在出口注入：打包后 app.getVersion() 才是运行时真值，
+    // 私有快照不持有它，所有透传路径（invoke 返回值与 emitState 事件）都在这里覆盖
+    return { ...this.snapshot, currentVersion: app.getVersion() };
   }
 
   public getState(): UpdaterState {
@@ -378,19 +442,18 @@ export class UpdaterService {
       return this.getSnapshot();
     }
 
-    // 仅在未打包形态下检查仓库配置（已打包状态直接由 electron-updater 读取 resources/app-update.yml）
-    if (!isPackaged && !this.customUpdater) {
-      const { owner, repo } = bundledRepository;
-      if (!owner || !repo) {
-        this.logger.warn(
-          'Auto-updater check aborted: repository.url missing in package.json (unpackaged mode).',
-        );
-        this.snapshot.state = 'error';
-        this.snapshot.error =
-          'Auto-update is not configured (repository.url missing in package.json)';
-        this.emitState();
-        throw new AppError(this.snapshot.error, ErrorCode.UPDATER_NOT_CONFIGURED);
-      }
+    // 缺少发布配置来源时（未打包形态，或已打包但 resources/app-update.yml 缺失）
+    // 必须先有仓库坐标，否则 electron-updater 会直接抛 ENOENT 之类的底层错误
+    if (this.needsBundledFeed() && !this.resolveFeedSource()) {
+      this.logger.warn(
+        'Auto-updater check aborted: neither resources/app-update.yml nor repository.url in package.json provides a publish source.',
+      );
+      this.snapshot.state = 'error';
+      this.snapshot.error =
+        'Auto-update is not configured (resources/app-update.yml missing and repository.url unresolved in package.json)';
+      this.snapshot.code = ErrorCode.UPDATER_NOT_CONFIGURED;
+      this.emitState();
+      throw new AppError(this.snapshot.error, ErrorCode.UPDATER_NOT_CONFIGURED);
     }
 
     try {
@@ -444,14 +507,11 @@ export class UpdaterService {
       return;
     }
 
-    if (!isPackaged) {
-      const { owner, repo } = bundledRepository;
-      if (!owner || !repo) {
-        this.logger.info(
-          'Silent update check skipped: repository.url missing in package.json (unpackaged mode).',
-        );
-        return;
-      }
+    if (this.needsBundledFeed() && !this.resolveFeedSource()) {
+      this.logger.info(
+        'Silent update check skipped: neither resources/app-update.yml nor repository.url in package.json provides a publish source.',
+      );
+      return;
     }
 
     this.logger.info('Starting silent update check on startup...');
@@ -479,7 +539,11 @@ export class UpdaterService {
       throw new AppError('Download is already in progress', ErrorCode.UPDATER_ALREADY_RUNNING);
     }
 
-    if (this.snapshot.state !== 'available' && this.snapshot.state !== 'error') {
+    if (
+      this.snapshot.state !== 'available' &&
+      this.snapshot.state !== 'cancelled' &&
+      this.snapshot.state !== 'error'
+    ) {
       throw new AppError('No update available to download', ErrorCode.UPDATER_NO_UPDATE);
     }
 
@@ -522,12 +586,14 @@ export class UpdaterService {
       return this.getSnapshot();
     }
 
+    // 局部持有 token：cancel() 会同步把实例字段置空，catch 里读字段会把「已取消」误判成「下载失败」
+    const token = this.cancellationToken;
     try {
       const updater = this.getAutoUpdater();
-      await updater.downloadUpdate(this.cancellationToken);
+      await updater.downloadUpdate(token);
       return this.getSnapshot();
     } catch (err) {
-      if (this.cancellationToken?.cancelled) {
+      if (token?.cancelled) {
         this.logger.info('Download cancelled by token');
         return this.getSnapshot();
       }
@@ -555,7 +621,8 @@ export class UpdaterService {
         }
         this.cancellationToken = null;
       }
-      this.snapshot.state = 'available';
+      // 取消后不再回退 available：保留 version/releaseNotes 供 cancelled 态展示与重新下载
+      this.snapshot.state = 'cancelled';
       this.snapshot.progress = null;
       this.snapshot.error = null;
       this.snapshot.code = null;
@@ -689,6 +756,15 @@ export class UpdaterService {
         } else {
           this.windowDelegate?.show().catch(() => {});
         }
+        break;
+      }
+      case 'cancelled': {
+        // E2E 取消流驱动：置 state 并保留当前 mock 元数据（version/releaseNotes）
+        this.snapshot.state = 'cancelled';
+        this.snapshot.progress = null;
+        this.snapshot.error = null;
+        this.snapshot.code = null;
+        this.emitState();
         break;
       }
       case 'up-to-date':

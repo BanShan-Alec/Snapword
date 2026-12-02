@@ -52,10 +52,15 @@
    */
   .platform-darwin .drag-region:not(.no-wco) {
     padding-left: max(1rem, env(titlebar-area-x, 80px));
+    padding-right: 1rem;
   }
 
   .platform-win32 .drag-region:not(.no-wco) {
-    padding-right: calc(100vw - env(titlebar-area-width, 100vw));
+    padding-right: max(1rem, calc(100vw - env(titlebar-area-width, 100vw)));
+  }
+
+  .platform-linux .drag-region:not(.no-wco) {
+    padding-right: 1rem;
   }
 
   /*

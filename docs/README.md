@@ -16,7 +16,7 @@ flowchart TD
 
     subgraph S2 ["阶段二: 阻塞契约锁定 - B01~B04"]
         Spec --> B01["B-01 架构契约 (docs/contracts/architecture.md)<br/>进程拓扑 / utilityProcess 隔离"]
-        B01 --> B02["B-02 IPC 契约 (docs/contracts/ipc-contract.md)<br/>Channel 目录 / DIP 坐标 / 错误码"]
+        B01 --> B02["B-02 取词服务协议 (docs/contracts/ipc-contract.md)<br/>utilityProcess 消息 / DIP 坐标 / 错误码"]
         B01 --> B03["B-03 数据契约 (docs/contracts/data-model.md)<br/>Drizzle Schema / 软删除与撤销"]
         B01 --> B04["B-04 提示词契约 (docs/contracts/prompt-contract.md)<br/>词句双Prompt / JSON Schema 约束"]
     end
@@ -25,11 +25,11 @@ flowchart TD
         D1["D-1/Q-6 UIA 技术验证<br/>30/30 通过 / P95 16.2ms"] --> Base["工程底座就绪 (P4)<br/>Clean Monorepo / Paseo双主题 / 安全Fuses"]
     end
 
-    subgraph S4 ["阶段四: 业务主链路落地 (P5 - 当前阶段)"]
+    subgraph S4 ["阶段四: 业务主链路落地"]
         B02 & B03 & B04 & Base ==> Code["主链路编码与装配<br/>取词 Addon → Capture 服务 → DB 接线 → 翻译管线 → 三窗口交互"]
     end
 
-    subgraph S5 ["阶段五: 验收闭环"]
+    subgraph S5 ["阶段五: 验收与发版闭环"]
         Code --> IA["IA-01 ~ IA-44 连续唯一验收矩阵<br/>Given-When-Then 全量跑通"]
     end
 
@@ -44,8 +44,10 @@ flowchart TD
 
 1. **门槛纪律：契约没完成，不写业务代码**：
    - 契约文档（B-01～B-04）直接决定了界面的数据结构（例如 `context_snippet` 字段的有无，直接反向决定前端卡片语境块的设计）。没有确定契约前编写业务代码属于无效返工。
-2. **单一事实源（Single Source of Truth）**：
-   - 会变的事实（如 IPC 消息结构、错误码、表结构）只在一处定义；其他文档与代码只保留引用或指针，杜绝多处复制造成的状态漂移。
+2. **单一事实源（Single Source of Truth）**，四层单向链（详见 [ADR-0008](adr/0008-doc-authority-chain.md)）：
+   - **ADR** 记「为什么」；**contracts**（B-01～B-04）是代码的硬约束与事实真源；**specs** 消费 contracts，只描述行为与验收；**本索引**不写任何事实。
+   - 几何常量、通道目录、表结构以代码为真源（`window-geometry.ts`、`ipc-channels.ts`、`db/schema.ts`），契约只写不变量与指针。
+   - **回写规则**：规格若改变契约已冻结的事实（字段、表结构、通道、尺寸/数值、提示词文本），必须同 PR 回写对应 contract；只在规格里改视为未完成。
 3. **文档与代码同 PR 同步**：
    - 严禁「代码已变、文档依然写着旧方案」。修改模块、契约或路由时，同一 PR 内必须同步更新对应的规格与包级 `AGENTS.md`。
 
@@ -81,7 +83,7 @@ B 类文档代表研发团队的**交付基线与质量屏障**：
 
 ```text
 B-01 技术架构契约  ──> docs/contracts/architecture.md    (进程拓扑 / 崩溃恢复)
-B-02 IPC 通信契约    ──> docs/contracts/ipc-contract.md    (Channel 目录 / DIP 坐标)
+B-02 取词服务协议    ──> docs/contracts/ipc-contract.md    (utilityProcess 消息 / DIP 坐标)
 B-03 数据库 Schema   ──> docs/contracts/data-model.md     (Drizzle ORM / 软删除撤销)
 B-04 提示词契约      ──> docs/contracts/prompt-contract.md (词句双 Prompt / 占位符保护)
 B-05~B-08 质量规格  ──> 测试用例集 / 错误码表 / 50条评测集 / 构建说明
@@ -127,21 +129,29 @@ docs/
 ├── README.md                          # [本文件] 文档体系、工程玩法与分类总索引
 ├── progress-checklist.md              # [开发看板] P0~P6 进度度量、技术欠账与待办总表
 │
-├── specs/                             # 需求与交互规格 (What & How it behaves)
+├── specs/                             # 需求、交互与功能规格 (What & How it behaves)
 │   ├── PRD.md                         # 产品需求文档 v3.0 (功能需求、边界、验收大纲)
-│   └── interaction-spec-v2.md         # 交互规格细则 v2.1 (三窗口状态机、逐帧时序、坐标算法)
+│   ├── interaction-spec-v2.md         # 交互规格细则 v2.1 (三窗口状态机、逐帧时序、坐标算法)
+│   ├── personas-spec.md               # 自定义翻译角色的配置与卡片展示
+│   ├── two-phase-word-lookup-spec.md  # 两阶段单词查词 (本地词典召回 + 大模型语境决策)
+│   ├── settings-models-backup-spec.md # 设置页模型配置、双层存储与备份迁移
+│   └── card-fixed-viewport-spec.md    # 翻译卡片 400×280 固定视口与原生无边框
 │
 ├── contracts/                         # 核心技术契约 (Single Source of Truth for Code)
 │   ├── architecture.md                # B-01 技术架构契约 (进程拓扑、utilityProcess、崩溃恢复)
-│   ├── ipc-contract.md                # B-02 IPC 通信契约 (通道目录、DIP 物理坐标系、错误处理)
+│   ├── ipc-contract.md                # B-02 取词服务协议 (主进程 ↔ 取词 utilityProcess 的消息与坐标系)
 │   ├── data-model.md                  # B-03 数据库契约 (Drizzle ORM、软删除/撤销、迁移约定)
 │   └── prompt-contract.md             # B-04 提示词契约 (词/句双 Prompt 模板、JSON Schema 约束)
 │
 ├── adr/                               # 架构决策记录 (Architecture Decision Records)
-│   ├── 0001-placeholder-token-format.md  # 占位符 Token 采用 Unicode 私有区 (PUA)
-│   ├── 0002-temperature-default-zero.md  # 翻译请求默认锁定 temperature=0
-│   ├── 0003-use-drizzle-orm.md            # 数据库访问改用 Drizzle ORM + node:sqlite
-│   └── 0004-sentry-production-optin.md   # Sentry 仅在生产构建中按 DSN 显式启用
+│   ├── 0001-placeholder-token-format.md            # 占位符 Token 采用 Unicode 私有区 (PUA)
+│   ├── 0002-temperature-default-zero.md            # 翻译请求默认锁定 temperature=0
+│   ├── 0003-use-drizzle-orm.md                     # 数据库访问改用 Drizzle ORM + node:sqlite
+│   ├── 0004-sentry-production-optin.md             # Sentry 仅在生产构建中按 DSN 显式启用
+│   ├── 0005-preload-sticky-action-replay.md        # 卡片启动动作采用 Preload 粘性事件重放
+│   ├── 0006-card-fixed-viewport-native-frameless.md # 卡片改为固定视口 + 原生无边框
+│   ├── 0007-translation-credentials-storage.md     # 凭据存 secrets.json (safeStorage)
+│   └── 0008-doc-authority-chain.md                 # 文档权威链：规格改契约必须回写
 │
 ├── research/                          # 技术探针与预研数据 (Spikes & Feasibility Reports)
 │   ├── uia-validation-2026-11.md          # Windows UIA 自动化选区取词验证报告 (30/30)
@@ -152,6 +162,8 @@ docs/
     ├── issue-tracker.md               # GitHub Issue 跟踪与协作规范
     └── triage-labels.md               # 任务分类与分流标签映射表
 ```
+
+> **Electron IPC 通道**（渲染进程 ↔ 主进程）不在 `contracts/` 内：B-02 只覆盖主进程 ↔ 取词 utilityProcess。通道目录与入参类型的唯一真源是 `packages/shared/src/constants/ipc-channels.ts` 与 `packages/shared/src/types/api.ts`。
 
 ---
 

@@ -6,9 +6,13 @@ import {
 import type { CardActionPayload } from '@app/shared/types/card';
 import type {
   TranslationChunkEvent,
+  TranslationDecidedEvent,
   TranslationErrorEvent,
   TranslationFinishEvent,
+  TranslationLocalReadyEvent,
+  WordLookupPhase,
 } from '@app/shared/types/translate';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export function useCardTranslation() {
@@ -17,6 +21,7 @@ export function useCardTranslation() {
   const [text, setText] = useState('');
   const [context, setContext] = useState('');
   const [mode, setMode] = useState<'word' | 'sentence'>('word');
+  const [lookupPhase, setLookupPhase] = useState<WordLookupPhase>('idle');
   const [isLoading, setIsLoading] = useState(false);
   const [isSlow, setIsSlow] = useState(false);
   const [streamingText, setStreamingText] = useState('');
@@ -26,8 +31,10 @@ export function useCardTranslation() {
   const [isStopped, setIsStopped] = useState(false);
   const [isPinned, setIsPinned] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
+  const [autoPinNotice, setAutoPinNotice] = useState(false);
 
   const activeRequestIdRef = useRef<string | null>(null);
+  const hasLocalWordResultRef = useRef(false);
   const slowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearSlowTimer = useCallback(() => {
@@ -37,12 +44,14 @@ export function useCardTranslation() {
     }
   }, []);
 
+  const dismissAutoPinNotice = useCallback(() => setAutoPinNotice(false), []);
+
   const triggerTranslate = useCallback(
     async (targetText: string, targetContext = '', targetMode?: 'word' | 'sentence') => {
       const trimmed = targetText.trim();
       if (!trimmed) {
         setAction('notice');
-        setNotice('未获取到选中文本');
+        setNotice(t`未获取到选中文本`);
         setIsLoading(false);
         return;
       }
@@ -51,7 +60,7 @@ export function useCardTranslation() {
 
       const translationApi = window.api?.translation;
       if (!translationApi) {
-        setError('翻译接口未初始化');
+        setError(t`翻译接口未初始化`);
         return;
       }
 
@@ -65,12 +74,14 @@ export function useCardTranslation() {
       }
 
       clearSlowTimer();
+      hasLocalWordResultRef.current = false;
       setAction('translate');
       setNotice(null);
       setError(null);
       setText(trimmed);
       setContext(targetContext);
       setMode(inferredMode);
+      setLookupPhase(inferredMode === 'word' ? 'fallback' : 'idle');
       setStreamingText('');
       setWordResult(null);
       setSentenceResult(null);
@@ -181,13 +192,21 @@ export function useCardTranslation() {
   const saveFavorite = useCallback(async () => {
     if (!wordResult || !window.api?.vocabulary?.save) return;
     try {
+      // 优先保留被语境命中的义项并满足生词本最多 5 条义项的契约约束
+      const orderedSenses = [...wordResult.senses];
+      const matchedIdx = wordResult.matched_index;
+      if (typeof matchedIdx === 'number' && matchedIdx > 0 && matchedIdx < orderedSenses.length) {
+        const [matched] = orderedSenses.splice(matchedIdx, 1);
+        orderedSenses.unshift(matched);
+      }
+
       const res = await window.api.vocabulary.save({
         word: wordResult.word,
         phoneticUs: wordResult.phonetic_us,
         phoneticUk: wordResult.phonetic_uk,
         contextSense: wordResult.context_sense,
-        contextSnippet: context.trim() || undefined,
-        senses: wordResult.senses,
+        contextSnippet: context.trim() || wordResult.context_snippet || undefined,
+        senses: orderedSenses.slice(0, 5),
       });
       if (res?.success) {
         setIsFavorite(true);
@@ -220,26 +239,80 @@ export function useCardTranslation() {
     const cardApi = window.api?.card;
     const translationApi = window.api?.translation;
 
-    const unbindCardAction = cardApi?.onAction((payload: CardActionPayload) => {
+    const handleAction = (payload: CardActionPayload) => {
       if (payload.action === 'notice') {
+        if (activeRequestIdRef.current) {
+          const reqId = activeRequestIdRef.current;
+          activeRequestIdRef.current = null;
+          if (translationApi) {
+            translationApi.abort({ requestId: reqId }).catch(() => {});
+          }
+        }
         clearSlowTimer();
+        hasLocalWordResultRef.current = false;
+        setLookupPhase('idle');
         setAction('notice');
         setNotice(payload.notice ?? '未获取到选中文本');
+        setError(null);
         setText(payload.text ?? '');
         setIsLoading(false);
+        setIsSlow(false);
+        setIsStopped(false);
         setWordResult(null);
         setSentenceResult(null);
         setStreamingText('');
       } else if (payload.action === 'translate') {
         triggerTranslate(payload.text ?? '', payload.context ?? '', payload.mode);
+      } else if (payload.action === 'auto_pin') {
+        setIsPinned(true);
+        setAutoPinNotice(true);
       }
-    });
+    };
+
+    const unbindCardAction = cardApi?.onAction(handleAction);
 
     const unbindChunk = translationApi?.onChunk((event: TranslationChunkEvent) => {
       if (event.requestId === activeRequestIdRef.current) {
         clearSlowTimer();
         setIsSlow(false);
         setStreamingText((prev) => prev + event.chunk);
+      }
+    });
+
+    const unbindLocalReady = translationApi?.onLocalReady?.((event: TranslationLocalReadyEvent) => {
+      if (event.requestId === activeRequestIdRef.current) {
+        clearSlowTimer();
+        hasLocalWordResultRef.current = true;
+        setIsSlow(false);
+        setLookupPhase('local_ready');
+        setWordResult({
+          word: event.entry.word,
+          phonetic_us: event.entry.phoneticUs,
+          phonetic_uk: event.entry.phoneticUk ?? null,
+          context_sense: null,
+          context_snippet: event.contextSnippet ?? null,
+          senses: event.entry.senses.map((s) => ({ pos: s.pos, def: s.def })),
+          matched_index: null,
+          source: 'local_dict',
+        });
+        checkFavorite(event.entry.word);
+      }
+    });
+
+    const unbindDecided = translationApi?.onDecided?.((event: TranslationDecidedEvent) => {
+      if (event.requestId === activeRequestIdRef.current) {
+        setLookupPhase('decided');
+        setWordResult((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            context_sense: event.contextSense,
+            matched_index: event.matchedIndex,
+            offline_context: event.offline ? true : undefined,
+            judge_confidence: event.confidence,
+            context_snippet: event.contextSnippet ?? prev.context_snippet,
+          };
+        });
       }
     });
 
@@ -251,6 +324,7 @@ export function useCardTranslation() {
         activeRequestIdRef.current = null;
         if (event.result.mode === 'word') {
           setWordResult(event.result.data);
+          setLookupPhase(event.result.data.source === 'local_dict' ? 'decided' : 'fallback');
           checkFavorite(event.result.data.word);
         } else {
           setSentenceResult(event.result.data);
@@ -265,7 +339,13 @@ export function useCardTranslation() {
         setIsLoading(false);
         setIsSlow(false);
         activeRequestIdRef.current = null;
-        setError(event.error);
+        // 两阶段模式已呈现本地词典结果时，断网或模型报错不白屏，保留本地词典并标离线
+        if (hasLocalWordResultRef.current) {
+          setLookupPhase('decided');
+          setWordResult((prev) => (prev ? { ...prev, offline_context: true } : prev));
+        } else {
+          setError(event.error);
+        }
       }
     });
 
@@ -273,13 +353,15 @@ export function useCardTranslation() {
       clearSlowTimer();
       unbindCardAction?.();
       unbindChunk?.();
+      unbindLocalReady?.();
+      unbindDecided?.();
       unbindFinish?.();
       unbindError?.();
       if (activeRequestIdRef.current) {
         translationApi?.abort({ requestId: activeRequestIdRef.current });
       }
     };
-  }, [triggerTranslate]);
+  }, [triggerTranslate, checkFavorite, clearSlowTimer]);
 
   return {
     action,
@@ -287,6 +369,7 @@ export function useCardTranslation() {
     text,
     context,
     mode,
+    lookupPhase,
     isLoading,
     isSlow,
     streamingText,
@@ -296,10 +379,12 @@ export function useCardTranslation() {
     isStopped,
     isPinned,
     isFavorite,
+    autoPinNotice,
     triggerTranslate,
     stopTranslation,
     retry,
     togglePin,
+    dismissAutoPinNotice,
     hideCard,
     openInHome,
     toggleFavorite,

@@ -1,25 +1,33 @@
+import { SearchOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Badge, Tabs } from 'antd';
+import { Badge, Segmented, Tooltip } from 'antd';
+import type { ReactNode } from 'react';
 import { memo, useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import logoCompact from '@/assets/logo-compact.svg?url';
-import { EllipsisText } from '@/components/ui/EllipsisText';
 
 // 可抽离的逻辑处理函数/组件
-function resolveActiveTab(location: string): HeaderTab | undefined {
+function resolveActiveNav(location: string): NavKey {
   if (location === '/settings') return 'settings';
   if (location === '/vocabulary') return 'vocabulary';
   if (location === '/history') return 'history';
   return 'translation';
 }
 
+const NAV_TARGETS: Record<NavKey, string> = {
+  translation: '/',
+  history: '/history',
+  vocabulary: '/vocabulary',
+  settings: '/settings',
+};
+
 const _Header = (props: HeaderProps) => {
   useLingui();
   const [location, navigate] = useLocation();
 
   // 变量声明、解构
-  const activeTab = resolveActiveTab(location);
+  const activeNav = resolveActiveNav(location);
   const [vocabCount, setVocabCount] = useState<number>(0);
 
   // 监听生词本实时总数变更
@@ -63,90 +71,83 @@ const _Header = (props: HeaderProps) => {
 
   // 数据转换
   const appName = window.__APP_ENV__?.appName || 'Snapword';
-  const tabItems = [
-    { key: 'translation', label: t`翻译` },
-    { key: 'history', label: t`翻译历史` },
+  const navOptions: Array<{ value: NavKey; label: ReactNode }> = [
     {
-      key: 'vocabulary',
+      value: 'translation',
+      label: <span data-testid="nav-translation">{t`翻译`}</span>,
+    },
+    { value: 'history', label: <span data-testid="nav-history">{t`历史`}</span> },
+    {
+      value: 'vocabulary',
       label: (
-        <span className="flex items-center gap-1.5">
+        <span data-testid="nav-vocabulary" className="flex items-center gap-1.5">
           <span>{t`生词本`}</span>
           {vocabCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full text-xs bg-primary/10 text-primary font-medium">
+            <span className="px-1.5 py-0.5 rounded-full text-xs bg-primary/10 text-primary-text font-semibold tabular-nums">
               {vocabCount}
             </span>
           )}
         </span>
       ),
     },
-    { key: 'settings', label: t`设置` },
+    { value: 'settings', label: <span data-testid="nav-settings">{t`设置`}</span> },
   ];
 
   // 逻辑处理函数
-  const handleTabChange = (key: string) => {
-    const nextTab = key as HeaderTab;
-    const targetPath =
-      nextTab === 'settings'
-        ? '/settings'
-        : nextTab === 'vocabulary'
-          ? '/vocabulary'
-          : nextTab === 'history'
-            ? '/history'
-            : '/';
-    navigate(targetPath);
-    props.onTabChange?.(nextTab);
+  const handleNavChange = (value: string | number) => {
+    const nextKey = value as NavKey;
+    navigate(NAV_TARGETS[nextKey]);
+    props.onTabChange?.(nextKey);
   };
-
-  // 组件Effect
 
   // 组件渲染
   return (
-    <header className="bg-background-container border-b border-border sticky top-0 z-30 select-none">
-      {/* Layer 1: 系统标题栏（高度 32px，与原生 WCO 按钮/红绿灯同轴避让并独占窗口拖拽） */}
-      <div className="drag-region h-8 px-4 flex items-center justify-between">
-        <div className="flex items-center gap-2 min-w-0">
-          <img src={logoCompact} alt="" draggable={false} className="w-4 h-4 shrink-0" />
-          <EllipsisText
-            className="text-xs font-semibold text-foreground tracking-tight truncate"
-            tooltip={appName}
-          >
-            {appName}
-          </EllipsisText>
-          <Badge
-            count={window.__APP_ENV__?.appVersion || 'v0.0.0'}
-            color="var(--color-primary)"
-            className="shrink-0 scale-90 origin-left"
-          />
-        </div>
+    <header className="drag-region relative h-12 shrink-0 flex items-center gap-3 pl-4 bg-background-sunken border-b border-border/60 select-none">
+      {/* 左侧品牌区（随顶栏拖拽） */}
+      <div className="flex items-center gap-2 min-w-0 shrink-0">
+        <img src={logoCompact} alt="" draggable={false} className="w-4 h-4 shrink-0" />
+        <span className="text-xs font-semibold text-foreground tracking-tight truncate">
+          {appName}
+        </span>
+        <Badge
+          count={window.__APP_ENV__?.appVersion || 'v0.0.0'}
+          color="var(--color-primary)"
+          className="shrink-0 scale-90 origin-left"
+        />
       </div>
 
-      {/* Layer 2: 业务导航栏（非拖拽区，左侧 Tabs 标签页，右侧副标题描述） */}
-      <div className="px-6 flex items-center justify-between gap-4 -mb-px">
-        {/* 左侧：Tabs 页面切换 */}
-        <div className="flex items-center min-w-0 flex-1">
-          <Tabs
-            activeKey={activeTab}
-            items={tabItems}
-            onChange={handleTabChange}
-            tabBarStyle={{ marginBottom: 0 }}
-            className="[&_.ant-tabs-nav]:mb-0 [&_.ant-tabs-nav::before]:border-b-0"
-          />
-        </div>
+      {/* 分段导航 */}
+      <div className="no-drag shrink-0">
+        <Segmented size="small" value={activeNav} options={navOptions} onChange={handleNavChange} />
+      </div>
 
-        {/* 右侧：副标题描述（窄窗隐藏，优先保证导航可用） */}
-        <p className="hidden lg:block min-w-0 text-xs text-foreground-secondary leading-snug line-clamp-2 text-right">
-          {t`企业级端到端类型安全桌面客户端脚手架`}
-        </p>
+      {/* 命令面板触发条：弹性避让左侧导航与右侧 WCO，窄窗（720–767px）折叠为纯图标按钮 */}
+      <div className="flex-1 min-w-0 flex items-center justify-end md:justify-center">
+        <Tooltip title={t`打开命令面板`}>
+          <button
+            type="button"
+            aria-label={t`打开命令面板`}
+            onClick={props.onOpenPalette}
+            className="no-drag flex h-8 w-8 md:w-auto items-center justify-center gap-2 rounded-control border border-border bg-background-container md:px-3 text-xs text-foreground-secondary transition-colors hover:border-primary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <SearchOutlined className="text-xs shrink-0" />
+            <span className="hidden md:inline truncate">{t`搜索或跳转`}</span>
+            <kbd className="hidden md:inline rounded-chip border border-border bg-background-sunken px-1 font-mono text-xs text-foreground-muted shrink-0">
+              Ctrl K
+            </kbd>
+          </button>
+        </Tooltip>
       </div>
     </header>
   );
 };
 
 // props 类型定义
-export type HeaderTab = string;
+export type NavKey = 'translation' | 'history' | 'vocabulary' | 'settings';
 
 export interface HeaderProps {
-  onTabChange?: (tab: HeaderTab) => void;
+  onTabChange?: (tab: NavKey) => void;
+  onOpenPalette: () => void;
 }
 
 export const Header = memo(_Header);

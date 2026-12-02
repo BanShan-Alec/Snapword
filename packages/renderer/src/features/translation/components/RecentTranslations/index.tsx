@@ -2,17 +2,33 @@ import { BookOutlined, HistoryOutlined, TranslationOutlined } from '@ant-design/
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import type React from 'react';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
+import { AppCard } from '@/components/ui/AppCard';
+import { EllipsisText } from '@/components/ui/EllipsisText';
 
-export interface RecentTranslationsProps {
-  onSelect: (item: TranslationHistoryItem) => void;
+// 1. 私有常量
+
+// 2. 可抽离的纯逻辑/子渲染函数
+function extractPreview(item: TranslationHistoryItem): string {
+  if (item.mode === 'sentence' && 'text' in item.result.data) {
+    return item.result.data.text;
+  }
+  if (item.mode === 'word' && 'senses' in item.result.data) {
+    return item.result.data.senses[0]?.def || '';
+  }
+  return '';
 }
 
-export const RecentTranslations: React.FC<RecentTranslationsProps> = ({ onSelect }) => {
+// 3. 组件本体
+const _RecentTranslations = (props: RecentTranslationsProps) => {
   useLingui();
+  // ① 变量声明、解构
+  const { onSelect } = props;
+
+  // ② 组件状态
   const [recentItems, setRecentItems] = useState<TranslationHistoryItem[]>([]);
 
+  // ⑥ 组件 Effect
   useEffect(() => {
     let mounted = true;
 
@@ -37,52 +53,65 @@ export const RecentTranslations: React.FC<RecentTranslationsProps> = ({ onSelect
     };
   }, []);
 
+  // ⑦ 组件渲染
   if (recentItems.length === 0) {
     return null;
   }
 
   return (
-    <div className="flex flex-col gap-2 pt-2 border-t border-border/60">
-      <div className="flex items-center gap-1.5 text-xs text-foreground-secondary font-medium">
-        <HistoryOutlined className="text-primary" />
-        <span>{t`最近翻译（点击恢复展示）`}</span>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2">
+    <AppCard
+      title={
+        <span className="flex items-center gap-1.5 text-sm font-semibold">
+          <HistoryOutlined className="text-primary" />
+          <span>{t`最近翻译（点击恢复展示）`}</span>
+        </span>
+      }
+    >
+      <div className="flex flex-col gap-1.5">
         {recentItems.map((item) => {
           const isWord = item.mode === 'word';
-          let preview = '';
-          if (item.mode === 'sentence' && 'text' in item.result.data) {
-            preview = item.result.data.text;
-          } else if (item.mode === 'word' && 'senses' in item.result.data) {
-            preview = item.result.data.senses[0]?.def || '';
-          }
+          const preview = extractPreview(item);
 
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => onSelect(item)}
-              className="flex flex-col gap-1 p-2.5 text-left rounded-xl bg-background-elevated/60 hover:bg-background-elevated border border-border/60 hover:border-primary/40 transition-all cursor-pointer group"
+              className="flex items-center gap-2.5 rounded-control border border-transparent bg-background-sunken/60 px-2.5 py-2 text-left transition-colors hover:border-border hover:bg-background-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer group"
             >
-              <div className="flex items-center gap-1.5 text-xs">
-                {isWord ? (
-                  <BookOutlined className="text-primary shrink-0" />
-                ) : (
-                  <TranslationOutlined className="text-success shrink-0" />
-                )}
-                <span className="font-medium text-foreground truncate group-hover:text-primary transition-colors">
-                  {item.text}
-                </span>
-              </div>
-
-              {preview && (
-                <div className="text-xs text-foreground-secondary truncate">{preview}</div>
+              {isWord ? (
+                <BookOutlined className="text-primary shrink-0" />
+              ) : (
+                <TranslationOutlined className="text-success shrink-0" />
               )}
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <EllipsisText
+                  tooltip={item.text}
+                  className="block text-sm font-semibold text-foreground truncate group-hover:text-primary-text transition-colors"
+                >
+                  {item.text}
+                </EllipsisText>
+                {preview && (
+                  <EllipsisText
+                    tooltip={preview}
+                    className="block text-xs text-foreground-secondary truncate"
+                  >
+                    {preview}
+                  </EllipsisText>
+                )}
+              </div>
             </button>
           );
         })}
       </div>
-    </div>
+    </AppCard>
   );
 };
+
+// 4. Props 类型定义
+export interface RecentTranslationsProps {
+  onSelect: (item: TranslationHistoryItem) => void;
+}
+
+// 5. 导出与 Memo
+export const RecentTranslations = memo(_RecentTranslations);

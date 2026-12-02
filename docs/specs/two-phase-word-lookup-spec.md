@@ -1,6 +1,7 @@
 # Snapword 规格说明书：两阶段单词查词（本地词典 0ms 召回 + 大模型极简语境决策）
 
 > **文档状态**：已定稿（已通过 `/brainstorming` 充分讨论并确认）  
+> **状态**：现行（2026-12-02 复核）
 > **适用范围**：三窗口划词翻译体系中的「单词模式」流水线与「翻译卡片」渲染  
 > **上游依据**：`docs/specs/PRD.md`（FR-11/12/20/21）、`docs/specs/interaction-spec-v2.md`（RC-06/07）、`docs/contracts/prompt-contract.md`、`docs/contracts/architecture.md`  
 > **领域词汇**：严格遵循 [GLOSSARY.md](../../GLOSSARY.md)（划词、取词、翻译卡片、单词模式、句子模式、语境、语境义、会话历史、展示会话等）
@@ -92,32 +93,11 @@ export interface DictEntry {
 
 ### 3. 大模型极简决策契约（`word-judge-v1`）
 
-- **System Prompt**：
-  > `You are Snapword's vocabulary context-judge engine. You will be given a selected word, the sentence context, and a numbered list of candidate dictionary senses. Output exactly one JSON object with: 1) "context_sense": the concise Simplified Chinese meaning of the word in this specific context; 2) "matched_index": the 0-based integer index of the candidate sense that best matches the context, or null if none match. Temperature must be 0.`
-- **User Template**：
+提示词全文、用户模板与 JSON Schema 的**唯一真源**是 B-04 `docs/contracts/prompt-contract.md` §4.3（ADR-0008）；本文只保留与本功能行为相关的约束：
 
-  ```text
-  Word: <<<TEXT>>>{{word}}<<<END>>>
-  Context: <<<CONTEXT>>>{{context}}<<<END>>>
-  Candidate senses:
-  0: n. 线；细丝
-  1: n. （计算机）线程
-  2: v. 穿线
-  Persona: {{persona}}
-  ```
-- **Response Format (JSON Schema)**：
-
-  ```json
-  {
-    "type": "object",
-    "additionalProperties": false,
-    "required": ["context_sense", "matched_index"],
-    "properties": {
-      "context_sense": { "type": "string" },
-      "matched_index": { "type": ["integer", "null"] }
-    }
-  }
-  ```
+- 单次非流式请求，`temperature` 锁定 0，超时 10s；
+- `matched_index` 越界、JSON 解析失败或超时 → 视为无匹配：卡片只展示模型给出的语境义，不高亮任何义项；
+- 请求失败但本地词典已命中时，保留词典结果，语境状态标记「离线只读」。
 
 ### 4. 翻译卡片两段式渐进渲染（Card UI State Machine）
 

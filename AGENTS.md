@@ -47,10 +47,11 @@ Playwright（E2E，真实 Electron 窗口）· pnpm 12 monorepo · Node >= 24
 | 主进程模块装配 / 生命周期 / 托盘 / 窗口        | [packages/main/AGENTS.md](packages/main/AGENTS.md)                                                                                                                                       |
 | 安全桥接 / contextBridge / IPC 追踪            | [packages/preload/AGENTS.md](packages/preload/AGENTS.md)                                                                                                                                 |
 | 渲染层 Feature 划分 / manual-only / 组件七段式 | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md)                                                                                                                               |
-| UI 组件选型 / context7 文档查阅 / 防造轮子     | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md) §4                                                                                                                            |
+| UI 组件选型 / context7 文档查阅 / 防造轮子     | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md) §5                                                                                                                            |
+| 事件推送消费 / 高频流收敛 / 订阅释放           | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md) §4                                                                                                                            |
 | 跨端契约 / Zod Schema / MODE 环境流转          | [packages/shared/AGENTS.md](packages/shared/AGENTS.md)                                                                                                                                   |
 | 视觉 / 设计 Token / 品牌定制                   | [packages/renderer/docs/DESIGN.md](packages/renderer/docs/DESIGN.md)                                                                                                                     |
-| 多语言词条与国际化 (LinguiJS)                  | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md) §6                                                                                                                            |
+| 多语言词条与国际化 (LinguiJS)                  | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md) §7                                                                                                                            |
 | 取词 / 翻译 / 提示词                           | [docs/specs/PRD.md](docs/specs/PRD.md) · [docs/contracts/prompt-contract.md](docs/contracts/prompt-contract.md) · [docs/specs/interaction-spec-v2.md](docs/specs/interaction-spec-v2.md) |
 | 数据模型 / 迁移 / 同步                         | [docs/contracts/data-model.md](docs/contracts/data-model.md) · [docs/adr/](docs/adr/)                                                                                                    |
 | 日志输出 / 异常处理 / 链路追踪规范             | [.agents/rules/logging-specification.md](.agents/rules/logging-specification.md)                                                                                                         |
@@ -73,6 +74,7 @@ Playwright（E2E，真实 Electron 窗口）· pnpm 12 monorepo · Node >= 24
 - 全局工程规范与协作基础设施（Git 规范 / PR 闭环 / pnpm 12 机制 / build/lib）：[CONTRIBUTING.md](CONTRIBUTING.md)
 - PR / CI 门禁清单与发版 SOP：[.github/CICD.md](.github/CICD.md)
 - 落盘日志语言、异常上报与日志链路规范（按日志任务路由）：[.agents/rules/logging-specification.md](.agents/rules/logging-specification.md)
+- 文档权威链（ADR → contracts → specs → 索引）与「规格改契约必须回写」：[docs/adr/0008-doc-authority-chain.md](docs/adr/0008-doc-authority-chain.md)
 
 ## 7. 模块系统与脚本执行约定
 

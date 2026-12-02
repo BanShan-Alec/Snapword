@@ -37,7 +37,7 @@
 flowchart LR
   subgraph ElectronApp["snapword.exe（单实例）"]
     MAIN["主进程<br/>生命周期 / 托盘 / 热键<br/>配置 / DB / 翻译 / 历史"]
-    CARD["渲染进程：翻译卡片<br/>420px 固定宽度"]
+    CARD["渲染进程：翻译卡片<br/>400×280 固定视口"]
     WIN["渲染进程：主窗口<br/>翻译 / 历史 / 生词本 / 术语表 / 设置 / 帮助"]
     UTIL["utilityProcess：取词服务<br/>Node 事件循环 + 消息路由"]
     ADDON["uia-probe.node<br/>Rust napi-rs<br/>UIA / 钩子 / 圆点"]
@@ -45,7 +45,7 @@ flowchart LR
 
   OS["Windows<br/>前台窗口 / UIA provider / 屏幕"]
   API["用户配置的 OpenAI 兼容接口"]
-  FS[("config.json<br/>vocab.db<br/>logs/")]
+  FS[("config.json<br/>secrets.json<br/>vocab.db<br/>logs/")]
   TRAY["系统托盘"]
 
   MAIN <-->|"MessagePort（B-02）"| UTIL
@@ -74,7 +74,8 @@ flowchart LR
 │           └── snapshot.json
 └── ...
 %APPDATA%/Snapword/
-├── config.json                  # 配置（API Key 为 safeStorage 密文；设备本地项）
+├── config.json                  # 设备本地配置（不含密钥）
+├── secrets.json                 # API Key / 设备机密（safeStorage 密文，ADR-0007）
 ├── vocab.db                     # SQLite（生词本 + 术语表 + 可同步设置）
 ├── logs/                        # 脱敏日志，保留 7 天
 └── temp/                        # 云 TTS 临时音频，退出清理
@@ -113,6 +114,20 @@ flowchart LR
 
 ---
 
+### 3.1 模块与所有者（P5/P6 已实装）
+
+| 模块                                                  | 职责                                                    | 引入的面        |
+| ----------------------------------------------------- | ------------------------------------------------------- | --------------- |
+| `services/dict.service.ts`                            | 本地词典 0ms 召回（两阶段查词阶段 1）；只读词表，不触网 | `packages/main` |
+| `services/personas.service.ts` + `personas` 表        | 翻译角色增删改查与默认角色；内置 `sys-default` 不可删   | `packages/main` |
+| `services/secret-storage.service.ts` + `secrets.json` | `safeStorage` 加密凭据；明文与密文都不出主进程          | `packages/main` |
+| `services/backup.service.ts`                          | 备份包导出/导入（`schemaVersion`）；凭据按选择加密包含  | `packages/main` |
+| `services/updater.service.ts` + updater 窗口          | 检查/下载/安装；窗口尺寸走 `window-geometry.ts` 常量    | `packages/main` |
+
+以上模块均为单例；状态归 §6 与 §11 的表定义。`services/` 与 `modules/` 的分工见 `packages/main/AGENTS.md`。
+
+---
+
 ## 4. Native Addon 拆分
 
 **结论：一个 `.node`，内部两个 Rust crate/module。**
@@ -143,14 +158,15 @@ native/
 
 ### 4.3 Addon 对外 API（napi 导出）
 
-| 导出                                                  | 用途                                               |
-| ----------------------------------------------------- | -------------------------------------------------- |
-| `probeSelection(timeoutMs?)`                          | 产品接口：`text / rects / errorCode / processName` |
-| `probeSelectionDetailed(timeoutMs?, windowTitle?)`    | 审计接口                                           |
-| `probeExpandUnits(timeoutMs?, windowTitle?)`          | Q-1 审计                                           |
-| `probeRangeFromPoint(x, y, timeoutMs?, windowTitle?)` | Q-6 审计/兜底                                      |
-| `startDot(callback)` / `stopDot()`                    | 原生圆点线程                                       |
-| `diagnose()`                                          | 钩子/COM/圆点状态                                  |
+| 导出                                                  | 用途                                                                                        |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `probeSelection(timeoutMs?)`                          | 产品接口：`text / rects / errorCode / processName`                                          |
+| `probeSelectionDetailed(timeoutMs?, windowTitle?)`    | 审计接口                                                                                    |
+| `probeExpandUnits(timeoutMs?, windowTitle?)`          | Q-1 审计                                                                                    |
+| `probeRangeFromPoint(x, y, timeoutMs?, windowTitle?)` | Q-6 审计/兜底                                                                               |
+| `startDot(callback)` / `stopDot()`                    | 原生圆点线程（`ThreadsafeFunction` 阻塞调用；`callback(err, event)` / direct payload 兼容） |
+| `setDotTheme(isDark: boolean)`                        | 原生圆点 Win32 主题色同步                                                                   |
+| `diagnose()`                                          | 钩子/COM/圆点状态                                                                           |
 
 `capture-service.js` 只负责把这些 API 包装成 B-02 消息；不把 addon 对象透传给主进程。
 
@@ -201,20 +217,22 @@ native/
 
 ## 6. 状态所有权
 
-| 状态                             | 所有者                | 生命周期                     | 说明                                            |
-| -------------------------------- | --------------------- | ---------------------------- | ----------------------------------------------- |
-| 白名单、圆点开关、全屏抑制       | 主进程（配置）        | 持久                         | 变更后通过 `config_update` 下发取词服务         |
-| 当前前台窗口 / 是否全屏          | Native Addon          | utilityProcess 内            | 变化时上报 `foreground_changed`                 |
-| 当前圆点候选（文本、rects、seq） | Native Addon          | 单次候选                     | 点击后随 `dot_clicked` 交给主进程；隐藏即丢弃   |
-| 卡片当前结果 / 展示会话          | 主进程                | 卡片展示会话                 | 卡片关闭即结束；主窗口请求独立                  |
-| 会话历史 20 条                   | 主进程                | 应用运行期                   | 退出清空；卡片与翻译页共用                      |
-| 翻译页输入与最近结果             | 主进程 + renderer     | 应用运行期                   | renderer 崩溃后由主进程快照恢复                 |
-| 生词本 / 术语表 / 可同步设置     | 主进程（SQLite）      | 持久                         | 单写者；软删除墓碑供 5 秒撤销与同步删除传播     |
-| 配置                             | 主进程（config.json） | 持久                         | 原子写：临时文件 + rename；只存密钥与设备本地项 |
-| 同步快照（v1.1）                 | 主进程                | 持久（用户选择的云盘文件夹） | 每设备一份 JSON；不直接同步 `vocab.db`          |
-| 日志                             | 主进程                | 7 天滚动                     | 取词服务只上报脱敏错误码/耗时                   |
-| 卡片窗口位置                     | 主进程                | 应用运行期                   | 重启恢复「跟随选区」                            |
-| 主窗口大小/位置                  | 主进程（配置）        | 持久                         | 关闭到托盘不丢                                  |
+| 状态                             | 所有者                               | 生命周期                     | 说明                                                                        |
+| -------------------------------- | ------------------------------------ | ---------------------------- | --------------------------------------------------------------------------- |
+| 白名单、圆点开关、全屏抑制       | 主进程（配置）                       | 持久                         | 变更后通过 `config_update` 下发取词服务                                     |
+| 当前前台窗口 / 是否全屏          | Native Addon                         | utilityProcess 内            | 变化时上报 `foreground_changed`                                             |
+| 当前圆点候选（文本、rects、seq） | Native Addon                         | 单次候选                     | 点击后随 `dot_clicked` 交给主进程；隐藏即丢弃                               |
+| 卡片当前结果 / 展示会话          | 主进程                               | 卡片展示会话                 | 卡片关闭即结束；主窗口请求独立                                              |
+| 会话历史 20 条                   | 主进程                               | 应用运行期                   | 退出清空；卡片与翻译页共用                                                  |
+| 翻译页输入与最近结果             | 主进程 + renderer                    | 应用运行期                   | renderer 崩溃后由主进程快照恢复                                             |
+| 生词本 / 术语表 / 可同步设置     | 主进程（SQLite）                     | 持久                         | 单写者；软删除墓碑供 5 秒撤销与同步删除传播                                 |
+| 翻译角色（`personas`）           | 主进程（SQLite）                     | 持久                         | 可同步；内置 `sys-default` 不可删，默认角色记在 `setting.persona.defaultId` |
+| 配置                             | 主进程（config.json + secrets.json） | 持久                         | 原子写：临时文件 + rename；config.json 只存设备本地项，密钥单独加密存放     |
+| 加密凭据                         | 主进程（secrets.json + safeStorage） | 持久                         | 只有主进程可读；`config:get` 只返回脱敏状态 `{configured, masked, source}`  |
+| 同步快照（v1.1）                 | 主进程                               | 持久（用户选择的云盘文件夹） | 每设备一份 JSON；不直接同步 `vocab.db`                                      |
+| 日志                             | 主进程                               | 7 天滚动                     | 取词服务只上报脱敏错误码/耗时                                               |
+| 卡片窗口位置                     | 主进程                               | 应用运行期                   | 重启恢复「跟随选区」                                                        |
+| 主窗口大小/位置                  | 主进程（配置）                       | 持久                         | 关闭到托盘不丢                                                              |
 
 ---
 
@@ -325,18 +343,21 @@ sequenceDiagram
 
 ### 10.1 翻译卡片（Electron BrowserWindow）
 
-| 属性 | 值                                                   |
-| ---- | ---------------------------------------------------- |
-| 尺寸 | 固定 420px 宽；高度随内容，最大 70% 工作区；不可缩放 |
-| 框架 | `frame: false`；自绘头部                             |
-| 显示 | `showInactive()`；不抢键盘焦点                       |
-| 层级 | `alwaysOnTop: true`；`skipTaskbar: true`             |
-| 焦点 | 点击后获焦；未获焦时鼠标操作仍可用                   |
-| 位置 | 屏幕 DIP 坐标；默认选区右下，越界回退；仅主显示器    |
-| 全屏 | 不保证显示；失败托盘提示 + 主窗口（Q-2 暂不支持）    |
-| 关闭 | 关闭按钮 / 外部点击 / 切换应用；防误关只阻止外部点击 |
+| 属性 | 值                                                                                                               |
+| ---- | ---------------------------------------------------------------------------------------------------------------- |
+| 尺寸 | 固定视口 400×280 DIPs（极小屏按工作区宽度减 32px、高度不超过工作区 45% 夹限）；不可缩放；内容超出视口内滚动      |
+| 框架 | `frame: false`；自绘头部                                                                                         |
+| 透明 | `transparent: false`；`hasShadow: true`；原生无边框窗口依托系统 DWM 投影与 Win11 原生 8px 圆角，底色继承主题色板 |
+| 显示 | `showInactive()`；首次加载等待首帧渲染就绪（`ready-to-show`）后再展示，彻底杜绝白屏/黑屏闪烁；不抢键盘焦点       |
+| 层级 | `alwaysOnTop: true`；`skipTaskbar: true`                                                                         |
+| 焦点 | 点击后获焦；未获焦时鼠标操作仍可用                                                                               |
+| 位置 | 屏幕 DIP 坐标；默认选区右下，越界回退；仅主显示器                                                                |
+| 全屏 | 不保证显示；失败托盘提示 + 主窗口（Q-2 暂不支持）                                                                |
+| 关闭 | 关闭按钮 / 外部点击 / 切换应用；防误关只阻止外部点击                                                             |
 
 卡片窗口**按需创建**：首次打开时创建，记录 `card.createMs` 与 `card.firstPaintMs` 到诊断日志；关闭只隐藏并复用同一实例。**不预创建**，首次创建允许超过 200ms，后续再优化预热/预创建。
+
+卡片动作通信采用 **Preload 粘性事件重放模式（Sticky Event Replay）**（详见 [ADR-0005](../adr/0005-preload-sticky-action-replay.md)）：废弃 `card:get-action` 双向拉取 IPC 通道，主进程只单向向卡片派发 `card:event-action`，由 Preload 在执行时暂存并在 React 挂载注册 `onAction` 时即刻通过微任务重放，彻底消除窗口初次创建、页面加载与 React 水合的时序竞态。
 
 ### 10.2 主窗口（Electron BrowserWindow）
 
@@ -350,30 +371,31 @@ sequenceDiagram
 
 ### 10.3 圆点（Native Addon 的 Win32 窗口）
 
-| 属性     | 值                                                     |
-| -------- | ------------------------------------------------------ |
-| 视觉     | 10 × 10 px 正圆；1px 白描边；轻微阴影                  |
-| 热区     | ≥24 × 24 px                                            |
-| 样式     | `WS_EX_LAYERED                                         | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE` |
-| 生命周期 | utilityProcess 启动时创建并隐藏；复用；不重复创建/销毁 |
-| 交互     | 点击打开卡片；悬停只做微弱提示；不拖拽、不缩放         |
-| 全屏     | 不显示；热键仍可用                                     |
+| 属性     | 值                                                                                     |
+| -------- | -------------------------------------------------------------------------------------- |
+| 视觉     | 18 × 18 px 正圆（外圈 1px 白描边，居中绘制于 48 × 48 px 分层窗口内部）                 |
+| 热区     | 48 × 48 px（分层窗口实际尺寸，消除高 DPI 缩放下的边缘漏点，满足 ≥24 × 24 px 规格红线） |
+| 样式     | `WS_EX_LAYERED \| WS_EX_TOOLWINDOW \| WS_EX_TOPMOST \| WS_EX_NOACTIVATE`               |
+| 生命周期 | utilityProcess 启动时创建并隐藏；复用；不重复创建/销毁                                 |
+| 交互     | 点击打开卡片；悬停只做微弱提示；不拖拽、不缩放                                         |
+| 全屏     | 不显示（`is_fullscreen` 全屏检测主动抑制）；热键仍可用                                 |
 
 ---
 
 ## 11. 数据与文件所有权
 
-| 数据                                    | 所有者     | 写入方式                  | 备注                                                  |
-| --------------------------------------- | ---------- | ------------------------- | ----------------------------------------------------- |
-| `config.json`                           | 主进程     | 原子写（`.tmp` + rename） | Key 为 safeStorage 密文；设备本地项；损坏备份         |
-| `vocab.db`                              | 主进程     | WAL；单写者；Drizzle 迁移 | schema 见 B-03；软删除墓碑；可同步设置在 `setting` 表 |
-| `sync/snapword-<deviceId>.json`（v1.1） | 主进程     | 原子写；每设备一份        | 用户选择的云盘文件夹；明文；不含 Key/Base URL/日志    |
-| `logs/`                                 | 主进程     | 追加写；7 天滚动          | 脱敏；禁止原文/译文/Key                               |
-| `temp/`                                 | 主进程     | 云 TTS 临时音频           | 退出清理                                              |
-| 会话历史                                | 主进程内存 | 环形 20 条                | 退出清空                                              |
-| 卡片当前结果                            | 主进程内存 | 单条                      | 关闭丢弃                                              |
+| 数据                                    | 所有者     | 写入方式                  | 备注                                                            |
+| --------------------------------------- | ---------- | ------------------------- | --------------------------------------------------------------- |
+| `config.json`                           | 主进程     | 原子写（`.tmp` + rename） | 设备本地项；**不含密钥**；损坏备份                              |
+| `secrets.json`                          | 主进程     | 原子写（`.tmp` + rename） | Key 为 safeStorage 密文；明文与密文均不回传渲染进程（ADR-0007） |
+| `vocab.db`                              | 主进程     | WAL；单写者；Drizzle 迁移 | schema 见 B-03；软删除墓碑；可同步设置在 `setting` 表           |
+| `sync/snapword-<deviceId>.json`（v1.1） | 主进程     | 原子写；每设备一份        | 用户选择的云盘文件夹；明文；不含 Key/Base URL/日志              |
+| `logs/`                                 | 主进程     | 追加写；7 天滚动          | 脱敏；禁止原文/译文/Key                                         |
+| `temp/`                                 | 主进程     | 云 TTS 临时音频           | 退出清理                                                        |
+| 会话历史                                | 主进程内存 | 环形 20 条                | 退出清空                                                        |
+| 卡片当前结果                            | 主进程内存 | 单条                      | 关闭丢弃                                                        |
 
-**禁止**：utilityProcess/Addon 写 `config.json`/`vocab.db`；渲染进程直接读写任何文件。
+**禁止**：utilityProcess/Addon 写 `config.json`/`secrets.json`/`vocab.db`；渲染进程直接读写任何文件。
 
 ---
 
@@ -421,23 +443,23 @@ sequenceDiagram
 
 ## 15. 架构决策记录（ADR-lite）
 
-| 决策               | 选择                                                 | 理由                                                                                                               |
-| ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| 取词进程           | `utilityProcess` + Native Addon                      | 进程隔离（崩溃可重启）；比独立 exe 少一套 IPC/打包；复用 Electron 生命周期                                         |
-| 不选主进程内 addon | —                                                    | 原生崩溃会带走整个应用；Key 与 UIA 同进程，安全边界差                                                              |
-| 不选独立 exe       | —                                                    | 需要自建命名管道、独立签名、两套日志；MVP 复杂度更高                                                               |
-| Addon 拆分         | 一个 `.node`，两个 Rust crate                        | 同进程拆分无隔离收益；crate 层已能分离职责                                                                         |
-| 窗口技术           | Electron BrowserWindow + 原生圆点                    | 卡片/主窗口复用 Web 技术；圆点需要 Win32 无激活置顶                                                                |
-| 通信               | Electron MessagePort                                 | 无需自建管道/帧格式；structured clone；主进程可直接守护 utility                                                    |
-| 数据库             | SQLite（Drizzle ORM + node:sqlite）                  | schema-as-code 单一事实源；迁移可 review；内置驱动少一个原生依赖；已实测可用，rc.5 缺陷有规避；回退 better-sqlite3 |
-| Electron 版本      | 42.11.18 / 45.2.2                                    | Node 24.19+，`node:sqlite` 无 experimental warning；37.2.0–37.2.2 禁用；38/39 可用但会告警                         |
-| 删除               | 软删除 + 墓碑                                        | 5 秒真实撤销；同步可传播删除；硬删除无法跨设备                                                                     |
-| 同步（v1.1）       | 每设备快照 JSON + 按记录 LWW                         | 无服务器/账号/云盘 API；不把 DB 文件放进云盘                                                                       |
-| 配置               | config.json + safeStorage + setting 表               | 密钥加密；可同步设置共用 DB 合并路径；损坏可恢复                                                                   |
-| 历史               | 内存 20 条                                           | 隐私；退出清空；两入口共用                                                                                         |
-| 翻译               | 主进程异步 fetch（Electron net.fetch，见「网络」行） | Key 只在主进程；流式转发给渲染                                                                                     |
-| 网络               | Electron net.fetch                                   | Chromium 网络栈自动跟随系统代理；不提供应用内代理设置，中转用户改 Base URL                                         |
-| 渲染安全           | sandbox + contextIsolation                           | 最小权限；不暴露 Node                                                                                              |
+| 决策               | 选择                                                  | 理由                                                                                                               |
+| ------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 取词进程           | `utilityProcess` + Native Addon                       | 进程隔离（崩溃可重启）；比独立 exe 少一套 IPC/打包；复用 Electron 生命周期                                         |
+| 不选主进程内 addon | —                                                     | 原生崩溃会带走整个应用；Key 与 UIA 同进程，安全边界差                                                              |
+| 不选独立 exe       | —                                                     | 需要自建命名管道、独立签名、两套日志；MVP 复杂度更高                                                               |
+| Addon 拆分         | 一个 `.node`，两个 Rust crate                         | 同进程拆分无隔离收益；crate 层已能分离职责                                                                         |
+| 窗口技术           | Electron BrowserWindow + 原生圆点                     | 卡片/主窗口复用 Web 技术；圆点需要 Win32 无激活置顶                                                                |
+| 通信               | Electron MessagePort                                  | 无需自建管道/帧格式；structured clone；主进程可直接守护 utility                                                    |
+| 数据库             | SQLite（Drizzle ORM + node:sqlite）                   | schema-as-code 单一事实源；迁移可 review；内置驱动少一个原生依赖；已实测可用，rc.5 缺陷有规避；回退 better-sqlite3 |
+| Electron 版本      | 42.11.18 / 45.2.2                                     | Node 24.19+，`node:sqlite` 无 experimental warning；37.2.0–37.2.2 禁用；38/39 可用但会告警                         |
+| 删除               | 软删除 + 墓碑                                         | 5 秒真实撤销；同步可传播删除；硬删除无法跨设备                                                                     |
+| 同步（v1.1）       | 每设备快照 JSON + 按记录 LWW                          | 无服务器/账号/云盘 API；不把 DB 文件放进云盘                                                                       |
+| 配置               | config.json + secrets.json（safeStorage）+ setting 表 | 密钥加密隔离；可同步设置共用 DB 合并路径；损坏可恢复                                                               |
+| 历史               | 内存 20 条                                            | 隐私；退出清空；两入口共用                                                                                         |
+| 翻译               | 主进程异步 fetch（Electron net.fetch，见「网络」行）  | Key 只在主进程；流式转发给渲染                                                                                     |
+| 网络               | Electron net.fetch                                    | Chromium 网络栈自动跟随系统代理；不提供应用内代理设置，中转用户改 Base URL                                         |
+| 渲染安全           | sandbox + contextIsolation                            | 最小权限；不暴露 Node                                                                                              |
 
 ---
 

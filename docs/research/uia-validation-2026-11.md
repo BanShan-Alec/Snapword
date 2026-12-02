@@ -1,5 +1,7 @@
 # UIA 取词与 ExpandToEnclosingUnit 验证报告
 
+> **快照说明**：本文是 2026-11 的实测/调研记录，正文保留当时的结论与数值；其中与现行实现不同之处（例如卡片曾为 420px 宽、高度随内容自适应）**已被后续决策取代**，现行口径见 `docs/adr/` 与 `docs/contracts/`。
+
 > 验证日期：2026-11-02（Q-1）；2026-11-03（D-1 30 次统计 + Q-6 + iframe）
 > 对应需求：PRD D-1（完成）、Q-1（完成）、Q-6（完成）、FR-12 语境
 > 验证代码：配套 `uia-probe`（UIA-demo）仓库；Q-1 见提交 `d65be43`，D-1 脚本见该仓库 `scripts/d1-feasibility.mjs`

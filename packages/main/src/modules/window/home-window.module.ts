@@ -48,7 +48,30 @@ export class HomeWindowModule implements AppModule {
 
   async enable({ app: electronApp }: ModuleContext): Promise<void> {
     await electronApp.whenReady();
-    await this.restoreOrCreateWindow(true);
+    const isHiddenArg = process.argv.includes('--hidden');
+    // macOS 无法通过 args 传递启动参数（Settings.args 仅 win32 生效），
+    // 改用系统报告的「本次进程由登录项拉起」标记，实现同样的后台启动语义
+    const launchedAtLogin =
+      process.platform === 'darwin' && electronApp.getLoginItemSettings().wasOpenedAtLogin;
+    const minimizeToTray = getAppConfigStore().get('minimizeToTray');
+    const shouldStartHidden = (isHiddenArg || launchedAtLogin) && minimizeToTray;
+
+    if (shouldStartHidden) {
+      getLogManager()
+        .scoped(this)
+        .info('Application started in background with tray enabled:', {
+          source: isHiddenArg ? '--hidden' : 'login-item',
+        });
+    } else {
+      if (isHiddenArg && !minimizeToTray) {
+        getLogManager()
+          .scoped(this)
+          .info(
+            'Application launched with --hidden but minimizeToTray is disabled; creating and showing main window',
+          );
+      }
+      await this.restoreOrCreateWindow(true);
+    }
 
     const handleReactivation = async () => {
       await this.restoreOrCreateWindow(true);
@@ -92,7 +115,7 @@ export class HomeWindowModule implements AppModule {
       y: initialBounds.y,
       width: initialBounds.width,
       height: initialBounds.height,
-      // 最小尺寸下限，防止窗口缩到布局不可用（updater 窗口为 480×460）
+      // 最小尺寸下限，防止窗口缩到布局不可用（updater 窗口为 700×460 并按工作区收缩，不可缩放）
       minWidth: MIN_WINDOW_WIDTH,
       minHeight: MIN_WINDOW_HEIGHT,
       backgroundColor: getWindowBackgroundColor(),

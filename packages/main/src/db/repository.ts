@@ -1,8 +1,13 @@
 import crypto from 'node:crypto';
+import {
+  DEFAULT_PERSONA_ID,
+  DEFAULT_PERSONA_NAME,
+  DEFAULT_PERSONA_PROMPT,
+} from '@app/shared/constants/preferences';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
 import { db as defaultDb } from './client.ts';
-import { type JsonValue, type Sense, setting, term, vocabulary } from './schema.ts';
+import { type JsonValue, personas, type Sense, setting, term, vocabulary } from './schema.ts';
 
 export interface VocabularyRecord {
   id: number;
@@ -73,6 +78,27 @@ export interface SettingRecord {
   updatedAt: string;
   rev: number;
   originDevice: string;
+}
+
+export interface PersonaRecord {
+  id: string;
+  name: string;
+  prompt: string;
+  isSystem: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  rev: number;
+  deletedAt: string | null;
+  originDevice: string;
+}
+
+export interface SavePersonaRepoInput {
+  id?: string;
+  name: string;
+  prompt: string;
+  sortOrder?: number;
+  originDevice?: string;
 }
 
 export function normalizeWord(word: string): string {
@@ -293,6 +319,11 @@ export class VocabularyRepository {
       .orderBy(desc(vocabulary.createdAt))
       .all();
 
+    return rows.map(mapVocabularyRow);
+  }
+
+  getAllWordsForBackup(): VocabularyRecord[] {
+    const rows = this.database.select().from(vocabulary).orderBy(asc(vocabulary.wordNorm)).all();
     return rows.map(mapVocabularyRow);
   }
 
@@ -541,6 +572,15 @@ export class TermRepository {
     return rows.map(mapTermRow);
   }
 
+  getAllTermsForBackup(): TermRecord[] {
+    const rows = this.database
+      .select()
+      .from(term)
+      .orderBy(asc(term.termNorm), asc(term.matchType))
+      .all();
+    return rows.map(mapTermRow);
+  }
+
   softDeleteTerm(
     id: number | number[],
     deviceId = 'local-device',
@@ -649,7 +689,7 @@ export class SettingRepository {
   }
 
   getAllSettings(): SettingRecord[] {
-    const rows = this.database.select().from(setting).all();
+    const rows = this.database.select().from(setting).orderBy(asc(setting.key)).all();
     return rows.map((r: typeof setting.$inferSelect) => ({
       key: r.key,
       value: r.valueJson,
@@ -657,5 +697,172 @@ export class SettingRepository {
       rev: r.rev,
       originDevice: r.originDevice,
     }));
+  }
+
+  deleteSetting(key: string): void {
+    this.database.delete(setting).where(eq(setting.key, key)).run();
+  }
+}
+
+function mapPersonaRow(row: typeof personas.$inferSelect): PersonaRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    prompt: row.prompt,
+    isSystem: Boolean(row.isSystem),
+    sortOrder: row.sortOrder,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    rev: row.rev,
+    deletedAt: row.deletedAt,
+    originDevice: row.originDevice,
+  };
+}
+
+export class PersonaRepository {
+  constructor(private readonly database: NodeSQLiteDatabase = defaultDb) {}
+
+  ensureSystemDefault(originDevice = 'local-device'): PersonaRecord {
+    const existing = this.getById(DEFAULT_PERSONA_ID, true);
+    if (existing && existing.deletedAt === null) {
+      return existing;
+    }
+
+    const now = new Date().toISOString();
+    const rows = this.database
+      .insert(personas)
+      .values({
+        id: DEFAULT_PERSONA_ID,
+        name: DEFAULT_PERSONA_NAME,
+        prompt: DEFAULT_PERSONA_PROMPT,
+        isSystem: true,
+        sortOrder: 0,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+        rev: (existing?.rev ?? 0) + 1,
+        deletedAt: null,
+        originDevice,
+      })
+      .onConflictDoUpdate({
+        target: personas.id,
+        set: {
+          isSystem: true,
+          deletedAt: null,
+          updatedAt: sql`excluded.updated_at`,
+          rev: sql`${personas.rev} + 1`,
+          originDevice: sql`excluded.origin_device`,
+        },
+      })
+      .returning()
+      .all();
+
+    return mapPersonaRow(rows[0]);
+  }
+
+  getById(id: string, includeDeleted = false): PersonaRecord | null {
+    const conditions = [eq(personas.id, id)];
+    if (!includeDeleted) {
+      conditions.push(isNull(personas.deletedAt));
+    }
+
+    const rows = this.database
+      .select()
+      .from(personas)
+      .where(and(...conditions))
+      .limit(1)
+      .all();
+
+    return rows.length > 0 ? mapPersonaRow(rows[0]) : null;
+  }
+
+  listLivePersonas(): PersonaRecord[] {
+    const rows = this.database
+      .select()
+      .from(personas)
+      .where(isNull(personas.deletedAt))
+      .orderBy(asc(personas.sortOrder), asc(personas.createdAt))
+      .all();
+
+    return rows.map(mapPersonaRow);
+  }
+
+  getAllPersonasForBackup(): PersonaRecord[] {
+    const rows = this.database.select().from(personas).orderBy(asc(personas.id)).all();
+    return rows.map(mapPersonaRow);
+  }
+
+  savePersona(input: SavePersonaRepoInput): PersonaRecord {
+    const name = input.name.trim();
+    const prompt = input.prompt.trim();
+    if (name.length < 1 || name.length > 12) {
+      throw new Error('Persona name must be between 1 and 12 characters');
+    }
+    if (prompt.length < 1 || prompt.length > 300) {
+      throw new Error('Persona prompt must be between 1 and 300 characters');
+    }
+
+    const now = new Date().toISOString();
+    const originDevice = input.originDevice ?? 'local-device';
+    const targetId = input.id?.trim() || crypto.randomUUID();
+    const existing = this.getById(targetId, true);
+
+    const sortOrder =
+      input.sortOrder ?? existing?.sortOrder ?? (targetId === DEFAULT_PERSONA_ID ? 0 : 100);
+    const isSystem = targetId === DEFAULT_PERSONA_ID ? true : Boolean(existing?.isSystem);
+
+    const rows = this.database
+      .insert(personas)
+      .values({
+        id: targetId,
+        name,
+        prompt,
+        isSystem,
+        sortOrder,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+        rev: 1,
+        deletedAt: null,
+        originDevice,
+      })
+      .onConflictDoUpdate({
+        target: personas.id,
+        set: {
+          name: sql`excluded.name`,
+          prompt: sql`excluded.prompt`,
+          sortOrder: sql`excluded.sort_order`,
+          deletedAt: sql`NULL`,
+          updatedAt: sql`excluded.updated_at`,
+          rev: sql`${personas.rev} + 1`,
+          originDevice: sql`excluded.origin_device`,
+        },
+      })
+      .returning()
+      .all();
+
+    return mapPersonaRow(rows[0]);
+  }
+
+  softDeletePersona(id: string, originDevice = 'local-device'): boolean {
+    const existing = this.getById(id, false);
+    if (!existing) {
+      return false;
+    }
+    if (existing.isSystem || id === DEFAULT_PERSONA_ID) {
+      throw new Error('Cannot delete system built-in persona');
+    }
+
+    const now = new Date().toISOString();
+    const res = this.database
+      .update(personas)
+      .set({
+        deletedAt: now,
+        updatedAt: now,
+        rev: sql`${personas.rev} + 1`,
+        originDevice,
+      })
+      .where(and(eq(personas.id, id), isNull(personas.deletedAt)))
+      .run();
+
+    return ((res as { changes?: number }).changes ?? 0) > 0;
   }
 }

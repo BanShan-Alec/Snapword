@@ -5,6 +5,7 @@ import {
   LIGHT_COLOR_SCHEME_QUERY,
   type ThemeMode,
 } from '@app/shared/constants/preferences';
+import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { create } from 'zustand';
 import type { ResolvedTheme } from '@/styles/design-tokens';
 
@@ -33,6 +34,9 @@ interface AppState {
   setThemeMode: (mode: ThemeMode) => void;
   language: LanguageMode;
   setLanguage: (language: LanguageMode) => void;
+  // 历史上「带回翻译页编辑」的一次性交接载荷
+  pendingReplay: TranslationHistoryItem | null;
+  setPendingReplay: (item: TranslationHistoryItem | null) => void;
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -41,4 +45,6 @@ export const useAppStore = create<AppState>((set) => ({
   setThemeMode: (themeMode) => set({ themeMode, resolvedTheme: resolveTheme(themeMode) }),
   language: DEFAULT_LANGUAGE,
   setLanguage: (language) => set({ language }),
+  pendingReplay: null,
+  setPendingReplay: (pendingReplay) => set({ pendingReplay }),
 }));

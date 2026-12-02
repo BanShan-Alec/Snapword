@@ -1,6 +1,7 @@
 # Snapword 规格说明书：自定义翻译角色（Personas）
 
 > **文档状态**：已定稿（已通过 `/brainstorming` 与用户对齐并确认）  
+> **状态**：现行（2026-12-02 复核）
 > **适用范围**：三窗口划词翻译体系中的主窗口「设置」与「翻译卡片」  
 > **上游依据**：`docs/specs/PRD.md`（FR-11/12/17~23）、`docs/specs/interaction-spec-v2.md`（RC-01~20、RM-01~20）、`docs/contracts/prompt-contract.md`、`docs/contracts/data-model.md`  
 > **领域词汇**：严格遵循 [GLOSSARY.md](../../GLOSSARY.md)（划词、取词、翻译卡片、主窗口、单词模式、句子模式、语境、语境义、会话历史等）
@@ -38,7 +39,7 @@
 7. 作为技术读者，我希望在设置页中将某个角色标记为「默认」，以便每次划词弹出的翻译卡片都统一按该角色发起初始翻译。
 8. 作为技术读者，我希望在 Chrome 中划词查词时，翻译卡片自动以默认角色发起翻译，以便我的日常阅读心流完全不被额外的选择动作打断。
 9. 作为技术读者，当我的角色配置不超过 3 个时，我希望在翻译卡片顶部看到平铺的角色胶囊标签，以便在发现词义不合意时一键直切。
-10. 作为技术读者，当我的角色配置超过 3 个时，我希望卡片顶部展示常用标签和一个「更多 ▾」下拉菜单，以便在卡片有限的 420px 宽度内不发生布局拥挤。
+10. 作为技术读者，当我的角色配置超过 3 个时，我希望卡片顶部展示常用标签和一个「更多 ▾」下拉菜单，以便在卡片有限的 400px 视口宽度内不发生布局拥挤。
 11. 作为技术读者，我希望在卡片中点击另一个角色标签时立即发起重新翻译，以便快速获取该词在另一个专业领域下的释义。
 12. 作为技术读者，我希望卡片内切换回刚才已经查过的角色时能瞬间恢复已有的结果，以便不必重复等待网络请求也不浪费我的 API token。
 13. 作为技术读者，我希望在卡片内切换多次角色后关闭卡片时，只有我最终停留在卡片上的结果被存入会话历史，以便 20 条会话历史不被单次查词的试错记录污染。
@@ -58,18 +59,21 @@
 
 ```ts
 export interface Persona {
-  id: string; // 主键 UUID
-  name: string; // 角色简称 (≤12 字符，供卡片胶囊展示)
+  id: string; // 主键 UUID（系统内置为 "sys-default"）
+  name: string; // 角色简称 (≤12 字符，供设置与卡片胶囊展示)
   prompt: string; // 角色背景设定 (≤300 字符，注入 Prompt)
   isSystem: boolean; // 是否为系统内置保底角色 (系统角色禁止删除)
-  isDefault: boolean; // 是否为全局默认角色 (唯一性约束)
-  sortOrder: number; // 卡片标签排序权重
+  sortOrder: number; // 标签排序权重
   createdAt: string; // ISO 8601 时间戳
   updatedAt: string; // ISO 8601 时间戳
+  rev: number; // 同步版本号（每次本地修改 +1）
+  deletedAt: string | null; // 软删除时间戳（供备份合并与多端同步传播）
+  originDevice: string; // 来源设备 UUID
 }
 ```
 
-- 系统初始化时注入默认保底记录：`{ id: "sys-default", name: "通用技术", prompt: "精通计算机科学与主流软硬件开发的技术专家", isSystem: true, isDefault: true, sortOrder: 0 }`。
+- 默认角色指针独立存于 `setting['persona.defaultId']`（默认 `"sys-default"`），避免多端合并产生双默认冲突；若指向角色已软删则自动回退到 `"sys-default"`。
+- 系统初始化时注入默认保底记录：`{ id: "sys-default", name: "通用技术", prompt: "精通计算机科学与主流软硬件开发的技术专家", isSystem: true, sortOrder: 0 }`。
 
 ### 2. IPC 传输契约扩展
 
@@ -145,5 +149,5 @@ export interface Persona {
 
 ## Further Notes / 补充说明
 
-- 本规格书完全符合当前 Snapword 三窗口模型约束，未新增第四个常驻窗口，未破坏卡片 420px 宽度及不夺焦核心约束。
+- 本规格书完全符合当前 Snapword 三窗口模型约束，未新增第四个常驻窗口，未破坏卡片 400×280 固定视口及不夺焦核心约束。
 - 契约先行原则：此特性落地时，需先行在 `packages/shared/` 补充相关 Schema 与 IPC Channel 声明，并执行迁移脚本更新数据库。

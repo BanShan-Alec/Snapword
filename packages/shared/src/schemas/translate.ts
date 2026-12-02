@@ -1,10 +1,13 @@
 import { z } from 'zod';
+import { WORD_LOOKUP_MODES } from '../constants/preferences';
 
 export const translationInputSchema = z.object({
   requestId: z.string().min(1).optional(),
   mode: z.enum(['word', 'sentence']),
   text: z.string().min(1, '待翻译文本不能为空').max(20000, '待翻译文本超出长度限制'),
   context: z.string().max(2000).optional(),
+  persona: z.string().max(300).optional(),
+  lookupMode: z.enum(WORD_LOOKUP_MODES).optional(),
   source: z.enum(['card', 'home']).optional(),
 });
 export type TranslationInput = z.infer<typeof translationInputSchema>;
@@ -14,10 +17,25 @@ export const abortTranslationInputSchema = z.object({
 });
 export type AbortTranslationInput = z.infer<typeof abortTranslationInputSchema>;
 
+export const dictSenseSchema = z.object({
+  pos: z.string().min(1),
+  def: z.string().min(1),
+});
+export type DictSense = z.infer<typeof dictSenseSchema>;
+
+export const dictEntrySchema = z.object({
+  word: z.string().min(1),
+  phoneticUs: z.string(),
+  phoneticUk: z.string().optional(),
+  senses: z.array(dictSenseSchema).min(1),
+  lemma: z.string().optional(),
+});
+export type DictEntry = z.infer<typeof dictEntrySchema>;
+
 export const wordSenseSchema = z.object({
   pos: z.string().min(1),
   def: z.string().min(1),
-  example: z.string().min(1),
+  example: z.string().optional(),
 });
 export type WordSense = z.infer<typeof wordSenseSchema>;
 
@@ -27,7 +45,11 @@ export const wordTranslationResultSchema = z.object({
   phonetic_uk: z.string().nullable(),
   context_sense: z.string().nullable(),
   context_snippet: z.string().nullable(),
-  senses: z.array(wordSenseSchema).min(1).max(5),
+  senses: z.array(wordSenseSchema).min(1).max(8),
+  matched_index: z.number().int().nullable().optional(),
+  source: z.enum(['local_dict', 'llm']).optional(),
+  offline_context: z.boolean().optional(),
+  judge_confidence: z.number().min(0).max(1).optional(),
   context_missing: z.boolean().optional(),
   example_missing: z.boolean().optional(),
 });

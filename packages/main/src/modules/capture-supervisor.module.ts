@@ -12,10 +12,11 @@ import {
   type SelectionPayload,
   type ServiceStatusMessage,
 } from '@app/shared/schemas/capture';
-import { app, type ForkOptions, utilityProcess } from 'electron';
+import { app, type ForkOptions, nativeTheme, utilityProcess } from 'electron';
 import type { AppModule } from '../AppModule';
 import { appLifecycle } from '../lifecycle';
 import type { ModuleContext } from '../ModuleContext';
+import { getAppConfigStore } from './config.module';
 import { getLogManager } from './log.module';
 
 export interface UtilityProcessLike {
@@ -289,6 +290,31 @@ export class CaptureSupervisorModule implements AppModule {
   }
 
   /**
+   * 同步小圆点主题
+   */
+  public setDotTheme(isDark: boolean): void {
+    this.postToChild({
+      type: 'set_dot_theme',
+      protocolVersion: CAPTURE_PROTOCOL_VERSION,
+      sentAt: new Date().toISOString(),
+      isDark,
+    });
+  }
+
+  /**
+   * 同步小圆点外观配置（显示 Logo / 反色）到原生圆点
+   */
+  public setDotAppearance(showLogo: boolean, inverted: boolean): void {
+    this.postToChild({
+      type: 'set_dot_appearance',
+      protocolVersion: CAPTURE_PROTOCOL_VERSION,
+      sentAt: new Date().toISOString(),
+      showLogo,
+      inverted,
+    });
+  }
+
+  /**
    * 重置重启退避计数（服务长期稳定后由主进程恢复健康状态）
    */
   public resetRestartCount(): void {
@@ -383,6 +409,17 @@ export class CaptureSupervisorModule implements AppModule {
         this.startHeartbeatMonitor();
         this.scheduleStableReset();
 
+        // 初始同步当前应用主题
+        this.setDotTheme(Boolean(nativeTheme?.shouldUseDarkColors));
+
+        // 初始同步圆点外观配置（显示 Logo / 反色），与主题推送同源同时点
+        try {
+          const cfg = getAppConfigStore().getAll();
+          this.setDotAppearance(cfg.dotShowLogo, cfg.dotInverted);
+        } catch {
+          // 配置尚未就绪时忽略，等待运行时变更再推送
+        }
+
         this.emitter.emit('ready');
         this.logger.info('Capture service handshake completed and ready');
         break;
@@ -420,6 +457,7 @@ export class CaptureSupervisorModule implements AppModule {
       }
 
       case 'dot_clicked': {
+        this.logger.info(`Received dot_clicked: text="${msg.payload.text}", seq=${msg.seq}`);
         this.emitter.emit('dot_clicked', msg.payload);
         // 主进程收到 dot_clicked 后立即发 hide_dot (B-02 §7)
         this.postToChild({
@@ -432,6 +470,7 @@ export class CaptureSupervisorModule implements AppModule {
       }
 
       case 'dot_hidden': {
+        this.logger.info(`Received dot_hidden: reason=${msg.reason}, seq=${msg.seq}`);
         this.emitter.emit('dot_hidden', msg);
         break;
       }
