@@ -5,6 +5,7 @@ import type {
   ImportBackupResult,
   SelectBackupResult,
 } from '../schemas/backup';
+import type { CardOpenInHomeInput } from '../schemas/card';
 import type { CloseBehaviorChoice } from '../schemas/close-behavior';
 import type {
   AppConfig,
@@ -185,9 +186,12 @@ export interface ElectronApi {
     hide: (_payload?: void, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
     setPin: (pin: boolean, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
     copyText: (text: string, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
-    openInHome: (data?: unknown, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
+    openInHome: (
+      data?: CardOpenInHomeInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<{ success: boolean }>>;
     onAction: StickyEventSubscriber<CardActionPayload>;
-    onOpenInHome: EventChannelSubscriber<unknown>;
+    onOpenInHome: EventChannelSubscriber<CardOpenInHomeInput>;
   };
   vocabulary: {
     save: (input: SaveWordInput, options?: IpcCallOptions) => Promise<Result<SaveWordResult>>;

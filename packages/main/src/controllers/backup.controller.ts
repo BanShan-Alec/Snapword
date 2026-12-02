@@ -19,12 +19,19 @@ export function registerBackupControllers(): void {
     IPC_CHANNELS.BACKUP_EXPORT,
     { schema: exportBackupInputSchema.default({ includeCredentials: false }) },
     async (data, { event }) => {
-      const ownerWindow = BrowserWindow.fromWebContents(event.sender) ?? undefined;
-      const saveRes = await dialog.showSaveDialog(ownerWindow!, {
-        title: '导出 Snapword 备份迁移包',
-        defaultPath: formatBackupFileName(),
-        filters: [{ name: 'Snapword Backup JSON', extensions: ['json'] }],
-      });
+      const ownerWindow = BrowserWindow.fromWebContents(event.sender);
+      // 发件窗口可能已销毁（如渲染层崩溃后重放）；存在时作对话框宿主，否则无宿主弹出
+      const saveRes = ownerWindow
+        ? await dialog.showSaveDialog(ownerWindow, {
+            title: '导出 Snapword 备份迁移包',
+            defaultPath: formatBackupFileName(),
+            filters: [{ name: 'Snapword Backup JSON', extensions: ['json'] }],
+          })
+        : await dialog.showSaveDialog({
+            title: '导出 Snapword 备份迁移包',
+            defaultPath: formatBackupFileName(),
+            filters: [{ name: 'Snapword Backup JSON', extensions: ['json'] }],
+          });
 
       if (saveRes.canceled || !saveRes.filePath) {
         return { cancelled: true };
@@ -40,12 +47,18 @@ export function registerBackupControllers(): void {
   );
 
   handleTraced(IPC_CHANNELS.BACKUP_SELECT_AND_INSPECT, async (_data, { event }) => {
-    const ownerWindow = BrowserWindow.fromWebContents(event.sender) ?? undefined;
-    const openRes = await dialog.showOpenDialog(ownerWindow!, {
-      title: '选择 Snapword 备份迁移包',
-      properties: ['openFile'],
-      filters: [{ name: 'Snapword Backup JSON', extensions: ['json'] }],
-    });
+    const ownerWindow = BrowserWindow.fromWebContents(event.sender);
+    const openRes = ownerWindow
+      ? await dialog.showOpenDialog(ownerWindow, {
+          title: '选择 Snapword 备份迁移包',
+          properties: ['openFile'],
+          filters: [{ name: 'Snapword Backup JSON', extensions: ['json'] }],
+        })
+      : await dialog.showOpenDialog({
+          title: '选择 Snapword 备份迁移包',
+          properties: ['openFile'],
+          filters: [{ name: 'Snapword Backup JSON', extensions: ['json'] }],
+        });
 
     if (openRes.canceled || openRes.filePaths.length === 0) {
       return { cancelled: true };

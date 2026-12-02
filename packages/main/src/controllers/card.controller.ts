@@ -1,5 +1,9 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import { cardCopyInputSchema, cardPinInputSchema } from '@app/shared/schemas/card';
+import {
+  cardCopyInputSchema,
+  cardOpenInHomeInputSchema,
+  cardPinInputSchema,
+} from '@app/shared/schemas/card';
 import { clipboard } from 'electron';
 import { getCardWindowModule } from '../modules/window/card-window.module';
 import { handleTraced } from '../telemetry/ipc-tracer';
@@ -20,8 +24,12 @@ export function registerCardControllers(): void {
     return { success: true };
   });
 
-  handleTraced(IPC_CHANNELS.CARD_OPEN_IN_HOME, (rawInput) => {
-    getCardWindowModule().openInHome(rawInput);
-    return { success: true };
-  });
+  handleTraced(
+    IPC_CHANNELS.CARD_OPEN_IN_HOME,
+    { schema: cardOpenInHomeInputSchema.optional() },
+    (rawInput) => {
+      getCardWindowModule().openInHome(rawInput);
+      return { success: true };
+    },
+  );
 }

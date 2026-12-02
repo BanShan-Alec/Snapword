@@ -3,6 +3,7 @@
 import '@sentry/electron/preload';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { ExportBackupInput, ImportBackupInput } from '@app/shared/schemas/backup';
+import type { CardOpenInHomeInput } from '@app/shared/schemas/card';
 import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
 import type { AppConfig, TestConnectionInput, UpdateConfigInput } from '@app/shared/schemas/config';
 import type { LogInput, PerformActionInput } from '@app/shared/schemas/diagnostics';
@@ -142,7 +143,7 @@ export const apiBridge: ElectronApi = {
       invokeTraced(IPC_CHANNELS.CARD_COPY_TEXT, { text }, options),
     openInHome: (data, options) => invokeTraced(IPC_CHANNELS.CARD_OPEN_IN_HOME, data, options),
     onAction: createStickyChannel<CardActionPayload>(IPC_CHANNELS.CARD_EVENT_ACTION),
-    onOpenInHome: createEventChannel<unknown>(IPC_CHANNELS.CARD_EVENT_OPEN_IN_HOME),
+    onOpenInHome: createEventChannel<CardOpenInHomeInput>(IPC_CHANNELS.CARD_EVENT_OPEN_IN_HOME),
   },
   vocabulary: {
     save: (input: SaveWordInput, options?: IpcCallOptions) =>
