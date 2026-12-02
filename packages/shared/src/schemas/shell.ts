@@ -5,3 +5,7 @@ export const showItemInFolderInputSchema = z.object({
 });
 
 export type ShowItemInFolderInput = z.infer<typeof showItemInFolderInputSchema>;
+
+export const openExternalInputSchema = z.string().min(1, 'URL must be a non-empty string');
+
+export type OpenExternalInput = z.infer<typeof openExternalInputSchema>;

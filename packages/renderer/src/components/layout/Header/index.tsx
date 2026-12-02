@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { memo, useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import logoCompact from '@/assets/logo-compact.svg?url';
+import { subscribeIpc } from '@/lib/ipc';
 
 // 可抽离的逻辑处理函数/组件
 function resolveActiveNav(location: string): NavKey {
@@ -42,7 +43,7 @@ const _Header = (props: HeaderProps) => {
       })
       .catch(() => {});
 
-    const unbind = window.api?.vocabulary?.onChanged((payload) => {
+    const unbind = subscribeIpc('vocabulary.onChanged', (payload) => {
       if (!mounted) return;
       if (
         payload &&

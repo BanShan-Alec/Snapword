@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
-import { callIpc } from '../../src/lib/ipc';
+import { callIpc, subscribeIpc } from '../../src/lib/ipc';
 
 let consoleInfo: MockInstance<typeof console.info>;
 
@@ -156,6 +156,73 @@ describe('callIpc success logging options', () => {
 
     await expect(callIpc('counter.reset')).rejects.toThrow(
       '[callIpc] Unknown IPC API method for path: "counter.reset"',
+    );
+  });
+
+  it('omits options slot when all option values are undefined and forwards any defined option key', async () => {
+    const windowState = window as Window & { api: any };
+    const service = vi.fn(async () => ({ success: true as const, data: { count: 1 } }));
+    windowState.api = { counter: { reset: service } };
+
+    await callIpc('counter.reset', undefined, { recordSuccess: undefined });
+    expect(service).toHaveBeenLastCalledWith(undefined);
+
+    await callIpc('counter.reset', undefined, {
+      recordSuccess: undefined,
+      futureFlag: true,
+    } as Record<string, unknown>);
+    expect(service).toHaveBeenLastCalledWith(undefined, {
+      recordSuccess: undefined,
+      futureFlag: true,
+    });
+  });
+});
+
+describe('subscribeIpc event seam', () => {
+  it('subscribes through window.api dot path and returns its unsubscribe function', () => {
+    const windowState = window as Window & { api: any };
+    const unsub = vi.fn();
+    let capturedCb: ((config: { theme: string }) => void) | undefined;
+    windowState.api = {
+      config: {
+        onChanged: vi.fn((cb: (config: { theme: string }) => void) => {
+          capturedCb = cb;
+          return unsub;
+        }),
+      },
+    };
+
+    const listener = vi.fn();
+    const dispose = subscribeIpc('config.onChanged', listener);
+    capturedCb?.({ theme: 'dark' });
+
+    expect(listener).toHaveBeenCalledWith({ theme: 'dark' });
+    dispose();
+    expect(unsub).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns and returns a safe no-op unsubscribe when window.api is absent (non-Electron preview)', () => {
+    const windowState = window as Window & { api?: any };
+    windowState.api = undefined;
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const dispose = subscribeIpc('config.onChanged', vi.fn());
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[subscribeIpc] window.api not available, subscription for "config.onChanged" will be a no-op',
+    );
+    expect(() => dispose()).not.toThrow();
+    warnSpy.mockRestore();
+  });
+
+  it('throws when path format is invalid or subscriber is missing on window.api', () => {
+    const windowState = window as Window & { api: any };
+    windowState.api = { config: {} };
+
+    expect(() => subscribeIpc('badPath' as any, vi.fn())).toThrow(
+      '[subscribeIpc] Invalid IPC event path format: "badPath". Expected "domain.method"',
+    );
+    expect(() => subscribeIpc('config.onChanged', vi.fn())).toThrow(
+      '[subscribeIpc] Unknown IPC event subscriber for path: "config.onChanged"',
     );
   });
 });

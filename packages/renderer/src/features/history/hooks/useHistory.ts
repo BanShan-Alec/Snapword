@@ -1,6 +1,7 @@
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { App } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { subscribeIpc } from '@/lib/ipc';
 
 export function useHistory() {
   const { message } = App.useApp();
@@ -45,13 +46,13 @@ export function useHistory() {
 
   // 监听历史记录跨窗口/主进程实时广播 (RM-04)
   useEffect(() => {
-    const unbind = window.api?.history?.onChanged((newItems) => {
+    const unbind = subscribeIpc('history.onChanged', (newItems) => {
       if (Array.isArray(newItems)) {
         setItems(newItems);
       }
     });
     return () => {
-      unbind?.();
+      unbind();
     };
   }, []);
 

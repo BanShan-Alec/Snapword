@@ -144,6 +144,10 @@ msgstr "Save hotkey"
 msgid "保存角色失败: {detail}"
 msgstr "Failed to save persona: {detail}"
 
+#: src/features/updater/status-mapping.ts
+msgid "保持最新"
+msgstr "Stay up to date"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "保留原文"
 msgstr "Kept source text"
@@ -368,6 +372,15 @@ msgstr "Sentence"
 msgid "句子翻译"
 msgstr "Sentence Translation"
 
+#. placeholder {0}: changelog.truncatedCount
+#: src/features/updater/components/ChangelogCard/index.tsx
+msgid "另有 {0} 项未在此显示。"
+msgstr "{0} more not shown here."
+
+#: src/features/updater/components/ChangelogCard/index.tsx
+msgid "另有 {hiddenCount} 项文档与重构变更"
+msgstr "Show {hiddenCount} more docs and refactor changes"
+
 #: src/features/card/components/CardHeader/index.tsx
 msgid "只防止点击外部关闭；切换应用仍会关闭，新划词会替换内容"
 msgstr "Keeps card open on outside click; switching apps still closes it"
@@ -396,6 +409,10 @@ msgstr "Show logo inside the dot"
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "圆点反色模式"
 msgstr "Inverted dot style"
+
+#: src/features/updater/components/ChangelogCard/index.tsx
+msgid "在 GitHub 查看完整日志"
+msgstr "View full changelog on GitHub"
 
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "在两阶段单词查词中根据上下文与角色挑选最贴切的词典义项"
@@ -631,10 +648,6 @@ msgstr "Source repository"
 msgid "当前安装的应用已包含全部最新功能。"
 msgstr "The installed app already includes all the latest features."
 
-#: src/features/updater/status-mapping.ts
-msgid "当前安装的是版本 v{currentVersion}。立即检查，或让应用在启动时自动检查。"
-msgstr "Version v{currentVersion} is installed. Check now, or let the app check when it opens."
-
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "当前平台不支持开机自启"
 msgstr "Auto launch is not supported on this platform"
@@ -809,6 +822,10 @@ msgstr "Update service is not configured."
 msgid "更新过程中出现未知错误，请稍后重试。"
 msgstr "Something went wrong during the update. Try again."
 
+#: src/features/updater/status-mapping.ts
+msgid "有新版本时，这里会显示更新内容。"
+msgstr "New releases show up here, ready to download."
+
 #: src/features/card/components/CardSourceText/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "朗读"
@@ -903,6 +920,10 @@ msgstr "Checking for updates…"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "正在结合语境分析…"
 msgstr "Analyzing context…"
+
+#: src/features/updater/components/ChangelogCard/index.tsx
+msgid "正在获取更新日志…"
+msgstr "Fetching changelog…"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "正在读取偏好设置..."
@@ -1067,10 +1088,6 @@ msgstr "Offline Dict"
 msgid "离线词典 · 语境理解暂不可用"
 msgstr "Offline Dict · Context analysis unavailable"
 
-#: src/features/updater/status-mapping.ts
-msgid "立即检查，或让应用在启动时自动检查。"
-msgstr "Check now, or let the app check when it opens."
-
 #: src/components/layout/HintBar/index.tsx
 msgid "立即翻译"
 msgstr "Translate now"
@@ -1194,10 +1211,6 @@ msgstr "Persona deleted"
 #: src/features/settings/hooks/useBackup.ts
 msgid "解析备份文件失败: {detail}"
 msgstr "Failed to inspect backup file: {detail}"
-
-#: src/features/updater/status-mapping.ts
-msgid "让 {appName} 保持最新"
-msgstr "Keep {appName} up to date"
 
 #: src/components/layout/CommandPalette/index.tsx
 #: src/components/layout/Header/index.tsx
@@ -1343,6 +1356,10 @@ msgstr "Select a record on the left to view details"
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "选择性包含 API Key 与 Base URL（使用迁移口令 AES-256-GCM 加密，绝不明文落盘）"
 msgstr "Optionally include API Keys & Base URLs (encrypted with passphrase via AES-256-GCM; never stored in plaintext)"
+
+#: src/features/updater/components/StatusSection/index.tsx
+msgid "通常几秒内完成"
+msgstr "Usually takes a few seconds"
 
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "采样温度 (Temperature)"

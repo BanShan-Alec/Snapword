@@ -1,10 +1,49 @@
-import { isTracedIpcPayload } from '@app/main/telemetry/ipc-tracer';
-import { getTracer } from '@app/main/telemetry/tracer';
+import { ErrorCode } from '@app/shared/constants/error-codes';
+import { logInputSchema } from '@app/shared/schemas/diagnostics';
 import type { SpanContext, SpanRecord, TracedIpcPayload } from '@app/shared/types/telemetry';
-import { describe, expect, it } from 'vitest';
+import type { IpcMainInvokeEvent } from 'electron';
+import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { AppError } from '../../src/errors/AppError';
+import {
+  type HandleTracedDeps,
+  handleTraced,
+  isTracedIpcPayload,
+} from '../../src/telemetry/ipc-tracer';
+import { Tracer } from '../../src/telemetry/tracer';
 
-describe('IPC Tracer Contract', () => {
-  it('correctly detects TracedIpcPayload', () => {
+type RegisteredListener = (event: IpcMainInvokeEvent, rawInput: unknown) => Promise<unknown>;
+
+function createTestHarness() {
+  const handlers = new Map<string, RegisteredListener>();
+  const tracer = new Tracer();
+  const logger = {
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  };
+  const deps: HandleTracedDeps = {
+    register: (channel, listener) => {
+      handlers.set(channel, listener);
+    },
+    resolveWindow: () => ({ windowId: 7, windowName: 'home' }),
+    tracer,
+    logger,
+  };
+  const fakeEvent = { sender: { id: 7 } } as unknown as IpcMainInvokeEvent;
+
+  const invoke = (channel: string, rawInput?: unknown) => {
+    const listener = handlers.get(channel);
+    if (!listener) throw new Error(`No handler registered for ${channel}`);
+    return listener(fakeEvent, rawInput);
+  };
+
+  return { deps, tracer, logger, invoke };
+}
+
+describe('IPC Dispatch Seam (handleTraced)', () => {
+  it('detects TracedIpcPayload envelopes', () => {
     const validPayload: TracedIpcPayload<{ num: number }> = {
       __trace_carrier: {
         traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
@@ -19,55 +58,164 @@ describe('IPC Tracer Contract', () => {
     expect(isTracedIpcPayload(undefined)).toBe(false);
   });
 
-  it('derives the parent context from the carrier and falls back when it is missing', async () => {
-    const tracer = getTracer();
+  it('unwraps TracedIpcPayload, propagates W3C parent context, validates schema, and wraps Result with traceId', async () => {
+    const { deps, tracer, invoke } = createTestHarness();
     const parentTraceId = '4bf92f3577b34da6a3ce929d0e0e4736';
     const clientSpanId = '00f067aa0ba902b7';
-    const payload: TracedIpcPayload<string> = {
+    let activeCtx: SpanContext | undefined;
+    let receivedWindow: string | undefined;
+
+    handleTraced(
+      'calc:add',
+      { schema: z.object({ a: z.number(), b: z.number() }), deps },
+      (data, ctx) => {
+        activeCtx = tracer.getActiveContext();
+        receivedWindow = ctx.windowName;
+        return { sum: data.a + data.b };
+      },
+    );
+
+    const payload: TracedIpcPayload<{ a: number; b: number }> = {
       __trace_carrier: { traceparent: `00-${parentTraceId}-${clientSpanId}-01` },
-      data: 'test-data',
+      data: { a: 2, b: 3 },
     };
 
-    const parentContext = tracer.extract(
-      payload.__trace_carrier as Record<string, string | undefined>,
-    );
-    let tracedContext: SpanContext | undefined;
-    await tracer.startActiveSpan('ipc.receive:test', { parentContext }, async () => {
-      tracedContext = tracer.getActiveContext();
+    const res = await invoke('calc:add', payload);
+
+    expect(res).toEqual({
+      success: true,
+      data: { sum: 5 },
+      traceId: parentTraceId,
     });
-
-    // 因果关系验证：主进程内部操作的 parent_id 必须严格等于 IPC 传入的客户端 span_id
-    expect(tracedContext?.traceId).toBe(parentTraceId);
-    expect(tracedContext?.parentSpanId).toBe(clientSpanId);
-
-    let untracedContext: SpanContext | undefined;
-    await tracer.startActiveSpan('ipc.receive:untraced', { parentContext: undefined }, async () => {
-      untracedContext = tracer.getActiveContext();
-    });
-
-    expect(untracedContext?.traceId).toMatch(/^[0-9a-f]{32}$/);
-    expect(untracedContext?.parentSpanId).toBeUndefined();
+    expect(activeCtx?.traceId).toBe(parentTraceId);
+    expect(activeCtx?.parentSpanId).toBe(clientSpanId);
+    expect(receivedWindow).toBe('home');
   });
 
-  it('marks span as ERROR when setStatus("ERROR") is called', async () => {
-    const tracer = getTracer();
-    let capturedRecord: SpanRecord | undefined;
-    const unsubscribe = tracer.onSpanEnd((record) => {
-      if (record.name === 'test.error.span') {
-        capturedRecord = record;
-      }
+  it('rejects schema validation failures with VALIDATION_ERROR, warns in log, and skips handler execution', async () => {
+    const { deps, tracer, logger, invoke } = createTestHarness();
+    const handler = vi.fn();
+    const endedSpans: SpanRecord[] = [];
+    tracer.onSpanEnd((record) => endedSpans.push(record));
+
+    handleTraced(
+      'demo:validate',
+      { schema: z.object({ count: z.number().min(1, 'count must be >= 1') }), deps },
+      handler,
+    );
+
+    const res = await invoke('demo:validate', { count: 0 });
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(res).toMatchObject({
+      success: false,
+      error: 'count must be >= 1',
+      code: ErrorCode.VALIDATION_ERROR,
+    });
+    expect(endedSpans[0]?.status).toBe('ERROR');
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('catches AppError and unexpected Error without leaking rejections, logging by severity', async () => {
+    const { deps, logger, invoke } = createTestHarness();
+
+    handleTraced('demo:app-error', { deps }, () => {
+      throw new AppError('Division by zero', ErrorCode.DIVIDE_BY_ZERO);
+    });
+    handleTraced('demo:crash', { deps }, () => {
+      throw new Error('Unexpected disk failure');
     });
 
-    try {
-      await tracer.startActiveSpan('test.error.span', undefined, async (span) => {
-        span.setStatus('ERROR');
-        return { success: false };
-      });
-    } finally {
-      // 断言失败也必须注销，避免污染同进程内后续用例
-      unsubscribe();
-    }
+    const appErrRes = await invoke('demo:app-error');
+    expect(appErrRes).toMatchObject({
+      success: false,
+      error: 'Division by zero',
+      code: ErrorCode.DIVIDE_BY_ZERO,
+    });
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.error).not.toHaveBeenCalled();
 
-    expect(capturedRecord?.status).toBe('ERROR');
+    const crashRes = await invoke('demo:crash');
+    expect(crashRes).toMatchObject({
+      success: false,
+      error: 'Unexpected disk failure',
+      code: ErrorCode.INTERNAL_ERROR,
+    });
+    expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports trace: false exemption while still unwrapping TracedIpcPayload and validating schema (DIAGNOSTICS_LOG fix)', async () => {
+    const { deps, tracer, logger, invoke } = createTestHarness();
+    const endedSpans: SpanRecord[] = [];
+    tracer.onSpanEnd((record) => endedSpans.push(record));
+    const received: unknown[] = [];
+
+    handleTraced('diagnostics:log', { schema: logInputSchema, trace: false, deps }, (data, ctx) => {
+      received.push({ data, windowName: ctx.windowName });
+      return { success: true };
+    });
+
+    // 1. Traced envelope via window.api.diagnostics.log
+    const wrappedRes = await invoke('diagnostics:log', {
+      __trace_carrier: {
+        traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+      },
+      data: { level: 'info', message: 'hello via api' },
+    });
+    // 2. Raw payload via window.logger.info
+    const rawRes = await invoke('diagnostics:log', {
+      level: 'warn',
+      message: 'hello via logger',
+    });
+
+    expect(wrappedRes).toEqual({ success: true, data: { success: true } });
+    expect(rawRes).toEqual({ success: true, data: { success: true } });
+    expect(received).toHaveLength(2);
+    expect(endedSpans).toHaveLength(0);
+    expect(logger.debug).not.toHaveBeenCalled();
+  });
+
+  it('skips debug logging and span recording when callOptions.recordSuccess is false', async () => {
+    const { deps, tracer, logger, invoke } = createTestHarness();
+    const endedSpans: SpanRecord[] = [];
+    tracer.onSpanEnd((record) => endedSpans.push(record));
+
+    handleTraced('system:poll', { deps }, () => ({ ok: true }));
+
+    const res = await invoke('system:poll', {
+      __trace_carrier: {
+        traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+      },
+      callOptions: { recordSuccess: false },
+      data: undefined,
+    });
+
+    expect(res).toMatchObject({ success: true, data: { ok: true } });
+    expect(logger.debug).not.toHaveBeenCalled();
+    expect(endedSpans).toHaveLength(0);
+  });
+
+  it('catches errors thrown during window resolution or tracing setup without leaking rejections', async () => {
+    const { deps, invoke } = createTestHarness();
+    handleTraced(
+      'demo:broken-window',
+      {
+        deps: {
+          ...deps,
+          resolveWindow: () => {
+            throw new Error('WebContents destroyed');
+          },
+        },
+      },
+      () => ({ ok: true }),
+    );
+
+    const res = await invoke('demo:broken-window');
+    expect(res).toEqual({
+      success: false,
+      error: 'WebContents destroyed',
+      code: ErrorCode.INTERNAL_ERROR,
+    });
   });
 });

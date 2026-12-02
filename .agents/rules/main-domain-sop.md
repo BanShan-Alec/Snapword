@@ -25,35 +25,18 @@ export class NotesService {
 export const notesService = new NotesService();
 ```
 
-## Step 2: 编写 Controller (`controllers/<domain>.controller.ts` - 校验 + handleTraced + 结果包装)
+## Step 2: 编写 Controller (`controllers/<domain>.controller.ts` - 声明式 Schema + handleTraced 委托)
 
 ```typescript
-import { ErrorCode } from '@app/shared/constants/error-codes';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { createNoteInputSchema } from '@app/shared/schemas/notes';
-import type { NoteItem } from '@app/shared/types/notes';
-import type { Result } from '@app/shared/types/result';
-import { handleTraced } from '../telemetry/ipc-tracer';
 import { notesService } from '../services/notes.service';
-import { catchToResult, failResult, successResult } from './utils';
+import { handleTraced } from '../telemetry/ipc-tracer';
 
 export function registerNotesControllers(): void {
-  handleTraced(
-    IPC_CHANNELS.NOTES_CREATE,
-    async (_event, rawInput: unknown): Promise<Result<NoteItem>> => {
-      // 1. Zod 严格校验入参（第二形参 rawInput 为 preload 解包后的纯净载荷）
-      const parseResult = createNoteInputSchema.safeParse(rawInput ?? {});
-      if (!parseResult.success) {
-        return failResult(parseResult.error.issues[0].message, ErrorCode.VALIDATION_ERROR);
-      }
-      // 2. 业务调用与统一 Result 包装
-      try {
-        const result = await notesService.create(parseResult.data);
-        return successResult(result);
-      } catch (err) {
-        return catchToResult(err);
-      }
-    },
+  // handleTraced 统一负责 TracedIpcPayload 解包、Zod 校验、span 追踪与 Result<T> 异常兜底
+  handleTraced(IPC_CHANNELS.NOTES_CREATE, { schema: createNoteInputSchema }, (data) =>
+    notesService.create(data),
   );
 }
 ```

@@ -2,7 +2,6 @@ import crypto from 'node:crypto';
 import { ErrorCode } from '@app/shared/constants/error-codes';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { abortTranslationInputSchema, translationInputSchema } from '@app/shared/schemas/translate';
-import type { Result } from '@app/shared/types/result';
 import type {
   TranslationChunkEvent,
   TranslationDecidedEvent,
@@ -17,7 +16,6 @@ import { translationHistoryService } from '../services/history.service';
 import { personasService } from '../services/personas.service';
 import { translationService } from '../services/translation.service';
 import { handleTraced } from '../telemetry/ipc-tracer';
-import { failResult, successResult } from './utils';
 
 // 维护进行中的请求与 AbortController，便于中途取消
 interface ActiveRequestRecord {
@@ -45,13 +43,8 @@ export function abortAllTranslations(): void {
 export function registerTranslationControllers(): void {
   handleTraced(
     IPC_CHANNELS.TRANSLATION_TRANSLATE,
-    async (event, rawInput: unknown): Promise<Result<{ requestId: string }>> => {
-      const parseResult = translationInputSchema.safeParse(rawInput ?? {});
-      if (!parseResult.success) {
-        return failResult(parseResult.error.issues[0].message, ErrorCode.VALIDATION_ERROR);
-      }
-
-      const input = parseResult.data;
+    { schema: translationInputSchema },
+    (input, { event }) => {
       const requestId = input.requestId || crypto.randomUUID();
       const abortController = new AbortController();
       activeRequests.set(requestId, {
@@ -161,26 +154,20 @@ export function registerTranslationControllers(): void {
         }
       })();
 
-      return successResult({ requestId });
+      return { requestId };
     },
   );
 
   handleTraced(
     IPC_CHANNELS.TRANSLATION_ABORT,
-    async (_event, rawInput: unknown): Promise<Result<{ success: boolean }>> => {
-      const parseResult = abortTranslationInputSchema.safeParse(rawInput ?? {});
-      if (!parseResult.success) {
-        return failResult(parseResult.error.issues[0].message, ErrorCode.VALIDATION_ERROR);
-      }
-
-      const { requestId } = parseResult.data;
+    { schema: abortTranslationInputSchema },
+    ({ requestId }) => {
       const record = activeRequests.get(requestId);
       if (record) {
         record.controller.abort();
         activeRequests.delete(requestId);
       }
-
-      return successResult({ success: true });
+      return { success: true };
     },
   );
 }

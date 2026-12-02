@@ -18,10 +18,35 @@ export const updaterProgressSchema = z.object({
   total: z.number().default(0),
 });
 
+/**
+ * 更新日志分节：tier 区分「用户关心的变更」与「文档/重构/CI 等工程噪音」，
+ * 后者在渲染层折叠成一行，避免更新窗口被开发日志淹没。
+ */
+export const changelogSectionSchema = z.object({
+  title: z.string(),
+  tier: z.enum(['primary', 'secondary']),
+  /** 行内 Markdown（**加粗** / [文本](url)）由渲染层统一解析，契约不拆链接结构 */
+  items: z.array(z.string()),
+});
+
+/**
+ * 归一化后的更新日志：主进程把 CHANGELOG.md 或 GitHub release notes（HTML）
+ * 收敛成同一形状，渲染层只做纯展示，不接触任何原始富文本。
+ */
+export const changelogSchema = z.object({
+  version: z.string(),
+  sections: z.array(changelogSectionSchema),
+  /** 折叠区的条目总数（渲染层「另有 N 项…」直接消费） */
+  hiddenCount: z.number(),
+  /** 超出展示上限被截断的条目数 */
+  truncatedCount: z.number(),
+  fullLogUrl: z.string(),
+});
+
 export const releaseInfoSchema = z.object({
   version: z.string(),
   releaseDate: z.string().optional(),
-  releaseNotes: z.array(z.string()).optional(),
+  changelog: changelogSchema.nullable().optional(),
 });
 
 export const updaterSnapshotSchema = z.object({
@@ -30,7 +55,8 @@ export const updaterSnapshotSchema = z.object({
   /** 当前运行版本：主进程 app.getVersion() 注入；老主进程缺省时渲染端不展示版本行 */
   currentVersion: z.string().optional(),
   releaseDate: z.string().optional(),
-  releaseNotes: z.array(z.string()).optional(),
+  /** null = 正在抓取；undefined = 两源均不可用 */
+  changelog: changelogSchema.nullable().optional(),
   progress: updaterProgressSchema.nullable().optional(),
   error: z.string().nullable().optional(),
   code: z.string().nullable().optional(),
@@ -51,7 +77,7 @@ export const updaterMockActionSchema = z.discriminatedUnion('type', [
     type: z.literal('available'),
     version: z.string().default('2.0.0'),
     releaseDate: z.string().optional(),
-    releaseNotes: z.array(z.string()).optional(),
+    changelog: changelogSchema.nullable().optional(),
   }),
   z.object({
     type: z.literal('progress'),

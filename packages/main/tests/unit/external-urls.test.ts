@@ -1,25 +1,68 @@
-import { ALLOWED_EXTERNAL_URLS } from '@app/shared/constants/security';
-import { describe, expect, it } from 'vitest';
-import { ExternalUrls, isAllowedExternalUrl } from '../../src/modules/security/external-urls';
+﻿import { ErrorCode } from '@app/shared/constants/error-codes';
+import { describe, expect, it, vi } from 'vitest';
+import { AppError } from '../../src/errors/AppError';
+import { isAllowedExternalUrl, openExternalUrl } from '../../src/modules/security/external-urls';
 
 describe('external-urls security policy', () => {
-  it('allows URLs from allowed origins in ALLOWED_EXTERNAL_URLS', () => {
-    // 实例化模块以注入全局白名单
-    new ExternalUrls(new Set(ALLOWED_EXTERNAL_URLS));
-
-    // 已有的 GitHub / Vite / React 白名单
+  it('allows URLs from default ALLOWED_EXTERNAL_URLS without instantiating ExternalUrls', () => {
     expect(isAllowedExternalUrl('https://github.com/BanShan-Alec')).toBe(true);
     expect(isAllowedExternalUrl('https://vite.dev/guide/')).toBe(true);
     expect(isAllowedExternalUrl('https://react.dev/reference/react')).toBe(true);
 
-    // 未在白名单内的域名拦截
     expect(isAllowedExternalUrl('https://example.com')).toBe(false);
     expect(isAllowedExternalUrl('https://malicious-site.org/hack')).toBe(false);
-
-    // 非 http/https 协议一律拦截
     expect(isAllowedExternalUrl('file:///etc/passwd')).toBe(false);
     expect(isAllowedExternalUrl('javascript:alert(1)')).toBe(false);
     expect(isAllowedExternalUrl('data:text/html,test')).toBe(false);
     expect(isAllowedExternalUrl('not-a-valid-url')).toBe(false);
+  });
+
+  it('supports isolated custom allowlist without mutating default policy', () => {
+    const customOrigins = new Set(['https://custom.example']);
+
+    expect(isAllowedExternalUrl('https://custom.example/docs', customOrigins)).toBe(true);
+    expect(isAllowedExternalUrl('https://github.com/BanShan-Alec', customOrigins)).toBe(false);
+    expect(isAllowedExternalUrl('https://custom.example/docs')).toBe(false);
+  });
+
+  it('opens allowed http(s) URLs through the injected opener adapter', async () => {
+    const opener = vi.fn(async () => undefined);
+
+    await openExternalUrl('https://github.com/BanShan-Alec', { openExternal: opener });
+
+    expect(opener).toHaveBeenCalledTimes(1);
+    expect(opener).toHaveBeenCalledWith('https://github.com/BanShan-Alec');
+  });
+
+  it('rejects non-http(s) protocols with INVALID_PROTOCOL before calling opener', async () => {
+    const opener = vi.fn(async () => undefined);
+
+    await expect(openExternalUrl('file:///etc/passwd', { openExternal: opener })).rejects.toSatisfy(
+      (err: unknown) => err instanceof AppError && err.code === ErrorCode.INVALID_PROTOCOL,
+    );
+
+    await expect(
+      openExternalUrl('javascript:alert(1)', { openExternal: opener }),
+    ).rejects.toSatisfy(
+      (err: unknown) => err instanceof AppError && err.code === ErrorCode.INVALID_PROTOCOL,
+    );
+
+    expect(opener).not.toHaveBeenCalled();
+  });
+
+  it('rejects disallowed origins and malformed URLs with INVALID_ARGUMENT', async () => {
+    const opener = vi.fn(async () => undefined);
+
+    await expect(
+      openExternalUrl('https://malicious-site.org/hack', { openExternal: opener }),
+    ).rejects.toSatisfy(
+      (err: unknown) => err instanceof AppError && err.code === ErrorCode.INVALID_ARGUMENT,
+    );
+
+    await expect(openExternalUrl('not-a-valid-url', { openExternal: opener })).rejects.toSatisfy(
+      (err: unknown) => err instanceof AppError && err.code === ErrorCode.INVALID_ARGUMENT,
+    );
+
+    expect(opener).not.toHaveBeenCalled();
   });
 });

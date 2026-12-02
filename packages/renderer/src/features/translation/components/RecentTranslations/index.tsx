@@ -5,6 +5,7 @@ import { useLingui } from '@lingui/react';
 import { memo, useEffect, useState } from 'react';
 import { AppCard } from '@/components/ui/AppCard';
 import { EllipsisText } from '@/components/ui/EllipsisText';
+import { subscribeIpc } from '@/lib/ipc';
 
 // 1. 私有常量
 
@@ -41,7 +42,7 @@ const _RecentTranslations = (props: RecentTranslationsProps) => {
       })
       .catch(() => {});
 
-    const unbind = window.api?.history?.onChanged((newItems) => {
+    const unbind = subscribeIpc('history.onChanged', (newItems) => {
       if (mounted && Array.isArray(newItems)) {
         setRecentItems(newItems.slice(0, 5));
       }
@@ -49,7 +50,7 @@ const _RecentTranslations = (props: RecentTranslationsProps) => {
 
     return () => {
       mounted = false;
-      unbind?.();
+      unbind();
     };
   }, []);
 

@@ -1,6 +1,6 @@
 import type { UpdaterSnapshot } from '@shared/types/updater';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { callIpc } from '@/lib/ipc';
+import { callIpc, subscribeIpc } from '@/lib/ipc';
 import { shouldAutoCheckOnOpen } from '../status-mapping';
 import { openExternal } from '../utils/open-external';
 
@@ -107,18 +107,18 @@ export function useUpdater() {
     void bootstrap();
 
     // 状态流转订阅
-    const unsubState = window.api?.updater?.onStateChanged?.(applyEvent);
+    const unsubState = subscribeIpc('updater.onStateChanged', applyEvent);
 
     // 下载进度流式订阅：进度不是完整快照，仅前迸 revision 并叠加在前一状态上
-    const unsubProgress = window.api?.updater?.onProgressChanged?.((progress) => {
+    const unsubProgress = subscribeIpc('updater.onProgressChanged', (progress) => {
       revisionRef.current += 1;
       // 只有正在下载时才叠加进度：取消/失败后迟到的进度事件不得把状态拨回 downloading
       setSnapshot((prev) => (prev.state === 'downloading' ? { ...prev, progress } : prev));
     });
 
     return () => {
-      unsubState?.();
-      unsubProgress?.();
+      unsubState();
+      unsubProgress();
     };
   }, []);
 

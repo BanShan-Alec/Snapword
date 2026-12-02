@@ -14,6 +14,7 @@ import type {
 } from '@app/shared/types/translate';
 import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { subscribeIpc } from '@/lib/ipc';
 
 export function useCardTranslation() {
   const [action, setAction] = useState<'idle' | 'notice' | 'translate'>('idle');
@@ -224,19 +225,18 @@ export function useCardTranslation() {
 
   // 监听生词本变更广播，实时同步收藏状态
   useEffect(() => {
-    const unbind = window.api?.vocabulary?.onChanged(() => {
+    const unbind = subscribeIpc('vocabulary.onChanged', () => {
       if (wordResult?.word) {
         checkFavorite(wordResult.word);
       }
     });
     return () => {
-      unbind?.();
+      unbind();
     };
   }, [wordResult?.word, checkFavorite]);
 
   // 挂载主进程 Card 事件与 Translation 流式事件
   useEffect(() => {
-    const cardApi = window.api?.card;
     const translationApi = window.api?.translation;
 
     const handleAction = (payload: CardActionPayload) => {
@@ -269,9 +269,9 @@ export function useCardTranslation() {
       }
     };
 
-    const unbindCardAction = cardApi?.onAction(handleAction);
+    const unbindCardAction = subscribeIpc('card.onAction', handleAction);
 
-    const unbindChunk = translationApi?.onChunk((event: TranslationChunkEvent) => {
+    const unbindChunk = subscribeIpc('translation.onChunk', (event: TranslationChunkEvent) => {
       if (event.requestId === activeRequestIdRef.current) {
         clearSlowTimer();
         setIsSlow(false);
@@ -279,44 +279,50 @@ export function useCardTranslation() {
       }
     });
 
-    const unbindLocalReady = translationApi?.onLocalReady?.((event: TranslationLocalReadyEvent) => {
-      if (event.requestId === activeRequestIdRef.current) {
-        clearSlowTimer();
-        hasLocalWordResultRef.current = true;
-        setIsSlow(false);
-        setLookupPhase('local_ready');
-        setWordResult({
-          word: event.entry.word,
-          phonetic_us: event.entry.phoneticUs,
-          phonetic_uk: event.entry.phoneticUk ?? null,
-          context_sense: null,
-          context_snippet: event.contextSnippet ?? null,
-          senses: event.entry.senses.map((s) => ({ pos: s.pos, def: s.def })),
-          matched_index: null,
-          source: 'local_dict',
-        });
-        checkFavorite(event.entry.word);
-      }
-    });
+    const unbindLocalReady = subscribeIpc(
+      'translation.onLocalReady',
+      (event: TranslationLocalReadyEvent) => {
+        if (event.requestId === activeRequestIdRef.current) {
+          clearSlowTimer();
+          hasLocalWordResultRef.current = true;
+          setIsSlow(false);
+          setLookupPhase('local_ready');
+          setWordResult({
+            word: event.entry.word,
+            phonetic_us: event.entry.phoneticUs,
+            phonetic_uk: event.entry.phoneticUk ?? null,
+            context_sense: null,
+            context_snippet: event.contextSnippet ?? null,
+            senses: event.entry.senses.map((s) => ({ pos: s.pos, def: s.def })),
+            matched_index: null,
+            source: 'local_dict',
+          });
+          checkFavorite(event.entry.word);
+        }
+      },
+    );
 
-    const unbindDecided = translationApi?.onDecided?.((event: TranslationDecidedEvent) => {
-      if (event.requestId === activeRequestIdRef.current) {
-        setLookupPhase('decided');
-        setWordResult((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            context_sense: event.contextSense,
-            matched_index: event.matchedIndex,
-            offline_context: event.offline ? true : undefined,
-            judge_confidence: event.confidence,
-            context_snippet: event.contextSnippet ?? prev.context_snippet,
-          };
-        });
-      }
-    });
+    const unbindDecided = subscribeIpc(
+      'translation.onDecided',
+      (event: TranslationDecidedEvent) => {
+        if (event.requestId === activeRequestIdRef.current) {
+          setLookupPhase('decided');
+          setWordResult((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              context_sense: event.contextSense,
+              matched_index: event.matchedIndex,
+              offline_context: event.offline ? true : undefined,
+              judge_confidence: event.confidence,
+              context_snippet: event.contextSnippet ?? prev.context_snippet,
+            };
+          });
+        }
+      },
+    );
 
-    const unbindFinish = translationApi?.onFinish((event: TranslationFinishEvent) => {
+    const unbindFinish = subscribeIpc('translation.onFinish', (event: TranslationFinishEvent) => {
       if (event.requestId === activeRequestIdRef.current) {
         clearSlowTimer();
         setIsLoading(false);
@@ -333,7 +339,7 @@ export function useCardTranslation() {
       }
     });
 
-    const unbindError = translationApi?.onError((event: TranslationErrorEvent) => {
+    const unbindError = subscribeIpc('translation.onError', (event: TranslationErrorEvent) => {
       if (event.requestId === activeRequestIdRef.current) {
         clearSlowTimer();
         setIsLoading(false);
@@ -351,12 +357,12 @@ export function useCardTranslation() {
 
     return () => {
       clearSlowTimer();
-      unbindCardAction?.();
-      unbindChunk?.();
-      unbindLocalReady?.();
-      unbindDecided?.();
-      unbindFinish?.();
-      unbindError?.();
+      unbindCardAction();
+      unbindChunk();
+      unbindLocalReady();
+      unbindDecided();
+      unbindFinish();
+      unbindError();
       if (activeRequestIdRef.current) {
         translationApi?.abort({ requestId: activeRequestIdRef.current });
       }

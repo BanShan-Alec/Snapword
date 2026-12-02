@@ -8,7 +8,7 @@ import { useEffect } from 'react';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { usePlatform } from '@/hooks/usePlatform';
 import { useTheme } from '@/hooks/useTheme';
-import { callIpc } from '@/lib/ipc';
+import { callIpc, subscribeIpc } from '@/lib/ipc';
 import { dynamicActivate, getAntdLocale, i18n } from '@/locales/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 import { getAntdThemeConfig } from '@/styles/antd-theme';
@@ -42,13 +42,13 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
       })
       .catch(() => {});
 
-    const unsubscribe = window.api?.config?.onChanged?.((config) => {
+    const unsubscribe = subscribeIpc('config.onChanged', (config) => {
       if (config.theme) setThemeMode(config.theme);
       if (config.language) setLanguage(config.language);
     });
 
     return () => {
-      unsubscribe?.();
+      unsubscribe();
     };
   }, [setThemeMode, setLanguage]);
 

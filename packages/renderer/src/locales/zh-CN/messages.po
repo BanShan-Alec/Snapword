@@ -144,6 +144,10 @@ msgstr "保存热键"
 msgid "保存角色失败: {detail}"
 msgstr "保存角色失败: {detail}"
 
+#: src/features/updater/status-mapping.ts
+msgid "保持最新"
+msgstr "保持最新"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "保留原文"
 msgstr "保留原文"
@@ -368,6 +372,15 @@ msgstr "句子"
 msgid "句子翻译"
 msgstr "句子翻译"
 
+#. placeholder {0}: changelog.truncatedCount
+#: src/features/updater/components/ChangelogCard/index.tsx
+msgid "另有 {0} 项未在此显示。"
+msgstr "另有 {0} 项未在此显示。"
+
+#: src/features/updater/components/ChangelogCard/index.tsx
+msgid "另有 {hiddenCount} 项文档与重构变更"
+msgstr "另有 {hiddenCount} 项文档与重构变更"
+
 #: src/features/card/components/CardHeader/index.tsx
 msgid "只防止点击外部关闭；切换应用仍会关闭，新划词会替换内容"
 msgstr "只防止点击外部关闭；切换应用仍会关闭，新划词会替换内容"
@@ -396,6 +409,10 @@ msgstr "圆点内显示 Logo"
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "圆点反色模式"
 msgstr "圆点反色模式"
+
+#: src/features/updater/components/ChangelogCard/index.tsx
+msgid "在 GitHub 查看完整日志"
+msgstr "在 GitHub 查看完整日志"
 
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "在两阶段单词查词中根据上下文与角色挑选最贴切的词典义项"
@@ -631,10 +648,6 @@ msgstr "开源仓库"
 msgid "当前安装的应用已包含全部最新功能。"
 msgstr "当前安装的应用已包含全部最新功能。"
 
-#: src/features/updater/status-mapping.ts
-msgid "当前安装的是版本 v{currentVersion}。立即检查，或让应用在启动时自动检查。"
-msgstr "当前安装的是版本 v{currentVersion}。立即检查，或让应用在启动时自动检查。"
-
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "当前平台不支持开机自启"
 msgstr "当前平台不支持开机自启"
@@ -809,6 +822,10 @@ msgstr "更新服务未配置。"
 msgid "更新过程中出现未知错误，请稍后重试。"
 msgstr "更新过程中出现未知错误，请稍后重试。"
 
+#: src/features/updater/status-mapping.ts
+msgid "有新版本时，这里会显示更新内容。"
+msgstr "有新版本时，这里会显示更新内容。"
+
 #: src/features/card/components/CardSourceText/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "朗读"
@@ -903,6 +920,10 @@ msgstr "正在检查更新…"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "正在结合语境分析…"
 msgstr "正在结合语境分析…"
+
+#: src/features/updater/components/ChangelogCard/index.tsx
+msgid "正在获取更新日志…"
+msgstr "正在获取更新日志…"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "正在读取偏好设置..."
@@ -1067,10 +1088,6 @@ msgstr "离线词典"
 msgid "离线词典 · 语境理解暂不可用"
 msgstr "离线词典 · 语境理解暂不可用"
 
-#: src/features/updater/status-mapping.ts
-msgid "立即检查，或让应用在启动时自动检查。"
-msgstr "立即检查，或让应用在启动时自动检查。"
-
 #: src/components/layout/HintBar/index.tsx
 msgid "立即翻译"
 msgstr "立即翻译"
@@ -1194,10 +1211,6 @@ msgstr "角色已删除"
 #: src/features/settings/hooks/useBackup.ts
 msgid "解析备份文件失败: {detail}"
 msgstr "解析备份文件失败: {detail}"
-
-#: src/features/updater/status-mapping.ts
-msgid "让 {appName} 保持最新"
-msgstr "让 {appName} 保持最新"
 
 #: src/components/layout/CommandPalette/index.tsx
 #: src/components/layout/Header/index.tsx
@@ -1343,6 +1356,10 @@ msgstr "选择左侧记录查看详情"
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "选择性包含 API Key 与 Base URL（使用迁移口令 AES-256-GCM 加密，绝不明文落盘）"
 msgstr "选择性包含 API Key 与 Base URL（使用迁移口令 AES-256-GCM 加密，绝不明文落盘）"
+
+#: src/features/updater/components/StatusSection/index.tsx
+msgid "通常几秒内完成"
+msgstr "通常几秒内完成"
 
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "采样温度 (Temperature)"

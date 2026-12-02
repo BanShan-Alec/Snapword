@@ -13,7 +13,7 @@ import type {
   SavePersonaInput,
   SetDefaultPersonaInput,
 } from '@app/shared/schemas/personas';
-import type { ShowItemInFolderInput } from '@app/shared/schemas/shell';
+import type { OpenExternalInput, ShowItemInFolderInput } from '@app/shared/schemas/shell';
 import type { AbortTranslationInput, TranslationInput } from '@app/shared/schemas/translate';
 import type {
   DeleteWordInput,
@@ -34,9 +34,9 @@ import type {
 } from '@app/shared/types/translate';
 import type { UpdaterProgress, UpdaterSnapshot } from '@app/shared/types/updater';
 import { APP_ENV_ARG_PREFIX, unpackRuntimeEnv } from '@app/shared/utils/env-packer';
-import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import { contextBridge, webUtils } from 'electron';
 import { loggerBridge } from './logger';
-import { createStickyChannel } from './sticky';
+import { createEventChannel, createStickyChannel } from './push-channels';
 import { invokeTraced } from './telemetry/ipc-tracer';
 
 // 运行时环境基座同步挂载：在页面执行任何脚本前从 argv 快速解包并深度冻结暴露
@@ -51,15 +51,6 @@ if (metaArg) {
 }
 contextBridge.exposeInMainWorld('__APP_ENV__', Object.freeze(runtimeEnv ?? {}));
 
-// 粘性事件缓存：捕获主进程可能先于卡片 React 挂载到达的 action，新注册监听即刻回放
-let latestCardAction: CardActionPayload | null = null;
-ipcRenderer.on(
-  IPC_CHANNELS.CARD_EVENT_ACTION,
-  (_event: Electron.IpcRendererEvent, data: CardActionPayload) => {
-    latestCardAction = data;
-  },
-);
-
 export const apiBridge: ElectronApi = {
   system: {
     ping: (_payload, options) => invokeTraced(IPC_CHANNELS.SYSTEM_PING, undefined, options),
@@ -70,13 +61,7 @@ export const apiBridge: ElectronApi = {
     getPlatform: () => process.platform,
   },
   window: {
-    onCloseRequested: (cb: () => void) => {
-      const listener = () => cb();
-      ipcRenderer.on(IPC_CHANNELS.WINDOW_CLOSE_REQUESTED, listener);
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.WINDOW_CLOSE_REQUESTED, listener);
-      };
-    },
+    onCloseRequested: createEventChannel(IPC_CHANNELS.WINDOW_CLOSE_REQUESTED),
     closeReady: (_payload, options) =>
       invokeTraced(IPC_CHANNELS.WINDOW_CLOSE_READY, undefined, options),
     closeRespond: (choice: CloseBehaviorChoice, options) =>
@@ -89,13 +74,7 @@ export const apiBridge: ElectronApi = {
     reset: (_payload, options) => invokeTraced(IPC_CHANNELS.CONFIG_RESET, undefined, options),
     testConnection: (input: TestConnectionInput, options) =>
       invokeTraced(IPC_CHANNELS.CONFIG_TEST_CONNECTION, input, options),
-    onChanged: (cb: (config: AppConfig) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, config: AppConfig) => cb(config);
-      ipcRenderer.on(IPC_CHANNELS.CONFIG_EVENT_CHANGED, listener);
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.CONFIG_EVENT_CHANGED, listener);
-      };
-    },
+    onChanged: createStickyChannel<AppConfig>(IPC_CHANNELS.CONFIG_EVENT_CHANGED),
   },
   personas: {
     list: (_payload, options) => invokeTraced(IPC_CHANNELS.PERSONAS_LIST, undefined, options),
@@ -105,13 +84,7 @@ export const apiBridge: ElectronApi = {
       invokeTraced(IPC_CHANNELS.PERSONAS_DELETE, input, options),
     setDefault: (input: SetDefaultPersonaInput, options) =>
       invokeTraced(IPC_CHANNELS.PERSONAS_SET_DEFAULT, input, options),
-    onChanged: (cb: (personas: PersonaDto[]) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, list: PersonaDto[]) => cb(list);
-      ipcRenderer.on(IPC_CHANNELS.PERSONAS_EVENT_CHANGED, listener);
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.PERSONAS_EVENT_CHANGED, listener);
-      };
-    },
+    onChanged: createEventChannel<PersonaDto[]>(IPC_CHANNELS.PERSONAS_EVENT_CHANGED),
   },
   backup: {
     export: (input: ExportBackupInput, options) =>
@@ -131,7 +104,7 @@ export const apiBridge: ElectronApi = {
   shell: {
     showItemInFolder: (input: ShowItemInFolderInput, options) =>
       invokeTraced(IPC_CHANNELS.SHELL_SHOW_ITEM_IN_FOLDER, input, options),
-    openExternal: (url: string, options) =>
+    openExternal: (url: OpenExternalInput, options) =>
       invokeTraced(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, url, options),
   },
   updater: {
@@ -147,57 +120,20 @@ export const apiBridge: ElectronApi = {
     closeWindow: (_payload, options) =>
       invokeTraced(IPC_CHANNELS.UPDATER_CLOSE_WINDOW, undefined, options),
     onStateChanged: createStickyChannel<UpdaterSnapshot>(IPC_CHANNELS.UPDATER_EVENT_STATE),
-    onProgressChanged: (cb: (p: UpdaterProgress) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, p: UpdaterProgress) => cb(p);
-      ipcRenderer.on(IPC_CHANNELS.UPDATER_EVENT_PROGRESS, listener);
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.UPDATER_EVENT_PROGRESS, listener);
-      };
-    },
+    onProgressChanged: createEventChannel<UpdaterProgress>(IPC_CHANNELS.UPDATER_EVENT_PROGRESS),
   },
   translation: {
     translate: (input: TranslationInput, options) =>
       invokeTraced(IPC_CHANNELS.TRANSLATION_TRANSLATE, input, options),
     abort: (input: AbortTranslationInput, options) =>
       invokeTraced(IPC_CHANNELS.TRANSLATION_ABORT, input, options),
-    onChunk: (cb: (event: TranslationChunkEvent) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, data: TranslationChunkEvent) => cb(data);
-      ipcRenderer.on(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, listener);
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, listener);
-      };
-    },
-    onLocalReady: (cb: (event: TranslationLocalReadyEvent) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, data: TranslationLocalReadyEvent) =>
-        cb(data);
-      ipcRenderer.on(IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY, listener);
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY, listener);
-      };
-    },
-    onDecided: (cb: (event: TranslationDecidedEvent) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, data: TranslationDecidedEvent) =>
-        cb(data);
-      ipcRenderer.on(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED, listener);
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED, listener);
-      };
-    },
-    onFinish: (cb: (event: TranslationFinishEvent) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, data: TranslationFinishEvent) =>
-        cb(data);
-      ipcRenderer.on(IPC_CHANNELS.TRANSLATION_EVENT_FINISH, listener);
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.TRANSLATION_EVENT_FINISH, listener);
-      };
-    },
-    onError: (cb: (event: TranslationErrorEvent) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, data: TranslationErrorEvent) => cb(data);
-      ipcRenderer.on(IPC_CHANNELS.TRANSLATION_EVENT_ERROR, listener);
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.TRANSLATION_EVENT_ERROR, listener);
-      };
-    },
+    onChunk: createEventChannel<TranslationChunkEvent>(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK),
+    onLocalReady: createEventChannel<TranslationLocalReadyEvent>(
+      IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY,
+    ),
+    onDecided: createEventChannel<TranslationDecidedEvent>(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED),
+    onFinish: createEventChannel<TranslationFinishEvent>(IPC_CHANNELS.TRANSLATION_EVENT_FINISH),
+    onError: createEventChannel<TranslationErrorEvent>(IPC_CHANNELS.TRANSLATION_EVENT_ERROR),
   },
   card: {
     hide: (_payload, options) => invokeTraced(IPC_CHANNELS.CARD_HIDE, undefined, options),
@@ -205,28 +141,8 @@ export const apiBridge: ElectronApi = {
     copyText: (text: string, options) =>
       invokeTraced(IPC_CHANNELS.CARD_COPY_TEXT, { text }, options),
     openInHome: (data, options) => invokeTraced(IPC_CHANNELS.CARD_OPEN_IN_HOME, data, options),
-    onAction: (cb: (payload: CardActionPayload) => void) => {
-      // 粘性回放：微任务推入执行，确保调用方同步注册完成
-      if (latestCardAction) {
-        const cached = latestCardAction;
-        queueMicrotask(() => cb(cached));
-      }
-      const listener = (_event: Electron.IpcRendererEvent, data: CardActionPayload) => {
-        latestCardAction = data;
-        cb(data);
-      };
-      ipcRenderer.on(IPC_CHANNELS.CARD_EVENT_ACTION, listener);
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.CARD_EVENT_ACTION, listener);
-      };
-    },
-    onOpenInHome: (cb: (payload: unknown) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, data: unknown) => cb(data);
-      ipcRenderer.on(IPC_CHANNELS.CARD_OPEN_IN_HOME, listener);
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.CARD_OPEN_IN_HOME, listener);
-      };
-    },
+    onAction: createStickyChannel<CardActionPayload>(IPC_CHANNELS.CARD_EVENT_ACTION),
+    onOpenInHome: createEventChannel<unknown>(IPC_CHANNELS.CARD_EVENT_OPEN_IN_HOME),
   },
   vocabulary: {
     save: (input: SaveWordInput, options?: IpcCallOptions) =>
@@ -245,13 +161,7 @@ export const apiBridge: ElectronApi = {
       invokeTraced(IPC_CHANNELS.VOCABULARY_CLEAR, undefined, options),
     exportCsv: (_payload?: void, options?: IpcCallOptions) =>
       invokeTraced(IPC_CHANNELS.VOCABULARY_EXPORT_CSV, undefined, options),
-    onChanged: (cb: (payload?: unknown) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, payload?: unknown) => cb(payload);
-      ipcRenderer.on(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED, listener);
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED, listener);
-      };
-    },
+    onChanged: createEventChannel<unknown>(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED),
   },
   history: {
     get: (_payload?: void, options?: IpcCallOptions) =>
@@ -260,18 +170,10 @@ export const apiBridge: ElectronApi = {
       invokeTraced(IPC_CHANNELS.HISTORY_DELETE, input, options),
     clear: (_payload?: void, options?: IpcCallOptions) =>
       invokeTraced(IPC_CHANNELS.HISTORY_CLEAR, undefined, options),
-    onChanged: (cb: (items: TranslationHistoryItem[]) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, items: TranslationHistoryItem[]) =>
-        cb(items);
-      ipcRenderer.on(IPC_CHANNELS.HISTORY_EVENT_CHANGED, listener);
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.HISTORY_EVENT_CHANGED, listener);
-      };
-    },
+    onChanged: createEventChannel<TranslationHistoryItem[]>(IPC_CHANNELS.HISTORY_EVENT_CHANGED),
   },
   // 遵循 specs-electron-fullstack / renderer/ipc-consumption.md 安全规范
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
-  invokeTraced,
 };
 
 contextBridge.exposeInMainWorld('api', apiBridge);

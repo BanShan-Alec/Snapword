@@ -15,6 +15,7 @@ import type {
 import { t } from '@lingui/core/macro';
 import { App } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import { callIpc, subscribeIpc } from '@/lib/ipc';
 
 export type TranslationMode = 'auto' | 'word' | 'sentence';
 
@@ -60,50 +61,53 @@ export function useTranslation() {
 
   // 挂载主进程流式 IPC 事件监听
   useEffect(() => {
-    const translationApi = window.api?.translation;
-    if (!translationApi) return;
-
-    const unbindChunk = translationApi.onChunk((event: TranslationChunkEvent) => {
+    const unbindChunk = subscribeIpc('translation.onChunk', (event: TranslationChunkEvent) => {
       if (event.requestId === activeRequestIdRef.current) {
         setStreamingText((prev) => prev + event.chunk);
       }
     });
 
-    const unbindLocalReady = translationApi.onLocalReady?.((event: TranslationLocalReadyEvent) => {
-      if (event.requestId === activeRequestIdRef.current) {
-        hasLocalWordResultRef.current = true;
-        setLookupPhase('local_ready');
-        setWordResult({
-          word: event.entry.word,
-          phonetic_us: event.entry.phoneticUs,
-          phonetic_uk: event.entry.phoneticUk ?? null,
-          context_sense: null,
-          context_snippet: event.contextSnippet ?? null,
-          senses: event.entry.senses.map((s) => ({ pos: s.pos, def: s.def })),
-          matched_index: null,
-          source: 'local_dict',
-        });
-      }
-    });
+    const unbindLocalReady = subscribeIpc(
+      'translation.onLocalReady',
+      (event: TranslationLocalReadyEvent) => {
+        if (event.requestId === activeRequestIdRef.current) {
+          hasLocalWordResultRef.current = true;
+          setLookupPhase('local_ready');
+          setWordResult({
+            word: event.entry.word,
+            phonetic_us: event.entry.phoneticUs,
+            phonetic_uk: event.entry.phoneticUk ?? null,
+            context_sense: null,
+            context_snippet: event.contextSnippet ?? null,
+            senses: event.entry.senses.map((s) => ({ pos: s.pos, def: s.def })),
+            matched_index: null,
+            source: 'local_dict',
+          });
+        }
+      },
+    );
 
-    const unbindDecided = translationApi.onDecided?.((event: TranslationDecidedEvent) => {
-      if (event.requestId === activeRequestIdRef.current) {
-        setLookupPhase('decided');
-        setWordResult((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            context_sense: event.contextSense,
-            matched_index: event.matchedIndex,
-            offline_context: event.offline ? true : undefined,
-            judge_confidence: event.confidence,
-            context_snippet: event.contextSnippet ?? prev.context_snippet,
-          };
-        });
-      }
-    });
+    const unbindDecided = subscribeIpc(
+      'translation.onDecided',
+      (event: TranslationDecidedEvent) => {
+        if (event.requestId === activeRequestIdRef.current) {
+          setLookupPhase('decided');
+          setWordResult((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              context_sense: event.contextSense,
+              matched_index: event.matchedIndex,
+              offline_context: event.offline ? true : undefined,
+              judge_confidence: event.confidence,
+              context_snippet: event.contextSnippet ?? prev.context_snippet,
+            };
+          });
+        }
+      },
+    );
 
-    const unbindFinish = translationApi.onFinish((event: TranslationFinishEvent) => {
+    const unbindFinish = subscribeIpc('translation.onFinish', (event: TranslationFinishEvent) => {
       if (event.requestId === activeRequestIdRef.current) {
         setIsLoading(false);
         activeRequestIdRef.current = null;
@@ -117,7 +121,7 @@ export function useTranslation() {
       }
     });
 
-    const unbindError = translationApi.onError((event: TranslationErrorEvent) => {
+    const unbindError = subscribeIpc('translation.onError', (event: TranslationErrorEvent) => {
       if (event.requestId === activeRequestIdRef.current) {
         setIsLoading(false);
         activeRequestIdRef.current = null;
@@ -133,22 +137,21 @@ export function useTranslation() {
 
     return () => {
       unbindChunk();
-      unbindLocalReady?.();
-      unbindDecided?.();
+      unbindLocalReady();
+      unbindDecided();
       unbindFinish();
       unbindError();
       if (activeRequestIdRef.current) {
-        translationApi.abort({ requestId: activeRequestIdRef.current });
+        void callIpc('translation.abort', [{ requestId: activeRequestIdRef.current }]).catch(
+          () => {},
+        );
       }
     };
   }, [message]);
 
   // 联动监听来自卡片的「在主窗口打开」(RC-18 / IA-25)
   useEffect(() => {
-    const cardApi = window.api?.card;
-    if (!cardApi?.onOpenInHome) return;
-
-    const unbindOpenInHome = cardApi.onOpenInHome((payload: unknown) => {
+    const unbindOpenInHome = subscribeIpc('card.onOpenInHome', (payload: unknown) => {
       if (!payload || typeof payload !== 'object') return;
       const data = payload as {
         text?: string;

@@ -1,5 +1,10 @@
 import { APP_ENV } from '@app/shared/constants/env';
-import type { ElectronApi } from '@app/shared/types/api';
+import type {
+  ElectronApi,
+  EventChannelSubscriber,
+  StickyEventSubscriber,
+  Unsubscribe,
+} from '@app/shared/types/api';
 import type { Result } from '@app/shared/types/result';
 import type { IpcCallOptions } from '@app/shared/types/telemetry';
 
@@ -18,15 +23,17 @@ export type IpcApiPath = {
 }[keyof ElectronApi & string];
 
 /**
- * 根据点分路径获取对应的原始服务函数类型
+ * 根据点分路径获取 ElectronApi 中对应的成员类型（请求方法或事件订阅器）
  */
-export type IpcApiService<P extends IpcApiPath> = P extends `${infer Domain}.${infer Method}`
+type ElectronApiMember<P extends string> = P extends `${infer Domain}.${infer Method}`
   ? Domain extends keyof ElectronApi
     ? Method extends keyof ElectronApi[Domain]
       ? ElectronApi[Domain][Method]
       : never
     : never
   : never;
+
+export type IpcApiService<P extends IpcApiPath> = ElectronApiMember<P>;
 
 /**
  * 从函数入参中剥离末尾可选的 IpcCallOptions，提取纯业务入参
@@ -45,6 +52,23 @@ export type IpcApiParams<P extends IpcApiPath> =
 
 export type IpcApiData<P extends IpcApiPath> =
   IpcApiService<P> extends (...args: never[]) => Promise<Result<infer TData>> ? TData : never;
+
+/**
+ * 提取 ElectronApi 中所有粘性/事件推送通道的两级点分路径
+ */
+export type IpcEventPath = {
+  [K in keyof ElectronApi & string]: {
+    [M in keyof ElectronApi[K] & string]: ElectronApi[K][M] extends
+      | StickyEventSubscriber<unknown>
+      | EventChannelSubscriber<unknown>
+      | EventChannelSubscriber<void>
+      ? `${K}.${M}`
+      : never;
+  }[keyof ElectronApi[K] & string];
+}[keyof ElectronApi & string];
+
+export type IpcEventCallback<P extends IpcEventPath> =
+  ElectronApiMember<P> extends (cb: infer Cb) => Unsubscribe ? Cb : never;
 
 /**
  * IPC 失败语义化错误：保留主进程 Result 契约中的 code，调用方可按错误码分支（如 DIVIDE_BY_ZERO），
@@ -110,6 +134,31 @@ function logIpc(
   }
 }
 
+function parseDotPath(path: string, caller: string, kind: string): [keyof ElectronApi, string] {
+  const parts = path.split('.');
+  if (parts.length !== 2) {
+    throw new Error(
+      `[${caller}] Invalid IPC ${kind} path format: "${path}". Expected "domain.method"`,
+    );
+  }
+  return parts as [keyof ElectronApi, string];
+}
+
+function resolveWindowApiMember<T extends (...args: never[]) => unknown>(
+  domain: keyof ElectronApi,
+  method: string,
+  path: string,
+  caller: string,
+  label: string,
+): { domainApi: Record<string, T>; fn: T } {
+  const domainApi = window.api?.[domain] as unknown as Record<string, T> | undefined;
+  const fn = domainApi?.[method];
+  if (typeof fn !== 'function') {
+    throw new Error(`[${caller}] Unknown ${label} for path: "${path}"`);
+  }
+  return { domainApi: domainApi as Record<string, T>, fn };
+}
+
 /**
  * 统一的 IPC 调用原语：根据点分路径动态寻址 window.api + Result 解构 + 计时 + 日志。
  * 成功返回解构后的 data，失败抛 IpcError（保留 code 与 traceId）。
@@ -124,25 +173,20 @@ export async function callIpc<P extends IpcApiPath>(
   args?: IpcApiParams<P>,
   options: IpcCallOptions = {},
 ): Promise<IpcApiData<P>> {
-  const parts = path.split('.');
-  if (parts.length !== 2) {
-    throw new Error(`[callIpc] Invalid IPC API path format: "${path}". Expected "domain.method"`);
-  }
-  const [domain, method] = parts as [keyof ElectronApi, string];
-  const domainApi = window.api?.[domain] as
-    | Record<string, (...args: unknown[]) => unknown>
-    | undefined;
-  const service = domainApi?.[method];
-
-  if (typeof service !== 'function') {
-    throw new Error(`[callIpc] Unknown IPC API method for path: "${path}"`);
-  }
+  const [domain, method] = parseDotPath(path, 'callIpc', 'API');
+  const { domainApi, fn: service } = resolveWindowApiMember<(...args: unknown[]) => unknown>(
+    domain,
+    method,
+    path,
+    'callIpc',
+    'IPC API method',
+  );
 
   const startedAt = performance.now();
   let traceId: string | undefined;
   try {
     const payload = args && args.length > 0 ? args[0] : undefined;
-    const hasOptions = options.recordSuccess !== undefined;
+    const hasOptions = Object.values(options).some((value) => value !== undefined);
     const res = (await (hasOptions
       ? service.call(domainApi, payload, options)
       : service.call(domainApi, payload))) as Result<IpcApiData<P>>;
@@ -157,4 +201,26 @@ export async function callIpc<P extends IpcApiPath>(
     logIpc(path, false, performance.now() - startedAt, error, effectiveTraceId);
     throw error;
   }
+}
+
+/**
+ * 统一的 IPC 推送事件订阅原语：根据点分路径寻址 window.api 的粘性/事件通道，返回取消函数。
+ * 业务与壳层代码禁止直接手写 `window.api.*.on*`，统一经由本函数收口。
+ */
+export function subscribeIpc<P extends IpcEventPath>(
+  path: P,
+  listener: IpcEventCallback<P>,
+): Unsubscribe {
+  const [domain, method] = parseDotPath(path, 'subscribeIpc', 'event');
+  if (!window.api) {
+    console.warn(
+      `[subscribeIpc] window.api not available, subscription for "${path}" will be a no-op`,
+    );
+    return () => {};
+  }
+  const { domainApi, fn: subscriber } = resolveWindowApiMember<
+    (cb: IpcEventCallback<P>) => Unsubscribe
+  >(domain, method, path, 'subscribeIpc', 'IPC event subscriber');
+
+  return subscriber.call(domainApi, listener);
 }

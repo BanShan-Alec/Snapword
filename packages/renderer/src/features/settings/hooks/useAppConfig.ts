@@ -9,6 +9,7 @@ import type { AutoLaunchStatus } from '@shared/types/system';
 import { App } from 'antd';
 import { useEffect } from 'react';
 import { useIpc } from '@/hooks/useIpc';
+import { subscribeIpc } from '@/lib/ipc';
 import { useAppStore } from '@/stores/useAppStore';
 
 // 私有常量
@@ -62,13 +63,13 @@ export function useAppConfig(): UseAppConfigResult {
 
   // 监听主进程广播（如导入备份或切换默认角色后即时刷新配置）
   useEffect(() => {
-    const unbind = window.api?.config?.onChanged?.((updated) => {
+    const unbind = subscribeIpc('config.onChanged', (updated) => {
       setThemeMode(updated.theme);
       setLanguage(updated.language);
       fetchConfigRun();
     });
     return () => {
-      unbind?.();
+      unbind();
     };
   }, [fetchConfigRun, setThemeMode, setLanguage]);
 

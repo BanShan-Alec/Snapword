@@ -192,7 +192,7 @@ export class HomeWindowModule implements AppModule {
           this.closeRequestPending = true;
           getLogManager().scoped(this).info('First close intercepted; asking renderer');
         }
-        sendToWindow(WINDOW_IDS.HOME, IPC_CHANNELS.WINDOW_CLOSE_REQUESTED, null);
+        sendToWindow(WINDOW_IDS.HOME, IPC_CHANNELS.WINDOW_CLOSE_REQUESTED);
         return;
       }
 
@@ -232,7 +232,7 @@ export class HomeWindowModule implements AppModule {
 
   markRendererReady(): void {
     if (this.closeRequestPending) {
-      sendToWindow(WINDOW_IDS.HOME, IPC_CHANNELS.WINDOW_CLOSE_REQUESTED, null);
+      sendToWindow(WINDOW_IDS.HOME, IPC_CHANNELS.WINDOW_CLOSE_REQUESTED);
     }
   }
 

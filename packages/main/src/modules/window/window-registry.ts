@@ -48,10 +48,14 @@ export function getWindowName(win: BrowserWindow): WindowId | undefined {
   return reverseRegistry.get(win);
 }
 
-export function sendToWindow(id: WindowId, channel: string, payload: unknown): boolean {
+export function sendToWindow(id: WindowId, channel: string, payload?: unknown): boolean {
   const win = getWindow(id);
   if (win && !win.isDestroyed()) {
-    win.webContents.send(channel, payload);
+    if (payload === undefined) {
+      win.webContents.send(channel);
+    } else {
+      win.webContents.send(channel, payload);
+    }
     return true;
   }
   return false;

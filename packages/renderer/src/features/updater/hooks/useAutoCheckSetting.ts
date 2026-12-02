@@ -1,6 +1,7 @@
 import type { AppConfig } from '@shared/schemas/config';
 import { useEffect, useState } from 'react';
 import { useIpc } from '@/hooks/useIpc';
+import { subscribeIpc } from '@/lib/ipc';
 
 // 私有常量
 
@@ -37,11 +38,11 @@ export function useAutoCheckSetting(): UseAutoCheckSettingResult {
   // ⑥ 组件 Effect：初次拉取 + 订阅配置变更（外部来源修改时同步开关）
   useEffect(() => {
     fetchConfig();
-    const unsub = window.api?.config?.onChanged?.((config) => {
+    const unsub = subscribeIpc('config.onChanged', (config) => {
       setChecked(config.autoCheckUpdate);
     });
     return () => {
-      unsub?.();
+      unsub();
     };
   }, [fetchConfig]);
 
