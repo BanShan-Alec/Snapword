@@ -1,4 +1,5 @@
 import { ErrorCode } from '@app/shared/constants/error-codes';
+import { cardOpenInHomeInputSchema } from '@app/shared/schemas/card';
 import { logInputSchema } from '@app/shared/schemas/diagnostics';
 import type { SpanContext, SpanRecord, TracedIpcPayload } from '@app/shared/types/telemetry';
 import type { IpcMainInvokeEvent } from 'electron';
@@ -216,6 +217,50 @@ describe('IPC Dispatch Seam (handleTraced)', () => {
       success: false,
       error: 'WebContents destroyed',
       code: ErrorCode.INTERNAL_ERROR,
+    });
+  });
+
+  it('CARD_OPEN_IN_HOME 契约：畸形快照被拒（VALIDATION_ERROR），合法快照透传 handler', async () => {
+    const { deps, invoke } = createTestHarness();
+    const handler = vi.fn(() => ({ success: true }));
+
+    handleTraced(
+      'card:open-in-home',
+      {
+        schema: cardOpenInHomeInputSchema.optional(),
+        deps,
+      },
+      handler,
+    );
+
+    // 合法：无载荷（仅开窗不携带快照）
+    await invoke('card:open-in-home', undefined);
+    expect(handler).toHaveBeenCalledWith(undefined, expect.anything());
+
+    // 合法：完整卡片快照
+    const validSnapshot = {
+      text: 'hello',
+      mode: 'word' as const,
+      wordResult: {
+        word: 'hello',
+        phonetic_us: 'həˈləʊ',
+        phonetic_uk: null,
+        context_sense: null,
+        context_snippet: null,
+        senses: [{ pos: 'int.', def: '你好' }],
+      },
+      aborted: false,
+    };
+    await invoke('card:open-in-home', validSnapshot);
+    expect(handler).toHaveBeenLastCalledWith(validSnapshot, expect.anything());
+
+    // 畸形：未知字段（strict）与错误类型均拒，handler 不执行
+    handler.mockClear();
+    const res = await invoke('card:open-in-home', { text: 123, extra: 'x' });
+    expect(handler).not.toHaveBeenCalled();
+    expect(res).toMatchObject({
+      success: false,
+      code: ErrorCode.VALIDATION_ERROR,
     });
   });
 });

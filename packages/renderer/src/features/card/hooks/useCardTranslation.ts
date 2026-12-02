@@ -167,8 +167,8 @@ export function useCardTranslation() {
         text,
         context,
         mode,
-        wordResult,
-        sentenceResult,
+        wordResult: wordResult ?? undefined,
+        sentenceResult: sentenceResult ?? undefined,
         aborted: wasLoading,
       });
     } catch {

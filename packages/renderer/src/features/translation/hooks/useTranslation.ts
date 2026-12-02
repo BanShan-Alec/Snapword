@@ -151,16 +151,9 @@ export function useTranslation() {
 
   // 联动监听来自卡片的「在主窗口打开」(RC-18 / IA-25)
   useEffect(() => {
-    const unbindOpenInHome = subscribeIpc('card.onOpenInHome', (payload: unknown) => {
-      if (!payload || typeof payload !== 'object') return;
-      const data = payload as {
-        text?: string;
-        context?: string;
-        mode?: 'word' | 'sentence';
-        wordResult?: WordTranslationResult;
-        sentenceResult?: SentenceTranslationResult;
-        aborted?: boolean;
-      };
+    const unbindOpenInHome = subscribeIpc('card.onOpenInHome', (payload) => {
+      if (!payload) return;
+      const data = payload;
 
       if (typeof data.text === 'string') {
         setText(data.text);

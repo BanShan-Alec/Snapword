@@ -5,6 +5,7 @@ import type {
   ForegroundChangedMessage,
   SelectionPayload,
 } from '@app/shared/schemas/capture';
+import type { CardOpenInHomeInput } from '@app/shared/schemas/card';
 import type { CardActionPayload } from '@app/shared/types/card';
 import { BrowserWindow, globalShortcut, screen } from 'electron';
 import type { AppInitConfig } from '../../AppInitConfig';
@@ -338,7 +339,7 @@ export class CardWindowModule implements AppModule {
   /**
    * 在主窗口打开当前内容并隐藏卡片 (RC-18 / IA-25)
    */
-  openInHome(data?: unknown): void {
+  openInHome(data?: CardOpenInHomeInput): void {
     const action = this.stateMachine.onOpenInHome();
     this.hideCard(action.shouldAbortRequest);
     const homeModule = getHomeWindowModule();
