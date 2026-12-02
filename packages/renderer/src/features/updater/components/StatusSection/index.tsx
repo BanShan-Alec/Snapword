@@ -2,13 +2,14 @@ import { DownloadOutlined, RedoOutlined, ReloadOutlined } from '@ant-design/icon
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { UpdaterSnapshot } from '@shared/types/updater';
-import { Alert, Button } from 'antd';
+import { Alert, Button, Spin } from 'antd';
 import type React from 'react';
 import { memo } from 'react';
 import {
   getStatusDescription,
   getStatusHeader,
   getUpdaterActions,
+  showsCompactStatus,
   type UpdaterAction,
   type UpdaterActionHandlers,
   type UpdaterActionIcon,
@@ -43,24 +44,37 @@ function renderReadOnly(action: UpdaterAction, key: string): React.ReactNode {
 }
 
 /** 单个动作按钮：loading/disabled/aria-label/mono/icon 均由状态映射层给出
- * 尺寸对齐 Motrix 的小号动作按钮（h-7 px-2 text-xs）：状态行与按钮必须能同排放下
+ * 行式排布用小号（h-7 px-2 text-xs，对齐 Motrix）：状态行与按钮必须能同排放下；
+ * 空态排布用 middle（h-8）：按钮独立成行后，小号按钮会在放大的结论文案下显得缩颈
  */
-function renderAction(action: UpdaterAction, key: string): React.ReactNode {
+function renderAction(action: UpdaterAction, key: string, compact = false): React.ReactNode {
   if (action.readOnly) {
     return renderReadOnly(action, key);
+  }
+
+  // 空态里按钮独占一行，标题已经把话说完了：检查中的禁用按钮只是把“正在检查”重复第三遍。
+  // 进度感只留一个 spinner，把“像按钮但不是按钮”的东西从版面上拿掉。
+  if (compact && action.loading) {
+    return <Spin key={key} size="small" />;
   }
 
   return (
     <Button
       key={key}
-      size="small"
+      size={compact ? 'middle' : 'small'}
       type={action.variant === 'primary' ? 'primary' : 'default'}
       icon={action.icon ? ACTION_ICONS[action.icon] : undefined}
       loading={action.loading}
       disabled={action.disabled}
       aria-busy={action.loading}
       onClick={action.onClick}
-      className={action.mono ? 'h-7 px-2 text-xs font-mono tabular-nums' : 'h-7 px-2 text-xs'}
+      className={
+        compact
+          ? undefined
+          : action.mono
+            ? 'h-7 px-2 text-xs font-mono tabular-nums'
+            : 'h-7 px-2 text-xs'
+      }
     >
       {action.label}
     </Button>
@@ -80,32 +94,69 @@ const _StatusSection = (props: StatusSectionProps) => {
   // ④ 数据转换 / 派生
   const { title, subtitle } = getStatusHeader(snapshot);
   const actions = getUpdaterActions(snapshot, handlers);
-  // 语义结论进 Alert 主文案，原始报文降级为描述行（DESIGN §4：错误原文必须可选中复制）
+  // 语义结论进 Alert 主文案，原始报文降级为描述行（DESIGN §5：错误原文必须可选中复制）
   const errorDescription = getStatusDescription(snapshot);
   const rawError = snapshot.error;
+  // 空态：没有进度卡与日志卡时，状态块就是整窗唯一内容（见 showsCompactStatus）
+  const compact = showsCompactStatus(snapshot);
 
   // ⑤ 逻辑处理函数
 
   // ⑥ 组件 Effect
 
   // ⑦ 组件渲染
-  return (
-    <section aria-live="polite" className="shrink-0">
-      <p className="text-xs font-medium text-foreground-secondary m-0">{t`应用更新`}</p>
+  const sectionLabel = (
+    <p className="text-xs font-medium text-foreground-secondary m-0">{t`应用更新`}</p>
+  );
 
-      <div className="mt-3 flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h3 className="text-base leading-tight font-semibold tracking-tight text-foreground m-0">
+  return (
+    <section
+      aria-live="polite"
+      // 空态用 my-auto 吸收剩余高度（内容超高时自动外边距归零，不会把顶部裁掉）；
+      // 用 section 自身而不是父级 justify-center：父级在有卡片时仍是自顶向下的流
+      className={compact ? 'my-auto flex flex-col items-center' : 'shrink-0'}
+    >
+      {compact ? (
+        /* 空态居中的 hero，不加卡框：DESIGN §5 的分区手段里，卡片属于「滚动区里的内容块」，
+           而空态是整窗内容，该用间距与居中建立结构。给一句话套边框，只是把空白围起来给人看：
+           框外上下留白与框内 padding 同量级，两套留白互相抵消，反而不如没有框。 */
+        <div className="flex flex-col items-center text-center">
+          {sectionLabel}
+          {/* 没有卡框争层级顶点，结论标题回到 2xl（24px，§2 已登记） */}
+          <h3 className="m-0 mt-3 text-balance text-2xl leading-tight font-semibold tracking-tight text-foreground">
             {title}
           </h3>
-          <p className="mt-1 text-xs text-foreground-secondary m-0">{subtitle}</p>
+          <p className="m-0 mt-2 max-w-sm text-balance text-sm text-foreground-secondary">
+            {subtitle}
+          </p>
+          <div className="mt-6 flex items-center justify-center gap-2">
+            {actions.primary && renderAction(actions.primary, 'primary', true)}
+            {actions.secondary && renderAction(actions.secondary, 'secondary', true)}
+          </div>
+          {/* 检查中只剩一个无字 spinner，补一句预期时长，免得转圈看起来像卡住了 */}
+          {snapshot.state === 'checking' && (
+            <p className="m-0 mt-3 text-xs text-foreground-secondary">{t`通常几秒内完成`}</p>
+          )}
         </div>
+      ) : (
+        <>
+          {sectionLabel}
 
-        <div className="flex shrink-0 items-center gap-2">
-          {actions.primary && renderAction(actions.primary, 'primary')}
-          {actions.secondary && renderAction(actions.secondary, 'secondary')}
-        </div>
-      </div>
+          <div className="mt-3 flex items-start justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <h3 className="m-0 text-base leading-tight font-semibold tracking-tight text-foreground">
+                {title}
+              </h3>
+              <p className="m-0 mt-1 text-xs text-foreground-secondary">{subtitle}</p>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              {actions.primary && renderAction(actions.primary, 'primary')}
+              {actions.secondary && renderAction(actions.secondary, 'secondary')}
+            </div>
+          </div>
+        </>
+      )}
 
       {snapshot.state === 'error' && (
         <Alert

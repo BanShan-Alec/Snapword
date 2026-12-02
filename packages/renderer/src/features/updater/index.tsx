@@ -60,7 +60,7 @@ export const UpdaterFeature: React.FC = () => {
           <ChangelogCard
             version={snapshot.version}
             releaseDate={snapshot.releaseDate}
-            releaseNotes={snapshot.releaseNotes}
+            changelog={snapshot.changelog}
             onOpenExternal={handleOpenExternal}
           />
         )}

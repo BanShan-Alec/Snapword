@@ -5,14 +5,18 @@ import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { APP_FEATURES, buildSentryTags, SENTRY_TAGS } from '@app/shared/constants/telemetry';
 import { WINDOW_IDS } from '@app/shared/constants/windows';
 import type {
+  Changelog,
+  ChangelogSection,
   UpdaterMockAction,
   UpdaterProgress,
   UpdaterSnapshot,
   UpdaterState,
 } from '@app/shared/types/updater';
-import { app, Notification } from 'electron';
+import { app, Notification, net } from 'electron';
 import electronUpdater, { type AppUpdater, CancellationToken } from 'electron-updater';
 import {
+  CHANGELOG_FETCH_TIMEOUT_MS,
+  CHANGELOG_MAX_PRIMARY_ITEMS,
   OTA_ERROR_DEBOUNCE_MS,
   PROGRESS_EMIT_THROTTLE_MS,
   UPDATE_CHECK_TIMEOUT_MS,
@@ -59,6 +63,8 @@ export interface UpdaterServiceDeps {
   hasAppUpdateConfig?: () => boolean;
   /** GitHub 发布源坐标（默认编译期注入的 bundledRepository） */
   repository?: { readonly owner: string; readonly repo: string };
+  /** 抓取目标版本 CHANGELOG.md 原文（默认走 raw.githubusercontent.com） */
+  fetchChangelog?: (version: string) => Promise<string | null>;
 }
 
 /**
@@ -70,41 +76,18 @@ function hasBundledAppUpdateConfig(): boolean {
   return Boolean(resourcesPath) && existsSync(join(resourcesPath, APP_UPDATE_CONFIG_FILE));
 }
 
-/**
- * release notes 在本应用里只按纯文本渲染（ChangelogCard 直接插文本，不走 innerHTML），
- * 这里的目标是去掉标签噪音而非做 HTML 消毒。一次性剥除全部尖括号：
- * 「单次标签正则」会被嵌套标签绕过（`<scr<script>ipt>` 删完仍剩 `<script>`，
- * CodeQL js/incomplete-multi-character-sanitization），而纯文本输出框下
- * 尖括号本来就无需保留。
- */
-function stripHtml(input: string): string {
-  return input.replace(/[<>]/g, '');
-}
+// 更新日志：用户关心的分类（其余归档为 secondary，渲染层折叠）
+const CHANGELOG_PRIMARY_MARKERS = ['🚀', '🩹', '⚠️', '⚡'] as const;
+const CHANGELOG_PRIMARY_KEYWORDS = /新增特性|缺陷修复|行为变更|性能优化/u;
+// GitHub 自动生成 release notes 的样板段："What's Changed" 只是无用标题（保留其条目），
+// Contributors 整段对更新窗口无信息量（直接丢弃）
+const CHANGELOG_TITLELESS_SECTION = /What'?s Changed/iu;
+const CHANGELOG_DROPPED_SECTION = /Contributors/iu;
+// GitHub 自动生成日志的条目就是 PR 标题（conventional commit）：这些前缀对用户无信息量
+const CHANGELOG_ENGINEERING_PREFIX = /^(docs|chore|ci|test|tests|build|style|refactor)(\(|!|:)/i;
 
-function normalizeReleaseNotes(raw: unknown): string[] {
-  if (!raw) return [];
-  const list: string[] = [];
-
-  const addLines = (text: string) => {
-    const lines = text
-      .split(/\r?\n/)
-      .map((l) => stripHtml(l).trim())
-      .filter(Boolean);
-    list.push(...lines);
-  };
-
-  if (Array.isArray(raw)) {
-    for (const item of raw) {
-      if (typeof item === 'string') {
-        addLines(item);
-      } else if (item && typeof item === 'object' && 'note' in item) {
-        addLines(String((item as { note: unknown }).note));
-      }
-    }
-  } else if (typeof raw === 'string') {
-    addLines(raw);
-  }
-  return list;
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export class UpdaterService {
@@ -122,12 +105,19 @@ export class UpdaterService {
     code: null,
   };
 
-  private windowDelegate: { show: () => Promise<unknown>; close?: () => void } | null = null;
+  private windowDelegate: {
+    show: () => Promise<unknown>;
+    close?: () => void;
+  } | null = null;
   private userDismissedWindow = false;
   private readonly customUpdater?: AppUpdater;
   private readonly resolveIsPackaged: () => boolean;
   private readonly detectAppUpdateConfig: () => boolean;
-  private readonly repository: { readonly owner: string; readonly repo: string };
+  private readonly repository: {
+    readonly owner: string;
+    readonly repo: string;
+  };
+  private readonly fetchChangelogText: (version: string) => Promise<string | null>;
 
   private classifyError(err: unknown, fallback: ErrorCodeType): ErrorCodeType {
     if (err instanceof AppError) {
@@ -210,7 +200,310 @@ export class UpdaterService {
     this.resolveIsPackaged = deps.isPackaged ?? (() => isPackaged);
     this.detectAppUpdateConfig = deps.hasAppUpdateConfig ?? hasBundledAppUpdateConfig;
     this.repository = deps.repository ?? bundledRepository;
+    this.fetchChangelogText =
+      deps.fetchChangelog ?? ((version) => this.fetchChangelogFromRepository(version));
     this.initElectronUpdater();
+  }
+
+  /**
+   * 更新日志归一化：CHANGELOG.md（Markdown）与 GitHub release notes（HTML）
+   * 都收敛成同一个 Changelog 结构后再过桥，渲染层不接触任何原始富文本。
+   *
+   * 全部逻辑留在 Service 内部（不拆独立微型文件）：按包规则，测试接缝由
+   * deps.fetchChangelog 注入，由 update-available 事件驱动端到端验证。
+   */
+  private async fetchChangelogFromRepository(version: string): Promise<string | null> {
+    const { owner, repo } = this.repository;
+    if (!owner || !repo) {
+      return null;
+    }
+    const url = `https://raw.githubusercontent.com/${owner}/${repo}/v${encodeURIComponent(version)}/CHANGELOG.md`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), CHANGELOG_FETCH_TIMEOUT_MS);
+    try {
+      const response = await net.fetch(url, { signal: controller.signal });
+      if (!response.ok) {
+        this.logger.warn(`CHANGELOG.md unavailable (${response.status}): ${url}`);
+        return null;
+      }
+      return await response.text();
+    } catch (err) {
+      this.logger.warn('Failed to fetch CHANGELOG.md, falling back to release notes:', err);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * 后台补发：update-available 已先带着 changelog: null 弹窗，抓取完成后再推一次状态。
+   * 版本已变（用户又点了检查）则丢弃过期结果，避免串版本。
+   */
+  private async attachChangelog(version: string, releaseNotes: unknown): Promise<void> {
+    try {
+      let changelog: Changelog | undefined;
+      try {
+        const markdown = await this.fetchChangelogText(version);
+        if (markdown) {
+          changelog = this.buildChangelogFromChangelogFile(version, markdown);
+        }
+      } catch (err) {
+        // 抓取失败不影响回落：继续用 release notes 重建
+        this.logger.warn('Unexpected failure while loading CHANGELOG.md:', err);
+      }
+
+      changelog ??= this.buildChangelogFromReleaseNotes(version, releaseNotes);
+
+      if (this.snapshot.version !== version) {
+        this.logger.info(`Discarding stale changelog for version ${version}`);
+        return;
+      }
+      this.snapshot.changelog = changelog;
+      this.emitState();
+    } catch (err) {
+      // 补发链路是 fire-and-forget：异常若逃逸会变成未处理的 Promise rejection
+      this.logger.warn('Failed to attach changelog:', err);
+    }
+  }
+
+  /** 从 CHANGELOG.md 中取出目标版本小节；取不到即视为不可用，回落到 release notes */
+  private buildChangelogFromChangelogFile(
+    version: string,
+    markdown: string,
+  ): Changelog | undefined {
+    const slice = this.extractVersionSection(markdown, version);
+    if (!slice) {
+      this.logger.warn(`CHANGELOG.md has no section for v${version}`);
+      return undefined;
+    }
+    return this.assembleChangelog(version, this.parseChangelogSections(slice));
+  }
+
+  private extractVersionSection(markdown: string, version: string): string | null {
+    const target = new RegExp(`^##\\s+v?${escapeRegExp(version)}\\s*$`, 'i');
+    const lines = markdown.split(/\r?\n/);
+    const start = lines.findIndex((line) => target.test(line.trim()));
+    if (start === -1) {
+      return null;
+    }
+    const body: string[] = [];
+    for (let i = start + 1; i < lines.length; i += 1) {
+      if (/^##\s/.test(lines[i])) {
+        break;
+      }
+      body.push(lines[i]);
+    }
+    return body.join('\n');
+  }
+
+  /** 只认三种语法（标题 / 无序列表 / 行内 Markdown），源文件实测无表格、图片与嵌套列表 */
+  private parseChangelogSections(markdown: string): ChangelogSection[] {
+    const sections: ChangelogSection[] = [];
+    let current: ChangelogSection | null = null;
+
+    for (const rawLine of markdown.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || /^\[compare changes\]/i.test(line)) {
+        continue;
+      }
+      const heading = /^#{2,3}\s+(.*)$/.exec(line);
+      if (heading) {
+        current = { title: heading[1].trim(), tier: 'secondary', items: [] };
+        sections.push(current);
+        continue;
+      }
+      const item = /^[-*]\s+(.*)$/.exec(line);
+      if (!item) {
+        continue;
+      }
+      if (!current) {
+        current = { title: '', tier: 'secondary', items: [] };
+        sections.push(current);
+      }
+      current.items.push(item[1].trim());
+    }
+
+    return sections.filter((section) => section.items.length > 0);
+  }
+
+  /**
+   * 归一化收口：标题去英文后缀、同名小节合并（v1.1.0 有 22 个重复「新增特性」）、
+   * 噪声段丢弃、primary 空集整体提级、条数截断。
+   */
+  private assembleChangelog(
+    version: string,
+    rawSections: ChangelogSection[],
+  ): Changelog | undefined {
+    const buckets = new Map<string, ChangelogSection>();
+    const push = (title: string, tier: ChangelogSection['tier'], items: string[]) => {
+      if (items.length === 0) {
+        return;
+      }
+      const key = `${tier}|${title}`;
+      const existing = buckets.get(key);
+      if (existing) {
+        existing.items.push(...items);
+        return;
+      }
+      buckets.set(key, { title, tier, items: [...items] });
+    };
+
+    for (const raw of rawSections) {
+      if (CHANGELOG_DROPPED_SECTION.test(raw.title)) {
+        continue;
+      }
+      const items = raw.items.filter(
+        (item) => item && !/^\[[^\]]*\]\([^)]*\/CHANGELOG\.md\)$/i.test(item),
+      );
+      if (items.length === 0) {
+        continue;
+      }
+      if (CHANGELOG_TITLELESS_SECTION.test(raw.title)) {
+        // 无标题小节来自 GitHub 自动生成日志：按约定前缀拆档，
+        // 否则 docs/chore/ci 条目会挤占 primary 预算并被当成用户关心的变更
+        push(
+          '',
+          'primary',
+          items.filter((item) => !CHANGELOG_ENGINEERING_PREFIX.test(item)),
+        );
+        push(
+          '',
+          'secondary',
+          items.filter((item) => CHANGELOG_ENGINEERING_PREFIX.test(item)),
+        );
+        continue;
+      }
+      const title = raw.title.replace(/\s*\([^)]*\)\s*$/u, '').trim();
+      const isPrimary =
+        CHANGELOG_PRIMARY_MARKERS.some((marker) => title.startsWith(marker)) ||
+        CHANGELOG_PRIMARY_KEYWORDS.test(title);
+      push(title, isPrimary ? 'primary' : 'secondary', items);
+    }
+
+    let sections = [...buckets.values()];
+    if (sections.length === 0) {
+      return undefined;
+    }
+    // 纯文档/重构版本：不能让日志卡变成「本版本无内容」
+    if (!sections.some((section) => section.tier === 'primary')) {
+      sections = sections.map((section) => ({
+        ...section,
+        tier: 'primary' as const,
+      }));
+    }
+
+    let budget = CHANGELOG_MAX_PRIMARY_ITEMS;
+    let truncatedCount = 0;
+    sections = sections
+      .map((section) => {
+        if (section.tier !== 'primary' || section.items.length <= budget) {
+          budget -= section.tier === 'primary' ? section.items.length : 0;
+          return section;
+        }
+        const kept = section.items.slice(0, budget);
+        truncatedCount += section.items.length - kept.length;
+        budget = 0;
+        return { ...section, items: kept };
+      })
+      .filter((section) => section.items.length > 0);
+
+    const hiddenCount = sections
+      .filter((section) => section.tier === 'secondary')
+      .reduce((total, section) => total + section.items.length, 0);
+
+    return {
+      version,
+      sections,
+      hiddenCount,
+      truncatedCount,
+      fullLogUrl: this.buildFullLogUrl(version),
+    };
+  }
+
+  private buildFullLogUrl(version: string): string {
+    const { owner, repo } = this.repository;
+    if (!owner || !repo) {
+      return '';
+    }
+    return `https://github.com/${owner}/${repo}/blob/v${version}/CHANGELOG.md`;
+  }
+
+  private buildChangelogFromReleaseNotes(version: string, raw: unknown): Changelog | undefined {
+    const html = this.pickReleaseNoteHtml(raw);
+    if (!html) {
+      return undefined;
+    }
+    return this.assembleChangelog(version, this.parseChangelogSections(this.htmlToMarkdown(html)));
+  }
+
+  /** electron-updater 关闭 fullChangelog 后是字符串；数组形态（旧版本或配置回退）也兜住 */
+  private pickReleaseNoteHtml(raw: unknown): string | null {
+    if (typeof raw === 'string') {
+      return raw;
+    }
+    if (Array.isArray(raw)) {
+      const parts = raw
+        .map((item) => {
+          if (typeof item === 'string') return item;
+          if (item && typeof item === 'object' && 'note' in item) {
+            return String((item as { note: unknown }).note);
+          }
+          return '';
+        })
+        .filter(Boolean);
+      return parts.length > 0 ? parts.join('\n') : null;
+    }
+    return null;
+  }
+
+  /**
+   * GitHub release notes 的 HTML → 极简 Markdown：只保留标题/列表/链接三种语义，
+   * 其余标签剥壳留文本、属性全部丢弃、仅 http(s) href 转成 Markdown 链接。
+   */
+  private htmlToMarkdown(html: string): string {
+    let out = html.replace(
+      /<a\b[^>]*?href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi,
+      (_match, href: string, inner: string) => {
+        const text = this.stripHtmlTags(inner).trim();
+        return /^https?:\/\//i.test(href) ? `[${text || href}](${href})` : text;
+      },
+    );
+    // GitHub 自动生成日志的「by @user in #PR」：作者提及对用户无信息量，只留 PR 链接
+    out = out.replace(/\s+by\s+\[[^\]]*\]\([^)]*\)\s+in\s+/gi, ' ');
+    out = out
+      .replace(/<h[1-6]\b[^>]*>/gi, '\n## ')
+      .replace(/<\/h[1-6]>/gi, '\n')
+      .replace(/<li\b[^>]*>/gi, '\n- ')
+      .replace(/<\/(?:li|ul|ol|p|div|blockquote)>/gi, '\n')
+      .replace(/<br\s*\/?>/gi, '\n');
+    // 先解实体再剥标签：反过来会让 &lt;script&gt; 绕过标签正则、以 <script> 形态存活
+    return this.stripHtmlTags(this.decodeHtmlEntities(out));
+  }
+
+  /**
+   * 剥壳后残余的尖括号一律删除。
+   *
+   * 单遍标签正则无法证明输出不含标签构造（嵌套与实体两种绕过方式），而下游只把这段
+   * 文本当纯文本渲染（React 转义），尖括号本身没有保留价值 —— 与 CodeQL
+   * js/incomplete-multi-character-sanitization 的既有修法一致。
+   */
+  private stripHtmlTags(input: string): string {
+    return input.replace(/<\/?[a-z][^>]*>/gi, '').replace(/[<>]/g, '');
+  }
+
+  private decodeHtmlEntities(input: string): string {
+    const entities: Record<string, string> = {
+      '&amp;': '&',
+      '&lt;': '<',
+      '&gt;': '>',
+      '&quot;': '"',
+      '&#39;': "'",
+      '&#x27;': "'",
+      '&nbsp;': ' ',
+    };
+    return input.replace(/&(?:amp|lt|gt|quot|#39|#x27|nbsp);/gi, (match) => {
+      return entities[match.toLowerCase()] ?? entities[match] ?? match;
+    });
   }
 
   /**
@@ -261,7 +554,8 @@ export class UpdaterService {
       updater.logger = this.logger;
       updater.autoDownload = false;
       updater.autoInstallOnAppQuit = false;
-      updater.fullChangelog = true;
+      // 只展示目标版本：跨版本列表由 CHANGELOG.md 归档承担，不进快照
+      updater.fullChangelog = false;
 
       const channel = process.env.EL_DISTRIBUTION_CHANNEL ?? '';
       if (channel) {
@@ -301,17 +595,19 @@ export class UpdaterService {
 
       updater.on('update-available', (info) => {
         this.logger.info('Update available:', info.version);
-        const notes = normalizeReleaseNotes(info.releaseNotes);
+        const version = info.version;
+        // 日志抓取不进弹窗链路：先发 changelog: null 让窗口立即出现，抓到后再补发
         this.snapshot = {
           state: 'available',
-          version: info.version,
+          version,
           releaseDate: typeof info.releaseDate === 'string' ? info.releaseDate : undefined,
-          releaseNotes: notes.length > 0 ? notes : undefined,
+          changelog: null,
           progress: null,
           error: null,
           code: null,
         };
         this.emitState();
+        void this.attachChangelog(version, info.releaseNotes);
         // 用户在 checking 阶段主动关过窗口就不再强行弹回：状态已落库，下次打开窗口即可看到
         if (this.userDismissedWindow) {
           this.logger.info('Update available while updater window dismissed; keeping it hidden');
@@ -429,13 +725,33 @@ export class UpdaterService {
             type: 'available',
             version: '2.0.0',
             releaseDate: new Date().toISOString().split('T')[0],
-            releaseNotes: [
-              '【Dev 模式模拟更新】',
-              '统一多平台应用运行图标与安装包图标',
-              '支持 NSIS 自定义安装目录选择',
-              'OTA 窗口采用无边框纯平贴边现代布局与内嵌按钮',
-              '解耦窗口物理销毁与后台静默下载生命周期',
-            ],
+            changelog: {
+              version: '2.0.0',
+              sections: [
+                {
+                  title: '🚀 新增特性',
+                  tier: 'primary',
+                  items: [
+                    '统一多平台应用运行图标与安装包图标',
+                    '支持 NSIS 自定义安装目录选择',
+                    'OTA 窗口采用无边框纯平贴边现代布局与内嵌按钮',
+                  ],
+                },
+                {
+                  title: '🩹 缺陷修复',
+                  tier: 'primary',
+                  items: ['解耦窗口物理销毁与后台静默下载生命周期'],
+                },
+                {
+                  title: '📖 文档更新',
+                  tier: 'secondary',
+                  items: ['补齐更新窗口链路说明'],
+                },
+              ],
+              hiddenCount: 1,
+              truncatedCount: 0,
+              fullLogUrl: this.buildFullLogUrl('2.0.0'),
+            },
           });
         }
       }, 800) as unknown as NodeJS.Timeout;
@@ -621,7 +937,7 @@ export class UpdaterService {
         }
         this.cancellationToken = null;
       }
-      // 取消后不再回退 available：保留 version/releaseNotes 供 cancelled 态展示与重新下载
+      // 取消后不再回退 available：保留 version/changelog 供 cancelled 态展示与重新下载
       this.snapshot.state = 'cancelled';
       this.snapshot.progress = null;
       this.snapshot.error = null;
@@ -711,11 +1027,21 @@ export class UpdaterService {
         this.emitState();
         break;
       case 'idle':
-        this.snapshot = { state: 'idle', progress: null, error: null, code: null };
+        this.snapshot = {
+          state: 'idle',
+          progress: null,
+          error: null,
+          code: null,
+        };
         this.emitState();
         break;
       case 'checking':
-        this.snapshot = { state: 'checking', progress: null, error: null, code: null };
+        this.snapshot = {
+          state: 'checking',
+          progress: null,
+          error: null,
+          code: null,
+        };
         this.emitState();
         break;
       case 'available':
@@ -723,9 +1049,7 @@ export class UpdaterService {
           state: 'available',
           version: action.version || '2.0.0',
           releaseDate: action.releaseDate,
-          releaseNotes: action.releaseNotes
-            ? normalizeReleaseNotes(action.releaseNotes)
-            : undefined,
+          changelog: action.changelog,
           progress: null,
           error: null,
           code: null,
@@ -759,7 +1083,7 @@ export class UpdaterService {
         break;
       }
       case 'cancelled': {
-        // E2E 取消流驱动：置 state 并保留当前 mock 元数据（version/releaseNotes）
+        // E2E 取消流驱动：置 state 并保留当前 mock 元数据（version/changelog）
         this.snapshot.state = 'cancelled';
         this.snapshot.progress = null;
         this.snapshot.error = null;
@@ -768,7 +1092,12 @@ export class UpdaterService {
         break;
       }
       case 'up-to-date':
-        this.snapshot = { state: 'up-to-date', progress: null, error: null, code: null };
+        this.snapshot = {
+          state: 'up-to-date',
+          progress: null,
+          error: null,
+          code: null,
+        };
         this.emitState();
         break;
       case 'error':
@@ -787,7 +1116,9 @@ export const updaterService = new UpdaterService();
 // 挂载全局对象以便测试或调试
 (globalThis as unknown as { __updaterService?: UpdaterService }).__updaterService = updaterService;
 (
-  globalThis as unknown as { __updaterMock?: { emit: (a: UpdaterMockAction) => void } }
+  globalThis as unknown as {
+    __updaterMock?: { emit: (a: UpdaterMockAction) => void };
+  }
 ).__updaterMock = {
   emit: (action) => updaterService.mockEmit(action),
 };

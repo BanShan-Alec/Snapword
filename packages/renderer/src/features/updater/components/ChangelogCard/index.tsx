@@ -1,13 +1,14 @@
+import type { Changelog, ChangelogSection } from '@app/shared/types/updater';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Tag } from 'antd';
+import { Button, Tag } from 'antd';
 import type React from 'react';
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { AppCard } from '@/components/ui/AppCard';
 
 // 私有常量
 
-// 可抽离的逻辑处理函数/组件
+const SECTION_HEADING_CLASS = 'font-medium text-foreground';
 
 function formatInlineMarkdown(
   text: string,
@@ -61,31 +62,58 @@ function formatInlineMarkdown(
   });
 }
 
+interface ChangelogSectionListProps {
+  section: ChangelogSection;
+  onOpenExternal: (url: string) => void;
+}
+
+/** 单个分类：标题 + 条目列表。主/次分类共用同一排版，靠缩进与色阶区分层级 */
+function ChangelogSectionList(props: ChangelogSectionListProps) {
+  const { section, onOpenExternal } = props;
+  return (
+    <div className="space-y-1">
+      {section.title && (
+        <h4 className={SECTION_HEADING_CLASS}>
+          {formatInlineMarkdown(section.title, onOpenExternal)}
+        </h4>
+      )}
+      <ul className="list-disc space-y-1 pl-4">
+        {section.items.map((item, index) => (
+          <li key={`${section.title}-${index}`} className="leading-relaxed break-words">
+            {formatInlineMarkdown(item, onOpenExternal)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 const _ChangelogCard = (props: ChangelogCardProps) => {
   // ① 变量声明、解构
-  const { version, releaseDate, releaseNotes, onOpenExternal } = props;
+  const { version, releaseDate, changelog, onOpenExternal } = props;
   const { i18n } = useLingui();
 
   // ② 组件状态
+  const [secondaryExpanded, setSecondaryExpanded] = useState(false);
 
   // ③ 网络IO / 异步操作
 
   // ④ 数据转换 / 派生
-
   const formattedDate = releaseDate
     ? new Date(releaseDate).toLocaleDateString(i18n.locale)
     : undefined;
-  const hasNotes = Boolean(releaseNotes && releaseNotes.length > 0);
 
-  const normalizedNotes = (releaseNotes ?? []).map((note, index) => ({
-    id: `${index}-${note}`,
-    text: note,
-  }));
+  const primarySections = (changelog?.sections ?? []).filter((s) => s.tier === 'primary');
+  const secondarySections = (changelog?.sections ?? []).filter((s) => s.tier === 'secondary');
+  const hasContent = primarySections.length > 0 || secondarySections.length > 0;
+  // null 是「正在抓取」，undefined 是「两源都不可用」——两者文案不同
+  const isLoading = changelog === null;
+  const hiddenCount = changelog?.hiddenCount ?? 0;
 
   return (
     <AppCard
       size="small"
-      className="min-h-0 flex-1 bg-background-elevated"
+      className="bg-background-elevated"
       title={
         <div className="flex items-center justify-between py-1">
           <div className="flex items-center gap-2">
@@ -102,22 +130,69 @@ const _ChangelogCard = (props: ChangelogCardProps) => {
         </div>
       }
     >
-      {/* 日志卡吃掉正文剩余高度并在卡内滚动：窗口高度会随工作区收缩，
-          整页滚动会让「某个元素被折线切断」看起来像 bug */}
-      <div className="flex min-h-0 flex-1 flex-col text-xs text-foreground-secondary">
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-          {hasNotes ? (
-            <ul className="list-disc space-y-1 pl-4">
-              {normalizedNotes.map((item) => (
-                <li key={item.id} className="leading-relaxed break-words">
-                  {formatInlineMarkdown(item.text, onOpenExternal)}
-                </li>
+      {/* 卡片跟着内容长，滚动只由外层内容区承担（DESIGN §4：链上恰好一个 overflow-auto）。
+          卡内再开一个滚动区会与页面滚动竞争，且内容会在卡的下沿被横切成半个字 —— 那看起来像 bug */}
+      <div className="flex flex-col gap-3 text-xs text-foreground-secondary">
+        <div>
+          {isLoading ? (
+            <p className="text-foreground-secondary italic">{t`正在获取更新日志…`}</p>
+          ) : hasContent ? (
+            <div className="space-y-3">
+              {primarySections.map((section) => (
+                <ChangelogSectionList
+                  key={`${section.tier}-${section.title}`}
+                  section={section}
+                  onOpenExternal={onOpenExternal}
+                />
               ))}
-            </ul>
+
+              {/* 文档/重构/CI 等工程噪音折叠成一行，避免把开发日志排在用户关心的变更前面 */}
+              {secondarySections.length > 0 && (
+                <div className="space-y-2">
+                  <Button
+                    type="link"
+                    size="small"
+                    className="h-auto! p-0! text-xs! text-foreground-secondary! hover:text-foreground!"
+                    onClick={() => setSecondaryExpanded((prev) => !prev)}
+                  >
+                    {t`另有 ${hiddenCount} 项文档与重构变更`}
+                  </Button>
+                  {/* 次分类靠已有的 secondary 文字色降级，不用 opacity 给文字造灰（§2） */}
+                  {secondaryExpanded && (
+                    <div className="space-y-3">
+                      {secondarySections.map((section) => (
+                        <ChangelogSectionList
+                          key={`${section.tier}-${section.title}`}
+                          section={section}
+                          onOpenExternal={onOpenExternal}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {changelog && changelog.truncatedCount > 0 && (
+                <p className="text-foreground-secondary italic">
+                  {t`另有 ${changelog.truncatedCount} 项未在此显示。`}
+                </p>
+              )}
+            </div>
           ) : (
             <p className="text-foreground-secondary italic">{t`包含常规稳定性改进与性能优化。`}</p>
           )}
         </div>
+
+        {changelog?.fullLogUrl && (
+          <Button
+            type="link"
+            size="small"
+            className="h-auto! w-fit shrink-0 p-0! text-xs!"
+            onClick={() => onOpenExternal(changelog.fullLogUrl)}
+          >
+            {t`在 GitHub 查看完整日志`}
+          </Button>
+        )}
       </div>
     </AppCard>
   );
@@ -127,7 +202,9 @@ const _ChangelogCard = (props: ChangelogCardProps) => {
 export interface ChangelogCardProps {
   version?: string;
   releaseDate?: string;
-  releaseNotes?: string[];
+  /** null = 抓取中；undefined = 不可用（渲染兜底文案） */
+  changelog?: Changelog | null;
+  /** 外链打开回调（经主进程白名单出口） */
   onOpenExternal: (url: string) => void;
 }
 

@@ -210,6 +210,10 @@ function DeviceList({ items }: { items: Item[] }) {
 ### 空态 / 加载 / 错误
 
 - 内容依赖视图必须有空态；不能用禁用控件假装空态。
+- **状态块空态去卡化**：窗口里既没有进度卡也没有日志卡时（更新窗口的「检查中 / 已是最新」），状态块是**整窗内容**，用居中的无框 hero：容器 `section` 用 `my-auto flex flex-col items-center`（`my-auto` 吸收剩余高度，内容超高时归零不裁顶），内部竖排「标签（`text-xs` 次要色）→ 结论（`text-2xl`）→ 说明（`text-sm` 次要色，`max-w-sm`）→ 动作按钮独立成行居中」；一旦有卡片就回到左对齐行式排布。判据是 `updater/status-mapping.ts` 的 `showsCompactStatus`。
+- **滚动只能有一层**：卡片跟着内容长，不要给日志卡之类的内容卡加 `flex-1` + 卡内 `overflow-y-auto` —— 那会与内容区的滚动竞争（§4「链上恰好一个 `overflow-auto`」），而且内容会在卡的下沿被横切成半个字。
+- **日志卡只出现在放得下的状态**：`showsChangelog` 只在 `available / downloaded / cancelled` 为真。`downloading` 有进度卡、`error` 有警示卡，剩余高度不足；此时宁可整卡不渲染，剩余空白交给间距吸收。
+- 空态里进行中只留 spinner，不摆 disabled 的 loading 按钮；无字 spinner 下方补一行 `text-xs` 预期时长（「通常几秒内完成」）。
 - 首次加载用静态 `Skeleton`（禁止 shimmer）；异步动作的进行中用按钮 `loading`，不整卡 Spin。
 - 错误用语义结论 + 可恢复主动作，卡片内任何错误态保留「复制原文」兜底。
 

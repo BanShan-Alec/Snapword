@@ -1,5 +1,4 @@
 import { t } from '@lingui/core/macro';
-import { APP_INFO } from '@shared/constants/app-info';
 import { ErrorCode } from '@shared/constants/error-codes';
 import type { UpdaterSnapshot } from '@shared/types/updater';
 import type { ReactNode } from 'react';
@@ -18,13 +17,17 @@ import type { ReactNode } from 'react';
 // 可抽离的逻辑处理函数/组件
 
 /**
- * 状态标题与描述行（StatusSection 左侧两行文案）。
+ * 状态标题与描述行。
+ *
+ * 两种排布共用同一对文案（StatusSection 按 showsCompactStatus 决定版式）：
+ * - 空态（无进度卡/无日志卡）：整窗居中的 hero，标题是唯一层级顶点；
+ * - 行式（有卡片）：卡片上方的左对齐状态行。
+ * 因此文案必须能一句话说完：不在这里重复应用名与版本号（窗口头部已经给出）。
  *
  * error 态副标题给通用结论；按语义码的细分文案由 getStatusDescription 承载（Alert 消费）。
  */
 export function getStatusHeader(snapshot: UpdaterSnapshot): { title: string; subtitle: string } {
   const { version, currentVersion } = snapshot;
-  const appName = APP_INFO.name;
   switch (snapshot.state) {
     case 'checking':
       return {
@@ -65,10 +68,8 @@ export function getStatusHeader(snapshot: UpdaterSnapshot): { title: string; sub
       };
     default:
       return {
-        title: t`让 ${appName} 保持最新`,
-        subtitle: currentVersion
-          ? t`当前安装的是版本 v${currentVersion}。立即检查，或让应用在启动时自动检查。`
-          : t`立即检查，或让应用在启动时自动检查。`,
+        title: t`保持最新`,
+        subtitle: t`有新版本时，这里会显示更新内容。`,
       };
   }
 }
@@ -107,11 +108,11 @@ export function showsChangelog(snapshot: UpdaterSnapshot): boolean {
     return false;
   }
   switch (snapshot.state) {
+    // downloading / error 不渲染日志卡：460px 窗口里进度卡或警示卡已吃掉剩余高度，
+    // 日志卡只会被压成一张「只有标题和一行链接」的空卡
     case 'available':
-    case 'downloading':
     case 'downloaded':
     case 'cancelled':
-    case 'error':
       return true;
     default:
       return false;
@@ -121,6 +122,25 @@ export function showsChangelog(snapshot: UpdaterSnapshot): boolean {
 /** 是否渲染下载进度卡片 */
 export function showsProgress(snapshot: UpdaterSnapshot): boolean {
   return snapshot.state === 'downloading';
+}
+
+/**
+ * 是否以「空态 hero」排布状态块。
+ *
+ * 判据：既没有进度卡也没有日志卡，状态块就是窗口里唯一的内容。
+ * 此时若沿用左对齐的行式排布，一句话会贴在内容区左上角、右侧按钮被 justify-between 推到
+ * 另一头，窗口余下 2/3 全是空白。改为整窗居中的无框 hero 后：
+ * - 居中的重心本身承担层级，留白是页面的结构而不是盒子的内衬；
+ * - 不套卡片：卡片是「滚动区里的内容块」的分区手段（DESIGN §5），空态是整窗内容，
+ *   给一句话加边框只是把空白围起来给人看。
+ *
+ * error 态例外：语义结论 + 可复制原文的 Alert 需要整行宽度与自上而下的阅读顺序。
+ */
+export function showsCompactStatus(snapshot: UpdaterSnapshot): boolean {
+  if (snapshot.state === 'error') {
+    return false;
+  }
+  return !showsProgress(snapshot) && !showsChangelog(snapshot);
 }
 
 /** 按钮前置图标语义键（映射到具体图标由展示层裁定，保持本模块纯函数、可单测） */

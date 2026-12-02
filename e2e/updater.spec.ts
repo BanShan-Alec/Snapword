@@ -74,12 +74,29 @@ test.describe
           type: 'available',
           version: '2.0.0',
           releaseDate: '2026-10-01',
-          releaseNotes: [
-            '新增自动更新独立窗口',
-            '优化多语言与主题跨窗口同步',
-            '提升主进程通信稳定性',
-            '详见 [更新详情](https://github.com/ban-shan/repo)',
-          ],
+          changelog: {
+            version: '2.0.0',
+            sections: [
+              {
+                title: '🚀 新增特性',
+                tier: 'primary',
+                items: ['新增自动更新独立窗口', '优化多语言与主题跨窗口同步'],
+              },
+              {
+                title: '🩹 缺陷修复',
+                tier: 'primary',
+                items: ['提升主进程通信稳定性'],
+              },
+              {
+                title: '📖 文档更新',
+                tier: 'secondary',
+                items: ['详见 [更新详情](https://github.com/ban-shan/repo)'],
+              },
+            ],
+            hiddenCount: 1,
+            truncatedCount: 0,
+            fullLogUrl: 'https://github.com/ban-shan/repo/blob/v2.0.0/CHANGELOG.md',
+          },
         });
       });
 
@@ -90,14 +107,28 @@ test.describe
 
       // 断言界面成功展示版本号与更新日志文本（版本 Tag 精确匹配，排除状态标题中的 v2.0.0）
       await expect(updaterPage.getByText('v2.0.0', { exact: true })).toBeVisible();
+      await expect(updaterPage.getByText('🚀 新增特性')).toBeVisible();
       await expect(updaterPage.getByText('新增自动更新独立窗口')).toBeVisible();
       await expect(updaterPage.getByText('优化多语言与主题跨窗口同步')).toBeVisible();
       await expect(updaterPage.getByText('提升主进程通信稳定性')).toBeVisible();
 
-      // 断言 Markdown 链接安全渲染
+      // 工程噪音默认折叠：只给一行计数，不直接铺开发日志
+      const collapsedRow = updaterPage.getByRole('button', {
+        name: '另有 1 项文档与重构变更',
+      });
+      await expect(collapsedRow).toBeVisible();
+      await expect(updaterPage.getByText('更新详情')).toHaveCount(0);
+
+      // 展开后 Markdown 链接安全渲染
+      await collapsedRow.click();
       const link = updaterPage.getByRole('link', { name: '更新详情' });
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute('href', 'https://github.com/ban-shan/repo');
+
+      // 完整日志外链
+      await expect(
+        updaterPage.getByRole('button', { name: '在 GitHub 查看完整日志' }),
+      ).toBeVisible();
 
       // 验证外链白名单安全防御：非白名单域名被拦截
       const disallowedResult = await updaterPage.evaluate(async () => {
@@ -112,7 +143,9 @@ test.describe
 
     test('用例 3：下载流程与进度条推进', async ({ electronApp }) => {
       // 1. 点击「下载更新」按钮
-      const downloadButton = updaterPage.getByRole('button', { name: '下载更新' });
+      const downloadButton = updaterPage.getByRole('button', {
+        name: '下载更新',
+      });
       await downloadButton.click();
 
       // 2. 持续注入下载进度：25%（状态区百分比按钮与进度卡同时呈现，取首个）
@@ -232,7 +265,9 @@ test.describe
       await stepDelay(600);
 
       // 点击「取消下载」进入 cancelled 态
-      const cancelButton = updaterPage.getByRole('button', { name: '取消下载' });
+      const cancelButton = updaterPage.getByRole('button', {
+        name: '取消下载',
+      });
       await expect(cancelButton).toBeVisible();
       await cancelButton.click();
 

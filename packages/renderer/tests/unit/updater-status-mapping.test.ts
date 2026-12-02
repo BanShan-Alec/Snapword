@@ -1,4 +1,4 @@
-import type { UpdaterSnapshot } from '@shared/types/updater';
+﻿import type { UpdaterSnapshot } from '@shared/types/updater';
 import { describe, expect, it, vi } from 'vitest';
 import {
   getStatusDescription,
@@ -6,6 +6,7 @@ import {
   getUpdaterActions,
   shouldAutoCheckOnOpen,
   showsChangelog,
+  showsCompactStatus,
   showsProgress,
 } from '@/features/updater/status-mapping';
 
@@ -37,8 +38,8 @@ function handlers() {
 describe('getStatusHeader', () => {
   it('maps every state to its title and subtitle', () => {
     expect(getStatusHeader(snapshot({ state: 'idle', currentVersion: '1.14.0' }))).toEqual({
-      title: '让 Snapword 保持最新',
-      subtitle: '当前安装的是版本 v1.14.0。立即检查，或让应用在启动时自动检查。',
+      title: '保持最新',
+      subtitle: '有新版本时，这里会显示更新内容。',
     });
     expect(getStatusHeader(snapshot({ state: 'checking' }))).toEqual({
       title: '正在检查更新…',
@@ -80,7 +81,7 @@ describe('getStatusHeader', () => {
       '当前安装的应用已包含全部最新功能。',
     );
     expect(getStatusHeader(snapshot({ state: 'idle' })).subtitle).toBe(
-      '立即检查，或让应用在启动时自动检查。',
+      '有新版本时，这里会显示更新内容。',
     );
   });
 });
@@ -217,12 +218,13 @@ describe('showsChangelog', () => {
     }
   });
 
-  it('有版本元数据时仅 available/downloading/downloaded/cancelled/error 渲染', () => {
-    const visible = ['available', 'downloading', 'downloaded', 'cancelled', 'error'] as const;
+  it('有版本元数据时仅 available/downloaded/cancelled 渲染', () => {
+    const visible = ['available', 'downloaded', 'cancelled'] as const;
     for (const state of visible) {
       expect(showsChangelog(snapshot({ state, version: '1.2.3' }))).toBe(true);
     }
-    for (const state of ['idle', 'checking', 'up-to-date'] as const) {
+    // downloading 有进度卡、error 有警示卡，剩余高度不足，日志卡不渲染
+    for (const state of ['idle', 'checking', 'up-to-date', 'downloading', 'error'] as const) {
       expect(showsChangelog(snapshot({ state, version: '1.2.3' }))).toBe(false);
     }
   });
@@ -233,6 +235,25 @@ describe('showsProgress', () => {
     expect(showsProgress(snapshot({ state: 'downloading' }))).toBe(true);
     expect(showsProgress(snapshot({ state: 'downloaded' }))).toBe(false);
     expect(showsProgress(snapshot({ state: 'cancelled' }))).toBe(false);
+  });
+});
+
+describe('showsCompactStatus', () => {
+  it('既无进度卡也无日志卡时走整窗居中的空态排布', () => {
+    for (const state of ['idle', 'checking', 'up-to-date', 'cancelled'] as const) {
+      expect(showsCompactStatus(snapshot({ state }))).toBe(true);
+    }
+  });
+
+  it('有卡片时回到左对齐行式排布', () => {
+    for (const state of ['available', 'downloading', 'downloaded', 'cancelled'] as const) {
+      expect(showsCompactStatus(snapshot({ state, version: '2.0.0' }))).toBe(false);
+    }
+  });
+
+  it('error 态一律行式（Alert 与可复制原文需要整行宽度，无版本元数据也不例外）', () => {
+    expect(showsCompactStatus(snapshot({ state: 'error' }))).toBe(false);
+    expect(showsCompactStatus(snapshot({ state: 'error', version: '2.0.0' }))).toBe(false);
   });
 });
 
