@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>05 · 主窗口：设置中心</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        'chestnut-100': '#F7F1EB',
+        'chestnut-200': '#E7DAB6',
+        'chestnut-500': '#7D553B',
+        'chestnut-600': '#724933',
+        'chestnut-700': '#663E2B',
+        'light-primary': '#7D553B',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#724933',
+        'light-primary-active': '#663E2B',
+        'light-primary-container': '#F7F1EB',
+        'light-on-primary-container': '#7D553B',
+        'light-primary-border': '#E7DAB6',
+        'light-surface': '#FFFFFF',
+        'light-surface-secondary': '#FAFAFA',
+        'light-surface-recessed': '#F5F2EE',
+        'light-outline': '#E7E5E2',
+        'light-on-surface': '#141413',
+        'light-on-surface-secondary': '#57534E',
+        'light-on-surface-muted': '#6F6A63'
+      },
+      fontFamily: {
+        sans: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Microsoft YaHei UI"', '"Segoe UI"', 'sans-serif'],
+        body: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Microsoft YaHei UI"', '"Segoe UI"', 'sans-serif'],
+        mono: ['"JetBrains Mono"', '"Cascadia Code"', 'Consolas', 'monospace']
+      }
+    }
+  }
+};
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    html, body { margin: 0 !important; padding: 0 !important; width: 1280px !important; height: 800px !important; max-height: 800px !important; overflow: hidden !important; background: #FFFFFF !important; font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif; color: #141413; }
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; font-size: 16px; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="w-[1280px] h-[800px] overflow-hidden bg-[#FFFFFF] text-[#141413] flex flex-col">
+  <header class="h-12 px-5 bg-[#FFFFFF] border-b border-[#E7E5E2] grid grid-cols-3 items-center shrink-0">
+  <div class="flex items-center gap-2 justify-self-start">
+    <img src="data:image/png;base64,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" alt="Snapword" class="w-6 h-6 rounded-full object-cover shrink-0 border border-[#E7E5E2]" />
+    <span class="text-[15px] font-semibold tracking-tight text-[#141413]">Snapword</span>
+    <span class="font-mono text-[11px] font-medium text-[#6F6A63] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2] tabular-nums">v1.4</span>
+  </div>
+  <nav aria-label="主导航" class="h-full justify-self-center flex items-center gap-7">
+    <button type="button" class="h-full inline-flex items-center gap-1.5 px-1 text-[14px] font-medium text-[#57534E] border-b-2 border-transparent hover:text-[#141413]">翻译</button>
+    <button type="button" class="h-full inline-flex items-center gap-1.5 px-1 text-[14px] font-medium text-[#57534E] border-b-2 border-transparent hover:text-[#141413]">
+      <span>生词本</span>
+      <span class="font-mono text-[11px] text-[#57534E] bg-[#F5F2EE] px-1.5 py-0.5 rounded tabular-nums">48</span>
+    </button>
+    <button type="button" class="h-full inline-flex items-center gap-1.5 px-1 text-[14px] font-medium text-[#141413] border-b-2 border-[#7D553B]">设置</button>
+  </nav>
+  <div class="flex items-center gap-3 justify-self-end">
+    <button type="button" class="inline-flex items-center gap-3 px-2.5 py-1 rounded-[6px] bg-[#FAFAFA] border border-[#E7E5E2] text-[#6F6A63] text-[12px]">
+      <span class="inline-flex items-center gap-1.5">
+        <span class="material-symbols-outlined text-[#6F6A63]">search</span>
+        <span>命令面板</span>
+      </span>
+      <kbd class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">Ctrl+K</kbd>
+    </button>
+    <span class="w-px h-4 bg-[#E7E5E2]"></span>
+    <div class="flex items-center gap-1 text-[#57534E]">
+      <button type="button" aria-label="最小化" class="w-7 h-7 inline-flex items-center justify-center rounded hover:bg-[#F5F2EE]"><span class="material-symbols-outlined">remove</span></button>
+      <button type="button" aria-label="最大化" class="w-7 h-7 inline-flex items-center justify-center rounded hover:bg-[#F5F2EE]"><span class="material-symbols-outlined" style="font-size:14px">crop_square</span></button>
+      <button type="button" aria-label="关闭" class="w-7 h-7 inline-flex items-center justify-center rounded hover:bg-[#F5F2EE]"><span class="material-symbols-outlined">close</span></button>
+    </div>
+  </div>
+</header>
+  <main class="flex-1 px-10 py-6 flex justify-center overflow-hidden">
+    <div class="w-full max-w-[920px] grid grid-cols-12 gap-8 h-full">
+      <!-- Left Category Rail -->
+      <aside class="col-span-3 flex flex-col gap-1 pt-1">
+        <div class="px-3 pb-2 font-mono text-[11px] text-[#6F6A63] tracking-wider uppercase">Preferences</div>
+        <button type="button" class="w-full text-left px-3 py-2 rounded-[6px] bg-[#F7F1EB] text-[#7D553B] text-[13px] font-semibold flex items-center gap-2">
+          <span class="material-symbols-outlined">tune</span>
+          <span>常规与交互</span>
+        </button>
+        <button type="button" class="w-full text-left px-3 py-2 rounded-[6px] text-[#57534E] text-[13px] flex items-center gap-2">
+          <span class="material-symbols-outlined text-[#6F6A63]">smart_toy</span>
+          <span>AI 模型与接口</span>
+        </button>
+        <button type="button" class="w-full text-left px-3 py-2 rounded-[6px] text-[#57534E] text-[13px] flex items-center gap-2">
+          <span class="material-symbols-outlined text-[#6F6A63]">keyboard</span>
+          <span>全局快捷键</span>
+        </button>
+        <button type="button" class="w-full text-left px-3 py-2 rounded-[6px] text-[#57534E] text-[13px] flex items-center gap-2">
+          <span class="material-symbols-outlined text-[#6F6A63]">database</span>
+          <span>本地存储</span>
+        </button>
+        <button type="button" class="w-full text-left px-3 py-2 rounded-[6px] text-[#57534E] text-[13px] flex items-center gap-2">
+          <span class="material-symbols-outlined text-[#6F6A63]">info</span>
+          <span>关于 Snapword</span>
+        </button>
+      </aside>
+
+      <!-- Right Form Content -->
+      <section class="col-span-9 flex flex-col gap-5 overflow-hidden">
+        <!-- Section 1: 常规与交互 -->
+        <div class="flex flex-col gap-3 pb-4 border-b border-[#E7E5E2]">
+          <h2 class="text-[15px] font-semibold text-[#141413]">常规与交互</h2>
+          <div class="flex items-center justify-between py-1">
+            <div>
+              <div class="text-[13px] font-medium text-[#141413] flex items-center gap-2">
+                <span>划词显示悬浮圆点</span>
+                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E7E5E2]">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#F3E0BE"/><path d="M17.2 6.8c-1.1 1.7-2.6 3.5-4.3 5l4.4 1.3c-1.8.8-3.8 1-5.7.6-1.4 1.5-3.2 2.9-5.4 3.8 1.4-1.7 2.2-3.2 2.6-4.7-1.1-.6-2-1.5-2.6-2.7 1.7.5 3.3.4 4.7-.3 2-1.3 4.1-2.5 6.3-3z" fill="#7D553B"/><path d="M12.9 11.8c-1.1.9-2.2 1.6-3.4 2.1.5-.8.8-1.6.9-2.5.8-.3 1.7-.1 2.5.4z" fill="#F4EBE2"/></svg>
+                  <span class="font-mono text-[10px] text-[#6F6A63]">20px</span>
+                </span>
+              </div>
+              <p class="text-[12px] text-[#6F6A63]">在任意桌面应用选中文本后，于选区右上角显示轻量化燕子触发圆点</p>
+            </div>
+            <div class="w-10 h-5 rounded-full bg-[#7D553B] p-0.5 flex justify-end items-center shrink-0">
+              <span class="w-4 h-4 rounded-full bg-[#FFFFFF]"></span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between py-1">
+            <div>
+              <div class="text-[13px] font-medium text-[#141413]">关闭窗口时最小化至系统托盘</div>
+              <p class="text-[12px] text-[#6F6A63]">保持后台常驻监听全局快捷键与划词触发</p>
+            </div>
+            <div class="w-10 h-5 rounded-full bg-[#7D553B] p-0.5 flex justify-end items-center shrink-0">
+              <span class="w-4 h-4 rounded-full bg-[#FFFFFF]"></span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between py-1">
+            <div class="text-[13px] font-medium text-[#141413]">默认目标语言</div>
+            <div class="px-3 py-1.5 rounded-[6px] bg-[#FAFAFA] border border-[#E7E5E2] text-[13px] text-[#141413] flex items-center gap-4">
+              <span>简体中文 (zh-CN)</span>
+              <span class="material-symbols-outlined text-[#6F6A63]">expand_more</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 2: AI 模型与接口 (Single Active Provider) -->
+        <div class="flex flex-col gap-3 pb-4 border-b border-[#E7E5E2]">
+          <div class="flex items-center justify-between">
+            <h2 class="text-[15px] font-semibold text-[#141413]">AI 模型与接口</h2>
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#F5F2EE] border border-[#E7E5E2] font-mono text-[11px] text-[#57534E] tabular-nums">
+              <span class="w-2 h-2 rounded-full bg-[#15803D]"></span>
+              已连接 · 182ms
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="flex flex-col gap-1">
+              <span class="text-[12px] text-[#6F6A63]">当前推理服务</span>
+              <div class="px-3 py-1.5 rounded-[6px] bg-[#FAFAFA] border border-[#E7E5E2] font-mono text-[12px] text-[#141413]">DeepSeek · deepseek-chat</div>
+            </div>
+            <div class="flex flex-col gap-1">
+              <span class="text-[12px] text-[#6F6A63]">Base URL</span>
+              <div class="px-3 py-1.5 rounded-[6px] bg-[#FAFAFA] border border-[#E7E5E2] font-mono text-[12px] text-[#141413]">https://api.deepseek.com</div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="flex-1 px-3 py-1.5 rounded-[6px] bg-[#FAFAFA] border border-[#E7E5E2] font-mono text-[12px] text-[#57534E]">
+              sk-••••••••••••••••••••••••9f4a
+            </div>
+            <button type="button" class="px-3.5 py-1.5 rounded-[6px] bg-[#FFFFFF] border border-[#E7E5E2] text-[12px] font-medium text-[#141413]">测试连接</button>
+          </div>
+        </div>
+
+        <!-- Section 3: 全局快捷键 -->
+        <div class="flex flex-col gap-2.5 pb-4 border-b border-[#E7E5E2]">
+          <h2 class="text-[15px] font-semibold text-[#141413]">全局快捷键</h2>
+          <div class="grid grid-cols-3 gap-3 text-[12px]">
+            <div class="px-3 py-2 rounded-[6px] bg-[#FAFAFA] border border-[#E7E5E2] flex items-center justify-between">
+              <span class="text-[#57534E]">划词译</span>
+              <kbd class="font-mono text-[11px] text-[#141413] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">Ctrl+Shift+T</kbd>
+            </div>
+            <div class="px-3 py-2 rounded-[6px] bg-[#FAFAFA] border border-[#E7E5E2] flex items-center justify-between">
+              <span class="text-[#57534E]">历史抽屉</span>
+              <kbd class="font-mono text-[11px] text-[#141413] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">Ctrl+H</kbd>
+            </div>
+            <div class="px-3 py-2 rounded-[6px] bg-[#FAFAFA] border border-[#E7E5E2] flex items-center justify-between">
+              <span class="text-[#57534E]">命令面板</span>
+              <kbd class="font-mono text-[11px] text-[#141413] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">Ctrl+K</kbd>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 4: 本地存储策略 -->
+        <div class="px-3.5 py-2.5 rounded-[6px] bg-[#FAFAFA] border border-[#E7E5E2] flex items-center justify-between text-[12px] text-[#57534E]">
+          <span>本地 SQLite 持久化：翻译历史上限 500 条（FIFO 自动滚动淘汰），生词本永久本地保存。</span>
+          <span class="font-mono text-[11px] text-[#6F6A63] tabular-nums">128 / 500</span>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="h-7 px-5 bg-[#FAFAFA] border-t border-[#E7E5E2] flex items-center justify-between text-[11px] text-[#6F6A63] shrink-0">
+    <span class="font-mono tabular-nums">Light Only · 默认配置已同步</span>
+    <span class="font-mono tabular-nums text-[#57534E]">Snapword v1.4 · Electron 45</span>
+  </footer>
+  <script src="./_proto-nav.js" defer></script>
+</body>
+</html>
