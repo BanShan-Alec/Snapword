@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>06 · 快捷与边界：Ctrl+K 命令面板与浮卡边缘态</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        'chestnut-100': '#F7F1EB',
+        'chestnut-200': '#E7DAB6',
+        'chestnut-500': '#7D553B',
+        'chestnut-600': '#724933',
+        'chestnut-700': '#663E2B',
+        'light-primary': '#7D553B',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#724933',
+        'light-primary-active': '#663E2B',
+        'light-primary-container': '#F7F1EB',
+        'light-on-primary-container': '#7D553B',
+        'light-primary-border': '#E7DAB6',
+        'light-surface': '#FFFFFF',
+        'light-surface-secondary': '#FAFAFA',
+        'light-surface-recessed': '#F5F2EE',
+        'light-outline': '#E7E5E2',
+        'light-on-surface': '#141413',
+        'light-on-surface-secondary': '#57534E',
+        'light-on-surface-muted': '#6F6A63'
+      },
+      fontFamily: {
+        sans: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Microsoft YaHei UI"', '"Segoe UI"', 'sans-serif'],
+        body: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Microsoft YaHei UI"', '"Segoe UI"', 'sans-serif'],
+        mono: ['"JetBrains Mono"', '"Cascadia Code"', 'Consolas', 'monospace']
+      }
+    }
+  }
+};
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    html, body { margin: 0 !important; padding: 0 !important; width: 1280px !important; height: 800px !important; max-height: 800px !important; overflow: hidden !important; background: #FAFAFA !important; font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif; color: #141413; }
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; font-size: 16px; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="w-[1280px] h-[800px] overflow-hidden bg-[#FAFAFA] text-[#141413] flex flex-col">
+  <div class="h-11 px-8 bg-[#FFFFFF] border-b border-[#E7E5E2] flex items-center justify-between shrink-0">
+    <div class="flex items-center gap-2.5">
+      <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAABgFBMVEUAAAD26M378dv//vvm1bn9+emLaE3s3MLayLCmhm5sSTSWc1h2Uzv//7TV1NV4WUWylXv96tG1m4Xw6eP358jOu6bEqY+WeWX46MuBXEO7oor//3/gzrP258nLtJny4L6agnD35sj89+XXzsb89eL//dv/v7/s1r7/qqr56cx/f3/x6rnc3eD79N368dz78t2/v7///wD89eFhPSh/Pz9VVVVSOCkyKSj+9uQFBwj79Nzs3cP/AADJsZTJqIuqqlWgfWX89+V9Zlh8WkT38OLw4sb04r/047/w4r/w38Pz377lzMz/f3/f4eXezbTUu5/Xup7MrI2/v3+qqqq7pYyqqn+/n4+1lXq3mH+jgWeig2Shf2i/f3+fjoKZf2aRcluScVuPbVeSb1eEWjz/4uJ/fz95VUh1Uj50UDpuTjtqSDVxTzpyTjpxTTx/AABRLhsgFA4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALrl/rAAAAgHRSTlMA/v0D/v7+/v7+/f7+A//+/xH//9f+/v5W/v8C/bj/+P+S1/9WDgQSA3MCDf+505AEAbj+BAP//5L/VdMBEEwD8XT/ziQk3l0kmpsKAv8f1Ed+BAM8BiDYnH4hkAT/CtCWzZv/CQQV1JXGupR7SAL//wAAAAAAAAAAAAAAAAAAAO99/yYAAAP2SURBVHja7VfXduM2EEUhwQLKICl2FatY7vZ67ay9Jcm29N577z35/6cMKIlSRICW1+fsU+bYFiX53rlTMAAQerpG/7oe/lmEbl0Hv48++uZa+m/Rb90/9p+c4Ef0uef+fEWnYPPn++h55rq/oGfWxHYqLG3RDvzdnzzIXe/39QjmYBoEswf6HvqEeYL9uU4dSjTdun16TDAhx0c37k7gg3ccIfhjWcpL8RJ9apZGCClfjjL6Mcs5e7yWe/pwVGIxhp+pmWaXC87Yd5emANxvjUrP0vDCfMYZdz5Dl/RBC/1wu4IvEZA+4zz1P0UfXuY/GC3gS/gu59xxnLffAheN/l9Q4jF2csD7iXHvRbTb5J+OTBUcJzkDeNI3cBQgqsW3NHhiM88Ji7CIDYtEkxbVCrih9m9xT4RFksS2AWxDnQSKthb5X8aTwvNYEYahbVjybaZOJLT/SInHFgMC35cE5fso6FBlBR6q8NDKvue6AmoYlwLgoz20rRRAav0Hj7ZdwBQAgtSZCQALblKFgK063vIZePc84Yo0tWcCNFmg6NSstR/7nrE893LG+CAxKgGkVy8E9NAsggUeM7l+YAoJWEV+XAmQMdQYtucRLP7JLC5gAeXnF+eMMWjDeEEAMWxrmmg5/+kdj7Gzf+64QBCObXtcMUAztWoERyZeqb8zSC/EIPVyj7PQbLc3NhqTcGzi/+KxbVpx2zQtJ7VFURLAYph+FVFlDvGKtdtmG8OvGbtjSXCYnruhOosUTVb9Y5JYZkljWl5aCniTuf6sFgc1gmAlAXINs1hO5HYsxIYJ+MPB34k164Y6AV0hIAaHJnzkhI44E/HhBtiXrLC7MwX1RpBJrOFdwYR4FI4lfGzHBpilTiLw9cxVPDRgOrBBukTb4LzC43oZW9BIyyMgdV3mpJyH9sy6C7SykbbR3WUC3/UcH0ZA36jMWo4wQyf1RljUkfSFgAnkh/1uCbQsa6XEAWpKAuk63ElgilY5XzVFJ0NMWRWDFA+bgA5vkJcVM43SYB5DwR+kjpzhGv94c0cx0kDCXimBxOU22tfiN9VDFdFOEEkJBqx+5ki8xj1+6UA51iEvmSRwvCleIx8IMt0OTdHQxKHLXK4PHzL4mnaHp7uvH8UwxAdxAx5Hk13t9vwFejd3zwZGI34HdXT48iia+3Yj/hX9AYOi577+9bcP7mFt+TcJ+G864nz10z6wvKpNPx4eNB1wpvY+QllEVHASZUgf/9RulrVAO3sRqY3YaA/k07XO6RBlkPXwYp+C114WoOYTXu2wHWTDXlTOv95QohGlCF3hojENdnKwE8xvD1e94HROWtWF4+SNJ75n0at7/t+evv0Lwk5PIBr7/JMAAAAASUVORK5CYII=" alt="Snapword" class="w-5 h-5 rounded-full object-cover border border-[#E7E5E2]" />
+      <span class="text-[13px] font-semibold text-[#141413]">06 · 快捷与边界：Ctrl+K 命令面板与浮卡边缘态</span>
+    </div>
+    <span class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-2.5 py-1 rounded border border-[#E7E5E2]">Light Only · 边界容错规范</span>
+  </div>
+
+  <main class="flex-1 px-12 py-9 grid grid-cols-12 gap-10 items-start">
+    <!-- Left Zone: Ctrl+K Command Palette -->
+    <section class="col-span-7 flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <span class="text-[12px] font-medium text-[#6F6A63]">全局命令面板 (Ctrl+K)</span>
+        <span class="font-mono text-[11px] text-[#6F6A63]">520px 模态浮层</span>
+      </div>
+
+      <div class="w-full max-w-[540px] bg-[#FFFFFF] border border-[#E7E5E2] rounded-[8px] shadow-[0_14px_36px_rgba(20,20,19,0.10)] overflow-hidden flex flex-col">
+        <!-- Search Input Row -->
+        <div class="h-12 px-4 border-b border-[#E7E5E2] flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 flex-1">
+            <span class="material-symbols-outlined text-[#6F6A63]">search</span>
+            <span class="text-[14px] text-[#6F6A63]">输入命令、跳转页面或触发操作…</span>
+          </div>
+          <kbd class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">Esc</kbd>
+        </div>
+
+        <!-- Group: 页面与抽屉 -->
+        <div class="p-2 flex flex-col gap-1">
+          <div class="px-2.5 py-1 font-mono text-[11px] text-[#6F6A63]">页面与抽屉</div>
+          <div class="px-3 py-2 rounded-[6px] bg-[#F7F1EB] text-[#7D553B] flex items-center justify-between text-[13px] font-medium">
+            <span class="flex items-center gap-2">
+              <span class="material-symbols-outlined">translate</span>
+              <span>切换至 翻译工作台</span>
+            </span>
+            <kbd class="font-mono text-[11px] bg-[#FFFFFF] text-[#7D553B] px-1.5 py-0.5 rounded border border-[#E7DAB6]">Enter</kbd>
+          </div>
+          <div class="px-3 py-2 rounded-[6px] text-[#141413] flex items-center justify-between text-[13px]">
+            <span class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[#6F6A63]">history</span>
+              <span>打开 全部历史抽屉（500 条持久化）</span>
+            </span>
+            <span class="flex items-center gap-1"><kbd class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">Ctrl</kbd><kbd class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">H</kbd></span>
+          </div>
+          <div class="px-3 py-2 rounded-[6px] text-[#141413] flex items-center justify-between text-[13px]">
+            <span class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[#6F6A63]">bookmarks</span>
+              <span>切换至 生词本 (48)</span>
+            </span>
+            <span class="flex items-center gap-1"><kbd class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">Alt</kbd><kbd class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">2</kbd></span>
+          </div>
+          <div class="px-3 py-2 rounded-[6px] text-[#141413] flex items-center justify-between text-[13px]">
+            <span class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[#6F6A63]">settings</span>
+              <span>打开 设置中心</span>
+            </span>
+            <span class="flex items-center gap-1"><kbd class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">Alt</kbd><kbd class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">3</kbd></span>
+          </div>
+
+          <div class="my-1 border-t border-[#E7E5E2]"></div>
+          <div class="px-2.5 py-1 font-mono text-[11px] text-[#6F6A63]">快捷操作</div>
+          <div class="px-3 py-2 rounded-[6px] text-[#141413] flex items-center justify-between text-[13px]">
+            <span class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[#6F6A63]">content_paste</span>
+              <span>翻译当前剪贴板内容</span>
+            </span>
+            <span class="flex items-center gap-1"><kbd class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">Ctrl</kbd><kbd class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">Shift</kbd><kbd class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-1.5 py-0.5 rounded border border-[#E7E5E2]">T</kbd></span>
+          </div>
+          <div class="px-3 py-2 rounded-[6px] text-[#141413] flex items-center justify-between text-[13px]">
+            <span class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[#6F6A63]">mop</span>
+              <span>清空当前翻译工作台输入</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Palette Footer -->
+        <div class="h-8 px-4 bg-[#FAFAFA] border-t border-[#E7E5E2] flex items-center gap-4 text-[11px] text-[#6F6A63]">
+          <span>↑↓ 选择</span>
+          <span>Enter 执行</span>
+          <span>Esc 关闭</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Zone: Floating Card Boundary States -->
+    <section class="col-span-5 flex flex-col gap-5">
+      <div class="text-[12px] font-medium text-[#6F6A63]">悬浮卡片边缘态（440px 容错）</div>
+
+      <!-- State A: Long-Text Segmentation Confirm -->
+      <div class="w-[440px] bg-[#FFFFFF] border border-[#E7E5E2] rounded-[8px] shadow-[0_10px_28px_rgba(20,20,19,0.08)] overflow-hidden">
+        <div class="h-9 px-3.5 border-b border-[#E7E5E2] flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#F3E0BE"/><path d="M17.2 6.8c-1.1 1.7-2.6 3.5-4.3 5l4.4 1.3c-1.8.8-3.8 1-5.7.6-1.4 1.5-3.2 2.9-5.4 3.8 1.4-1.7 2.2-3.2 2.6-4.7-1.1-.6-2-1.5-2.6-2.7 1.7.5 3.3.4 4.7-.3 2-1.3 4.1-2.5 6.3-3z" fill="#7D553B"/><path d="M12.9 11.8c-1.1.9-2.2 1.6-3.4 2.1.5-.8.8-1.6.9-2.5.8-.3 1.7-.1 2.5.4z" fill="#F4EBE2"/></svg>
+            <span class="px-2 py-0.5 rounded bg-[#FEF3C7] text-[#B45309] text-[11px] font-medium">长文本确认</span>
+          </div>
+          <span class="material-symbols-outlined text-[#6F6A63]" style="font-size:15px">close</span>
+        </div>
+        <div class="p-4 flex flex-col gap-3">
+          <p class="text-[13px] text-[#57534E] leading-relaxed">
+            检测到选区共 <strong class="font-mono text-[#141413] tabular-nums">3,420</strong> 字符，超出单次快速阈值（2,000 字符），直接翻译可能耗时较长。
+          </p>
+          <div class="flex items-center gap-2 pt-1">
+            <button type="button" class="px-3 py-1.5 rounded-[6px] bg-[#7D553B] text-[#FFFFFF] text-[12px] font-medium">分段翻译</button>
+            <button type="button" class="px-3 py-1.5 rounded-[6px] bg-[#FFFFFF] border border-[#E7E5E2] text-[#141413] text-[12px]">仅译前 2000 字</button>
+            <button type="button" class="px-2.5 py-1.5 text-[#6F6A63] text-[12px]">取消</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- State B: Error & Retry -->
+      <div class="w-[440px] bg-[#FFFFFF] border border-[#E7E5E2] rounded-[8px] shadow-[0_10px_28px_rgba(20,20,19,0.08)] overflow-hidden">
+        <div class="h-9 px-3.5 border-b border-[#E7E5E2] flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#F3E0BE"/><path d="M17.2 6.8c-1.1 1.7-2.6 3.5-4.3 5l4.4 1.3c-1.8.8-3.8 1-5.7.6-1.4 1.5-3.2 2.9-5.4 3.8 1.4-1.7 2.2-3.2 2.6-4.7-1.1-.6-2-1.5-2.6-2.7 1.7.5 3.3.4 4.7-.3 2-1.3 4.1-2.5 6.3-3z" fill="#7D553B"/><path d="M12.9 11.8c-1.1.9-2.2 1.6-3.4 2.1.5-.8.8-1.6.9-2.5.8-.3 1.7-.1 2.5.4z" fill="#F4EBE2"/></svg>
+            <span class="px-2 py-0.5 rounded bg-[#FEE2E2] text-[#991B1B] text-[11px] font-medium">连接超时</span>
+          </div>
+          <span class="material-symbols-outlined text-[#6F6A63]" style="font-size:15px">close</span>
+        </div>
+        <div class="p-4 flex flex-col gap-3">
+          <p class="text-[13px] text-[#57534E] leading-relaxed">
+            DeepSeek 接口响应超时（&gt; 10s），请检查网络连接或 API Key 配置。
+          </p>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <button type="button" class="px-3 py-1.5 rounded-[6px] bg-[#7D553B] text-[#FFFFFF] text-[12px] font-medium">立即重试</button>
+              <button type="button" class="px-3 py-1.5 rounded-[6px] bg-[#FFFFFF] border border-[#E7E5E2] text-[#141413] text-[12px]">前往设置</button>
+            </div>
+            <span class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-2 py-0.5 rounded">ERR_TIMEOUT · 504</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

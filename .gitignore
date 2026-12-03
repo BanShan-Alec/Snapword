@@ -20,6 +20,7 @@ target/
 .ocr-temp/
 .github/pr-review-tmp/
 packages/pr-review/reviews/
+.scratch/
 
 # Environment & Local Configuration
 .env

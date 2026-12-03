@@ -100,10 +100,10 @@ B-09~B-12 发布合规  ──> PRIVACY.md / FAQ / CHANGELOG.md / Issue 模板
 - `C-02`：「最近」历史入口形式（翻译页前 5 条历史）➔ _已合入 `interaction-spec-v2.md`_
 - `C-03`：诊断页规范（8 项系统检查与操作）➔ _已合入 `interaction-spec-v2.md`_
 - `C-04`：术语表管理规则（表格导入导出与校验）➔ _已合入 `interaction-spec-v2.md`_
-- `C-05`：视觉设计规范（Paseo 双主题令牌表）➔ _已落地 `packages/renderer/docs/DESIGN.md`_
+- `C-05`：视觉设计规范（Monochrome Swallow Editorial 浅色单主题令牌表 + 6 张定稿画布）➔ _已落地 `packages/renderer/docs/DESIGN.md` 与 `packages/renderer/docs/prototypes/`，方向决策见 `docs/adr/0009-monochrome-editorial-and-three-tab-ia.md`_
 - `C-06`：i18n 国际化布局规则（40 字符超宽门禁）➔ _已合入 `interaction-spec-v2.md`_
 - `C-07`：代理与网络链路（跟随系统网络栈，统一 net.fetch）➔ _已落地 `architecture.md`_
-- `C-08`：深色主题策略（浅/深/跟随系统）➔ _已合入 `interaction-spec-v2.md`_
+- `C-08`：深色主题策略（浅/深/跟随系统）➔ _已合入 `interaction-spec-v2.md`；2026-12-02 起暗色模式转入 `PRD.md` §2.5 Backlog（ADR-0009），本期仅浅色单主题、无主题切换入口_
 
 ---
 

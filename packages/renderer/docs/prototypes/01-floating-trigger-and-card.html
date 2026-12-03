@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>01 · 划词触发：悬浮圆点与翻译卡片</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        'chestnut-100': '#F7F1EB',
+        'chestnut-200': '#E7DAB6',
+        'chestnut-500': '#7D553B',
+        'chestnut-600': '#724933',
+        'chestnut-700': '#663E2B',
+        'light-primary': '#7D553B',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#724933',
+        'light-primary-active': '#663E2B',
+        'light-primary-container': '#F7F1EB',
+        'light-on-primary-container': '#7D553B',
+        'light-primary-border': '#E7DAB6',
+        'light-surface': '#FFFFFF',
+        'light-surface-secondary': '#FAFAFA',
+        'light-surface-recessed': '#F5F2EE',
+        'light-outline': '#E7E5E2',
+        'light-on-surface': '#141413',
+        'light-on-surface-secondary': '#57534E',
+        'light-on-surface-muted': '#6F6A63'
+      },
+      fontFamily: {
+        sans: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Microsoft YaHei UI"', '"Segoe UI"', 'sans-serif'],
+        body: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Microsoft YaHei UI"', '"Segoe UI"', 'sans-serif'],
+        mono: ['"JetBrains Mono"', '"Cascadia Code"', 'Consolas', 'monospace']
+      }
+    }
+  }
+};
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    html, body { margin: 0 !important; padding: 0 !important; width: 1280px !important; height: 800px !important; max-height: 800px !important; overflow: hidden !important; background: #FAFAFA !important; font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif; color: #141413; }
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; font-size: 16px; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="w-[1280px] h-[800px] overflow-hidden bg-[#FAFAFA] text-[#141413] flex flex-col">
+  <div class="h-11 px-8 bg-[#FFFFFF] border-b border-[#E7E5E2] flex items-center justify-between shrink-0">
+    <div class="flex items-center gap-2.5">
+      <img src="data:image/png;base64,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" alt="Snapword" class="w-5 h-5 rounded-full object-cover border border-[#E7E5E2]" />
+      <span class="text-[13px] font-semibold text-[#141413]">01 · 划词触发：悬浮圆点与翻译卡片</span>
+    </div>
+    <span class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-2.5 py-1 rounded border border-[#E7E5E2]">440×320 悬浮卡片 · 划词取词交互规范</span>
+  </div>
+
+  <main class="flex-1 px-12 py-10 grid grid-cols-12 gap-10 items-center">
+    <!-- Left Zone: Reader Document + Selection + 20px Floating Swallow Dot -->
+    <section class="col-span-7 flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <span class="text-[12px] font-medium text-[#6F6A63]">STEP 1 · 桌面任意文档划词选区</span>
+        <span class="font-mono text-[11px] text-[#6F6A63] bg-[#F5F2EE] px-2 py-0.5 rounded border border-[#E7E5E2]">20px 悬浮圆点触发</span>
+      </div>
+
+      <div class="relative bg-[#FFFFFF] border border-[#E7E5E2] rounded-[8px] p-8 shadow-[0_8px_24px_rgba(20,20,19,0.06)]">
+        <div class="flex items-center justify-between pb-4 mb-5 border-b border-[#E7E5E2]">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#E7E5E2]"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-[#E7E5E2]"></span>
+            <span class="font-mono text-[12px] text-[#6F6A63] ml-2">distributed-transactions.md</span>
+          </div>
+          <span class="font-mono text-[11px] text-[#6F6A63]">Markdown 阅读器</span>
+        </div>
+
+        <h2 class="text-[18px] font-semibold text-[#141413] mb-3">Concurrency Strategies in Local-First Engines</h2>
+        <p class="text-[15px] leading-[1.75] text-[#57534E] mb-4">
+          Rather than holding coarse-grained locks across slow network round-trips, modern sync engines rely on
+          <span class="relative inline-block bg-[#F7F1EB] text-[#7D553B] font-medium px-1.5 py-0.5 rounded border border-[#E7DAB6]">
+            optimistic concurrency control
+            <!-- 20px Floating Dot Anchor -->
+            <span class="absolute -top-6 -right-3 inline-flex items-center gap-2">
+              <span class="w-5 h-5 rounded-full shadow-[0_2px_8px_rgba(20,20,19,0.18)] ring-1 ring-[#7D553B]/25 inline-flex items-center justify-center bg-[#F3E0BE]">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#F3E0BE"/><path d="M17.2 6.8c-1.1 1.7-2.6 3.5-4.3 5l4.4 1.3c-1.8.8-3.8 1-5.7.6-1.4 1.5-3.2 2.9-5.4 3.8 1.4-1.7 2.2-3.2 2.6-4.7-1.1-.6-2-1.5-2.6-2.7 1.7.5 3.3.4 4.7-.3 2-1.3 4.1-2.5 6.3-3z" fill="#7D553B"/><path d="M12.9 11.8c-1.1.9-2.2 1.6-3.4 2.1.5-.8.8-1.6.9-2.5.8-.3 1.7-.1 2.5.4z" fill="#F4EBE2"/></svg>
+              </span>
+              <span class="px-2 py-0.5 rounded bg-[#141413] text-[#FFFFFF] text-[11px] whitespace-nowrap shadow-sm">点击或 Ctrl+Shift+T</span>
+            </span>
+          </span>
+          to keep local writes non-blocking and verify revision counters only when committing changes.
+        </p>
+        <p class="text-[14px] leading-[1.7] text-[#6F6A63]">
+          Conflicts remain rare in single-user desktop workflows, allowing snapshots to reconcile deterministically without stalling background indexing.
+        </p>
+
+        <div class="mt-6 pt-4 border-t border-[#E7E5E2] flex items-center justify-between text-[12px] text-[#6F6A63]">
+          <span>选区仅触发 20px 轻量化圆点，不直接遮挡正文</span>
+          <span class="font-mono">28 chars selected</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Zone: Exact 440x320 Floating Translation Card -->
+    <section class="col-span-5 flex flex-col items-center gap-4">
+      <div class="w-[440px] flex items-center justify-between">
+        <span class="text-[12px] font-medium text-[#6F6A63]">STEP 2 · 展开翻译浮卡 (440×320)</span>
+        <span class="font-mono text-[11px] text-[#6F6A63]">Esc 关闭</span>
+      </div>
+
+      <div class="w-[440px] h-[320px] bg-[#FFFFFF] border border-[#E7E5E2] rounded-[8px] shadow-[0_14px_36px_rgba(20,20,19,0.10)] flex flex-col overflow-hidden">
+        <!-- 38px Card Header -->
+        <div class="h-[38px] px-3.5 border-b border-[#E7E5E2] flex items-center justify-between shrink-0 bg-[#FFFFFF]">
+          <div class="flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#F3E0BE"/><path d="M17.2 6.8c-1.1 1.7-2.6 3.5-4.3 5l4.4 1.3c-1.8.8-3.8 1-5.7.6-1.4 1.5-3.2 2.9-5.4 3.8 1.4-1.7 2.2-3.2 2.6-4.7-1.1-.6-2-1.5-2.6-2.7 1.7.5 3.3.4 4.7-.3 2-1.3 4.1-2.5 6.3-3z" fill="#7D553B"/><path d="M12.9 11.8c-1.1.9-2.2 1.6-3.4 2.1.5-.8.8-1.6.9-2.5.8-.3 1.7-.1 2.5.4z" fill="#F4EBE2"/></svg>
+            <span class="font-mono text-[11px] font-medium text-[#57534E] bg-[#F5F2EE] px-2 py-0.5 rounded">EN → ZH</span>
+            <span class="text-[11px] font-medium text-[#7D553B] bg-[#F7F1EB] px-2 py-0.5 rounded">划词译</span>
+          </div>
+          <div class="flex items-center gap-1 text-[#6F6A63]">
+            <button type="button" aria-label="置顶卡片" class="w-6 h-6 rounded hover:bg-[#F5F2EE] inline-flex items-center justify-center"><span class="material-symbols-outlined" style="font-size:15px">keep</span></button>
+            <button type="button" aria-label="关闭卡片" class="w-6 h-6 rounded hover:bg-[#F5F2EE] inline-flex items-center justify-center"><span class="material-symbols-outlined" style="font-size:15px">close</span></button>
+          </div>
+        </div>
+
+        <!-- Source & Result Body -->
+        <div class="flex-1 px-4 py-3.5 flex flex-col justify-between overflow-hidden">
+          <div class="pb-2.5 border-b border-[#E7E5E2]">
+            <div class="text-[11px] text-[#6F6A63] mb-1">原文</div>
+            <div class="text-[14px] font-medium text-[#141413] leading-snug">optimistic concurrency control</div>
+          </div>
+
+          <div class="py-2.5 flex-1 flex flex-col justify-center gap-2">
+            <div class="text-[16px] font-semibold text-[#141413]">乐观并发控制</div>
+            <p class="text-[13px] text-[#57534E] leading-relaxed">
+              数据库与分布式同步策略：默认假设并发写入冲突极少发生，仅在提交事务瞬间校验版本号或时间戳。
+            </p>
+            <div class="px-2.5 py-1.5 rounded-[6px] bg-[#FAFAFA] border border-[#E7E5E2] text-[12px] text-[#57534E] truncate">
+              例句：乐观并发控制使本地写入保持无阻塞体验。
+            </div>
+          </div>
+        </div>
+
+        <!-- 40px Footer -->
+        <div class="h-[40px] px-3.5 bg-[#FAFAFA] border-t border-[#E7E5E2] flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-2">
+            <button type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] bg-[#7D553B] text-[#FFFFFF] text-[12px] font-medium">
+              <span class="material-symbols-outlined" style="font-size:14px">star</span>
+              <span>加入生词本</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[#FFFFFF] border border-[#E7E5E2] text-[#57534E] text-[12px]">
+              <span>复制</span>
+              <kbd class="font-mono text-[10px] text-[#6F6A63] bg-[#F5F2EE] px-1 rounded">Ctrl+C</kbd>
+            </button>
+          </div>
+          <span class="font-mono text-[11px] text-[#6F6A63] tabular-nums">DeepSeek · 180ms</span>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

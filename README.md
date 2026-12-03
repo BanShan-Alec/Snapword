@@ -89,15 +89,15 @@ pnpm dev       # 开发模式：Vite DevServer + Electron 双进程热重载
 
 完整文档体系与分层规范见 [docs/README.md](docs/README.md)（含研发玩法与契约先行原则）：
 
-| 分类         | 文档                                                                 | 内容                                                                                               |
-| :----------- | :------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- |
-| **规格**     | [docs/specs/](docs/specs/)                                           | PRD v3.0、交互规格 v2.1，以及翻译角色 / 两阶段查词 / 设置与备份 / 卡片固定视口四份功能规格         |
-| **契约**     | [docs/contracts/](docs/contracts/)                                   | B-01 架构、B-02 取词服务协议、B-03 数据模型、B-04 提示词                                           |
-| **术语**     | [GLOSSARY.md](GLOSSARY.md)                                           | 划词/取词、三窗口、语境、请求分段、会话历史、固定视口等标准用词                                    |
-| **决策**     | [docs/adr/](docs/adr/)                                               | 7 条架构决策记录：占位符 PUA、temperature=0、Drizzle、Sentry、粘性事件重放、卡片固定视口、凭据存储 |
-| **视觉**     | [packages/renderer/docs/DESIGN.md](packages/renderer/docs/DESIGN.md) | 设计令牌、双主题、字号 / 间距、对比度规则                                                          |
-| **调研**     | [docs/research/](docs/research/)                                     | UIA 取词验证、沉浸式翻译交互剖析（均为带日期的快照，非现行口径）                                   |
-| **完整索引** | [docs/README.md](docs/README.md)                                     | 文档体系、分类代号（P/B/C/FR/IA/ADR）与研发阅读路线                                                |
+| 分类         | 文档                                                                 | 内容                                                                                                                                       |
+| :----------- | :------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------- |
+| **规格**     | [docs/specs/](docs/specs/)                                           | PRD v3.1、交互规格 v2.2，以及翻译角色 / 两阶段查词 / 设置与备份 / 卡片固定视口四份功能规格                                                 |
+| **契约**     | [docs/contracts/](docs/contracts/)                                   | B-01 架构、B-02 取词服务协议、B-03 数据模型、B-04 提示词                                                                                   |
+| **术语**     | [GLOSSARY.md](GLOSSARY.md)                                           | 划词/取词、三窗口、语境、请求分段、会话历史、固定视口等标准用词                                                                            |
+| **决策**     | [docs/adr/](docs/adr/)                                               | 9 条架构决策记录：占位符 PUA、temperature=0、Drizzle、Sentry、粘性事件重放、卡片固定视口、凭据存储、文档权威链、Monochrome 视觉与 3 Tab IA |
+| **视觉**     | [packages/renderer/docs/DESIGN.md](packages/renderer/docs/DESIGN.md) | 设计令牌（浅色单主题 Monochrome Swallow Editorial）、字号 / 间距、对比度规则、6 张定稿画布原型                                             |
+| **调研**     | [docs/research/](docs/research/)                                     | UIA 取词验证、沉浸式翻译交互剖析（均为带日期的快照，非现行口径）                                                                           |
+| **完整索引** | [docs/README.md](docs/README.md)                                     | 文档体系、分类代号（P/B/C/FR/IA/ADR）与研发阅读路线                                                                                        |
 
 ## 关键设计决策
 

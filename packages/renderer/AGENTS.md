@@ -151,3 +151,9 @@ export const UserCard = memo(_UserCard);
 
 - 根目录执行：`pnpm typecheck` · `pnpm lint` · `pnpm test`。
 - 文案改动追加执行：`pnpm i18n:check`。
+
+## 9. 视觉真源与画布原型
+
+- **视觉唯一真源**：[docs/DESIGN.md](./docs/DESIGN.md)（Monochrome Swallow Editorial 浅色单主题，栗棕 `#7D553B`）；方向与 IA 决策见 [ADR-0009](../../docs/adr/0009-monochrome-editorial-and-three-tab-ia.md)，**当前代码仍为旧双主题态，实现待落地**（详见 `docs/progress-checklist.md` 的 `C-05`）。
+- **画布原型**：[docs/prototypes/](./docs/prototypes/) 存 `01`–`06` 六张定稿静态 HTML，只做视觉/布局基准，**不是运行时代码**：不参与构建与打包，不受 `pnpm typecheck` / Biome 约束，内部示例文案不进 `messages.po`。
+- **同步义务**：新增/调整画布时，同 PR 更新 DESIGN.md §4 的编号对应、本文件与 `docs/README.md` 索引。
