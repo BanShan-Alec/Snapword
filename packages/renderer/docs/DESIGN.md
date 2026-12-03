@@ -90,7 +90,7 @@
 
 ## 4. 六张定稿画布与三窗口架构
 
-> **画布原型**：6 张定稿画布的静态 HTML 存于 [prototypes/](./prototypes/)——`01-floating-trigger-and-card.html`、`02-translation-workbench.html`、`03-history-drawer.html`、`04-vocabulary.html`、`05-settings.html`、`06-command-palette-and-edge-states.html`，与本节 4.1–4.3 各小节逐条对应。原型只做视觉与布局基准，**不是运行时代码**，不参与构建、packaging 与 typecheck；交互行为与文案以 `docs/specs/interaction-spec-v2.md` 为准（原型内硬编码的示例文案不入 `messages.po`）。方向决策见 [ADR-0009](../../../docs/adr/0009-monochrome-editorial-and-three-tab-ia.md)。
+> **画布原型（草案，评审中）**：6 张画布的静态 HTML 存于 [prototypes/](./prototypes/)（`01`–`06` + 评审导航条，详见该目录 [README](./prototypes/README.md)），与本节 4.1–4.3 各小节逐条对应。状态为**草案 v0、未定版**：信息架构与视觉方向已由 [ADR-0009](../../../docs/adr/0009-monochrome-editorial-and-three-tab-ia.md) 定稿，页面细节仍随评审迭代，定版前不作为实现依据。原型只做视觉与布局基准，**不是运行时代码**，不参与构建、packaging 与 typecheck；交互行为与文案以 `docs/specs/interaction-spec-v2.md` 为准（原型内硬编码的示例文案不入 `messages.po`）。评审时每页底部注入浮动导航条（`1`–`6` 直达、`←`/`→` 上一张 / 下一张、`h` 隐藏），那只是评审工具，不是产品 UI。
 
 > **本期裁减与 Backlog 转出（2026-12-02 对齐确认）**：以下能力本期**不做**，统一归入 `docs/specs/PRD.md` §2.5 Backlog：
 > 1. 朗读（TTS）按钮与音标（IPA）展示（主窗口、历史、生词本、浮卡全部不展示）；
