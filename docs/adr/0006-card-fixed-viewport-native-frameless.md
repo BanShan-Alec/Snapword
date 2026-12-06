@@ -1,6 +1,6 @@
 # ADR-0006：翻译卡片重构为固定视口与原生无边框窗口
 
-- 状态：已接受
+- 状态：已接受；其中「1. 单一固定物理视口」的基准尺寸（`400px 宽 × 280px 高`）已被 [ADR-0009](0009-monochrome-editorial-and-three-tab-ia.md) 取代为 `440×320`，其余决策（固定视口、原生无边框、零 `card:resize`、拖拽解耦）继续有效
 - 日期：2026-11-23
 - 相关：PRD RC-01 / RC-02 / RC-03 / RC-13 / RC-18、`packages/shared/src/constants/window-geometry.ts`、`packages/main/src/modules/window/card-window.module.ts`、`packages/renderer/src/features/card/index.tsx`
 

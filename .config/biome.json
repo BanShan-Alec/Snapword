@@ -14,7 +14,8 @@
       "!!**/out",
       "!!**/public",
       "!!**/.config",
-      "!!**/target"
+      "!!**/target",
+      "!!**/packages/renderer/docs/prototypes/*.html"
     ]
   },
   "formatter": {

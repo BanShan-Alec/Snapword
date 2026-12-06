@@ -1,7 +1,7 @@
 # Snapword 规格说明书：翻译卡片固定视口与原生无边框重构
 
 > **文档状态**：已定稿（通过 `/grill-with-docs` 充分论证并敲定）  
-> **状态**：现行（2026-12-02 复核）
+> **状态**：现行（2026-12-02 复核；基准尺寸经 [ADR-0009](../adr/0009-monochrome-editorial-and-three-tab-ia.md) 由 `400×280` 调整为 `440×320`，数值以 `packages/shared/src/constants/window-geometry.ts` 为唯一真源）
 > **适用范围**：三窗口划词翻译体系中的「翻译卡片」窗口渲染、几何定位与生命周期交互  
 > **上游依据**：`docs/specs/PRD.md`（FR-11/12/20/21）、`docs/specs/interaction-spec-v2.md`（RC-01/02/03/13/18）、`docs/adr/0006-card-fixed-viewport-native-frameless.md`  
 > **领域词汇**：严格遵循 [GLOSSARY.md](../../GLOSSARY.md)（划词、取词、翻译卡片、固定视口、主窗口、单词模式、句子模式、译文）
@@ -24,14 +24,14 @@
 全面废弃高度动态伸缩与透明外框垫底设计，将翻译卡片重构为 **「固定视口（Fixed Viewport）+ 原生无边框（Native Frameless）」** 架构：
 
 1. **单一固定物理视口**：
-   - 确立统一基准尺寸：**`400px 宽 × 280px 高` (DIPs)**，不随流式吐字、单词/句子模式或重试状态发生任何物理尺寸改变；
+   - 确立统一基准尺寸：**`440px 宽 × 320px 高` (DIPs)**（ADR-0009 调整；数值单点定义在 `packages/shared/src/constants/window-geometry.ts` 的 `CARD_WINDOW_WIDTH` / `CARD_WINDOW_HEIGHT`），不随流式吐字、单词/句子模式或重试状态发生任何物理尺寸改变；
    - 在低分辨率或高缩放比小屏幕设备上，叠加屏幕工作区高度 45% 的上限安全夹限，防止超大遮挡。
 2. **全面回归原生无边框窗口**：
    - 窗口底层切换为 `transparent: false`、`frame: false`、`hasShadow: true`；
-   - 彻底删除外层呼吸留白垫底，物理窗口尺寸严格等于卡片视觉尺寸（纯净 400×280）；
+   - 彻底删除外层呼吸留白垫底，物理窗口尺寸严格等于卡片视觉尺寸（纯净 440×320）；
    - 阴影交由操作系统 DWM 原生渲染，Windows 11 下自然获得系统原生 8px 标准圆角与原生微描边，与主窗口和系统环境达成 100% 视觉同源。
 3. **长文视口内平滑滚动 + 底部弱淡出 + 强化主窗口流转**：
-   - 280px 高度自洽容纳常见单词查词与 1~2 句常规翻译；
+   - 320px 高度自洽容纳常见单词查词与 1~2 句常规翻译；
    - 遇到长文本时，内容在卡片内部通过鼠标滚轮平滑滚动；
    - 视口底部渲染轻量渐变淡出遮罩（Fade Mask）直观提示下方有更多内容；
    - 底部操作栏显著强化「在主窗口展开（或双击卡片头部/空白处快速在主窗口打开）」动作，引导长文阅读无缝流转至主窗口。
@@ -70,11 +70,11 @@
 
 ### 1. 几何尺寸契约归一化（Geometry Contract）
 
-- 确立卡片基准尺寸为宽度 400 DIPs、高度 280 DIPs。
-- 彻底废除 `CARD_WINDOW_SHADOW_PADDING`（阴影呼吸留白）常量，物理宿主窗口宽度严格定为 400 DIPs。
+- 卡片基准尺寸由 `packages/shared/src/constants/window-geometry.ts` 的 `CARD_WINDOW_WIDTH` / `CARD_WINDOW_HEIGHT` 单点定义（ADR-0009 起为 `440 × 320` DIPs）；本规格与相关测试只引用不变量与指针，不复制数值（ADR-0008 §3）。
+- 彻底废除 `CARD_WINDOW_SHADOW_PADDING`（阴影呼吸留白）常量，物理宿主窗口宽度严格等于 `CARD_WINDOW_WIDTH`。
 - 屏幕安全高度计算规则：
-  - 在计算卡片边界时，目标高度按 `Math.min(280, Math.floor(workArea.height * 0.45))` 计算，确保在 768p 或 1080p@150%（可用高度仅 680 DIPs）设备上高度不超过屏幕可用高度的 45%。
-  - 目标宽度按 `Math.min(400, Math.max(100, workArea.width - 32))` 夹限。
+  - 在计算卡片边界时，目标高度按 `Math.min(CARD_WINDOW_HEIGHT, Math.floor(workArea.height * 0.45))` 计算，确保在 768p 或 1080p@150%（可用高度仅 680 DIPs）设备上高度不超过屏幕可用高度的 45%。
+  - 目标宽度按 `Math.min(CARD_WINDOW_WIDTH, Math.max(100, workArea.width - 32))` 夹限。
 
 ### 2. 主进程窗口架构重构（BrowserWindow Architecture）
 
@@ -89,7 +89,7 @@
 
 - 彻底删除松手强制吸附回弹算法及其在窗口 `moved` 事件中的调用。
 - 窗口 `moved` 事件仅保留持久化记录当前坐标：`this.lastDraggedPosition = { x, y }`。
-- 初始弹出避让算法（`calculateCardBounds`）仅在首次计算出现位置时保证 400×280 窗口完整落入工作区内（避免选区遮挡与越界）；用户一旦手动拖动，窗口完全听从用户鼠标落点。
+- 初始弹出避让算法（`calculateCardBounds`）仅在首次计算出现位置时保证基准尺寸（当前 `440×320`）窗口完整落入工作区内（避免选区遮挡与越界）；用户一旦手动拖动，窗口完全听从用户鼠标落点。
 
 ### 4. 通信管道精简与流式零系统开销（IPC Streamlining）
 
@@ -98,7 +98,7 @@
 
 ### 5. 渲染层布局与长文滚动承接（Renderer Layout & Scrolling）
 
-- 渲染层最外层容器收缩为 `w-[400px] h-[280px]`，删除外层 `p-4` 垫底和 CSS `.floating-card-shadow`。
+- 渲染层最外层容器收缩为 `w-[440px] h-[320px]`（对齐 `CARD_WINDOW_WIDTH` / `CARD_WINDOW_HEIGHT`），删除外层 `p-4` 垫底和 CSS `.floating-card-shadow`。
 - 内容展示区设置固定高度与 `overflow-y: auto` 滚动容器，样式层集成 `usb-scroll-fade` 底部渐变淡出遮罩。
 - 底部操作栏针对长文本状态强化「在主窗口展开」按钮的可见度，并支持双击头部快速调用 `openInHome`。
 
@@ -112,8 +112,8 @@
 
 - **测试模块**：卡片几何纯函数模块
 - **测试重点**：
-  - 验证在标准 1080p 屏幕下，计算出的卡片尺寸恒为 400×280 DIPs；
-  - 验证在低分屏（如工作区高度 720 DIPs）下，卡片高度被正确夹限为 `Math.floor(720 * 0.45) = 324` $\rightarrow$ 维持 280；
+  - 验证在标准 1080p 屏幕下，计算出的卡片尺寸恒为 `440×320` DIPs（断言引用常量而非字面值）；
+  - 验证在低分屏（如工作区高度 720 DIPs）下，卡片高度被正确夹限为 `Math.floor(720 * 0.45) = 324` $\rightarrow$ 维持 320；
   - 验证在极端小屏（工作区高度 500 DIPs）下，卡片高度被正确夹限为 `225 DIPs`；
   - 验证手动拖拽记录的坐标被 1:1 沿用，未被多余的吸附算法修改；
   - 验证选区中心避让规则在固定尺寸下依然生效。
@@ -122,7 +122,7 @@
 
 - **测试模块**：卡片 Feature 根组件与子组件
 - **测试重点**：
-  - 验证根容器固定为 400px 宽与 280px 高，未携带额外的外层呼吸内边距；
+  - 验证根容器固定为 440px 宽与 320px 高，未携带额外的外层呼吸内边距；
   - 验证短单词模式下布局正常呈现，无突兀空白；
   - 验证长句/流式翻译模式下，超出视口高度的内容可滚动，且淡出渐变遮罩正确挂载；
   - 验证点击「在主窗口展开」按钮正确触发 IPC 调用。
@@ -132,14 +132,14 @@
 - **测试模块**：`CardWindowModule`
 - **测试重点**：
   - 验证创建 `BrowserWindow` 时的参数为 `transparent: false`、`hasShadow: true`、`frame: false`；
-  - 验证窗口尺寸严格为 400×280；
+  - 验证窗口尺寸严格为 `440×320`（读取 `CARD_WINDOW_WIDTH` / `CARD_WINDOW_HEIGHT`）；
   - 验证不再注册 `card:resize` 监听，不存在跨进程调整尺寸的异步调度。
 
 ---
 
 ## Out of Scope / 范围外事项
 
-1. **用户自由拖拉卡片边角手动缩放（Custom Manual Resizing）**：本期卡片为固定 400×280 视口，不提供右下角自由缩放手柄，避免引入双重尺寸管理复杂度。
+1. **用户自由拖拉卡片边角手动缩放（Custom Manual Resizing）**：本期卡片为固定 `440×320` 视口，不提供右下角自由缩放手柄，避免引入双重尺寸管理复杂度。
 2. **卡片内部长文分段分页卡片（Pagination inside Card）**：长文只通过平滑滚动和主窗口承接，不在卡片内设计“上一页/下一页”分页翻动。
 3. **主窗口界面的结构调整**：主窗口接收 `openInHome` 后的展示沿用现有成熟流程，不属于本次卡片视口重构范围。
 
@@ -147,14 +147,14 @@
 
 ## Further Notes / 补充说明
 
-- 本规格与已通过并归档的架构决策记录 [docs/adr/0006-card-fixed-viewport-native-frameless.md](../adr/0006-card-fixed-viewport-native-frameless.md) 保持 100% 严密对齐。
+- 本规格的固定视口、原生无边框、拖拽解耦与零 `card:resize` 决策源于已归档的 [ADR-0006](../adr/0006-card-fixed-viewport-native-frameless.md)；其中「基准尺寸」一项已由 [ADR-0009](../adr/0009-monochrome-editorial-and-three-tab-ia.md) 取代为 `440×320`，其余决策继续有效。
 - 本次重构消除了卡片窗口最主要的交互不确定性，代码库将净减少数十行跨进程 IPC 与几何回弹的胶水代码。
 
 ---
 
 ## 补充（Issue #25）：改词气泡、拖离自动防误关与头尾尺寸
 
-在不改变「固定 400×280 视口 + 原生无边框」架构与 ADR-0006 的前提下，本期对卡片做如下增强：
+在不改变「固定视口（ADR-0009 起为 `440×320`）+ 原生无边框」架构与 ADR-0006 其余决策的前提下，本期对卡片做如下增强：
 
 ### 头尾减负
 

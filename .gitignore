@@ -20,6 +20,7 @@ target/
 .ocr-temp/
 .github/pr-review-tmp/
 packages/pr-review/reviews/
+.scratch/
 
 # Environment & Local Configuration
 .env
@@ -76,3 +77,5 @@ test-results/
 [Tt]humbs.db
 [Ee]hthumbs.db
 [Dd]esktop.ini
+packages/renderer/docs/prototypes/_archive/
+packages/renderer/docs/prototypes/scripts/
