@@ -1,5 +1,8 @@
 # Snapword 重新设计原型 · Design Spec（三方向共同输入）
 
+> ⚠️ **已归档（2026-12-06）**：本文档为 2026-12-05 前的中间态 gate 文档，已被 [ADR-0010](../../../../docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md) 与 `Snapword-Prototype.html` 取代。
+> 其中「原有样式与 DESIGEN.md 全部抛弃」一句**已失效**：现行口径是 DESIGEN.md v3 为视觉真源，**不是**抛弃。本文件仅作历史痕迹保留，Agent 不得据此实施。
+
 > 对齐基准：PRD v3.1 + `personas-spec.md` + `two-phase-word-lookup-spec.md` + `settings-models-backup-spec.md` + 用户确认的 4 项建议与历史方案 B。
 > 铁律：零捏造功能；原有样式与 `DESIGN.md` 全部抛弃，只保留两枚官方燕子 Logo。
 

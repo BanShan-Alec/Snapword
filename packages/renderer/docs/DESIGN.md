@@ -79,6 +79,8 @@
 | 一级主墨色   | `#141413` | `text-foreground`           | `17.95:1` / `17.17:1`               | 词头、译文、激活标题、核心表单项、键盘焦点环、Toast 深底                                             |
 | 二级辅助墨色 | `#57534E` | `text-foreground-secondary` | `7.43:1` / `7.11:1`                 | 释义说明、导航未激活态、表单标签、次级按钮文字、默认图标色                                           |
 | 三级弱化墨色 | `#8A857E` | `text-foreground-muted`     | `3.56:1` / `3.41:1`（≥ 3:1）        | **仅限非核心元信息**（时间戳、字数、分组标题、占位符、弱图标）；**严禁用于正文、释义与核心可读标签** |
+| 四级深字     | `#2A2927` | `text-foreground-strong`    | `14:1`（估）                        | **仅用于极少量标题强调**；不得铺到正文或二级信息，常规正文一律用一级主墨                             |
+| 五级最小字   | `#6F6A63` | `text-foreground-faint`     | `6:1`（估）                         | **仅限原型/演示区内的模拟代码字法**；应用 UI 一律回到三级弱化墨，不新增治理外档位                    |
 
 ### 3.3 品牌栗棕强调色与「中性化派生」铁律
 
@@ -95,7 +97,7 @@
 | ----------------------- | ----------- | --------------------------- | -------------- | ---------------- | ------------------------- | ------------------------------------------------------------------------------------------ |
 | **Success（成功）**     | `#3E9B63`   | `#236B42`                   | `#ECF5EF`      | `#C8E1D1`        | `5.80:1` / `6.28:1`       | 底栏就绪圆点（`#3E9B63`）、模型连通测试通过、更新已是最新                                  |
 | **Amber（收藏/警示）**  | `#C08A1E`   | `#855E12`                   | `#FAF1DC`      | `#E7D9AC`        | `5.18:1` / `5.67:1`       | 收藏星标图标（`#C08A1E`）、`已收藏` 按钮、提醒/分析提示胶囊（文字 `#855E12` 稳过 WCAG AA） |
-| **Danger（错误/破坏）** | `#AB2B3F`   | `#AB2B3F`（正文 `#6B2A28`） | `#F5E6E3`      | `#E5C6C2`        | `5.50:1` / `8.71:1`       | 错误面板、删除/清空二次确认主动作、hover `#8F2436`                                         |
+| **Danger（错误/破坏）** | `#AB2B3F`   | `#AB2B3F`（正文 `#6B2A28`） | `#F5E6E3`      | `#E5C6C2`        | `5.50:1` / `8.71:1`       | 错误面板、删除/清空二次确认主动作、hover `#8F2436`；浅底 hover `#EFDAD7`                   |
 | **Info（信息）**        | `#7D553B`   | `#66432D`                   | `#F3F2EE`      | `#E6E4DF`        | `7.79:1` / `6.32:1`       | antd `colorInfo` 与常规信息态，**严禁回退 antd 默认蓝 `#1677ff`**                          |
 
 **平台与微组件特例色（与定版原型 `Snapword-Prototype.html` 100% 同步）**：
@@ -136,6 +138,16 @@ colorBorder: 'rgba(20, 20, 19, 0.15)';
 colorSplit: 'rgba(20, 20, 19, 0.09)';
 borderRadius: 6; // 控件默认 6px；卡片/弹窗按组件 token 覆写 10/12/14px
 ```
+
+### 3.6 原型取样值不等于令牌（交接铁律）
+
+`Snapword-Prototype.html` 是单文件静态原型（内置 Tailwind Play CDN、硬编码 hex、`data-theme` 切换、无构建），它是**视觉意图的证据**，不是代码依赖：
+
+1. **上文的令牌表才是真源**；原型里出现、但上文未登记的 hex 一律视为**装饰值**，不得新增治理外档位。
+2. 交接时 Agent **禁止**从原型 HTML 拷贝 class 串或 Tailwind 配置；只能引用本表格的 `--color-*` 令牌名。
+3. 原型不参与构建、typecheck 与 Biome 检查（`.config/biome.json` 局部豁免）；豁免仅针对 `prototypes/` 目录，不得扩大到 `src/`。
+4. 图标灰 `#EDEAE5` / `#E5E2DC` 只作装饰描边，**不得用来表达可用状态**；暖棕浅底字 `#F4EBE2` 属装饰值，入代码前换成二级辅助墨或纯白；纯黑 `#000` 禁用，统一为 `#141413`。
+5. 若视觉确实需要新颜色，先在本文表格登记（含实测对比度与限用范围）再入代码；**不允许「先上色、后补文档」**。
 
 ---
 
@@ -318,7 +330,7 @@ borderRadius: 6; // 控件默认 6px；卡片/弹窗按组件 token 覆写 10/12
 ## 指针
 
 - 视觉与 IA 架构决策：[docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md](../../../docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md)（取代 [ADR-0009](../../../docs/adr/0009-monochrome-editorial-and-three-tab-ia.md)）
-- 定版可交互原型：[docs/prototypes/Snapword-Prototype.html](./prototypes/Snapword-Prototype.html)（决策链见 [direction-approved.md](./prototypes/direction-approved.md) 与 [polish-log.md](./prototypes/polish-log.md)）
+- 定版可交互原型：[docs/prototypes/Snapword-Prototype.html](./prototypes/Snapword-Prototype.html)（决策链见 [polish-log.md](./prototypes/polish-log.md) Round 1–5；更早的方向门记录已归档至 `prototypes/_archive/direction-approved.md`，不具规范效力）
 - 代码令牌与主题实现：`src/styles/design-tokens.ts`、`src/styles/antd-theme.ts`、`src/styles/index.css`、`src/styles/tokens.css`
 - 上游需求与 Backlog：[docs/specs/PRD.md](../../../docs/specs/PRD.md)
 - 交互细则：[docs/specs/interaction-spec-v2.md](../../../docs/specs/interaction-spec-v2.md)

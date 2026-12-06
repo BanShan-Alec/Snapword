@@ -3,7 +3,7 @@
 - 状态：已接受
 - 日期：2026-12-06
 - 取代：[ADR-0009](0009-monochrome-editorial-and-three-tab-ia.md)（沿用其浅色单主题、浮卡 `440×320` 几何、500 条 SQLite 历史持久化与本期裁减清单；更新视觉色板、主窗口 IA、命令面板与设计令牌工程链路）
-- 相关：`packages/renderer/docs/DESIGN.md`、`packages/renderer/docs/prototypes/Snapword-Prototype.html`、`packages/renderer/docs/prototypes/direction-approved.md`、`packages/renderer/docs/prototypes/polish-log.md`、`docs/specs/PRD.md`、`docs/specs/interaction-spec-v2.md`、`packages/renderer/src/styles/design-tokens.ts`、`packages/renderer/src/styles/antd-theme.ts`
+- 相关：`packages/renderer/docs/DESIGN.md`、`packages/renderer/docs/prototypes/Snapword-Prototype.html`、`packages/renderer/docs/prototypes/_archive/direction-approved.md`（已归档的中间态门记录）、`packages/renderer/docs/prototypes/polish-log.md`、`docs/specs/PRD.md`、`docs/specs/interaction-spec-v2.md`、`packages/renderer/src/styles/design-tokens.ts`、`packages/renderer/src/styles/antd-theme.ts`
 
 ## 背景
 

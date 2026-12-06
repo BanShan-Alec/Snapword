@@ -1,5 +1,8 @@
 # Snapword 原型 · 六张方向卡与三方向筛选
 
+> ⚠️ **已归档（2026-12-06）**：本文档为 2026-12-05 前的中间态 gate 文档，已被 [ADR-0010](../../../../docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md) 与 `Snapword-Prototype.html` 取代。
+> 其中「原有样式与 DESIGEN.md 全部抛弃」一句**已失效**：现行口径是 DESIGEN.md v3 为视觉真源，**不是**抛弃。本文件仅作历史痕迹保留，Agent 不得据此实施。
+
 > 秒数轮盘实测时间秒数：`S = 1`
 > - 网页分区（20 种）：`1 % 20 + 1 = 2` → **02 新粗野主义撞色信息流（Neo-Brutalism）**
 > - 东亚分区（12 种）：`1 % 12 + 1 = 2` → **02 宋刻本版式（Song Block-Print Leaf）**

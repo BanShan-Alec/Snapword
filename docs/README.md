@@ -155,6 +155,9 @@ docs/
 │   ├── 0009-monochrome-editorial-and-three-tab-ia.md # [已取代] 旧版浅色单主题与 3 Tab / 420px 抽屉 IA
 │   └── 0010-editorial-paper-shell-and-command-palette-ia.md # 燕子编辑部纸感视觉、统一外壳侧栏与 Ctrl+P 命令面板 IA
 │
+├── tasks/                             # [交接任务卡] 原型 → 代码的六道门与完成判据
+│   └── 0010-visual-ia-handoff.md # 视觉与 IA 交接任务卡（门 0–5）
+│
 ├── research/                          # 技术探针与预研数据 (Spikes & Feasibility Reports)
 │   ├── uia-validation-2026-11.md          # Windows UIA 自动化选区取词验证报告 (30/30)
 │   └── immersive-translate-interaction-2026-11.md # 本机沉浸式翻译 1.34.4 交互实测剖析
