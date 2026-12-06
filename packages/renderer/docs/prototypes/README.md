@@ -1,6 +1,6 @@
 # Snapword 定版原型（已定稿）
 
-> **状态：已定版（2026-12-05），作为实现依据。** 本目录取代原 6 张草案画布（`01`–`06`），定版产物为单一可交互原型 `Snapword-Prototype.html`。信息架构与视觉方向由 [ADR-0009](../../../../docs/adr/0009-monochrome-editorial-and-three-tab-ia.md) 定稿，配色定版为「燕子编辑部 · 纸感版 v3」（见 `polish-log.md` Round 5）。
+> **状态：已定版（2026-12-05 定版，2026-12-06 完成辅助色清洗与工程口径对齐），作为实现依据。** 本目录取代原 6 张草案画布（`01`–`06`），定版产物为单一可交互原型 `Snapword-Prototype.html`。视觉体系与 IA 决策由 [ADR-0010](../../../../docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md)（取代 [ADR-0009](../../../../docs/adr/0009-monochrome-editorial-and-three-tab-ia.md)）定稿，配色定版为「燕子编辑部 · 纸感版 v3」（见 `polish-log.md` Round 5，完整色板与辅助色口径见 [DESIGN.md](../DESIGN.md) §3）。
 
 ## 怎么看
 

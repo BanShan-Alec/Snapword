@@ -1,6 +1,6 @@
 # ADR-0009：Monochrome Swallow Editorial 视觉方向与 3 Tab IA（含浮卡 440×320 与历史落库）
 
-- 状态：已接受
+- 状态：已取代（superseded by [ADR-0010](0010-editorial-paper-shell-and-command-palette-ia.md)）
 - 日期：2026-12-02
 - 相关：`docs/specs/PRD.md`（v3.1 · §2.5 Backlog）、`packages/renderer/docs/DESIGN.md`（Monochrome Swallow Editorial）、`docs/specs/interaction-spec-v2.md`（v2.2）、`docs/contracts/data-model.md`（v2.2 · §4.6a）、[ADR-0006](0006-card-fixed-viewport-native-frameless.md)（部分取代）、`packages/shared/src/constants/window-geometry.ts`、`packages/main/src/db/schema.ts`、`packages/main/src/services/history.service.ts`、`packages/renderer/docs/prototypes/`
 

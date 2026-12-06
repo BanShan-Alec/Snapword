@@ -100,10 +100,10 @@ B-09~B-12 发布合规  ──> PRIVACY.md / FAQ / CHANGELOG.md / Issue 模板
 - `C-02`：「最近」历史入口形式（翻译页前 5 条历史）➔ _已合入 `interaction-spec-v2.md`_
 - `C-03`：诊断页规范（8 项系统检查与操作）➔ _已合入 `interaction-spec-v2.md`_
 - `C-04`：术语表管理规则（表格导入导出与校验）➔ _已合入 `interaction-spec-v2.md`_
-- `C-05`：视觉设计规范（Monochrome Swallow Editorial 浅色单主题令牌表 + 6 张定稿画布）➔ _已落地 `packages/renderer/docs/DESIGN.md` 与 `packages/renderer/docs/prototypes/`，方向决策见 `docs/adr/0009-monochrome-editorial-and-three-tab-ia.md`_
+- `C-05`：视觉设计规范（燕子编辑部 · 纸感版 v3 浅色单主题令牌表 + 定版可交互原型 `Snapword-Prototype.html`）➔ _已落地 `packages/renderer/docs/DESIGN.md` 与 `packages/renderer/docs/prototypes/`，方向与 IA 决策见 `docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md`（取代 `ADR-0009`）_
 - `C-06`：i18n 国际化布局规则（40 字符超宽门禁）➔ _已合入 `interaction-spec-v2.md`_
 - `C-07`：代理与网络链路（跟随系统网络栈，统一 net.fetch）➔ _已落地 `architecture.md`_
-- `C-08`：深色主题策略（浅/深/跟随系统）➔ _已合入 `interaction-spec-v2.md`；2026-12-02 起暗色模式转入 `PRD.md` §2.5 Backlog（ADR-0009），本期仅浅色单主题、无主题切换入口_
+- `C-08`：深色主题策略（浅/深/跟随系统）➔ _已合入 `interaction-spec-v2.md`；2026-12-02 起暗色模式转入 `PRD.md` §2.5 Backlog（ADR-0009 / ADR-0010），本期仅浅色单主题、无主题切换入口_
 
 ---
 
@@ -151,7 +151,9 @@ docs/
 │   ├── 0005-preload-sticky-action-replay.md        # 卡片启动动作采用 Preload 粘性事件重放
 │   ├── 0006-card-fixed-viewport-native-frameless.md # 卡片改为固定视口 + 原生无边框
 │   ├── 0007-translation-credentials-storage.md     # 凭据存 secrets.json (safeStorage)
-│   └── 0008-doc-authority-chain.md                 # 文档权威链：规格改契约必须回写
+│   ├── 0008-doc-authority-chain.md                 # 文档权威链：规格改契约必须回写
+│   ├── 0009-monochrome-editorial-and-three-tab-ia.md # [已取代] 旧版浅色单主题与 3 Tab / 420px 抽屉 IA
+│   └── 0010-editorial-paper-shell-and-command-palette-ia.md # 燕子编辑部纸感视觉、统一外壳侧栏与 Ctrl+P 命令面板 IA
 │
 ├── research/                          # 技术探针与预研数据 (Spikes & Feasibility Reports)
 │   ├── uia-validation-2026-11.md          # Windows UIA 自动化选区取词验证报告 (30/30)
