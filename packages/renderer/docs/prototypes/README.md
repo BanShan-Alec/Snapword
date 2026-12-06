@@ -1,36 +1,33 @@
-# 画布原型（草案 · 评审中）
+# Snapword 定版原型（已定稿）
 
-> **状态：草案 v0，未定版。** 信息架构与视觉方向已由 [ADR-0009](../../../../docs/adr/0009-monochrome-editorial-and-three-tab-ia.md) 定稿，但这里的 6 个静态页面仍在评审迭代，随时会推翻细节。定版后才可当作实现依据。
+> **状态：已定版（2026-12-05），作为实现依据。** 本目录取代原 6 张草案画布（`01`–`06`），定版产物为单一可交互原型 `Snapword-Prototype.html`。信息架构与视觉方向由 [ADR-0009](../../../../docs/adr/0009-monochrome-editorial-and-three-tab-ia.md) 定稿，配色定版为「燕子编辑部 · 纸感版 v3」（见 `polish-log.md` Round 5）。
 
 ## 怎么看
 
-直接用浏览器打开任意一个 HTML（无构建、无依赖安装）。每张画布是独立的 `1280×800` 静态页，尺寸与主窗口一致，缩放浏览器到 100% 观察最接近实机效果。
+浏览器直接打开 `Snapword-Prototype.html`（单文件、无构建、无依赖安装；logo 已内嵌）。推荐 1440×900 视口、100% 缩放。
 
-## 底部导航条
+主要交互（真实手感）：
 
-每页都在 `</body>` 前引入 `_proto-nav.js`，注入一条**底部浮动导航条**，方便在 6 张画布间跳转而不必回到文件夹：
-
-- 点击编号 `01`–`06` 直达对应画布；
-- 键盘 `1`–`6` 直达，`←` / `→` 上一张 / 下一张；
-- `h` 隐藏 / 显示导航条（截图或投屏时用）；
-- 打印时自动隐藏。
-
-导航条只用于评审，**不属于产品 UI**，不会进入打包产物。若以后要把它做成真实产品元素，需另走 ADR 修改 IA。
+- 输入词/句回车翻译；浮卡内星标、重译（角色下拉）、生词本跳转
+- `Ctrl+P` 统一命令面板：默认搜翻译历史，`>` / `Ctrl+Shift+P` 切命令与设置，`#` 搜生词本
+- `Ctrl+N` 新建翻译；侧栏切换工作台 / 生词本 / 设置 / 词典
 
 ## 文件
 
-| 文件                                      | 画布                                    | DESIGN.md |
-| :---------------------------------------- | :-------------------------------------- | :-------- |
-| `01-floating-trigger-and-card.html`       | 划词触发：悬浮圆点与翻译卡片            | §4.2 §4.3 |
-| `02-translation-workbench.html`           | 桌面翻译工作台（40/60 分栏）            | §4.1      |
-| `03-history-drawer.html`                  | 翻译页右侧 `420px` 历史抽屉（`Ctrl+H`） | §4.1      |
-| `04-vocabulary.html`                      | 生词本（Master-Detail 38/62）           | §4.1      |
-| `05-settings.html`                        | 设置中心（左锚点导航 + 右单栏）         | §4.1      |
-| `06-command-palette-and-edge-states.html` | `Ctrl+K` 命令面板与浮卡边缘态           | §4.1      |
-| `_proto-nav.js`                           | 评审导航条（非画布内容）                | —         |
+| 文件                      | 内容                                           |
+| :------------------------ | :--------------------------------------------- |
+| `Snapword-Prototype.html` | 定版高保真原型（唯一实现依据）                 |
+| `assets/`                 | logo 等品牌资产                                |
+| `brand-spec.md`           | 品牌资产协议产物（logo 核验记录）              |
+| `design-spec.md`          | 视觉规格（色板 / 字阶 / 组件映射）             |
+| `direction-approved.md`   | 三方向门记录（用户选定原话）                   |
+| `directions.md`           | 六张方向卡                                     |
+| `polish-log.md`           | 打磨环全记录（Round 1–5，含配色定稿决策链）    |
+| `scripts/`                | Node Playwright 回归脚本（本地保留，不入 git） |
+| `_archive/`               | 探索过程文件（本地保留，不入 git）             |
 
-## 纪律
+## 约束（沿用原草案约定）
 
-- 改动画布时同步 `packages/renderer/docs/DESIGN.md` §4 的对应小节，视觉口径与 token 以 DESIGN.md 为准，原型只是它的一个落地样本。
-- 原型内硬编码的示例文案不进 `messages.po`，不构成 i18n 词条来源。
-- 原型不参与构建、打包与 `pnpm typecheck`；`_proto-nav.js` 受 Biome 约束（`pnpm lint`）。
+- 原型只做视觉与布局基准，**不是运行时代码**，不参与构建、packaging 与 typecheck。
+- 交互行为与文案以 `docs/specs/interaction-spec-v2.md` 为准；原型内硬编码的示例文案不入 `messages.po`。
+- 令牌落地以 `packages/renderer` 代码为单一真源（ADR-0008 §3）；本原型色板是设计侧输入。

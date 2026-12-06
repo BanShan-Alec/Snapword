@@ -15,7 +15,7 @@ P6 发版前，产品的界面语言与信息架构在实机使用中暴露出�
 
 ## 决策
 
-以 6 张画布（`packages/renderer/docs/prototypes/01`–`06`）为视觉基准，一次性收敛以下五项。注意：本 ADR 固化的是**方向与信息架构**，这 6 个静态原型本身仍处于**草案状态（评审中、未定版）**，页面细节可继续迭代而不构成对决策的推翻；仅当触及下表五项方向时需要新开 ADR。
+以定版原型 `packages/renderer/docs/prototypes/Snapword-Prototype.html`（已取代原 6 张草案画布 `01`–`06`）为视觉基准，一次性收敛以下五项。注意：本 ADR 固化的是**方向与信息架构**；原型已于 2026-12-05 **定版**（配色「燕子编辑部 · 纸感版 v3」，决策链见 `packages/renderer/docs/prototypes/polish-log.md`），可作为实现依据。页面细节的后续迭代不构成对决策的推翻；仅当触及下表五项方向时需要新开 ADR。
 
 1. **视觉方向改为 Monochrome Swallow Editorial（浅色单主题）**：
    - 画布 `#FFFFFF` / 次级表面 `#FAFAFA` / 凹槽 `#F5F2EE`，唯一品牌强调色为栗棕 `#7D553B`（`§3.3 Chestnut 栗棕品牌阶`）；

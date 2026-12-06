@@ -77,3 +77,5 @@ test-results/
 [Tt]humbs.db
 [Ee]hthumbs.db
 [Dd]esktop.ini
+packages/renderer/docs/prototypes/_archive/
+packages/renderer/docs/prototypes/scripts/
