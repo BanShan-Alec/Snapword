@@ -46,10 +46,6 @@ vi.mock('@app/main/modules/config.module', () => ({
   getAppConfigStore: () => mockStore,
 }));
 
-vi.mock('@app/main/modules/native-theme.module', () => ({
-  applyNativeThemeSource: vi.fn(),
-}));
-
 vi.mock('@app/main/modules/tray.module', () => ({
   getTrayManager: () => ({
     updateLanguage: vi.fn(),

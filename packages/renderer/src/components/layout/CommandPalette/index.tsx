@@ -1,18 +1,15 @@
 import {
   ArrowRightOutlined,
-  BgColorsOutlined,
   FileTextOutlined,
   HistoryOutlined,
   SettingOutlined,
   StarOutlined,
 } from '@ant-design/icons';
-import type { AppConfig } from '@app/shared/schemas/config';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Empty, Input } from 'antd';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
-import { useAppStore } from '@/stores/useAppStore';
 import { useCommandPaletteData } from './hooks/useCommandPalette';
 import { filterPaletteEntries, type PaletteEntry } from './lib/palette';
 
@@ -24,15 +21,12 @@ const _CommandPalette = (props: CommandPaletteProps) => {
   useLingui();
   const { open, onClose } = props;
   const [, navigate] = useLocation();
-  const themeMode = useAppStore((s) => s.themeMode);
-  const resolvedTheme = useAppStore((s) => s.resolvedTheme);
-  const setThemeMode = useAppStore((s) => s.setThemeMode);
 
   // ② 组件状态
   const [query, setQuery] = useState('');
 
   // ③ 网络IO
-  const { words, updateTheme } = useCommandPaletteData(open);
+  const { words } = useCommandPaletteData(open);
 
   // ④ 数据转换 / 派生
   const entries: PaletteEntry[] = (() => {
@@ -70,14 +64,6 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         run: () => go('/settings'),
       },
     ];
-    const theme: PaletteEntry = {
-      key: 'toggle-theme',
-      label: resolvedTheme === 'dark' ? t`切换到浅色主题` : t`切换到深色主题`,
-      group: t`主题`,
-      keywords: `theme ${themeMode}`,
-      icon: <BgColorsOutlined />,
-      run: handleToggleTheme,
-    };
     const wordEntries: PaletteEntry[] = words.map((word) => ({
       key: `word-${word}`,
       label: word,
@@ -86,19 +72,12 @@ const _CommandPalette = (props: CommandPaletteProps) => {
       icon: <StarOutlined />,
       run: () => go('/vocabulary'),
     }));
-    return [...pages, theme, ...wordEntries];
+    return [...pages, ...wordEntries];
   })();
 
   const filtered = filterPaletteEntries(entries, query);
 
   // ⑤ 逻辑处理函数
-  function handleToggleTheme() {
-    const next: AppConfig['theme'] = resolvedTheme === 'dark' ? 'light' : 'dark';
-    setThemeMode(next);
-    updateTheme(next);
-    onClose();
-  }
-
   function go(path: string) {
     navigate(path);
     onClose();
@@ -146,7 +125,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
             autoFocus
             allowClear
             size="small"
-            placeholder={t`搜索页面、主题或生词…`}
+            placeholder={t`搜索页面或生词…`}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onPressEnter={() => {

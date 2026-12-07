@@ -1,8 +1,7 @@
-import type { AppConfig } from '@app/shared/schemas/config';
 import { useEffect, useState } from 'react';
 
 /**
- * 命令面板数据 hook：把已收藏单词拉取与主题写入的 IPC 从展示组件中收敛于此。
+ * 命令面板数据 hook：把已收藏单词拉取的 IPC 从展示组件中收敛于此。
  */
 export function useCommandPaletteData(open: boolean) {
   const [words, setWords] = useState<string[]>([]);
@@ -24,9 +23,5 @@ export function useCommandPaletteData(open: boolean) {
     };
   }, [open]);
 
-  const updateTheme = (theme: AppConfig['theme']) => {
-    void window.api?.config?.update({ theme }).catch(() => {});
-  };
-
-  return { words, updateTheme };
+  return { words };
 }

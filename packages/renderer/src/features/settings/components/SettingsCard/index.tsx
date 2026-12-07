@@ -128,11 +128,6 @@ const _SettingsCard = (props: SettingsCardProps) => {
         return t`当前平台不支持开机自启`;
     }
   })();
-  const themeOptions = [
-    { label: t`跟随系统 (System)`, value: 'system' },
-    { label: t`浅色模式 (Light)`, value: 'light' },
-    { label: t`深色模式 (Dark)`, value: 'dark' },
-  ];
   const languageOptions = [
     { label: t`跟随系统 (System)`, value: 'system' },
     { label: '简体中文 (zh-CN)', value: 'zh-CN' },
@@ -168,21 +163,9 @@ const _SettingsCard = (props: SettingsCardProps) => {
         </AppCard>
       ) : appConfig ? (
         <>
-          {/* 分组 1：外观与语言 */}
-          <AppCard title={<CardTitle icon={<SkinOutlined />} title={t`外观与语言`} />}>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className={FIELD_BOX_CLASS}>
-                <label htmlFor="theme-select" className="text-foreground-secondary font-semibold">
-                  {t`外观主题 (Theme)`}
-                </label>
-                <Select
-                  id="theme-select"
-                  size="small"
-                  value={appConfig.theme}
-                  options={themeOptions}
-                  onChange={(value) => onUpdate({ theme: value as AppConfig['theme'] })}
-                />
-              </div>
+          {/* 分组 1：界面语言 */}
+          <AppCard title={<CardTitle icon={<SkinOutlined />} title={t`通用与语言`} />}>
+            <div className="grid grid-cols-1 gap-3 text-xs">
               <div className={FIELD_BOX_CLASS}>
                 <label htmlFor="lang-select" className="text-foreground-secondary font-semibold">
                   {t`界面语言 (Language)`}

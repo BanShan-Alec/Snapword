@@ -76,10 +76,6 @@ msgstr "Senses"
 msgid "主翻译模型（OpenAI 兼容）"
 msgstr "Primary Translation Model (OpenAI-Compatible)"
 
-#: src/components/layout/CommandPalette/index.tsx
-msgid "主题"
-msgstr "Theme"
-
 #: src/features/history/index.tsx
 msgid "仅保留本次运行（上限 20 条），退出后清空"
 msgstr "Memory only this session (max 20), cleared on exit"
@@ -246,14 +242,6 @@ msgstr "Decision Model"
 #: src/features/updater/status-mapping.ts
 msgid "准备好后可以重新开始下载。"
 msgstr "Start the download again when you are ready."
-
-#: src/components/layout/CommandPalette/index.tsx
-msgid "切换到浅色主题"
-msgstr "Switch to light theme"
-
-#: src/components/layout/CommandPalette/index.tsx
-msgid "切换到深色主题"
-msgstr "Switch to dark theme"
 
 #: src/features/history/index.tsx
 msgid "划词"
@@ -476,14 +464,6 @@ msgstr "Copy translation"
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "复用主翻译模型（word-judge-v1）"
 msgstr "Reuse Primary Translation Model (word-judge-v1)"
-
-#: src/features/settings/components/SettingsCard/index.tsx
-msgid "外观与语言"
-msgstr "Appearance & Language"
-
-#: src/features/settings/components/SettingsCard/index.tsx
-msgid "外观主题 (Theme)"
-msgstr "Theme"
 
 #: src/features/vocabulary/components/VocabularyToolbar/index.tsx
 msgid "字母"
@@ -709,8 +689,8 @@ msgid "搜索或跳转"
 msgstr "Search or jump to"
 
 #: src/components/layout/CommandPalette/index.tsx
-msgid "搜索页面、主题或生词…"
-msgstr "Search pages, theme or words…"
+msgid "搜索页面或生词…"
+msgstr "Search pages or words…"
 
 #: src/features/vocabulary/components/VocabularyUndoBar/index.tsx
 msgid "撤销"
@@ -941,10 +921,6 @@ msgstr "Contacting the update service…"
 msgid "沿用原有纯大模型端到端链路（word-v1），完整生成音标、语境义与英文例句"
 msgstr "Uses the legacy end-to-end LLM pipeline (word-v1) to generate IPA, contextual sense, and English examples"
 
-#: src/features/settings/components/SettingsCard/index.tsx
-msgid "浅色模式 (Light)"
-msgstr "Light"
-
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "测试连接"
 msgstr "Test Connection"
@@ -952,10 +928,6 @@ msgstr "Test Connection"
 #: src/features/settings/hooks/useAppConfig.ts
 msgid "测试连接失败: {detail}"
 msgstr "Connection test failed: {detail}"
-
-#: src/features/settings/components/SettingsCard/index.tsx
-msgid "深色模式 (Dark)"
-msgstr "Dark"
 
 #: src/features/history/index.tsx
 #: src/features/translation/components/TranslationInput/index.tsx
@@ -1360,6 +1332,10 @@ msgstr "Optionally include API Keys & Base URLs (encrypted with passphrase via A
 #: src/features/updater/components/StatusSection/index.tsx
 msgid "通常几秒内完成"
 msgstr "Usually takes a few seconds"
+
+#: src/features/settings/components/SettingsCard/index.tsx
+msgid "通用与语言"
+msgstr "General & Language"
 
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "采样温度 (Temperature)"

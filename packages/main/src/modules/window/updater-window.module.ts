@@ -1,5 +1,5 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import { STARTUP_THEME_QUERY_KEY, WINDOW_IDS } from '@app/shared/constants/windows';
+import { WINDOW_IDS } from '@app/shared/constants/windows';
 import { app, BrowserWindow, screen } from 'electron';
 import type { AppInitConfig } from '../../AppInitConfig';
 import type { AppModule } from '../../AppModule';
@@ -9,7 +9,6 @@ import type { ModuleContext } from '../../ModuleContext';
 import { updaterService } from '../../services/updater.service';
 import { getAppConfigStore } from '../config.module';
 import { getLogManager } from '../log.module';
-import { resolveNativeTheme } from '../native-theme.module';
 import { getWindowBackgroundColor } from './titlebar-overlay';
 import { forgetWindow, getWindow, registerWindow, sendToWindow } from './window-registry';
 import { calculateCenteredCoordinates, calculateUpdaterWindowSize } from './window-size';
@@ -42,9 +41,6 @@ export class UpdaterWindowModule implements AppModule {
 
     this.logger.info('Creating updater browser window');
 
-    // 显式主题链同 home 窗口：backgroundColor 与 renderer 首帧 query 使用同一解析值
-    const resolvedTheme = resolveNativeTheme(getAppConfigStore().get('theme'));
-
     // 尺寸随工作区收缩 + 视觉居中：固定高度在 150% 缩放的笔记本上会让窗口底部（含右上角关闭钮）掉出屏幕
     // 跟随主窗口所在显示器（多屏下别把窗口甩到主屏），无主窗口时回落主显示器
     const homeWindow = getWindow(WINDOW_IDS.HOME);
@@ -67,7 +63,7 @@ export class UpdaterWindowModule implements AppModule {
       frame: false,
       transparent: false,
       hasShadow: true,
-      backgroundColor: getWindowBackgroundColor(),
+      backgroundColor: getWindowBackgroundColor(WINDOW_IDS.UPDATER),
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -133,13 +129,9 @@ export class UpdaterWindowModule implements AppModule {
     });
 
     if (this.renderer instanceof URL) {
-      const url = new URL(this.renderer.href);
-      url.searchParams.set(STARTUP_THEME_QUERY_KEY, resolvedTheme);
-      await browserWindow.loadURL(url.href);
+      await browserWindow.loadURL(this.renderer.href);
     } else {
-      await browserWindow.loadFile(this.renderer.path, {
-        query: { [STARTUP_THEME_QUERY_KEY]: resolvedTheme },
-      });
+      await browserWindow.loadFile(this.renderer.path);
     }
 
     await readyToShowPromise;

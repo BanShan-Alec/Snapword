@@ -38,7 +38,7 @@ function verifyDesignSystem(rootDir: string): string[] {
 
     for (const match of content.matchAll(/text-\[[^\]\n]*\d+(?:\.\d+)?px[^\]\n]*\]/g)) {
       problems.push(
-        `[字号离阶] ${relativePath}:${lineOf(content, match.index)} "${match[0]}"，改用 12/14/16/24/36 阶`,
+        `[字号离阶] ${relativePath}:${lineOf(content, match.index)} "${match[0]}"，改用 12/13/14/16/18/22/28 阶`,
       );
     }
 

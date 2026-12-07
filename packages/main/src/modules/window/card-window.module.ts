@@ -1,5 +1,5 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import { STARTUP_THEME_QUERY_KEY, WINDOW_IDS } from '@app/shared/constants/windows';
+import { WINDOW_IDS } from '@app/shared/constants/windows';
 import type {
   DotHiddenMessage,
   ForegroundChangedMessage,
@@ -16,7 +16,6 @@ import type { ModuleContext } from '../../ModuleContext';
 import { getCaptureSupervisorModule } from '../capture-supervisor.module';
 import { getAppConfigStore } from '../config.module';
 import { getLogManager } from '../log.module';
-import { resolveNativeTheme } from '../native-theme.module';
 import {
   type BlurReason,
   CardAntiCloseStateMachine,
@@ -157,8 +156,6 @@ export class CardWindowModule implements AppModule {
       lastDraggedPosition: this.lastDraggedPosition,
     });
 
-    const resolvedTheme = resolveNativeTheme(getAppConfigStore().get('theme'));
-
     const browserWindow = new BrowserWindow({
       name: WINDOW_IDS.CARD,
       show: false,
@@ -175,7 +172,7 @@ export class CardWindowModule implements AppModule {
       fullscreenable: false,
       transparent: false,
       hasShadow: true,
-      backgroundColor: getWindowBackgroundColor(),
+      backgroundColor: getWindowBackgroundColor(WINDOW_IDS.CARD),
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -238,7 +235,6 @@ export class CardWindowModule implements AppModule {
       this.renderer instanceof URL
         ? new URL(this.renderer.toString())
         : new URL(`file://${this.renderer.path}`);
-    targetUrl.searchParams.set(STARTUP_THEME_QUERY_KEY, resolvedTheme);
 
     await browserWindow.loadURL(targetUrl.toString());
 
