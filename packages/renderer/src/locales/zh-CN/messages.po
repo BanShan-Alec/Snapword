@@ -20,6 +20,10 @@ msgstr "AI 生成"
 msgid "API Key 经系统安全存储加密落盘（环境变量可覆盖），保存即生效"
 msgstr "API Key 经系统安全存储加密落盘（环境变量可覆盖），保存即生效"
 
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "Enter 提交 · Esc 收起"
+msgstr "Enter 提交 · Esc 收起"
+
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "TypeSafe AI（独立极速决策模型）"
 msgstr "TypeSafe AI（独立极速决策模型）"
@@ -157,7 +161,6 @@ msgstr "偏好设置"
 msgid "停止"
 msgstr "停止"
 
-#: src/features/card/components/CardSourceText/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "停止朗读"
 msgstr "停止朗读"
@@ -406,14 +409,6 @@ msgstr "在 GitHub 查看完整日志"
 msgid "在两阶段单词查词中根据上下文与角色挑选最贴切的词典义项"
 msgstr "在两阶段单词查词中根据上下文与角色挑选最贴切的词典义项"
 
-#: src/features/card/components/CardBottomBar/index.tsx
-msgid "在主窗口展开"
-msgstr "在主窗口展开"
-
-#: src/features/card/components/CardBottomBar/index.tsx
-msgid "在主窗口展开完整阅读"
-msgstr "在主窗口展开完整阅读"
-
 #: src/features/card/components/CardHeader/index.tsx
 msgid "在主窗口打开"
 msgstr "在主窗口打开"
@@ -442,7 +437,6 @@ msgid "备份已导出（生词 {0} · 角色 {1} · 设置 {2}）"
 msgstr "备份已导出（生词 {0} · 角色 {1} · 设置 {2}）"
 
 #: src/features/card/components/CardBottomBar/index.tsx
-#: src/features/card/components/CardSourceText/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "复制"
 msgstr "复制"
@@ -456,10 +450,15 @@ msgstr "复制原文"
 msgid "复制失败"
 msgstr "复制失败"
 
+#: src/features/card/components/CardBottomBar/index.tsx
 #: src/features/history/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "复制译文"
 msgstr "复制译文"
+
+#: src/features/card/components/CardBottomBar/index.tsx
+msgid "复制释义"
+msgstr "复制释义"
 
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "复用主翻译模型（word-judge-v1）"
@@ -516,6 +515,10 @@ msgstr "将清空本次运行的全部记录，不会影响生词本。"
 msgid "展开剩余 {remainingCount} 条义项"
 msgstr "展开剩余 {remainingCount} 条义项"
 
+#: src/features/card/components/CardSourceText/index.tsx
+msgid "展开原文"
+msgstr "展开原文"
+
 #: src/features/card/components/CardBottomBar/index.tsx
 msgid "已停止 · 重试"
 msgstr "已停止 · 重试"
@@ -551,6 +554,10 @@ msgid "已在生词本"
 msgstr "已在生词本"
 
 #: src/features/card/components/CardBottomBar/index.tsx
+msgid "已在生词本，点击可更新当前语境"
+msgstr "已在生词本，点击可更新当前语境"
+
+#: src/features/card/components/CardBottomBar/index.tsx
 #: src/features/card/components/CardSourceText/index.tsx
 #: src/features/history/index.tsx
 msgid "已复制"
@@ -561,6 +568,7 @@ msgid "已复制到剪贴板"
 msgstr "已复制到剪贴板"
 
 #: src/features/card/components/CardNotice/index.tsx
+#: src/features/card/components/CardSourceText/index.tsx
 msgid "已复制原文"
 msgstr "已复制原文"
 
@@ -569,16 +577,13 @@ msgid "已开启"
 msgstr "已开启"
 
 #: src/features/card/index.tsx
-msgid "已拖离原位 · 自动 Pin 防误关"
-msgstr "已拖离原位 · 自动 Pin 防误关"
+msgid "已拖离原位 · 自动开启防误关"
+msgstr "已拖离原位 · 自动开启防误关"
 
+#: src/features/card/components/CardBottomBar/index.tsx
 #: src/features/vocabulary/index.tsx
 msgid "已收藏"
 msgstr "已收藏"
-
-#: src/features/card/components/CardBottomBar/index.tsx
-msgid "已收藏 · 更新 / 取消"
-msgstr "已收藏 · 更新 / 取消"
 
 #: src/features/updater/status-mapping.ts
 msgid "已是最新版本"
@@ -632,6 +637,14 @@ msgstr "当前安装的应用已包含全部最新功能。"
 msgid "当前平台不支持开机自启"
 msgstr "当前平台不支持开机自启"
 
+#: src/features/card/components/CardHeader/index.tsx
+msgid "当前翻译角色：{personaName}"
+msgstr "当前翻译角色：{personaName}"
+
+#: src/features/card/components/CardHeader/index.tsx
+msgid "当前翻译角色（点击底部「重译」可切换）"
+msgstr "当前翻译角色（点击底部「重译」可切换）"
+
 #: src/features/card/components/CardWordResult/index.tsx
 msgid "当前语境未匹配预设义项，请结合下方词典释义参考"
 msgstr "当前语境未匹配预设义项，请结合下方词典释义参考"
@@ -663,10 +676,6 @@ msgstr "打开更新窗口失败"
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "托盘与窗口"
 msgstr "托盘与窗口"
-
-#: src/features/card/components/CardSourceText/index.tsx
-msgid "折叠内容"
-msgstr "折叠内容"
 
 #: src/features/card/components/CardSkeleton/index.tsx
 msgid "接口响应较慢，仍在请求中…"
@@ -701,21 +710,12 @@ msgid "支持智能合并（默认）与完整覆盖；导入前自动备份当�
 msgstr "支持智能合并（默认）与完整覆盖；导入前自动备份当前数据库与配置，失败自动回滚"
 
 #: src/features/card/components/CardBottomBar/index.tsx
-#: src/features/card/components/CardEditBubble/index.tsx
-msgid "改词"
-msgstr "改词"
+msgid "收藏"
+msgstr "收藏"
 
-#: src/features/card/components/CardEditBubble/index.tsx
-msgid "改词 / 改句，回车重新翻译"
-msgstr "改词 / 改句，回车重新翻译"
-
-#: src/features/card/components/CardBottomBar/index.tsx
-msgid "改词：改词或改句后原地重译"
-msgstr "改词：改词或改句后原地重译"
-
-#: src/features/card/components/CardEditBubble/index.tsx
-msgid "改词输入框"
-msgstr "改词输入框"
+#: src/features/card/components/CardSourceText/index.tsx
+msgid "收起原文"
+msgstr "收起原文"
 
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "数据备份与换机迁移"
@@ -754,12 +754,8 @@ msgid "时间"
 msgstr "时间"
 
 #: src/features/card/components/CardBottomBar/index.tsx
-msgid "是否使用当前语境片段更新该词条？"
-msgstr "是否使用当前语境片段更新该词条？"
-
-#: src/features/card/components/CardSourceText/index.tsx
-msgid "显示全部"
-msgstr "显示全部"
+msgid "是否使用当前语境更新该词条？"
+msgstr "是否使用当前语境更新该词条？"
 
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "智能合并（推荐）：按时间戳与版本保留最新记录，不误删本机独有数据"
@@ -806,12 +802,10 @@ msgstr "更新过程中出现未知错误，请稍后重试。"
 msgid "有新版本时，这里会显示更新内容。"
 msgstr "有新版本时，这里会显示更新内容。"
 
-#: src/features/card/components/CardSourceText/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "朗读"
 msgstr "朗读"
 
-#: src/features/card/components/CardSourceText/index.tsx
 #: src/features/history/index.tsx
 msgid "朗读原文"
 msgstr "朗读原文"
@@ -836,6 +830,14 @@ msgstr "未获取到选中文本"
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "未配置"
 msgstr "未配置"
+
+#: src/features/card/components/CardWordResult/index.tsx
+msgid "本句含义"
+msgstr "本句含义"
+
+#: src/features/card/index.tsx
+msgid "本句含义："
+msgstr "本句含义："
 
 #: src/features/card/components/CardWordResult/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
@@ -954,14 +956,6 @@ msgstr "清除已存密钥"
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "点击后按下组合键"
 msgstr "点击后按下组合键"
-
-#: src/features/card/components/CardBottomBar/index.tsx
-msgid "点击复制"
-msgstr "点击复制"
-
-#: src/features/card/components/CardBottomBar/index.tsx
-msgid "点击复制译文"
-msgstr "点击复制译文"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "点击托盘图标可重新打开"
@@ -1092,6 +1086,14 @@ msgstr "继续下载"
 msgid "编辑"
 msgstr "编辑"
 
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "编辑文本，回车重译"
+msgstr "编辑文本，回车重译"
+
+#: src/features/card/components/CardBottomBar/index.tsx
+msgid "编辑文本或切换翻译角色后重译"
+msgstr "编辑文本或切换翻译角色后重译"
+
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "编辑翻译角色"
 msgstr "编辑翻译角色"
@@ -1099,14 +1101,6 @@ msgstr "编辑翻译角色"
 #: src/features/updater/status-mapping.ts
 msgid "网络连接失败或超时，请检查网络后重试。"
 msgstr "网络连接失败或超时，请检查网络后重试。"
-
-#: src/features/card/components/CardWordResult/index.tsx
-msgid "美"
-msgstr "美"
-
-#: src/features/card/components/CardWordResult/index.tsx
-msgid "美式发音"
-msgstr "美式发音"
 
 #: src/components/layout/CommandPalette/index.tsx
 #: src/components/layout/Header/index.tsx
@@ -1160,13 +1154,9 @@ msgstr "自定义专业背景，用于无语境词义推断与技术领域偏向
 msgid "若为当前默认角色，将自动回退至「通用技术」"
 msgstr "若为当前默认角色，将自动回退至「通用技术」"
 
-#: src/features/card/components/CardWordResult/index.tsx
-msgid "英"
-msgstr "英"
-
-#: src/features/card/components/CardWordResult/index.tsx
-msgid "英式发音"
-msgstr "英式发音"
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "角色："
+msgstr "角色："
 
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "角色名称（最多 12 字）"
@@ -1222,7 +1212,6 @@ msgstr "详情"
 msgid "语境"
 msgstr "语境"
 
-#: src/features/card/components/CardWordResult/index.tsx
 #: src/features/history/index.tsx
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "语境义"
@@ -1242,8 +1231,8 @@ msgid "请按下新的快捷键…"
 msgstr "请按下新的快捷键…"
 
 #: src/features/card/components/CardNotice/index.tsx
-msgid "请检查网络连接或接口配置，稍后点击重试。"
-msgstr "请检查网络连接或接口配置，稍后点击重试。"
+msgid "请检查网络连接或翻译接口配置，稍后重试或复制原文手动处理。"
+msgstr "请检查网络连接或翻译接口配置，稍后重试或复制原文手动处理。"
 
 #: src/features/updater/status-mapping.ts
 msgid "请稍后重试。"
@@ -1329,6 +1318,10 @@ msgstr "选择左侧记录查看详情"
 msgid "选择性包含 API Key 与 Base URL（使用迁移口令 AES-256-GCM 加密，绝不明文落盘）"
 msgstr "选择性包含 API Key 与 Base URL（使用迁移口令 AES-256-GCM 加密，绝不明文落盘）"
 
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "选择翻译角色"
+msgstr "选择翻译角色"
+
 #: src/features/updater/components/StatusSection/index.tsx
 msgid "通常几秒内完成"
 msgstr "通常几秒内完成"
@@ -1345,9 +1338,14 @@ msgstr "采样温度 (Temperature)"
 msgid "重启并安装"
 msgstr "重启并安装"
 
+#: src/features/card/components/CardBottomBar/index.tsx
 #: src/features/card/components/CardEditBubble/index.tsx
 msgid "重译"
 msgstr "重译"
+
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "重译输入框"
+msgstr "重译输入框"
 
 #: src/features/card/components/CardNotice/index.tsx
 #: src/features/updater/status-mapping.ts
@@ -1381,6 +1379,10 @@ msgstr "页面出错啦~"
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "高对比容器底与品牌色描边，适合接近品牌色的背景"
 msgstr "高对比容器底与品牌色描边，适合接近品牌色的背景"
+
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "默认"
+msgstr "默认"
 
 #: src/features/settings/hooks/usePersonas.ts
 msgid "默认角色已更新"

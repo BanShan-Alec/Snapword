@@ -1,33 +1,34 @@
 import {
   CloseOutlined,
+  ExpandAltOutlined,
   HolderOutlined,
   PushpinFilled,
   PushpinOutlined,
-  WindowsOutlined,
 } from '@ant-design/icons';
+import { DEFAULT_PERSONA_NAME } from '@app/shared/constants/preferences';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Tooltip } from 'antd';
 import type React from 'react';
+import { memo } from 'react';
 import { StatusTag } from '@/components/ui/StatusTag';
 
-export interface CardHeaderProps {
-  mode: 'word' | 'sentence';
-  isPinned: boolean;
-  onTogglePin: () => void;
-  onClose: () => void;
-  onOpenInHome: () => void;
-}
+const TOOLTIP_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
 
-export const CardHeader: React.FC<CardHeaderProps> = ({
-  mode,
-  isPinned,
-  onTogglePin,
-  onClose,
-  onOpenInHome,
-}) => {
+const _CardHeader = (props: CardHeaderProps) => {
   useLingui();
 
+  // ① 变量声明、解构
+  const {
+    mode,
+    personaName = DEFAULT_PERSONA_NAME,
+    isPinned,
+    onTogglePin,
+    onClose,
+    onOpenInHome,
+  } = props;
+
+  // ⑤ 逻辑处理函数
   const handleHeaderDoubleClick = (event: React.MouseEvent<HTMLElement>) => {
     const target = event.target as HTMLElement | null;
     if (target?.closest('button, [role="button"], .no-drag')) {
@@ -36,59 +37,85 @@ export const CardHeader: React.FC<CardHeaderProps> = ({
     onOpenInHome();
   };
 
+  // ⑦ 组件渲染
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: header double-click opens translation in home window without nesting buttons
     <header
       onDoubleClick={handleHeaderDoubleClick}
-      className="flex h-8 shrink-0 w-full items-center justify-between border-b border-border/60 bg-background-sunken px-3 select-none [app-region:drag] [-webkit-app-region:drag]"
+      className="drag-region flex h-9.5 w-full shrink-0 items-center justify-between gap-2 border-b border-split bg-shell px-3 select-none"
     >
-      {/* 左侧可拖拽区域与模式徽标 */}
-      <div className="flex items-center gap-2 cursor-move">
-        <HolderOutlined className="text-xs text-foreground-muted" />
+      {/* 左侧可拖拽握把 + 模式标识 + 只读翻译角色徽标 */}
+      <div className="flex min-w-0 items-center gap-2 cursor-move">
+        <HolderOutlined className="shrink-0 text-xs text-foreground-muted" aria-hidden="true" />
         <StatusTag tone={mode === 'word' ? 'info' : 'success'}>
           {mode === 'word' ? t`词典` : t`翻译`}
         </StatusTag>
+        <Tooltip
+          title={t`当前翻译角色（点击底部「重译」可切换）`}
+          classNames={TOOLTIP_NO_DRAG_CLASSNAMES}
+        >
+          <output
+            data-testid="card-persona-badge"
+            aria-label={t`当前翻译角色：${personaName}`}
+            className="no-drag inline-flex max-w-32 cursor-default items-center rounded-full border border-border-accent bg-background-sunken px-2 py-0.5 text-xs font-medium text-foreground-secondary"
+          >
+            <span className="truncate">{personaName}</span>
+          </output>
+        </Tooltip>
       </div>
 
-      {/* 右侧三个静默图标：防误关 / 在主窗口打开 / 关闭（严禁响应拖拽） */}
-      <div className="no-drag flex items-center gap-0.5 [-webkit-app-region:no-drag] [app-region:no-drag]">
+      {/* 右侧三枚静默图标：防误关 / 在主窗口打开 / 关闭（无边框浮层严禁响应拖拽） */}
+      <div className="no-drag flex shrink-0 items-center gap-0.5">
         <Tooltip
           title={
             isPinned ? t`取消防误关` : t`只防止点击外部关闭；切换应用仍会关闭，新划词会替换内容`
           }
+          classNames={TOOLTIP_NO_DRAG_CLASSNAMES}
         >
           <Button
             type="text"
             size="small"
-            aria-label={t`防误关`}
+            aria-label={isPinned ? t`取消防误关` : t`防误关`}
+            aria-pressed={isPinned}
             icon={isPinned ? <PushpinFilled className="text-primary" /> : <PushpinOutlined />}
             onClick={onTogglePin}
-            className="flex h-7 w-7 items-center justify-center p-0"
+            className="no-drag flex h-7 w-7 items-center justify-center p-0"
           />
         </Tooltip>
 
-        <Tooltip title={t`在主窗口打开`}>
+        <Tooltip title={t`在主窗口打开`} classNames={TOOLTIP_NO_DRAG_CLASSNAMES}>
           <Button
             type="text"
             size="small"
             aria-label={t`在主窗口打开`}
-            icon={<WindowsOutlined />}
+            icon={<ExpandAltOutlined />}
             onClick={onOpenInHome}
-            className="flex h-7 w-7 items-center justify-center p-0"
+            className="no-drag flex h-7 w-7 items-center justify-center p-0"
           />
         </Tooltip>
 
-        <Tooltip title={t`关闭卡片`}>
+        <Tooltip title={t`关闭卡片`} classNames={TOOLTIP_NO_DRAG_CLASSNAMES}>
           <Button
             type="text"
             size="small"
             aria-label={t`关闭卡片`}
             icon={<CloseOutlined className="text-xs" />}
             onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center p-0 hover:text-danger"
+            className="no-drag flex h-7 w-7 items-center justify-center p-0 hover:text-danger"
           />
         </Tooltip>
       </div>
     </header>
   );
 };
+
+export interface CardHeaderProps {
+  mode: 'word' | 'sentence';
+  personaName?: string;
+  isPinned: boolean;
+  onTogglePin: () => void;
+  onClose: () => void;
+  onOpenInHome: () => void;
+}
+
+export const CardHeader = memo(_CardHeader);

@@ -139,7 +139,7 @@ export class CardWindowModule implements AppModule {
   }
 
   /**
-   * 创建或复用独立的 400×280 固定视口置顶原生无边框 Card BrowserWindow (RC-01 / RC-03)
+   * 创建或复用独立的 440×320 固定视口置顶原生无边框 Card BrowserWindow (RC-01 / RC-03)
    */
   async createWindow(): Promise<BrowserWindow> {
     const existing = getWindow(WINDOW_IDS.CARD);
@@ -147,7 +147,7 @@ export class CardWindowModule implements AppModule {
       return existing;
     }
 
-    this.logger.info('Creating Card browser window (400x280 native frameless alwaysOnTop)');
+    this.logger.info('Creating Card browser window (440x320 native frameless alwaysOnTop)');
 
     const primaryDisplay = screen.getPrimaryDisplay();
     const initialBounds = calculateCardBounds({
