@@ -19,6 +19,13 @@ import type {
   SetDefaultPersonaInput,
 } from '@app/shared/schemas/personas';
 import type { OpenExternalInput, ShowItemInFolderInput } from '@app/shared/schemas/shell';
+import type {
+  DeleteTermInput,
+  SaveTermInput,
+  TermChangedEvent,
+  ToggleTermEnabledInput,
+  UndoDeleteTermInput,
+} from '@app/shared/schemas/terms';
 import type { AbortTranslationInput, TranslationInput } from '@app/shared/schemas/translate';
 import type { UpdaterCheckInput } from '@app/shared/schemas/updater';
 import type {
@@ -26,6 +33,7 @@ import type {
   ListWordsInput,
   SaveWordInput,
   UndoDeleteInput,
+  UpdateWordTagsInput,
 } from '@app/shared/schemas/vocabulary';
 import type { ElectronApi } from '@app/shared/types/api';
 import type { CardActionPayload } from '@app/shared/types/card';
@@ -168,7 +176,22 @@ export const apiBridge: ElectronApi = {
       invokeTraced(IPC_CHANNELS.VOCABULARY_CLEAR, undefined, options),
     exportCsv: (_payload?: void, options?: IpcCallOptions) =>
       invokeTraced(IPC_CHANNELS.VOCABULARY_EXPORT_CSV, undefined, options),
+    updateTags: (input: UpdateWordTagsInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.VOCABULARY_UPDATE_TAGS, input, options),
     onChanged: createEventChannel<unknown>(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED),
+  },
+  terms: {
+    list: (_payload?: void, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.TERMS_LIST, undefined, options),
+    save: (input: SaveTermInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.TERMS_SAVE, input, options),
+    toggleEnabled: (input: ToggleTermEnabledInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.TERMS_TOGGLE_ENABLED, input, options),
+    deleteTerm: (input: DeleteTermInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.TERMS_DELETE, input, options),
+    undoDelete: (input: UndoDeleteTermInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.TERMS_UNDO_DELETE, input, options),
+    onChanged: createEventChannel<TermChangedEvent>(IPC_CHANNELS.TERMS_EVENT_CHANGED),
   },
   history: {
     get: (input?: ListHistoryInput, options?: IpcCallOptions) =>

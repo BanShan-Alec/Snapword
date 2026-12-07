@@ -74,3 +74,11 @@ export const getByWordSchema = z.object({
   word: z.string().min(1, '单词不能为空'),
 });
 export type GetByWordInput = z.infer<typeof getByWordSchema>;
+
+export const updateWordTagsInputSchema = z.object({
+  id: z.number().int().positive('生词 ID 无效'),
+  tags: z
+    .array(z.string().trim().min(1, '标签不能为空').max(32, '标签最多 32 个字符'))
+    .max(5, '最多 5 个标签'),
+});
+export type UpdateWordTagsInput = z.infer<typeof updateWordTagsInputSchema>;

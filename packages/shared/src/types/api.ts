@@ -27,6 +27,14 @@ import type {
   SetDefaultPersonaInput,
 } from '../schemas/personas';
 import type { OpenExternalInput, ShowItemInFolderInput } from '../schemas/shell';
+import type {
+  DeleteTermInput,
+  SaveTermInput,
+  TermChangedEvent,
+  TermDto,
+  ToggleTermEnabledInput,
+  UndoDeleteTermInput,
+} from '../schemas/terms';
 import type { AbortTranslationInput, TranslationInput } from '../schemas/translate';
 import type { UpdaterCheckInput } from '../schemas/updater';
 import type {
@@ -36,6 +44,7 @@ import type {
   SaveWordInput,
   SaveWordResult,
   UndoDeleteInput,
+  UpdateWordTagsInput,
   VocabularyRecordDto,
 } from '../schemas/vocabulary';
 import type { CardActionPayload } from './card';
@@ -223,7 +232,28 @@ export interface ElectronApi {
       _payload?: void,
       options?: IpcCallOptions,
     ) => Promise<Result<{ csv: string; count: number }>>;
+    updateTags: (
+      input: UpdateWordTagsInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<VocabularyRecordDto>>;
     onChanged: EventChannelSubscriber<unknown>;
+  };
+  terms: {
+    list: (_payload?: void, options?: IpcCallOptions) => Promise<Result<TermDto[]>>;
+    save: (input: SaveTermInput, options?: IpcCallOptions) => Promise<Result<TermDto>>;
+    toggleEnabled: (
+      input: ToggleTermEnabledInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<TermDto>>;
+    deleteTerm: (
+      input: DeleteTermInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<{ batchId: string; affectedCount: number }>>;
+    undoDelete: (
+      input: UndoDeleteTermInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<{ restoredCount: number }>>;
+    onChanged: EventChannelSubscriber<TermChangedEvent>;
   };
   history: {
     get: (
