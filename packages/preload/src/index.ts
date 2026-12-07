@@ -7,7 +7,11 @@ import type { CardOpenInHomeInput } from '@app/shared/schemas/card';
 import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
 import type { AppConfig, TestConnectionInput, UpdateConfigInput } from '@app/shared/schemas/config';
 import type { LogInput, PerformActionInput } from '@app/shared/schemas/diagnostics';
-import type { DeleteHistoryInput, TranslationHistoryItem } from '@app/shared/schemas/history';
+import type {
+  DeleteHistoryInput,
+  ListHistoryInput,
+  TranslationHistoryItem,
+} from '@app/shared/schemas/history';
 import type {
   DeletePersonaInput,
   PersonaDto,
@@ -167,8 +171,10 @@ export const apiBridge: ElectronApi = {
     onChanged: createEventChannel<unknown>(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED),
   },
   history: {
-    get: (_payload?: void, options?: IpcCallOptions) =>
-      invokeTraced(IPC_CHANNELS.HISTORY_GET, undefined, options),
+    get: (input?: ListHistoryInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.HISTORY_GET, input, options),
+    list: (input?: ListHistoryInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.HISTORY_LIST, input, options),
     deleteItem: (input: DeleteHistoryInput, options?: IpcCallOptions) =>
       invokeTraced(IPC_CHANNELS.HISTORY_DELETE, input, options),
     clear: (_payload?: void, options?: IpcCallOptions) =>

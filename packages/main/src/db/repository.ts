@@ -4,10 +4,25 @@ import {
   DEFAULT_PERSONA_NAME,
   DEFAULT_PERSONA_PROMPT,
 } from '@app/shared/constants/preferences';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import {
+  HISTORY_MAX_ITEMS,
+  type HistoryMode,
+  type HistorySource,
+  type ListHistoryInput,
+  type TranslationHistoryItem,
+} from '@app/shared/schemas/history';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import type { NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
 import { db as defaultDb } from './client.ts';
-import { type JsonValue, personas, type Sense, setting, term, vocabulary } from './schema.ts';
+import {
+  type JsonValue,
+  personas,
+  type Sense,
+  setting,
+  term,
+  translationHistory,
+  vocabulary,
+} from './schema.ts';
 
 export interface VocabularyRecord {
   id: number;
@@ -864,5 +879,160 @@ export class PersonaRepository {
       .run();
 
     return ((res as { changes?: number }).changes ?? 0) > 0;
+  }
+}
+
+function mapHistoryRow(row: typeof translationHistory.$inferSelect): TranslationHistoryItem {
+  const parsedTime = Date.parse(row.createdAt);
+  return {
+    id: row.id,
+    timestamp: Number.isFinite(parsedTime) ? parsedTime : 0,
+    createdAt: row.createdAt,
+    source: row.source as HistorySource,
+    mode: row.mode as HistoryMode,
+    text: row.text,
+    ...(row.context !== null ? { context: row.context } : {}),
+    personaId: row.personaId,
+    personaName: row.personaName,
+    result: row.resultJson,
+  };
+}
+
+function buildHistoryWhereConditions(
+  options?: Pick<ListHistoryInput, 'search' | 'mode' | 'source' | 'personaId'>,
+): SQL[] {
+  const conditions: SQL[] = [];
+
+  if (options?.mode) {
+    conditions.push(eq(translationHistory.mode, options.mode));
+  }
+  if (options?.source) {
+    conditions.push(eq(translationHistory.source, options.source));
+  }
+  if (options?.personaId?.trim()) {
+    conditions.push(eq(translationHistory.personaId, options.personaId.trim()));
+  }
+  if (options?.search?.trim()) {
+    const pattern = `%${escapeLike(options.search.trim().toLowerCase())}%`;
+    conditions.push(
+      or(
+        sql`lower(${translationHistory.text}) LIKE ${pattern} ESCAPE '\\'`,
+        sql`lower(coalesce(${translationHistory.context}, '')) LIKE ${pattern} ESCAPE '\\'`,
+        sql`lower(coalesce(${translationHistory.personaName}, '')) LIKE ${pattern} ESCAPE '\\'`,
+        sql`lower(coalesce(json_extract(${translationHistory.resultJson}, '$.data.text'), '')) LIKE ${pattern} ESCAPE '\\'`,
+        sql`lower(coalesce(json_extract(${translationHistory.resultJson}, '$.data.word'), '')) LIKE ${pattern} ESCAPE '\\'`,
+        sql`lower(coalesce(json_extract(${translationHistory.resultJson}, '$.data.context_sense'), '')) LIKE ${pattern} ESCAPE '\\'`,
+        sql`EXISTS (
+          SELECT 1
+          FROM json_each(coalesce(json_extract(${translationHistory.resultJson}, '$.data.senses'), '[]'))
+          WHERE lower(coalesce(json_extract(json_each.value, '$.def'), '')) LIKE ${pattern} ESCAPE '\\'
+             OR lower(coalesce(json_extract(json_each.value, '$.example'), '')) LIKE ${pattern} ESCAPE '\\'
+        )`,
+      )!,
+    );
+  }
+
+  return conditions;
+}
+
+export class TranslationHistoryRepository {
+  constructor(private readonly database: NodeSQLiteDatabase = defaultDb) {}
+
+  addRecord(item: TranslationHistoryItem, maxItems = HISTORY_MAX_ITEMS): TranslationHistoryItem {
+    if (!item.text || item.text.trim().length === 0) {
+      throw new Error('Translation history text must not be empty');
+    }
+
+    const limit = Math.max(1, maxItems);
+    const id = item.id.trim() || crypto.randomUUID();
+    const createdAt = item.createdAt ?? new Date(item.timestamp).toISOString();
+    const context = item.context ?? null;
+    const personaId = item.personaId ?? null;
+    const personaName = item.personaName ?? null;
+
+    return this.database.transaction(
+      (tx) => {
+        // 同 ID 重写时先删后插，刷新 rowid 顺位并原子更新时间戳
+        tx.delete(translationHistory).where(eq(translationHistory.id, id)).run();
+
+        const rows = tx
+          .insert(translationHistory)
+          .values({
+            id,
+            source: item.source,
+            mode: item.mode,
+            text: item.text,
+            context,
+            personaId,
+            personaName,
+            resultJson: item.result,
+            createdAt,
+          })
+          .returning()
+          .all();
+
+        const countRows = tx
+          .select({ count: sql<number>`count(*)` })
+          .from(translationHistory)
+          .all();
+        const total = Number(countRows[0]?.count ?? 0);
+
+        if (total > limit) {
+          const excess = total - limit;
+          tx.delete(translationHistory)
+            .where(
+              sql`rowid IN (SELECT rowid FROM translation_history ORDER BY created_at ASC, rowid ASC LIMIT ${excess})`,
+            )
+            .run();
+        }
+
+        return mapHistoryRow(rows[0]);
+      },
+      { behavior: 'immediate' },
+    );
+  }
+
+  getRecords(options?: ListHistoryInput): TranslationHistoryItem[] {
+    const limit = Math.max(1, Math.min(HISTORY_MAX_ITEMS, options?.limit ?? HISTORY_MAX_ITEMS));
+    const offset = Math.max(0, options?.offset ?? 0);
+    const conditions = buildHistoryWhereConditions(options);
+
+    const query = this.database.select().from(translationHistory);
+    const filtered = conditions.length > 0 ? query.where(and(...conditions)) : query;
+
+    const rows = filtered
+      .orderBy(desc(translationHistory.createdAt), sql`rowid DESC`)
+      .limit(limit)
+      .offset(offset)
+      .all();
+
+    return rows.map(mapHistoryRow);
+  }
+
+  countRecords(
+    options?: Pick<ListHistoryInput, 'search' | 'mode' | 'source' | 'personaId'>,
+  ): number {
+    const conditions = buildHistoryWhereConditions(options);
+    const query = this.database.select({ count: sql<number>`count(*)` }).from(translationHistory);
+    const filtered = conditions.length > 0 ? query.where(and(...conditions)) : query;
+    const rows = filtered.all();
+    return Number(rows[0]?.count ?? 0);
+  }
+
+  deleteRecord(id: string): boolean {
+    const trimmedId = id.trim();
+    if (!trimmedId) {
+      return false;
+    }
+    const res = this.database
+      .delete(translationHistory)
+      .where(eq(translationHistory.id, trimmedId))
+      .run();
+    return ((res as { changes?: number }).changes ?? 0) > 0;
+  }
+
+  clearRecords(): number {
+    const res = this.database.delete(translationHistory).run();
+    return (res as { changes?: number }).changes ?? 0;
   }
 }

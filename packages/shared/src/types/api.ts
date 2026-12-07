@@ -14,7 +14,12 @@ import type {
   UpdateConfigInput,
 } from '../schemas/config';
 import type { LogInput, PerformActionInput } from '../schemas/diagnostics';
-import type { DeleteHistoryInput, TranslationHistoryItem } from '../schemas/history';
+import type {
+  DeleteHistoryInput,
+  ListHistoryInput,
+  ListHistoryResult,
+  TranslationHistoryItem,
+} from '../schemas/history';
 import type {
   DeletePersonaInput,
   PersonaDto,
@@ -221,7 +226,14 @@ export interface ElectronApi {
     onChanged: EventChannelSubscriber<unknown>;
   };
   history: {
-    get: (_payload?: void, options?: IpcCallOptions) => Promise<Result<TranslationHistoryItem[]>>;
+    get: (
+      input?: ListHistoryInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<TranslationHistoryItem[]>>;
+    list: (
+      input?: ListHistoryInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<ListHistoryResult>>;
     deleteItem: (
       input: DeleteHistoryInput,
       options?: IpcCallOptions,

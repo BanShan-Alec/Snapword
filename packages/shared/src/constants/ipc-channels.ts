@@ -88,6 +88,7 @@ export const IPC_CHANNELS = {
 
   // 翻译历史通道 (Translation History IPC Channels)
   HISTORY_GET: 'history:get',
+  HISTORY_LIST: 'history:list',
   HISTORY_CLEAR: 'history:clear',
   HISTORY_DELETE: 'history:delete',
   HISTORY_EVENT_CHANGED: 'history:event:changed',

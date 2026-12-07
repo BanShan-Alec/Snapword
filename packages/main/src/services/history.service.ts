@@ -1,28 +1,53 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import type { TranslationHistoryItem } from '@app/shared/schemas/history';
+import {
+  HISTORY_MAX_ITEMS,
+  type ListHistoryInput,
+  type ListHistoryResult,
+  type TranslationHistoryItem,
+} from '@app/shared/schemas/history';
+import { TranslationHistoryRepository } from '../db/repository';
 import { broadcast } from '../modules/window/window-registry';
 
+export interface TranslationHistoryServiceOptions {
+  repository?: TranslationHistoryRepository;
+  maxItems?: number;
+}
+
 /**
- * 翻译历史内存共享服务 (RM-04 / IA-14/15/26/27)
- * 仅保留本次运行最近 20 条记录，退出应用即清空
+ * 翻译历史持久化服务
+ * 基于本地 SQLite（translation_history 表）持久化存储，单事务 FIFO 上限 500 条
  */
 export class TranslationHistoryService {
-  private history: TranslationHistoryItem[] = [];
-  private readonly maxItems = 20;
+  private readonly repository: TranslationHistoryRepository;
+  private readonly maxItems: number;
 
-  addRecord(item: TranslationHistoryItem): void {
-    this.history = [item, ...this.history.filter((h) => h.id !== item.id)].slice(0, this.maxItems);
-    this.broadcastChanged();
+  constructor(options: TranslationHistoryServiceOptions = {}) {
+    this.repository = options.repository ?? new TranslationHistoryRepository();
+    this.maxItems = Math.max(1, options.maxItems ?? HISTORY_MAX_ITEMS);
   }
 
-  getRecords(): TranslationHistoryItem[] {
-    return [...this.history];
+  addRecord(item: TranslationHistoryItem): TranslationHistoryItem {
+    const saved = this.repository.addRecord(item, this.maxItems);
+    this.broadcastChanged();
+    return saved;
+  }
+
+  getRecords(filter?: ListHistoryInput): TranslationHistoryItem[] {
+    return this.repository.getRecords(filter);
+  }
+
+  listRecords(filter?: ListHistoryInput): ListHistoryResult {
+    const items = this.repository.getRecords(filter);
+    const total = this.repository.countRecords(filter);
+    return {
+      items,
+      total,
+      maxItems: this.maxItems,
+    };
   }
 
   deleteRecord(id: string): boolean {
-    const prevLen = this.history.length;
-    this.history = this.history.filter((h) => h.id !== id);
-    const deleted = this.history.length < prevLen;
+    const deleted = this.repository.deleteRecord(id);
     if (deleted) {
       this.broadcastChanged();
     }
@@ -30,13 +55,13 @@ export class TranslationHistoryService {
   }
 
   clearRecords(): void {
-    this.history = [];
+    this.repository.clearRecords();
     this.broadcastChanged();
   }
 
   private broadcastChanged(): void {
     try {
-      broadcast(IPC_CHANNELS.HISTORY_EVENT_CHANGED, this.getRecords());
+      broadcast(IPC_CHANNELS.HISTORY_EVENT_CHANGED, this.repository.getRecords());
     } catch {
       // 在无窗口环境或单元测试中容错静默
     }

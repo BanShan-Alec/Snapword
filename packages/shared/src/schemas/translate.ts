@@ -7,6 +7,8 @@ export const translationInputSchema = z.object({
   text: z.string().min(1, '待翻译文本不能为空').max(20000, '待翻译文本超出长度限制'),
   context: z.string().max(2000).optional(),
   persona: z.string().max(300).optional(),
+  personaId: z.string().max(64).optional(),
+  personaName: z.string().max(64).optional(),
   lookupMode: z.enum(WORD_LOOKUP_MODES).optional(),
   source: z.enum(['card', 'home']).optional(),
 });

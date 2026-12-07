@@ -253,7 +253,7 @@ describe('Vocabulary & History End-to-End Core (Slice-07)', () => {
 
   describe('In-Memory Translation History Ring Buffer (RM-04 / IA-14/15/26/27)', () => {
     it('should store up to 20 items in memory in reverse chronological order', () => {
-      const history = new TranslationHistoryService();
+      const history = new TranslationHistoryService({ maxItems: 20 });
       expect(history.getRecords()).toEqual([]);
 
       const mockResult: TranslationResult = {
