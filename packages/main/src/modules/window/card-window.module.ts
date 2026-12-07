@@ -138,6 +138,26 @@ export class CardWindowModule implements AppModule {
     }
   }
 
+  /** 只读查询当前配置热键与系统注册状态（供自检诊断使用） */
+  public getHotkeyStatus(): {
+    configuredHotkey: string;
+    registeredHotkey: string | null;
+    isRegistered: boolean;
+  } {
+    const configuredHotkey = getAppConfigStore().get('hotkey') || 'Alt+W';
+    let isRegistered = false;
+    try {
+      isRegistered = globalShortcut.isRegistered(configuredHotkey);
+    } catch {
+      isRegistered = false;
+    }
+    return {
+      configuredHotkey,
+      registeredHotkey: this.currentHotkey,
+      isRegistered,
+    };
+  }
+
   /**
    * 创建或复用独立的 440×320 固定视口置顶原生无边框 Card BrowserWindow (RC-01 / RC-03)
    */

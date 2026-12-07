@@ -1,16 +1,95 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { ErrorCode } from '@app/shared/constants/error-codes';
-import type { LogInput, PerformActionInput } from '@app/shared/schemas/diagnostics';
-import type { ActionResult } from '@app/shared/types/diagnostics';
-import { BrowserWindow } from 'electron';
+import type {
+  AppConfig,
+  TestConnectionInput,
+  TestConnectionResult,
+} from '@app/shared/schemas/config';
+import type {
+  LogInput,
+  PerformActionInput,
+  RunSelfCheckInput,
+} from '@app/shared/schemas/diagnostics';
+import type {
+  ActionResult,
+  ClearLogsResult,
+  DiagnosticCheckItem,
+  SelfCheckReport,
+} from '@app/shared/types/diagnostics';
+import { app, BrowserWindow, session } from 'electron';
 import { RENDER_LOG_THROTTLE_LIMIT, RENDER_LOG_THROTTLE_WINDOW_MS } from '../constants/logging';
+import { getRawClient } from '../db/client';
 import { AppError } from '../errors/AppError';
+import { getCaptureSupervisorModule } from '../modules/capture-supervisor.module';
 import { getLogManager } from '../modules/log.module';
 import { openExternalUrl } from '../modules/security/external-urls';
+import { getCardWindowModule } from '../modules/window/card-window.module';
+import { configService } from './config.service';
+import { dictService } from './dict.service';
+import { translationService } from './translation.service';
+
+const MAX_RECENT_ERROR_LINES = 50;
+
+/**
+ * 对单行诊断日志执行隐私与凭据脱敏：
+ * 屏蔽 Bearer Token、sk-* 密钥、apiKey/token 字段与选区/语境原文。
+ */
+export function sanitizeDiagnosticLogLine(line: string): string {
+  return line
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, 'sk-[REDACTED]')
+    .replace(
+      /((?:api[_-]?key|judge[_-]?api[_-]?key|authorization|token|secret)\s*[=:]\s*)([^\s,;'"}\]]+)/gi,
+      '$1[REDACTED]',
+    )
+    .replace(/(\btext\s*[=:]\s*")([^"]*)(")/gi, '$1[REDACTED]$3')
+    .replace(/(\bcontext\s*[=:]\s*")([^"]*)(")/gi, '$1[REDACTED]$3');
+}
+
+function collectRecentErrorLines(logDir: string, limit = MAX_RECENT_ERROR_LINES): string[] {
+  if (!logDir || !fs.existsSync(logDir)) return [];
+
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(logDir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  const logFiles = entries
+    .filter((entry) => entry.isFile() && /^(main|renderer-[^.]+)\.log$/i.test(entry.name))
+    .map((entry) => path.join(logDir, entry.name))
+    .sort((a, b) => {
+      try {
+        return fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs;
+      } catch {
+        return 0;
+      }
+    });
+
+  const errorLines: string[] = [];
+  for (const filePath of logFiles) {
+    try {
+      const content = fs.readFileSync(filePath, 'utf8');
+      const lines = content.split(/\r?\n/);
+      const fileTag = path.basename(filePath);
+      for (const rawLine of lines) {
+        if (!rawLine.trim()) continue;
+        if (/\[error\]/i.test(rawLine) || rawLine.includes('[Uncaught Exception]')) {
+          errorLines.push(`[${fileTag}] ${sanitizeDiagnosticLogLine(rawLine.trim())}`);
+        }
+      }
+    } catch {
+      // 单个日志文件不可读时跳过，避免阻塞其余诊断项
+    }
+  }
+
+  return errorLines.slice(-limit);
+}
 
 /**
  * 渲染日志滑窗节流器（D3）：每调用方每秒准入上限，超限静默丢弃并延迟汇总一条告警。
- * 窗口内前 limit 条准入，后续丢弃；丢弃计数经 windowMs 后由 onAggregate 汇总回调一次
- * （窗口滑过自动恢复，无需重置）。
  */
 export function createRenderLogThrottle(
   onAggregate: (key: string, dropped: number) => void,
@@ -50,12 +129,134 @@ export function createRenderLogThrottle(
   };
 }
 
+export interface CaptureDiagnosticSnapshot {
+  state: string;
+  restartCount: number;
+  uiaAvailable: boolean;
+  hookInstalled: boolean;
+  dotVisible: boolean;
+  serviceVersion: string;
+  addonVersion: string;
+  foregroundProcess: string;
+  isFullscreen: boolean;
+  warnings: string[];
+  errorMessage?: string;
+}
+
+export interface HotkeyDiagnosticSnapshot {
+  configuredHotkey: string;
+  registeredHotkey: string | null;
+  isRegistered: boolean;
+}
+
+export interface StorageDiagnosticSnapshot {
+  dictAvailable: boolean;
+  dbReady: boolean;
+}
+
+export interface DiagnosticsServiceDeps {
+  getAppVersion?: () => string;
+  getLogDirectory?: () => string;
+  getConfig?: () => AppConfig;
+  getCaptureSnapshot?: () => Promise<CaptureDiagnosticSnapshot>;
+  getHotkeySnapshot?: () => HotkeyDiagnosticSnapshot;
+  testConnection?: (input: TestConnectionInput) => Promise<TestConnectionResult>;
+  resolveProxy?: (targetUrl: string) => Promise<string>;
+  getStorageSnapshot?: () => StorageDiagnosticSnapshot;
+}
+
+async function defaultCaptureSnapshot(): Promise<CaptureDiagnosticSnapshot> {
+  const supervisor = getCaptureSupervisorModule();
+  const state = supervisor.getState();
+  const restartCount = supervisor.getRestartCount();
+  try {
+    const diag = await supervisor.diagnose(1500);
+    return {
+      state,
+      restartCount,
+      uiaAvailable: diag.uiaAvailable,
+      hookInstalled: diag.hookInstalled,
+      dotVisible: diag.dotVisible,
+      serviceVersion: diag.serviceVersion,
+      addonVersion: diag.addonVersion,
+      foregroundProcess: diag.foreground.processName,
+      isFullscreen: diag.foreground.isFullscreen,
+      warnings: diag.warnings,
+    };
+  } catch (err) {
+    return {
+      state,
+      restartCount,
+      uiaAvailable: false,
+      hookInstalled: false,
+      dotVisible: false,
+      serviceVersion: '-',
+      addonVersion: '-',
+      foregroundProcess: 'unknown.exe',
+      isFullscreen: false,
+      warnings: [],
+      errorMessage: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+function defaultHotkeySnapshot(): HotkeyDiagnosticSnapshot {
+  try {
+    return getCardWindowModule().getHotkeyStatus();
+  } catch {
+    const configuredHotkey = configService.getConfig().hotkey || 'Alt+W';
+    return {
+      configuredHotkey,
+      registeredHotkey: null,
+      isRegistered: false,
+    };
+  }
+}
+
+function defaultStorageSnapshot(): StorageDiagnosticSnapshot {
+  const dictAvailable = dictService.isAvailable();
+  let dbReady = false;
+  try {
+    const row = getRawClient().prepare('SELECT 1 AS ok').get() as { ok?: number } | undefined;
+    dbReady = row?.ok === 1;
+  } catch {
+    dbReady = false;
+  }
+  return { dictAvailable, dbReady };
+}
+
+async function defaultResolveProxy(targetUrl: string): Promise<string> {
+  try {
+    if (session?.defaultSession?.resolveProxy) {
+      return await session.defaultSession.resolveProxy(targetUrl);
+    }
+  } catch {
+    // 非 Electron 或会话未就绪时回落未知
+  }
+  return 'UNKNOWN';
+}
+
 export class DiagnosticsService {
+  private readonly deps: Required<DiagnosticsServiceDeps>;
+
   private readonly allowRenderLog = createRenderLogThrottle((key, dropped) => {
     getLogManager()
       .scoped('DiagnosticsService')
       .warn(`Dropped ${dropped} renderer log line(s) in 1s window (${key})`);
   });
+
+  constructor(deps: DiagnosticsServiceDeps = {}) {
+    this.deps = {
+      getAppVersion: deps.getAppVersion ?? (() => (app?.getVersion ? app.getVersion() : '0.0.0')),
+      getLogDirectory: deps.getLogDirectory ?? (() => getLogManager().getLogDirectory()),
+      getConfig: deps.getConfig ?? (() => configService.getConfig()),
+      getCaptureSnapshot: deps.getCaptureSnapshot ?? defaultCaptureSnapshot,
+      getHotkeySnapshot: deps.getHotkeySnapshot ?? defaultHotkeySnapshot,
+      testConnection: deps.testConnection ?? ((input) => translationService.testConnection(input)),
+      resolveProxy: deps.resolveProxy ?? defaultResolveProxy,
+      getStorageSnapshot: deps.getStorageSnapshot ?? defaultStorageSnapshot,
+    };
+  }
 
   logMessage(input: LogInput, windowName?: string, webContentsId?: number): void {
     const key = webContentsId === undefined ? `win:${windowName || 'home'}` : `wc#${webContentsId}`;
@@ -72,7 +273,7 @@ export class DiagnosticsService {
 
   async openLogFolder(): Promise<{ success: boolean; path: string }> {
     await getLogManager().openLogFolder();
-    return { success: true, path: getLogManager().getLogDirectory() };
+    return { success: true, path: this.deps.getLogDirectory() };
   }
 
   async performAction(input: PerformActionInput): Promise<ActionResult> {
@@ -85,10 +286,9 @@ export class DiagnosticsService {
       if (window.webContents.isDevToolsOpened()) {
         window.webContents.closeDevTools();
         return { success: true, message: 'DevTools closed' };
-      } else {
-        window.webContents.openDevTools();
-        return { success: true, message: 'DevTools opened' };
       }
+      window.webContents.openDevTools();
+      return { success: true, message: 'DevTools opened' };
     }
 
     if (input.action === 'openUrl' && input.url) {
@@ -97,6 +297,215 @@ export class DiagnosticsService {
     }
 
     return { success: false, message: 'No action performed' };
+  }
+
+  async runSelfCheck(input?: RunSelfCheckInput): Promise<SelfCheckReport> {
+    const shouldTestConnection = input?.testConnection !== false;
+    const appVersion = this.deps.getAppVersion();
+    const logDirectory = this.deps.getLogDirectory();
+    const cfg = this.deps.getConfig();
+    const storage = this.deps.getStorageSnapshot();
+    const hotkey = this.deps.getHotkeySnapshot();
+    const recentErrors = collectRecentErrorLines(logDirectory, MAX_RECENT_ERROR_LINES);
+
+    const [capture, proxyRule, primaryTest] = await Promise.all([
+      this.deps.getCaptureSnapshot(),
+      this.deps.resolveProxy(cfg.apiBaseUrl.trim() || 'https://api.openai.com/v1'),
+      shouldTestConnection && cfg.apiKeyStatus.configured
+        ? this.deps.testConnection({ target: 'primary' }).catch((err: unknown) => ({
+            ok: false,
+            latencyMs: 0,
+            message: err instanceof Error ? err.message : String(err),
+          }))
+        : Promise.resolve<TestConnectionResult | null>(null),
+    ]);
+
+    const electronVersion = process.versions.electron || '-';
+    const nodeVersion = process.versions.node || '-';
+    const chromeVersion = process.versions.chrome || '-';
+
+    // 1. 版本与运行时
+    const versionItem: DiagnosticCheckItem = {
+      id: 'version',
+      label: '版本与运行时',
+      status: 'pass',
+      summary: `Snapword v${appVersion}`,
+      detail: `Electron ${electronVersion} · Node ${nodeVersion} · 取词服务 ${capture.serviceVersion} (Addon ${capture.addonVersion})`,
+    };
+
+    // 2. UIA 取词与钩子
+    const uiaOk = capture.uiaAvailable && capture.hookInstalled && capture.state === 'ready';
+    const uiaItem: DiagnosticCheckItem = {
+      id: 'uia',
+      label: 'UIA 取词能力',
+      status: uiaOk ? 'pass' : capture.state === 'degraded' ? 'fail' : 'warn',
+      summary: uiaOk
+        ? 'UIA 与鼠标钩子就绪'
+        : capture.errorMessage
+          ? `取词服务暂未就绪（${capture.errorMessage}）`
+          : `取词服务状态：${capture.state}`,
+      detail: `service=${capture.state} · restarts=${capture.restartCount} · uia=${capture.uiaAvailable ? 'ok' : 'unavailable'} · hook=${capture.hookInstalled ? 'ok' : 'missing'} · foreground=${capture.foregroundProcess}`,
+      nextStep: uiaOk
+        ? undefined
+        : '请确认前台窗口非管理员提权进程或密码输入框；若连续重启降级，请重启应用并附上日志反馈。',
+    };
+
+    // 3. 取词范围与白名单
+    const whitelistItem: DiagnosticCheckItem = {
+      id: 'whitelist',
+      label: '取词范围与隐私保护',
+      status: capture.isFullscreen ? 'warn' : 'pass',
+      summary: capture.isFullscreen
+        ? '当前检测到全屏应用（已静默抑制）'
+        : '全程序取词 + 隐私拦截已启用',
+      detail: `Chrome / Edge 138+ 优先验收 · 自动跳过密码框与全屏独占应用（当前前台: ${capture.foregroundProcess}）`,
+      nextStep: capture.isFullscreen ? '退出全屏应用后即可恢复悬浮圆点取词。' : undefined,
+    };
+
+    // 4. 全局划词热键
+    const hotkeyItem: DiagnosticCheckItem = {
+      id: 'hotkey',
+      label: '全局划词热键',
+      status: hotkey.isRegistered ? 'pass' : 'fail',
+      summary: hotkey.isRegistered
+        ? `${hotkey.configuredHotkey} 已注册`
+        : `${hotkey.configuredHotkey} 注册失败或被占用`,
+      detail: `configured=${hotkey.configuredHotkey} · registered=${hotkey.registeredHotkey ?? 'none'}`,
+      nextStep: hotkey.isRegistered
+        ? undefined
+        : '其他软件可能占用了该热键，请前往「取词与圆点」更换新的组合键并保存。',
+    };
+
+    // 5. 模型接口与凭据（绝不回显明文 Key）
+    let apiItem: DiagnosticCheckItem;
+    if (!cfg.apiKeyStatus.configured) {
+      apiItem = {
+        id: 'api',
+        label: '模型接口连通性',
+        status: 'warn',
+        summary: '主翻译模型未配置 API Key（离线词典模式可用）',
+        detail: `主模型=${cfg.apiModel || '默认'} · 凭据状态=未配置 · 阶段2=${cfg.judgeProvider}`,
+        nextStep: '前往「模型与接口」填入 Base URL 与 API Key 后点击测试连接。',
+      };
+    } else if (primaryTest) {
+      apiItem = {
+        id: 'api',
+        label: '模型接口连通性',
+        status: primaryTest.ok ? 'pass' : 'fail',
+        summary: primaryTest.ok
+          ? `主模型已连通（${primaryTest.latencyMs} ms）`
+          : '主模型连接测试失败',
+        detail: `${sanitizeDiagnosticLogLine(primaryTest.message)} · Key来源=${cfg.apiKeyStatus.source} (${cfg.apiKeyStatus.masked})`,
+        nextStep: primaryTest.ok
+          ? undefined
+          : '请检查「模型与接口」中的 Base URL、模型名、API Key 有效性或本地网络代理。',
+      };
+    } else {
+      apiItem = {
+        id: 'api',
+        label: '模型接口连通性',
+        status: 'pass',
+        summary: `已配置主模型凭据（${cfg.apiKeyStatus.masked}）`,
+        detail: `Key来源=${cfg.apiKeyStatus.source} · 阶段2=${cfg.judgeProvider}（本次未发起远端连通探测）`,
+      };
+    }
+
+    // 6. 系统网络代理
+    const normalizedProxy = proxyRule?.trim() || 'UNKNOWN';
+    const isDirect = normalizedProxy.toUpperCase() === 'DIRECT';
+    const proxyItem: DiagnosticCheckItem = {
+      id: 'proxy',
+      label: '系统网络代理',
+      status: normalizedProxy === 'UNKNOWN' ? 'unknown' : 'pass',
+      summary:
+        normalizedProxy === 'UNKNOWN'
+          ? '未能读取系统代理策略'
+          : isDirect
+            ? 'DIRECT（直连网络）'
+            : `已检测到代理：${normalizedProxy}`,
+      detail: `resolveProxy=${normalizedProxy}`,
+      nextStep:
+        normalizedProxy === 'UNKNOWN'
+          ? '若请求超时，请检查 Windows 系统代理设置或代理客户端端口。'
+          : undefined,
+    };
+
+    // 7. 本地词典与 SQLite 存储
+    const storageOk = storage.dictAvailable && storage.dbReady;
+    const storageItem: DiagnosticCheckItem = {
+      id: 'storage',
+      label: '本地词典与数据存储',
+      status: storageOk ? 'pass' : 'fail',
+      summary: storageOk ? '本地词典与 SQLite 数据库就绪' : '部分本地存储资源不可用',
+      detail: `ecdict-core.db=${storage.dictAvailable ? 'ready' : 'missing'} · vocab.db=${storage.dbReady ? 'ready' : 'unavailable'}`,
+      nextStep: storageOk
+        ? undefined
+        : '请检查安装目录下 resources/dict/ecdict-core.db 与用户数据目录读写权限。',
+    };
+
+    // 8. 最近错误日志（脱敏）
+    const logsItem: DiagnosticCheckItem = {
+      id: 'logs',
+      label: '错误日志（最近 50 条）',
+      status: recentErrors.length === 0 ? 'pass' : 'warn',
+      summary:
+        recentErrors.length === 0
+          ? '近期未发现错误日志'
+          : `发现 ${recentErrors.length} 条错误记录（已自动脱敏）`,
+      detail: `日志目录：${logDirectory}`,
+      nextStep:
+        recentErrors.length > 0
+          ? '可点击「复制诊断信息」附带脱敏错误日志排查，或「打开日志目录」查看完整文件。'
+          : undefined,
+    };
+
+    return {
+      checkedAt: new Date().toISOString(),
+      appVersion,
+      platform: process.platform,
+      arch: process.arch,
+      electronVersion,
+      nodeVersion,
+      chromeVersion,
+      serviceVersion: capture.serviceVersion,
+      addonVersion: capture.addonVersion,
+      items: [
+        versionItem,
+        uiaItem,
+        whitelistItem,
+        hotkeyItem,
+        apiItem,
+        proxyItem,
+        storageItem,
+        logsItem,
+      ],
+      recentErrors,
+      logDirectory,
+    };
+  }
+
+  clearLogs(): ClearLogsResult {
+    const logDir = this.deps.getLogDirectory();
+    if (!logDir || !fs.existsSync(logDir)) {
+      return { success: true, clearedFiles: 0 };
+    }
+
+    let clearedFiles = 0;
+    const entries = fs.readdirSync(logDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const fullPath = path.join(logDir, entry.name);
+      if (/^(main|renderer-[^.]+)\.log$/i.test(entry.name) || entry.name === 'traces.ndjson') {
+        fs.writeFileSync(fullPath, '', 'utf8');
+        clearedFiles += 1;
+      } else if (/\.(log|ndjson|gz)(\.\d+)?$/i.test(entry.name)) {
+        fs.unlinkSync(fullPath);
+        clearedFiles += 1;
+      }
+    }
+
+    getLogManager().scoped('DiagnosticsService').info('Diagnostic logs cleared by user');
+    return { success: true, clearedFiles };
   }
 }
 

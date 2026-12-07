@@ -13,7 +13,7 @@ import type {
   TestConnectionResult,
   UpdateConfigInput,
 } from '../schemas/config';
-import type { LogInput, PerformActionInput } from '../schemas/diagnostics';
+import type { LogInput, PerformActionInput, RunSelfCheckInput } from '../schemas/diagnostics';
 import type {
   DeleteHistoryInput,
   ListHistoryInput,
@@ -39,7 +39,12 @@ import type {
   VocabularyRecordDto,
 } from '../schemas/vocabulary';
 import type { CardActionPayload } from './card';
-import type { ActionResult, OpenLogFolderResult } from './diagnostics';
+import type {
+  ActionResult,
+  ClearLogsResult,
+  OpenLogFolderResult,
+  SelfCheckReport,
+} from './diagnostics';
 import type { Result } from './result';
 import type { AutoLaunchStatus, PingResult, SystemInfo } from './system';
 import type { IpcCallOptions } from './telemetry';
@@ -145,6 +150,11 @@ export interface ElectronApi {
       input: PerformActionInput,
       options?: IpcCallOptions,
     ) => Promise<Result<ActionResult>>;
+    runSelfCheck: (
+      input?: RunSelfCheckInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<SelfCheckReport>>;
+    clearLogs: (_payload?: void, options?: IpcCallOptions) => Promise<Result<ClearLogsResult>>;
   };
   shell: {
     showItemInFolder: (
