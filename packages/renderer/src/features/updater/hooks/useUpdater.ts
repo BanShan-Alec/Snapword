@@ -1,5 +1,6 @@
 import type { UpdaterSnapshot } from '@shared/types/updater';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useIpc } from '@/hooks/useIpc';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
 import { shouldAutoCheckOnOpen } from '../status-mapping';
 import { openExternal } from '../utils/open-external';
@@ -18,6 +19,11 @@ export function useUpdater() {
   const revisionRef = useRef(0);
   const requestIdRef = useRef(0);
   const latestEventRef = useRef<UpdaterSnapshot | null>(null);
+
+  // 拉取运行形态（区分安装版与免安装副本，用于展示自启/更新边界）
+  const { data: autoLaunchStatus, run: fetchAutoLaunchStatus } = useIpc(
+    'system.getAutoLaunchStatus',
+  );
 
   const commitSnapshot = (next: UpdaterSnapshot) => {
     revisionRef.current += 1;
@@ -69,6 +75,8 @@ export function useUpdater() {
 
   // ⑥ 组件 Effect
   useEffect(() => {
+    fetchAutoLaunchStatus();
+
     // 挂载初次拉取快照；检查入口内聚在窗口：开窗即查（checking/downloading 进行中则直接吃后续推送）
     const requestId = ++requestIdRef.current;
 
@@ -117,7 +125,7 @@ export function useUpdater() {
       unsubState();
       unsubProgress();
     };
-  }, []);
+  }, [fetchAutoLaunchStatus]);
 
   // 「UI 有错 ⇒ 渲染日志必有行」：错误经事件推送/初始快照到达（非 invoke 失败）时
   // 调用失败行不存在，此处补呈现行；同态重复推送不重复记
@@ -127,12 +135,13 @@ export function useUpdater() {
     }
   }, [snapshot.state, snapshot.code, snapshot.error]);
 
-  const handleOpenExternal = useCallback((url: string) => {
+  const handleOpenExternal = (url: string) => {
     openExternal(url);
-  }, []);
+  };
 
   return {
     snapshot,
+    autoLaunchStatus: autoLaunchStatus ?? null,
     handleCheck,
     handleDownload,
     handleCancel,

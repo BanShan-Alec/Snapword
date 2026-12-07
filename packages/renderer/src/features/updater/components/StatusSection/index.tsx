@@ -5,6 +5,7 @@ import type { UpdaterSnapshot } from '@shared/types/updater';
 import { Alert, Button, Spin } from 'antd';
 import type React from 'react';
 import { memo } from 'react';
+import { StatusTag } from '@/components/ui/StatusTag';
 import {
   getStatusDescription,
   getStatusHeader,
@@ -31,7 +32,7 @@ function renderReadOnly(action: UpdaterAction, key: string): React.ReactNode {
   return (
     <span
       key={key}
-      className="inline-flex h-7 items-center gap-1.5 rounded-md bg-background-sunken px-2 font-mono text-xs tabular-nums text-foreground"
+      className="inline-flex h-7 items-center gap-1.5 rounded-control border border-border-accent bg-background-sunken px-2.5 font-mono text-xs font-medium tabular-nums text-foreground"
     >
       {action.icon && (
         <span aria-hidden="true" className="text-foreground-secondary">
@@ -106,31 +107,28 @@ const _StatusSection = (props: StatusSectionProps) => {
   // ⑥ 组件 Effect
 
   // ⑦ 组件渲染
-  const sectionLabel = (
-    <p className="text-xs font-medium text-foreground-secondary m-0">{t`应用更新`}</p>
-  );
-
   return (
     <section
+      aria-label={t`应用更新`}
       aria-live="polite"
       // 空态用 my-auto 吸收剩余高度（内容超高时自动外边距归零，不会把顶部裁掉）；
       // 用 section 自身而不是父级 justify-center：父级在有卡片时仍是自顶向下的流
       className={compact ? 'my-auto flex flex-col items-center' : 'shrink-0'}
     >
       {compact ? (
-        /* 空态居中的 hero，不加卡框：DESIGN §5 的分区手段里，卡片属于「滚动区里的内容块」，
-           而空态是整窗内容，该用间距与居中建立结构。给一句话套边框，只是把空白围起来给人看：
-           框外上下留白与框内 padding 同量级，两套留白互相抵消，反而不如没有框。 */
         <div className="flex flex-col items-center text-center">
-          {sectionLabel}
-          {/* 没有卡框争层级顶点，结论标题回到 2xl（24px，§2 已登记） */}
-          <h3 className="m-0 mt-3 text-balance text-2xl leading-tight font-semibold tracking-tight text-foreground">
+          {snapshot.state === 'up-to-date' && (
+            <div className="mb-2.5">
+              <StatusTag tone="success">{t`检查完成`}</StatusTag>
+            </div>
+          )}
+          <h3 className="m-0 text-balance text-lg leading-tight font-semibold tracking-tight text-foreground">
             {title}
           </h3>
-          <p className="m-0 mt-2 max-w-sm text-balance text-sm text-foreground-secondary">
+          <p className="m-0 mt-2 max-w-md text-balance text-sm leading-relaxed text-foreground-secondary">
             {subtitle}
           </p>
-          <div className="mt-6 flex items-center justify-center gap-2">
+          <div className="mt-5 flex items-center justify-center gap-2">
             {actions.primary && renderAction(actions.primary, 'primary', true)}
             {actions.secondary && renderAction(actions.secondary, 'secondary', true)}
           </div>
@@ -140,35 +138,43 @@ const _StatusSection = (props: StatusSectionProps) => {
           )}
         </div>
       ) : (
-        <>
-          {sectionLabel}
-
-          <div className="mt-3 flex items-start justify-between gap-4">
-            <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline gap-2">
               <h3 className="m-0 text-base leading-tight font-semibold tracking-tight text-foreground">
                 {title}
               </h3>
-              <p className="m-0 mt-1 text-xs text-foreground-secondary">{subtitle}</p>
+              {snapshot.state === 'downloaded' && (
+                <StatusTag tone="success">{t`校验通过 · 可安装`}</StatusTag>
+              )}
             </div>
-
-            <div className="flex shrink-0 items-center gap-2">
-              {actions.primary && renderAction(actions.primary, 'primary')}
-              {actions.secondary && renderAction(actions.secondary, 'secondary')}
-            </div>
+            <p className="m-0 mt-1 text-xs leading-relaxed text-foreground-secondary">{subtitle}</p>
           </div>
-        </>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {actions.primary && renderAction(actions.primary, 'primary')}
+            {actions.secondary && renderAction(actions.secondary, 'secondary')}
+          </div>
+        </div>
       )}
 
       {snapshot.state === 'error' && (
-        <Alert
-          className="mt-4"
-          type="error"
-          showIcon
-          message={errorDescription}
-          description={
-            rawError ? <span className="break-all select-text">{rawError}</span> : undefined
-          }
-        />
+        <>
+          <Alert
+            className="mt-3"
+            type="error"
+            showIcon
+            title={errorDescription}
+            description={
+              rawError ? (
+                <span className="font-mono text-xs break-all select-text">{rawError}</span>
+              ) : undefined
+            }
+          />
+          <p className="m-0 mt-2 text-xs text-foreground-secondary">
+            {t`不影响本地词典与翻译功能使用，也可前往开源仓库手动下载。`}
+          </p>
+        </>
       )}
     </section>
   );

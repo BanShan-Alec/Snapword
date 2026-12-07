@@ -1,9 +1,10 @@
 import type React from 'react';
 import { AppInfoHeader } from './components/AppInfoHeader';
 import { ChangelogCard } from './components/ChangelogCard';
-import { HeaderActions } from './components/HeaderActions';
+import { DistributionBoundaryBar } from './components/DistributionBoundaryBar';
 import { ProgressCard } from './components/ProgressCard';
 import { StatusSection } from './components/StatusSection';
+import { UpdaterTopbar } from './components/UpdaterTopbar';
 import { useAutoCheckSetting } from './hooks/useAutoCheckSetting';
 import { useUpdater } from './hooks/useUpdater';
 import { showsChangelog, showsProgress } from './status-mapping';
@@ -11,6 +12,7 @@ import { showsChangelog, showsProgress } from './status-mapping';
 export const UpdaterFeature: React.FC = () => {
   const {
     snapshot,
+    autoLaunchStatus,
     handleCheck,
     handleDownload,
     handleCancel,
@@ -25,24 +27,19 @@ export const UpdaterFeature: React.FC = () => {
   const showChangelog = showsChangelog(snapshot);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-background text-foreground select-none overflow-hidden border border-border">
-      {/* 应用信息区：静音底 + 图标 + 版本 + 元数据 + 资源链接，兼作窗口拖拽区（单一真源 APP_INFO）；
-          右上角悬浮「更多（偏好）+ 关闭」，底栏已移除（偏好挪进更多菜单） */}
-      <div className="relative shrink-0">
-        <AppInfoHeader
-          currentVersion={snapshot.currentVersion}
-          onOpenExternal={handleOpenExternal}
-        />
-        <HeaderActions
-          autoCheck={autoCheck}
-          isDownloading={snapshot.state === 'downloading'}
-          onClose={handleClose}
-        />
-      </div>
+    <div className="flex h-screen w-screen flex-col overflow-hidden border border-border bg-canvas text-foreground select-none">
+      {/* 42px 统一无边框顶栏（bg-shell）：拖拽区 + 右上角「更多（自动检查开关）」与关闭按钮（全部挂 .no-drag） */}
+      <UpdaterTopbar
+        autoCheck={autoCheck}
+        isDownloading={snapshot.state === 'downloading'}
+        onClose={handleClose}
+      />
 
-      {/* 主体内容区域：应用更新小节（标签 + 状态行 + 提示）→ 下载进度 → 变更日志
-          进度卡必须排在日志卡之前：下载中进度是首要信息，排在长日志后面会被挤出首屏 */}
-      <div className="min-h-0 flex-1 flex flex-col gap-5 overflow-y-auto px-6 py-5">
+      {/* 上半部应用信息头（bg-canvas）：64×64 完整飞燕圆标 + Snapword（22px/700）+ 版本/MIT 胶囊 + 定位语 + 外链 */}
+      <AppInfoHeader currentVersion={snapshot.currentVersion} onOpenExternal={handleOpenExternal} />
+
+      {/* 下半部更新状态舞台（链上唯一 overflow-y-auto，DESIGN.md §6） */}
+      <main className="min-h-0 flex-1 flex flex-col gap-3.5 overflow-y-auto px-6 py-3.5">
         <StatusSection
           snapshot={snapshot}
           handlers={{
@@ -64,7 +61,10 @@ export const UpdaterFeature: React.FC = () => {
             onOpenExternal={handleOpenExternal}
           />
         )}
-      </div>
+      </main>
+
+      {/* 底部能力边界说明条（bg-shell）：清晰区分安装版与便携版在开机自启与自动更新上的边界 */}
+      <DistributionBoundaryBar autoLaunchStatus={autoLaunchStatus} />
     </div>
   );
 };

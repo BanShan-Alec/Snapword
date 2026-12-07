@@ -29,7 +29,7 @@ function formatInlineMarkdown(
             e.preventDefault();
             onOpenExternal(url);
           }}
-          className="text-primary hover:underline cursor-pointer"
+          className="text-primary-text hover:text-primary-active hover:underline cursor-pointer"
         >
           {label}
         </a>
@@ -52,7 +52,7 @@ function formatInlineMarkdown(
             e.preventDefault();
             onOpenExternal(token);
           }}
-          className="text-primary hover:underline cursor-pointer"
+          className="text-primary-text hover:text-primary-active hover:underline cursor-pointer"
         >
           {token}
         </a>
@@ -89,9 +89,10 @@ function ChangelogSectionList(props: ChangelogSectionListProps) {
 }
 
 const _ChangelogCard = (props: ChangelogCardProps) => {
+  const { i18n } = useLingui();
+
   // ① 变量声明、解构
   const { version, releaseDate, changelog, onOpenExternal } = props;
-  const { i18n } = useLingui();
 
   // ② 组件状态
   const [secondaryExpanded, setSecondaryExpanded] = useState(false);
@@ -110,29 +111,36 @@ const _ChangelogCard = (props: ChangelogCardProps) => {
   const isLoading = changelog === null;
   const hiddenCount = changelog?.hiddenCount ?? 0;
 
+  // ⑤ 逻辑处理函数
+
+  // ⑥ 组件 Effect
+
+  // ⑦ 组件渲染
   return (
     <AppCard
       size="small"
-      className="bg-background-elevated"
+      className="bg-background-sunken"
       title={
         <div className="flex items-center justify-between py-1">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-foreground text-sm">{t`更新日志`}</span>
+          <div className="flex items-baseline gap-2">
+            <span className="text-sm font-semibold text-foreground">{t`更新日志`}</span>
             {version && (
-              <Tag color="blue" className="font-mono text-xs font-medium">
+              <Tag className="m-0 border-border-accent bg-canvas font-mono text-xs font-medium tabular-nums text-primary-text">
                 {`v${version}`}
               </Tag>
             )}
           </div>
           {formattedDate && (
-            <span className="text-xs text-foreground-secondary font-normal">{formattedDate}</span>
+            <span className="font-mono text-xs font-normal tabular-nums text-foreground-secondary">
+              {formattedDate}
+            </span>
           )}
         </div>
       }
     >
       {/* 卡片跟着内容长，滚动只由外层内容区承担（DESIGN §4：链上恰好一个 overflow-auto）。
           卡内再开一个滚动区会与页面滚动竞争，且内容会在卡的下沿被横切成半个字 —— 那看起来像 bug */}
-      <div className="flex flex-col gap-3 text-xs text-foreground-secondary">
+      <div className="flex flex-col gap-3 text-xs text-foreground-secondary select-text">
         <div>
           {isLoading ? (
             <p className="text-foreground-secondary italic">{t`正在获取更新日志…`}</p>
@@ -187,7 +195,7 @@ const _ChangelogCard = (props: ChangelogCardProps) => {
           <Button
             type="link"
             size="small"
-            className="h-auto! w-fit shrink-0 p-0! text-xs!"
+            className="h-auto! w-fit shrink-0 p-0! text-xs! text-primary-text!"
             onClick={() => onOpenExternal(changelog.fullLogUrl)}
           >
             {t`在 GitHub 查看完整日志`}

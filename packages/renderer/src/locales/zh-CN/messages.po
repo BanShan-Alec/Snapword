@@ -52,6 +52,10 @@ msgstr "下载进度"
 msgid "不含敏感凭据"
 msgstr "不含敏感凭据"
 
+#: src/features/updater/components/StatusSection/index.tsx
+msgid "不影响本地词典与翻译功能使用，也可前往开源仓库手动下载。"
+msgstr "不影响本地词典与翻译功能使用，也可前往开源仓库手动下载。"
+
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "专业背景描述（最多 300 字）"
 msgstr "专业背景描述（最多 300 字）"
@@ -83,6 +87,10 @@ msgstr "仅保留本次运行（上限 20 条），退出后清空"
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "仅安装版支持开机自启，当前为免安装副本"
 msgstr "仅安装版支持开机自启，当前为免安装副本"
+
+#: src/features/updater/components/HeaderActions/index.tsx
+msgid "仅请求 GitHub Releases 元数据，不上传本地内容"
+msgstr "仅请求 GitHub Releases 元数据，不上传本地内容"
 
 #: src/features/updater/components/AppInfoHeader/index.tsx
 msgid "仓库"
@@ -162,6 +170,10 @@ msgstr "停止"
 msgid "停止朗读"
 msgstr "停止朗读"
 
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "免安装 / 便携版"
+msgstr "免安装 / 便携版"
+
 #: src/components/layout/HintBar/index.tsx
 msgid "全局划词"
 msgstr "全局划词"
@@ -181,6 +193,10 @@ msgstr "全部义项"
 #: src/features/history/index.tsx
 msgid "共"
 msgstr "共"
+
+#: src/features/updater/components/UpdaterTopbar/index.tsx
+msgid "关于与软件更新"
+msgstr "关于与软件更新"
 
 #: src/features/card/components/CardNotice/index.tsx
 #: src/features/updater/components/HeaderActions/index.tsx
@@ -469,6 +485,18 @@ msgstr "复用主翻译模型（word-judge-v1）"
 msgid "字母"
 msgstr "字母"
 
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "安装版"
+msgstr "安装版"
+
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "安装版与便携版能力说明"
+msgstr "安装版与便携版能力说明"
+
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "安装版支持开机自启与应用内更新；便携版不支持自启与自动更新，需手动下载新版。"
+msgstr "安装版支持开机自启与应用内更新；便携版不支持自启与自动更新，需手动下载新版。"
+
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "完整覆盖：清空本机现有数据并完全替换为备份包内容"
 msgstr "完整覆盖：清空本机现有数据并完全替换为备份包内容"
@@ -608,6 +636,10 @@ msgstr "开发或预览模式不管理系统开机自启"
 msgid "开发者"
 msgstr "开发者"
 
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "开发预览"
+msgstr "开发预览"
+
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "开始导入"
 msgstr "开始导入"
@@ -624,6 +656,10 @@ msgstr "开机自动启动"
 msgid "开源仓库"
 msgstr "开源仓库"
 
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "当前为免安装副本：不支持开机自启与应用内自动更新；如需升级，请手动下载新版替换。"
+msgstr "当前为免安装副本：不支持开机自启与应用内自动更新；如需升级，请手动下载新版替换。"
+
 #: src/features/updater/status-mapping.ts
 msgid "当前安装的应用已包含全部最新功能。"
 msgstr "当前安装的应用已包含全部最新功能。"
@@ -631,6 +667,10 @@ msgstr "当前安装的应用已包含全部最新功能。"
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "当前平台不支持开机自启"
 msgstr "当前平台不支持开机自启"
+
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "当前平台不支持自启；Windows 安装版支持开机自启与应用内更新，便携版需手动更新。"
+msgstr "当前平台不支持自启；Windows 安装版支持开机自启与应用内更新，便携版需手动更新。"
 
 #: src/features/card/components/CardWordResult/index.tsx
 msgid "当前语境未匹配预设义项，请结合下方词典释义参考"
@@ -855,6 +895,10 @@ msgstr "本地词典 0ms 秒开音标与释义，决策模型异步补全语境�
 msgid "术语表"
 msgstr "术语表"
 
+#: src/features/updater/components/StatusSection/index.tsx
+msgid "校验通过 · 可安装"
+msgstr "校验通过 · 可安装"
+
 #: src/lib/brand.ts
 msgid "桌面划词取词与流式翻译工具"
 msgstr "桌面划词取词与流式翻译工具"
@@ -862,6 +906,10 @@ msgstr "桌面划词取词与流式翻译工具"
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "检查最新版本与下载安装"
 msgstr "检查最新版本与下载安装"
+
+#: src/features/updater/components/StatusSection/index.tsx
+msgid "检查完成"
+msgstr "检查完成"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 #: src/features/updater/status-mapping.ts
@@ -976,12 +1024,20 @@ msgid "热键与白名单"
 msgstr "热键与白名单"
 
 #: src/features/updater/components/AppInfoHeader/index.tsx
-msgid "版本 {currentVersion}"
-msgstr "版本 {currentVersion}"
+msgid "版本 v{currentVersion}"
+msgstr "版本 v{currentVersion}"
 
 #: src/features/updater/status-mapping.ts
 msgid "版本 v{currentVersion} 是当前可用的最新版本。"
 msgstr "版本 v{currentVersion} 是当前可用的最新版本。"
+
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "版本说明"
+msgstr "版本说明"
+
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "版本边界"
+msgstr "版本边界"
 
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "环境变量"

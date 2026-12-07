@@ -1,6 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { APP_INFO } from '@shared/constants/app-info';
+import { Tag } from 'antd';
 import type React from 'react';
 import { memo } from 'react';
 import appIcon from '@/assets/logo.svg?url';
@@ -19,13 +20,13 @@ const RESOURCE_LINKS = [
 
 type ResourceLinkKey = (typeof RESOURCE_LINKS)[number]['key'];
 
-/** 外链统一样式（详情行与资源导航共用 Motrix 的紧凑链接观感） */
+/** 外链统一样式（中性纸感悬停 + 主墨 2px 焦点环，符合 DESIGN.md §3.3 & §9） */
 const LINK_CLASS =
-  'no-drag rounded-md outline-none transition-colors duration-150 hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40';
+  'no-drag rounded-control outline-none transition-colors duration-150 hover:bg-background-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2';
 
-/** 详情行内联链接：下划线表示可点，与资源导航的按钮式链接区分 */
+/** 详情行内联链接：品牌深棕可点文字 */
 const INLINE_LINK_CLASS =
-  'no-drag rounded-sm font-medium text-foreground outline-none hover:underline hover:underline-offset-4 focus-visible:ring-2 focus-visible:ring-primary/40';
+  'no-drag rounded-chip font-medium text-primary-text outline-none hover:text-primary-active hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2';
 
 // 可抽离的逻辑处理函数/组件
 
@@ -66,30 +67,31 @@ const _AppInfoHeader = (props: AppInfoHeaderProps) => {
   // ⑦ 组件渲染
   return (
     <section
-      className="drag-region no-wco shrink-0 border-b border-border/60 bg-background-sunken px-6 pt-5 pb-3 select-none"
+      className="shrink-0 border-b border-split bg-canvas px-6 pt-3.5 pb-2.5 select-none"
       aria-labelledby="updater-app-name"
     >
-      <div className="flex gap-4 pe-16">
-        {/* 图标盒 64（h-16，内边距 p-1 后可见图形 56）；右侧三行文字靠 mt-auto
-            把详情行压到列底，两者底边对齐后再由下文的 pb-1 抵消 logo 的 p-1 */}
-        <img src={appIcon} alt="" draggable={false} className="size-16 shrink-0 p-1" />
-        {/* pb-1 与 logo 的 p-1 配对：详情行要跟「可见图形」的底边齐平，而不是图片盒的底边 */}
-        <div className="flex min-w-0 flex-1 flex-col pb-1">
-          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+      <div className="flex items-start gap-4">
+        {/* 完整版飞燕圆标 64×64（DESIGN.md §4.4） */}
+        <img src={appIcon} alt="" draggable={false} className="size-16 shrink-0" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <h2
               id="updater-app-name"
-              className="text-2xl leading-tight font-semibold tracking-tight text-foreground m-0"
+              className="m-0 text-xl font-bold leading-tight tracking-tight text-foreground"
             >
               {APP_INFO.name}
             </h2>
             {currentVersion && (
-              <p className="text-sm font-medium tabular-nums text-foreground-secondary m-0">
-                {t`版本 ${currentVersion}`}
-              </p>
+              <Tag className="m-0 border-border-accent bg-background-sunken font-mono text-xs font-medium tabular-nums text-foreground-secondary">
+                {t`版本 v${currentVersion}`}
+              </Tag>
             )}
+            <Tag className="m-0 border-border-accent bg-background-sunken text-xs font-medium text-foreground-secondary">
+              {t`${license} 许可证`}
+            </Tag>
           </div>
-          <p className="max-w-md text-xs text-foreground-secondary m-0">{appTagline()}</p>
-          <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-foreground-secondary">
+          <p className="m-0 text-xs leading-relaxed text-foreground-secondary">{appTagline()}</p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-foreground-secondary">
             <span>
               {t`开发者`}{' '}
               <a
@@ -111,14 +113,13 @@ const _AppInfoHeader = (props: AppInfoHeaderProps) => {
             >
               {t`开源仓库`}
             </a>
-            <span>{t`${license} 许可证`}</span>
           </div>
         </div>
       </div>
 
       {/* 分隔线归 nav（与内容列同宽），负边距只作用于链接行，避免把 border-t 一起左移压到窗口边 */}
-      <nav aria-label={t`相关资源`} className="mt-3 border-t border-border/60 pt-1">
-        <div className="-mb-1 -ms-2 flex flex-wrap items-center gap-0.5">
+      <nav aria-label={t`相关资源`} className="mt-2.5 border-t border-split pt-1">
+        <div className="-mb-1 -ms-2 flex flex-wrap items-center gap-1">
           {RESOURCE_LINKS.map((link) => (
             <a
               key={link.key}

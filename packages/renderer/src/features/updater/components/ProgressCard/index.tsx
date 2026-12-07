@@ -45,22 +45,23 @@ const _ProgressCard = (props: ProgressCardProps) => {
   const totalText = progress ? formatBytes(progress.total) : '0 MB';
 
   return (
-    <AppCard size="small" className="shrink-0 bg-background-elevated">
+    <AppCard size="small" className="shrink-0 bg-background-sunken">
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs">
           <span className="font-medium text-foreground">{t`下载进度`}</span>
-          <span className="font-mono text-foreground-secondary">
+          <span className="font-mono tabular-nums text-foreground-secondary">
             {`${transferredText} / ${totalText}`}
           </span>
         </div>
 
-        <Progress percent={percent} status="active" showInfo={false} />
+        <Progress percent={percent} status="normal" showInfo={false} />
 
         <div className="flex items-center justify-between text-xs text-foreground-secondary">
           <span>
-            {t`传输速率`}: <span className="font-mono text-foreground-secondary">{speedText}</span>
+            {t`传输速率`}:{' '}
+            <span className="font-mono tabular-nums text-foreground-secondary">{speedText}</span>
           </span>
-          <span className="font-mono font-medium">{`${percent}%`}</span>
+          <span className="font-mono font-medium tabular-nums text-foreground">{`${percent}%`}</span>
         </div>
       </div>
     </AppCard>

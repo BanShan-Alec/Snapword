@@ -52,6 +52,10 @@ msgstr "Download progress"
 msgid "不含敏感凭据"
 msgstr "No sensitive credentials"
 
+#: src/features/updater/components/StatusSection/index.tsx
+msgid "不影响本地词典与翻译功能使用，也可前往开源仓库手动下载。"
+msgstr "Local dictionary and translation still work. You can also download updates manually from GitHub."
+
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "专业背景描述（最多 300 字）"
 msgstr "Domain expertise description (up to 300 chars)"
@@ -83,6 +87,10 @@ msgstr "Memory only this session (max 20), cleared on exit"
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "仅安装版支持开机自启，当前为免安装副本"
 msgstr "Only the installed build can launch on startup; this is an unpacked copy"
+
+#: src/features/updater/components/HeaderActions/index.tsx
+msgid "仅请求 GitHub Releases 元数据，不上传本地内容"
+msgstr "Only fetches GitHub Releases metadata; no local data is uploaded"
 
 #: src/features/updater/components/AppInfoHeader/index.tsx
 msgid "仓库"
@@ -162,6 +170,10 @@ msgstr "Stop"
 msgid "停止朗读"
 msgstr "Stop speaking"
 
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "免安装 / 便携版"
+msgstr "Portable"
+
 #: src/components/layout/HintBar/index.tsx
 msgid "全局划词"
 msgstr "Global selection"
@@ -181,6 +193,10 @@ msgstr "All Senses"
 #: src/features/history/index.tsx
 msgid "共"
 msgstr "Total"
+
+#: src/features/updater/components/UpdaterTopbar/index.tsx
+msgid "关于与软件更新"
+msgstr "About & Updates"
 
 #: src/features/card/components/CardNotice/index.tsx
 #: src/features/updater/components/HeaderActions/index.tsx
@@ -469,6 +485,18 @@ msgstr "Reuse Primary Translation Model (word-judge-v1)"
 msgid "字母"
 msgstr "A–Z"
 
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "安装版"
+msgstr "Installer"
+
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "安装版与便携版能力说明"
+msgstr "Installer and portable capabilities"
+
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "安装版支持开机自启与应用内更新；便携版不支持自启与自动更新，需手动下载新版。"
+msgstr "Installer supports launch at startup and in-app updates; Portable does not—update manually."
+
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "完整覆盖：清空本机现有数据并完全替换为备份包内容"
 msgstr "Full Overwrite: clear local data and replace completely with backup contents"
@@ -608,6 +636,10 @@ msgstr "Startup launch is not managed in dev or preview mode"
 msgid "开发者"
 msgstr "Created by"
 
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "开发预览"
+msgstr "Dev preview"
+
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "开始导入"
 msgstr "Start Import"
@@ -624,6 +656,10 @@ msgstr "Launch on startup"
 msgid "开源仓库"
 msgstr "Source repository"
 
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "当前为免安装副本：不支持开机自启与应用内自动更新；如需升级，请手动下载新版替换。"
+msgstr "Running as portable copy: startup launch and in-app updates are disabled; download releases manually."
+
 #: src/features/updater/status-mapping.ts
 msgid "当前安装的应用已包含全部最新功能。"
 msgstr "The installed app already includes all the latest features."
@@ -631,6 +667,10 @@ msgstr "The installed app already includes all the latest features."
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "当前平台不支持开机自启"
 msgstr "Auto launch is not supported on this platform"
+
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "当前平台不支持自启；Windows 安装版支持开机自启与应用内更新，便携版需手动更新。"
+msgstr "Startup launch unsupported here; Windows Installer supports startup & in-app updates, Portable updates manually."
 
 #: src/features/card/components/CardWordResult/index.tsx
 msgid "当前语境未匹配预设义项，请结合下方词典释义参考"
@@ -855,6 +895,10 @@ msgstr "Local dictionary shows IPA & definitions in 0ms; decision model resolves
 msgid "术语表"
 msgstr "Glossary"
 
+#: src/features/updater/components/StatusSection/index.tsx
+msgid "校验通过 · 可安装"
+msgstr "Verified · Ready"
+
 #: src/lib/brand.ts
 msgid "桌面划词取词与流式翻译工具"
 msgstr "Desktop text-selection & streaming translation tool"
@@ -862,6 +906,10 @@ msgstr "Desktop text-selection & streaming translation tool"
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "检查最新版本与下载安装"
 msgstr "Check, download, and install"
+
+#: src/features/updater/components/StatusSection/index.tsx
+msgid "检查完成"
+msgstr "Checked"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 #: src/features/updater/status-mapping.ts
@@ -976,12 +1024,20 @@ msgid "热键与白名单"
 msgstr "Hotkey & Whitelist"
 
 #: src/features/updater/components/AppInfoHeader/index.tsx
-msgid "版本 {currentVersion}"
-msgstr "Version {currentVersion}"
+msgid "版本 v{currentVersion}"
+msgstr "Version v{currentVersion}"
 
 #: src/features/updater/status-mapping.ts
 msgid "版本 v{currentVersion} 是当前可用的最新版本。"
 msgstr "Version v{currentVersion} is the latest available release."
+
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "版本说明"
+msgstr "Edition info"
+
+#: src/features/updater/components/DistributionBoundaryBar/index.tsx
+msgid "版本边界"
+msgstr "Editions"
 
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "环境变量"
