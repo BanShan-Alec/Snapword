@@ -16,3 +16,11 @@ export const performActionInputSchema = z.object({
 });
 
 export type PerformActionInput = z.infer<typeof performActionInputSchema>;
+
+export const runSelfCheckInputSchema = z
+  .object({
+    testConnection: z.boolean().default(true),
+  })
+  .optional();
+
+export type RunSelfCheckInput = z.infer<typeof runSelfCheckInputSchema>;

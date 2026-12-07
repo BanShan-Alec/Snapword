@@ -26,6 +26,8 @@ export const IPC_CHANNELS = {
   DIAGNOSTICS_LOG: 'diagnostics:log',
   DIAGNOSTICS_OPEN_LOG_FOLDER: 'diagnostics:open-log-folder',
   DIAGNOSTICS_PERFORM_ACTION: 'diagnostics:perform-action',
+  DIAGNOSTICS_RUN_SELF_CHECK: 'diagnostics:run-self-check',
+  DIAGNOSTICS_CLEAR_LOGS: 'diagnostics:clear-logs',
 
   SHELL_SHOW_ITEM_IN_FOLDER: 'shell:show-item-in-folder',
   SHELL_OPEN_EXTERNAL: 'shell:open-external',

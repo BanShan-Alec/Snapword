@@ -6,7 +6,11 @@ import type { ExportBackupInput, ImportBackupInput } from '@app/shared/schemas/b
 import type { CardOpenInHomeInput } from '@app/shared/schemas/card';
 import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
 import type { AppConfig, TestConnectionInput, UpdateConfigInput } from '@app/shared/schemas/config';
-import type { LogInput, PerformActionInput } from '@app/shared/schemas/diagnostics';
+import type {
+  LogInput,
+  PerformActionInput,
+  RunSelfCheckInput,
+} from '@app/shared/schemas/diagnostics';
 import type {
   DeleteHistoryInput,
   ListHistoryInput,
@@ -106,6 +110,10 @@ export const apiBridge: ElectronApi = {
       invokeTraced(IPC_CHANNELS.DIAGNOSTICS_OPEN_LOG_FOLDER, undefined, options),
     performAction: (input: PerformActionInput, options) =>
       invokeTraced(IPC_CHANNELS.DIAGNOSTICS_PERFORM_ACTION, input, options),
+    runSelfCheck: (input?: RunSelfCheckInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.DIAGNOSTICS_RUN_SELF_CHECK, input, options),
+    clearLogs: (_payload?: void, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.DIAGNOSTICS_CLEAR_LOGS, undefined, options),
   },
   shell: {
     showItemInFolder: (input: ShowItemInFolderInput, options) =>

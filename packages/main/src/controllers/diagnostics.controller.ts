@@ -1,5 +1,9 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import { logInputSchema, performActionInputSchema } from '@app/shared/schemas/diagnostics';
+import {
+  logInputSchema,
+  performActionInputSchema,
+  runSelfCheckInputSchema,
+} from '@app/shared/schemas/diagnostics';
 import { diagnosticsService } from '../services/diagnostics.service';
 import { handleTraced } from '../telemetry/ipc-tracer';
 
@@ -22,4 +26,12 @@ export function registerDiagnosticsControllers(): void {
     { schema: performActionInputSchema },
     (data) => diagnosticsService.performAction(data),
   );
+
+  handleTraced(
+    IPC_CHANNELS.DIAGNOSTICS_RUN_SELF_CHECK,
+    { schema: runSelfCheckInputSchema },
+    (data) => diagnosticsService.runSelfCheck(data),
+  );
+
+  handleTraced(IPC_CHANNELS.DIAGNOSTICS_CLEAR_LOGS, () => diagnosticsService.clearLogs());
 }
