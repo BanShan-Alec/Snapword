@@ -6,7 +6,11 @@ import { expect, test } from './helpers/fixture';
 type WindowWithElectronApi = Window & {
   api?: ElectronApi;
   __lastSettingsSection?: string;
+  __lastSettingsSectionStorage?: string | null;
+  __restoreSettingsStorageSpy?: () => void;
   __lastVocabFocus?: { id: number; word: string };
+  __lastVocabFocusStorage?: string | null;
+  __restoreVocabStorageSpy?: () => void;
 };
 
 interface SeedHistoryRow {
@@ -298,15 +302,26 @@ test.describe('Ctrl+P 统一历史检索与命令面板（600×540）E2E 验证'
         ).toBeVisible();
       }
 
-      // 直达设置分组（校验 #37/#38 深链事件与 sessionStorage + 路由切换）
+      // 直达设置分组（校验 #37/#38 深链事件与 sessionStorage 写入；兼容目标页挂载即消费清理）
       await page.evaluate(() => {
-        (window as Window & { __lastSettingsSection?: string }).__lastSettingsSection = undefined;
+        const w = window as unknown as WindowWithElectronApi;
+        w.__lastSettingsSection = undefined;
+        w.__lastSettingsSectionStorage = null;
+        const origSetItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key: string, value: string) {
+          if (this === window.sessionStorage && key === 'snapword:settings-section') {
+            w.__lastSettingsSectionStorage = value;
+          }
+          return origSetItem.call(this, key, value);
+        };
+        w.__restoreSettingsStorageSpy = () => {
+          Storage.prototype.setItem = origSetItem;
+          w.__restoreSettingsStorageSpy = undefined;
+        };
         window.addEventListener(
           'snapword:navigate-settings-section',
           (ev) => {
-            (window as Window & { __lastSettingsSection?: string }).__lastSettingsSection = (
-              ev as CustomEvent<string>
-            ).detail;
+            w.__lastSettingsSection = (ev as CustomEvent<string>).detail;
           },
           { once: true },
         );
@@ -321,16 +336,21 @@ test.describe('Ctrl+P 统一历史检索与命令面板（600×540）E2E 验证'
         'true',
       );
 
-      const sectionHandoff = await page.evaluate(() => ({
-        eventDetail: (window as Window & { __lastSettingsSection?: string }).__lastSettingsSection,
-        storageValue: window.sessionStorage.getItem('snapword:settings-section'),
-      }));
+      const sectionHandoff = await page.evaluate(() => {
+        const w = window as unknown as WindowWithElectronApi;
+        return {
+          eventDetail: w.__lastSettingsSection,
+          writtenStorageValue: w.__lastSettingsSectionStorage,
+        };
+      });
       expect(sectionHandoff.eventDetail).toBe('models');
-      expect(sectionHandoff.storageValue).toBe('models');
+      expect(sectionHandoff.writtenStorageValue).toBe('models');
     } finally {
       await page.evaluate(
         async ({ dotShowLogo, personaId }) => {
-          const api = (window as unknown as WindowWithElectronApi).api;
+          const w = window as unknown as WindowWithElectronApi;
+          w.__restoreSettingsStorageSpy?.();
+          const api = w.api;
           await api?.config?.update({ dotShowLogo });
           await api?.personas?.setDefault({ id: 'sys-default' });
           if (personaId) {
@@ -379,16 +399,26 @@ test.describe('Ctrl+P 统一历史检索与命令面板（600×540）E2E 验证'
       await page.keyboard.press('ArrowUp');
       await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-0');
 
-      // 监听 #38 生词定位事件，输入 # idempotent 回车直达生词本
+      // 监听 #38 生词定位事件与 sessionStorage 写入（兼容目标页挂载即消费清理），输入 # idempotent 回车直达生词本
       await page.evaluate(() => {
-        (window as Window & { __lastVocabFocus?: { id: number; word: string } }).__lastVocabFocus =
-          undefined;
+        const w = window as unknown as WindowWithElectronApi;
+        w.__lastVocabFocus = undefined;
+        w.__lastVocabFocusStorage = null;
+        const origSetItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key: string, value: string) {
+          if (this === window.sessionStorage && key === 'snapword:vocab-focus') {
+            w.__lastVocabFocusStorage = value;
+          }
+          return origSetItem.call(this, key, value);
+        };
+        w.__restoreVocabStorageSpy = () => {
+          Storage.prototype.setItem = origSetItem;
+          w.__restoreVocabStorageSpy = undefined;
+        };
         window.addEventListener(
           'snapword:navigate-vocab-focus',
           (ev) => {
-            (
-              window as Window & { __lastVocabFocus?: { id: number; word: string } }
-            ).__lastVocabFocus = (ev as CustomEvent<{ id: number; word: string }>).detail;
+            w.__lastVocabFocus = (ev as CustomEvent<{ id: number; word: string }>).detail;
           },
           { once: true },
         );
@@ -405,16 +435,20 @@ test.describe('Ctrl+P 统一历史检索与命令面板（600×540）E2E 验证'
         'true',
       );
 
-      const vocabHandoff = await page.evaluate(() => ({
-        eventDetail: (window as Window & { __lastVocabFocus?: { id: number; word: string } })
-          .__lastVocabFocus,
-        storageRaw: window.sessionStorage.getItem('snapword:vocab-focus'),
-      }));
+      const vocabHandoff = await page.evaluate(() => {
+        const w = window as unknown as WindowWithElectronApi;
+        return {
+          eventDetail: w.__lastVocabFocus,
+          writtenStorageRaw: w.__lastVocabFocusStorage,
+        };
+      });
       expect(vocabHandoff.eventDetail?.word).toBe('idempotent');
-      expect(vocabHandoff.storageRaw).toContain('idempotent');
+      expect(vocabHandoff.writtenStorageRaw).toContain('idempotent');
     } finally {
       await page.evaluate(async (wordId) => {
-        const api = (window as unknown as WindowWithElectronApi).api;
+        const w = window as unknown as WindowWithElectronApi;
+        w.__restoreVocabStorageSpy?.();
+        const api = w.api;
         if (typeof wordId === 'number') {
           await api?.vocabulary?.deleteWord({ id: wordId });
         }
