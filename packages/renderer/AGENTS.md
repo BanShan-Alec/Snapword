@@ -19,7 +19,9 @@
 
 所有 IPC 通信必须走安全包装层，严禁在业务中手写 `window.api.*` + `if (!res.success)` 散装解构。
 
-- **调用原语**：单接口请求一律使用 `useIpc('domain.method')`；多通道业务编排使用 `useManualRequest` 并在内部按需调用 `callIpc('domain.method', args?)`。
+- **调用原语**：单接口请求一律使用 `useIpc('domain.method')`；多通道业务编排使用 `useManualRequest` 并在内部按需调用 `callIpc('domain.method', payload?)`——payload 直接传对象（Preload 统一 `(payload?, options?)` 签名），无参通道不传第二参。
+- **选项只落 hook 层**：`recordSuccess` 这类可序列化的调用选项写在 hook 的 options 里（`useIpc(path, { … })`），由 hook 交给 lib，调用点不必在实参里排位置。
+- **traceId 默认由 preload 现造，预生成只留给「发起前必须上屏」的定向场景**：常规调用不传 `traceId`，`callIpc` 的 options 只承载调用选项，id 由 preload 在 `invokeTraced` 里生成。当前本仓暂无预生成调用点；仅当后续页面确实需要在「调用发起前」把号摆上屏展示与对账时，才在 service 里用 `generateTraceId()` 现造并经 `callIpc(path, payload, { traceId })` 传入，且须遵守两条：一次调用一个 id，严禁复用；不要把 id 塞进 hook options——hook 的 options 每次渲染只求值一份，会被该渲染内的每次 `run` 重复使用，在主进程造出并列的多条根链路。
 - **manual-only 铁律**：所有异步请求写死 `manual: true`，严禁隐式轮询/自动触发，触发点必须显式（事件回调或挂载 `useEffect`）；防抖用 `useDebounceFn`，轮询用 `useInterval`。
 - **安全纪律**：仅记录 channel、耗时与结果状态；严禁在日志中打印包含敏感路径与 URL 的入参 body。
 

@@ -104,6 +104,9 @@ async function executeValidated<TInput, R>(
   }
 
   try {
+    // 契约：handler 必须以抛异常表达失败，不得直接返回 Result 形状的数据。
+    // 这里无条件包成 { success: true, data }——若 handler 返回 Result，会被二次包装成
+    // { success: true, data: { success: false, ... } }，错误被静默吞掉
     const data = await handler(validatedData, ctx);
     return { success: true, data };
   } catch (err) {

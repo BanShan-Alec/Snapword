@@ -36,7 +36,7 @@ function verifyDesignSystem(rootDir: string): string[] {
     const content = fs.readFileSync(file, 'utf8');
     const relativePath = relative(rootDir, file).replace(/\\/g, '/');
 
-    for (const match of content.matchAll(/text-\[\d+(?:\.\d+)?px\]/g)) {
+    for (const match of content.matchAll(/text-\[[^\]\n]*\d+(?:\.\d+)?px[^\]\n]*\]/g)) {
       problems.push(
         `[字号离阶] ${relativePath}:${lineOf(content, match.index)} "${match[0]}"，改用 12/14/16/24/36 阶`,
       );

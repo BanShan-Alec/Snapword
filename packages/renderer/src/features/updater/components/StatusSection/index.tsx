@@ -58,6 +58,13 @@ function renderAction(action: UpdaterAction, key: string, compact = false): Reac
     return <Spin key={key} size="small" />;
   }
 
+  // 尺寸与字重样式收口：compact 真值时继承父级紧凑态，非 compact 按等宽/常规二分
+  const sizeClassName = compact
+    ? undefined
+    : action.mono
+      ? 'h-7 px-2 text-xs font-mono tabular-nums'
+      : 'h-7 px-2 text-xs';
+
   return (
     <Button
       key={key}
@@ -68,13 +75,7 @@ function renderAction(action: UpdaterAction, key: string, compact = false): Reac
       disabled={action.disabled}
       aria-busy={action.loading}
       onClick={action.onClick}
-      className={
-        compact
-          ? undefined
-          : action.mono
-            ? 'h-7 px-2 text-xs font-mono tabular-nums'
-            : 'h-7 px-2 text-xs'
-      }
+      className={sizeClassName}
     >
       {action.label}
     </Button>

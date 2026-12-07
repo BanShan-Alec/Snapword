@@ -22,18 +22,24 @@ function assertAllowedExternalUrl(
   try {
     parsedUrl = new URL(urlString);
   } catch {
-    throw new AppError(`Malformed external URL: ${urlString}`, ErrorCode.INVALID_ARGUMENT);
+    // 不回传原始 urlString，避免把可能含查询 token / 凭据的畸形字符串写进错误消息与日志
+    throw new AppError('Malformed external URL', ErrorCode.INVALID_ARGUMENT);
   }
 
   if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+    // 错误消息只带 protocol：完整 URL 可能含查询参数中的敏感信息，且会随错误上抛进用户可见的提示与日志
     throw new AppError(
-      `Invalid URL protocol (${parsedUrl.protocol}). Only http: and https: are allowed: ${urlString}`,
+      `Invalid URL protocol (${parsedUrl.protocol}). Only http: and https: are allowed.`,
       ErrorCode.INVALID_PROTOCOL,
     );
   }
 
   if (!allowedOrigins.has(parsedUrl.origin)) {
-    throw new AppError(`Disallowed external URL: ${urlString}`, ErrorCode.INVALID_ARGUMENT);
+    // 仅暴露 origin（scheme + host + port），剥离 path/query/hash，防止把外部跳转参数或敏感信息带入日志与弹窗
+    throw new AppError(
+      `Disallowed external URL origin (${parsedUrl.origin})`,
+      ErrorCode.INVALID_ARGUMENT,
+    );
   }
 
   return parsedUrl;

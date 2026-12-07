@@ -4,14 +4,23 @@ import { ErrorCode, type ErrorCodeType } from '@app/shared/constants/error-codes
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { APP_FEATURES, buildSentryTags, SENTRY_TAGS } from '@app/shared/constants/telemetry';
 import { WINDOW_IDS } from '@app/shared/constants/windows';
+import {
+  type UpdaterCheckSource,
+  updaterWindowCheckSourceSchema,
+} from '@app/shared/schemas/updater';
 import type {
   Changelog,
-  ChangelogSection,
   UpdaterMockAction,
   UpdaterProgress,
   UpdaterSnapshot,
   UpdaterState,
 } from '@app/shared/types/updater';
+import { decodeEmbeddedChangelog } from '@app/shared/utils/changelog-codec';
+import {
+  assembleChangelog,
+  extractVersionSection,
+  parseChangelogSections,
+} from '@app/shared/utils/changelog-parser';
 import { app, Notification, net } from 'electron';
 import electronUpdater, { type AppUpdater, CancellationToken } from 'electron-updater';
 import {
@@ -27,6 +36,7 @@ import { mainMessage } from '../i18n';
 import { getAppConfigStore } from '../modules/config.module';
 import { getLogManager } from '../modules/log.module';
 import { getWindow, sendToWindow } from '../modules/window/window-registry';
+import { getTracer } from '../telemetry/tracer';
 
 function isOtaSentryEnabled(): boolean {
   if (isTest || !isPackaged) return false;
@@ -49,6 +59,12 @@ export type OtaStage = (typeof OTA_STAGES)[keyof typeof OTA_STAGES];
 const APP_UPDATE_CONFIG_FILE = 'app-update.yml';
 
 /**
+ * 唯一把 traceId 带给 CHANGELOG 抓取的来源白名单：窗口侧那两条都跑在 IPC 调用链内。
+ * 直接取共享 schema 的枚举值，不再抄一遍字面量；白名单制——枚举日后新增来源时默认不携带。
+ */
+const WINDOW_CHECK_SOURCES = new Set<UpdaterCheckSource>(updaterWindowCheckSourceSchema.options);
+
+/**
  * UpdaterService 可注入依赖
  *
  * 默认实现面向真实运行环境；测试通过注入覆盖打包态判定、配置文件探测与发布源坐标，
@@ -63,8 +79,8 @@ export interface UpdaterServiceDeps {
   hasAppUpdateConfig?: () => boolean;
   /** GitHub 发布源坐标（默认编译期注入的 bundledRepository） */
   repository?: { readonly owner: string; readonly repo: string };
-  /** 抓取目标版本 CHANGELOG.md 原文（默认走 raw.githubusercontent.com） */
-  fetchChangelog?: (version: string) => Promise<string | null>;
+  /** 抓取目标版本 CHANGELOG.md 原文（默认走 raw.githubusercontent.com）；第二参是窗口检查那次的 traceId */
+  fetchChangelog?: (version: string, traceId?: string) => Promise<string | null>;
 }
 
 /**
@@ -76,22 +92,9 @@ function hasBundledAppUpdateConfig(): boolean {
   return Boolean(resourcesPath) && existsSync(join(resourcesPath, APP_UPDATE_CONFIG_FILE));
 }
 
-// 更新日志：用户关心的分类（其余归档为 secondary，渲染层折叠）
-const CHANGELOG_PRIMARY_MARKERS = ['🚀', '🩹', '⚠️', '⚡'] as const;
-const CHANGELOG_PRIMARY_KEYWORDS = /新增特性|缺陷修复|行为变更|性能优化/u;
-// GitHub 自动生成 release notes 的样板段："What's Changed" 只是无用标题（保留其条目），
-// Contributors 整段对更新窗口无信息量（直接丢弃）
-const CHANGELOG_TITLELESS_SECTION = /What'?s Changed/iu;
-const CHANGELOG_DROPPED_SECTION = /Contributors/iu;
 // 补发 changelog 允许落盘的快照态：available 弹窗还在；cancelled 用户关了还能重开。
 // downloading/checking 界面已被进度卡占据，注入日志会错乱
 const ATTACHABLE_STATES = new Set<UpdaterState>(['available', 'cancelled']);
-// GitHub 自动生成日志的条目就是 PR 标题（conventional commit）：这些前缀对用户无信息量
-const CHANGELOG_ENGINEERING_PREFIX = /^(docs|chore|ci|test|tests|build|style|refactor)(\(|!|:)/i;
-
-function escapeRegExp(input: string): string {
-  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 export class UpdaterService {
   private readonly logger = getLogManager().scoped(this);
@@ -122,7 +125,24 @@ export class UpdaterService {
     readonly owner: string;
     readonly repo: string;
   };
-  private readonly fetchChangelogText: (version: string) => Promise<string | null>;
+  private readonly fetchChangelogText: (
+    version: string,
+    traceId?: string,
+  ) => Promise<string | null>;
+
+  /**
+   * 窗口来源那一次检查的 traceId，托盘/静默检查恒为 undefined。
+   *
+   * `update-available` 事件在 `check()` 返回之后才到，此时 AsyncLocalStorage 的上下文
+   * 已经退栈，事件回调里取不到任何 traceId。所以这里存一手，由事件回调取走并带到
+   * CHANGELOG 抓取上——这是「事件推送/背景异步不带 trace」这条边界唯一的定向豁免。
+   *
+   * 生命周期：单次消费——事件回调取走即清空，托盘/静默检查直接置空。未消费的残留本身
+   * 无害（`update-available` 只可能由某次 `check()` 产生，而每次 `check()` 入口都会先重置
+   * 本字段），所以只有「确定零事件」的早退（未配置 feed）额外清一次；失败与超时路径
+   * 刻意保留，迟到的仍要能带上这次检查的号。
+   */
+  private pendingTraceId?: string;
 
   private classifyError(err: unknown, fallback: ErrorCodeType): ErrorCodeType {
     if (err instanceof AppError) {
@@ -206,7 +226,8 @@ export class UpdaterService {
     this.detectAppUpdateConfig = deps.hasAppUpdateConfig ?? hasBundledAppUpdateConfig;
     this.repository = deps.repository ?? bundledRepository;
     this.fetchChangelogText =
-      deps.fetchChangelog ?? ((version) => this.fetchChangelogFromRepository(version));
+      deps.fetchChangelog ??
+      ((version, traceId) => this.fetchChangelogFromRepository(version, traceId));
     this.initElectronUpdater();
   }
 
@@ -217,11 +238,17 @@ export class UpdaterService {
    * 全部逻辑留在 Service 内部（不拆独立微型文件）：按包规则，测试接缝由
    * deps.fetchChangelog 注入，由 update-available 事件驱动端到端验证。
    */
-  private async fetchChangelogFromRepository(version: string): Promise<string | null> {
+  private async fetchChangelogFromRepository(
+    version: string,
+    traceId?: string,
+  ): Promise<string | null> {
     const { owner, repo } = this.repository;
     if (!owner || !repo) {
       return null;
     }
+    // raw.githubusercontent.com 看不到本机日志，这条请求头是把「用户点过的那次检查」与上游
+    // 抓取关联起来的唯一线索；没有 traceId（静默/托盘检查）时连头都不带。
+    const headers: Record<string, string> = traceId ? { 'X-Trace-Id': traceId } : {};
     // tag 前缀不假设：先试常规 v 前缀，404 再试无前缀形态，避免仓库 tag 无 v 时双数据源静默失效
     const encoded = encodeURIComponent(version);
     const tagCandidates = [`v${encoded}`, encoded];
@@ -230,7 +257,10 @@ export class UpdaterService {
     try {
       for (const tag of tagCandidates) {
         const url = `https://raw.githubusercontent.com/${owner}/${repo}/${tag}/CHANGELOG.md`;
-        const response = await net.fetch(url, { signal: controller.signal });
+        const response = await net.fetch(url, {
+          headers,
+          signal: controller.signal,
+        });
         if (!response.ok) {
           this.logger.warn(`CHANGELOG.md unavailable (${response.status}): ${url}`);
           continue;
@@ -248,14 +278,41 @@ export class UpdaterService {
   }
 
   /**
+   * 发布期内嵌的结构化 changelog（release 正文 HTML 注释，编码见 @app/shared 的
+   * encodeEmbeddedChangelog）：随 update-available 事件直达，零抓取零解析。
+   * 存量 release 无此注释，返回 undefined 由调用方回落既有 markdown 管线；
+   * 回退路径按计划保留一个大版本后随解析半区一并退役。
+   */
+  private extractEmbeddedChangelog(version: string, releaseNotes: unknown): Changelog | undefined {
+    const notes = this.pickReleaseNoteHtml(releaseNotes);
+    if (!notes) {
+      return undefined;
+    }
+    const changelog = decodeEmbeddedChangelog(notes);
+    if (!changelog) {
+      return undefined;
+    }
+    // 版本以 update-available 事件为准，不信任正文载荷
+    return { ...changelog, version };
+  }
+
+  /**
    * 后台补发：update-available 已先带着 changelog: null 弹窗，抓取完成后再推一次状态。
    * 版本已变（用户又点了检查）则丢弃过期结果，避免串版本。
    */
-  private async attachChangelog(version: string, releaseNotes: unknown): Promise<void> {
+  /**
+   * 后台补发：仅当 update-available 未同步命中内嵌 changelog（存量 release）时触发，
+   * 先以 changelog: null 弹窗，抓取完成后再推一次状态；版本已变则丢弃过期结果。
+   */
+  private async attachChangelog(
+    version: string,
+    releaseNotes: unknown,
+    traceId?: string,
+  ): Promise<void> {
     try {
       let changelog: Changelog | undefined;
       try {
-        const markdown = await this.fetchChangelogText(version);
+        const markdown = await this.fetchChangelogText(version, traceId);
         if (markdown) {
           changelog = this.buildChangelogFromChangelogFile(version, markdown);
         }
@@ -285,155 +342,17 @@ export class UpdaterService {
     version: string,
     markdown: string,
   ): Changelog | undefined {
-    const slice = this.extractVersionSection(markdown, version);
+    const slice = extractVersionSection(markdown, version);
     if (!slice) {
       this.logger.warn(`CHANGELOG.md has no section for v${version}`);
       return undefined;
     }
-    return this.assembleChangelog(version, this.parseChangelogSections(slice));
-  }
-
-  private extractVersionSection(markdown: string, version: string): string | null {
-    // 前缀匹配而非整行匹配：兼容 Keep a Changelog 惯例标题（## [1.2.3] - 2026-01-01、
-    // ## v1.2.3 (2026-01-01)），整行匹配会静默回落 release notes
-    const target = new RegExp(`^##\\s+v?\\[?${escapeRegExp(version)}(?:\\]|\\s|\\[|\\(|$)`, 'i');
-    const lines = markdown.split(/\r?\n/);
-    const start = lines.findIndex((line) => target.test(line.trim()));
-    if (start === -1) {
-      return null;
-    }
-    const body: string[] = [];
-    for (let i = start + 1; i < lines.length; i += 1) {
-      if (/^##\s/.test(lines[i])) {
-        break;
-      }
-      body.push(lines[i]);
-    }
-    return body.join('\n');
-  }
-
-  /** 只认三种语法（标题 / 列表 / 行内 Markdown），源文件实测无表格、图片与嵌套列表；有序列表归一化为无序条目，避免整行丢弃 */
-  private parseChangelogSections(markdown: string): ChangelogSection[] {
-    const sections: ChangelogSection[] = [];
-    let current: ChangelogSection | null = null;
-
-    for (const rawLine of markdown.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!line || /^\[compare changes\]/i.test(line)) {
-        continue;
-      }
-      const heading = /^#{2,3}\s+(.*)$/.exec(line);
-      if (heading) {
-        current = { title: heading[1].trim(), tier: 'secondary', items: [] };
-        sections.push(current);
-        continue;
-      }
-      const item = /^(?:[-*]|\d+[.)])\s+(.*)$/.exec(line);
-      if (!item) {
-        continue;
-      }
-      if (!current) {
-        current = { title: '', tier: 'secondary', items: [] };
-        sections.push(current);
-      }
-      current.items.push(item[1].trim());
-    }
-
-    return sections.filter((section) => section.items.length > 0);
-  }
-
-  /**
-   * 归一化收口：标题去英文后缀、同名小节合并（v1.1.0 有 22 个重复「新增特性」）、
-   * 噪声段丢弃、primary 空集整体提级、条数截断。
-   */
-  private assembleChangelog(
-    version: string,
-    rawSections: ChangelogSection[],
-  ): Changelog | undefined {
-    const buckets = new Map<string, ChangelogSection>();
-    const push = (title: string, tier: ChangelogSection['tier'], items: string[]) => {
-      if (items.length === 0) {
-        return;
-      }
-      const key = `${tier}|${title}`;
-      const existing = buckets.get(key);
-      if (existing) {
-        existing.items.push(...items);
-        return;
-      }
-      buckets.set(key, { title, tier, items: [...items] });
-    };
-
-    for (const raw of rawSections) {
-      if (CHANGELOG_DROPPED_SECTION.test(raw.title)) {
-        continue;
-      }
-      const items = raw.items.filter(
-        (item) => item && !/^\[[^\]]*\]\([^)]*\/CHANGELOG\.md\)$/i.test(item),
-      );
-      if (items.length === 0) {
-        continue;
-      }
-      if (CHANGELOG_TITLELESS_SECTION.test(raw.title)) {
-        // 无标题小节来自 GitHub 自动生成日志：按约定前缀拆档，
-        // 否则 docs/chore/ci 条目会挤占 primary 预算并被当成用户关心的变更
-        push(
-          '',
-          'primary',
-          items.filter((item) => !CHANGELOG_ENGINEERING_PREFIX.test(item)),
-        );
-        push(
-          '',
-          'secondary',
-          items.filter((item) => CHANGELOG_ENGINEERING_PREFIX.test(item)),
-        );
-        continue;
-      }
-      const title = raw.title.replace(/\s*\([^)]*\)\s*$/u, '').trim();
-      const isPrimary =
-        CHANGELOG_PRIMARY_MARKERS.some((marker) => title.startsWith(marker)) ||
-        CHANGELOG_PRIMARY_KEYWORDS.test(title);
-      push(title, isPrimary ? 'primary' : 'secondary', items);
-    }
-
-    let sections = [...buckets.values()];
-    if (sections.length === 0) {
-      return undefined;
-    }
-    // 纯文档/重构版本：不能让日志卡变成「本版本无内容」
-    if (!sections.some((section) => section.tier === 'primary')) {
-      sections = sections.map((section) => ({
-        ...section,
-        tier: 'primary' as const,
-      }));
-    }
-
-    let budget = CHANGELOG_MAX_PRIMARY_ITEMS;
-    let truncatedCount = 0;
-    sections = sections
-      .map((section) => {
-        if (section.tier !== 'primary' || section.items.length <= budget) {
-          budget -= section.tier === 'primary' ? section.items.length : 0;
-          return section;
-        }
-        const kept = section.items.slice(0, budget);
-        truncatedCount += section.items.length - kept.length;
-        budget = 0;
-        return { ...section, items: kept };
-      })
-      .filter((section) => section.items.length > 0);
-
-    const hiddenCount = sections
-      .filter((section) => section.tier === 'secondary')
-      .reduce((total, section) => total + section.items.length, 0);
-
-    return {
+    return assembleChangelog(
       version,
-      sections,
-      hiddenCount,
-      truncatedCount,
-      fullLogUrl: this.buildFullLogUrl(version),
-    };
+      parseChangelogSections(slice),
+      this.buildFullLogUrl(version),
+      CHANGELOG_MAX_PRIMARY_ITEMS,
+    );
   }
 
   private buildFullLogUrl(version: string): string {
@@ -449,7 +368,12 @@ export class UpdaterService {
     if (!html) {
       return undefined;
     }
-    return this.assembleChangelog(version, this.parseChangelogSections(this.htmlToMarkdown(html)));
+    return assembleChangelog(
+      version,
+      parseChangelogSections(this.htmlToMarkdown(html)),
+      this.buildFullLogUrl(version),
+      CHANGELOG_MAX_PRIMARY_ITEMS,
+    );
   }
 
   /** electron-updater 关闭 fullChangelog 后是字符串；数组形态（旧版本或配置回退）也兜住 */
@@ -653,18 +577,24 @@ export class UpdaterService {
       updater.on('update-available', (info) => {
         this.logger.info('Update available:', info.version);
         const version = info.version;
-        // 日志抓取不进弹窗链路：先发 changelog: null 让窗口立即出现，抓到后再补发
+        // 先取走窗口来源检查留下的 traceId（单次消费），哪怕同步命中内嵌 changelog 也不遗留给下次事件
+        const pendingTraceId = this.takePendingTraceId();
+        const embedded = this.extractEmbeddedChangelog(version, info.releaseNotes);
+        // 新版本发布起内嵌结构化 changelog 随事件直达：同步写入快照并单次推送，免去先发 null 再补发；
+        // 仅存量 release 无内嵌注释时才先发 changelog: null 让窗口立即出现，后台抓取再补发
         this.snapshot = {
           state: 'available',
           version,
           releaseDate: typeof info.releaseDate === 'string' ? info.releaseDate : undefined,
-          changelog: null,
+          changelog: embedded ?? null,
           progress: null,
           error: null,
           code: null,
         };
         this.emitState();
-        void this.attachChangelog(version, info.releaseNotes);
+        if (!embedded) {
+          void this.attachChangelog(version, info.releaseNotes, pendingTraceId);
+        }
         // 用户在 checking 阶段主动关过窗口就不再强行弹回：状态已落库，下次打开窗口即可看到
         if (this.userDismissedWindow) {
           this.logger.info('Update available while updater window dismissed; keeping it hidden');
@@ -754,13 +684,31 @@ export class UpdaterService {
     return this.snapshot.state;
   }
 
-  public async check(): Promise<UpdaterSnapshot> {
+  /**
+   * 取走并清空窗口来源检查留下的 traceId（单次消费）：事件先到的顺序是有保证的，
+   * 但同一次检查只能关联一条抓取，不能让它漏给下一轮。
+   */
+  private takePendingTraceId(): string | undefined {
+    const traceId = this.pendingTraceId;
+    this.pendingTraceId = undefined;
+    return traceId;
+  }
+
+  public async check(source: UpdaterCheckSource): Promise<UpdaterSnapshot> {
     if (this.snapshot.state === 'checking' || this.snapshot.state === 'downloading') {
+      // 被拒的调用不许碰 pendingTraceId：它可能属于一个仍在跑的窗口检查，
+      // 改写它会让那条链路的 X-Trace-Id 凭空消失或串到另一次点击上
       throw new AppError(
         'Updater is already running a check or download task',
         ErrorCode.UPDATER_ALREADY_RUNNING,
       );
     }
+
+    // 判据是显式来源，不是「有没有 active context」：托盘菜单即便将来被包进 span（很合理），
+    // 也不该冒充窗口那次检查。窗口来源才把当次 traceId 存一手供 update-available 取用。
+    this.pendingTraceId = WINDOW_CHECK_SOURCES.has(source)
+      ? getTracer().getActiveContext()?.traceId
+      : undefined;
 
     this.snapshot.state = 'checking';
     this.snapshot.error = null;
@@ -826,6 +774,8 @@ export class UpdaterService {
         'Auto-update is not configured (resources/app-update.yml missing and repository.url unresolved in package.json)';
       this.snapshot.code = ErrorCode.UPDATER_NOT_CONFIGURED;
       this.emitState();
+      // 这条早退零事件：底层 checkForUpdates() 根本没发起，残留只会误导下一个读这段的人
+      this.pendingTraceId = undefined;
       throw new AppError(this.snapshot.error, ErrorCode.UPDATER_NOT_CONFIGURED);
     }
 
@@ -868,8 +818,13 @@ export class UpdaterService {
    */
   public async checkSilently(): Promise<void> {
     if (this.snapshot.state === 'checking' || this.snapshot.state === 'downloading') {
+      // 有检查在跑：残留归那次检查所有，静默检查不许清，否则它的 X-Trace-Id 会凭空消失
       return;
     }
+
+    // 静默来源恒为 undefined，不读上下文：它既不带 traceId，也不继承上一次窗口检查的残留
+    // （那次可能没等到 update-available，残留会被下一次事件当成「这次检查」的链路捎出去）
+    this.pendingTraceId = undefined;
 
     if (isTest) {
       return;

@@ -62,6 +62,34 @@ export const updaterSnapshotSchema = z.object({
   code: z.string().nullable().optional(),
 });
 
+/**
+ * 「检查更新」的触发来源：由调用方显式声明，主进程不从 AsyncLocalStorage 上下文反推。
+ * 反推必然误判——托盘菜单同样是用户动作，它的点击回调却不在任何 invoke 链内；
+ * 而「开窗即查」是背景性质，反倒跑在 IPC 链里。
+ *
+ * - `window-auto`：更新窗口打开即查（用户没点，但确实走 IPC）
+ * - `window-manual`：窗口内点「检查更新」
+ * - `tray`：托盘菜单点「检查更新」
+ *
+ * 启动静默检查不在本枚举内：它是独立方法 `checkSilently()`，语义为「吞掉错误、不打扰用户」，
+ * 与 `check()` 的错误处理不是同一件事。
+ */
+export const updaterCheckSourceSchema = z.enum(['window-auto', 'window-manual', 'tray']);
+
+/**
+ * 窗口侧能发起的检查来源。托盘来源只在主进程内部产生（`tray.module.ts` 直接调
+ * `service.check('tray')`），不进 IPC 契约：渲染层误标成 tray 只会静默丢掉 traceId，
+ * 不如让 handleTraced 的 schema 当场拒掉。它同时也是「谁能把 traceId 带到上游」的白名单。
+ */
+export const updaterWindowCheckSourceSchema = updaterCheckSourceSchema.exclude(['tray']);
+
+export const updaterCheckInputSchema = z.object({
+  source: updaterWindowCheckSourceSchema,
+});
+
+export type UpdaterCheckSource = z.infer<typeof updaterCheckSourceSchema>;
+export type UpdaterCheckInput = z.infer<typeof updaterCheckInputSchema>;
+
 export const updaterMockActionSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('state'),

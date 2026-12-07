@@ -56,18 +56,16 @@ export function createStickyChannel<T>(channel: string): StickyEventSubscriber<T
 
 /**
  * 创建普通事件推送通道（Event Channel）：标准发布订阅，错过即错过，订阅与取消成对管理底层监听。
- * 无载荷通知（主进程 send 未传 payload）以零参调用回调，不泄露占位值。
+ * 载荷契约：主进程 send 什么就回调什么——void 通道主进程不传 payload，回调以零参/undefined 形式收到
+ * （消费方无感）；非 void 通道若主进程漏传 payload，undefined 会如实透传给 (data: T) => void，
+ * 让问题在消费方尽早暴露而非被零参调用静默掩埋。类型擦除后无法区分 void/非 void，故不做分支。
  * 需要「挂载即得最新快照」的状态型推送请改用 createStickyChannel。
  */
 export function createEventChannel<T = void>(channel: string): EventChannelSubscriber<T> {
   const subscribe = (callback: (...args: unknown[]) => void): Unsubscribe => {
     const listener = (_event: Electron.IpcRendererEvent, data: unknown) => {
       try {
-        if (data === undefined) {
-          callback();
-        } else {
-          callback(data);
-        }
+        callback(data);
       } catch (err) {
         console.error(`[preload] Error in event channel listener for "${channel}":`, err);
       }

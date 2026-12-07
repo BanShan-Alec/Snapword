@@ -1,6 +1,8 @@
 import {
   generateSpanId,
   generateTraceId,
+  isValidTraceId,
+  normalizeTraceId,
   parseTraceParent,
   serializeTraceParent,
 } from '@app/shared/utils/w3c-trace-context';
@@ -64,5 +66,33 @@ describe('W3C TraceContext Codec', () => {
     ).toBeUndefined();
     // wrong lengths
     expect(parseTraceParent('00-4bf92f35-00f067aa0ba902b7-01')).toBeUndefined();
+  });
+});
+
+describe('normalizeTraceId', () => {
+  it('lowercases so both ends of a comparison share one spelling', () => {
+    // 渲染端比对自己的号与主进程回传的值：口径不一就会把同一条链路读成断链
+    expect(normalizeTraceId('4BF92F3577B34DA6A3CE929D0E0E4736')).toBe(
+      '4bf92f3577b34da6a3ce929d0e0e4736',
+    );
+  });
+});
+
+describe('isValidTraceId', () => {
+  it('accepts 32-hex values in either case', () => {
+    expect(isValidTraceId(generateTraceId())).toBe(true);
+    expect(isValidTraceId('4BF92F3577B34DA6A3CE929D0E0E4736')).toBe(true);
+  });
+
+  it('rejects anything that cannot start a W3C trace', () => {
+    // 非字符串、长度不符、非 hex、全零：都不许进 traceparent
+    expect(isValidTraceId(undefined)).toBe(false);
+    expect(isValidTraceId(null)).toBe(false);
+    expect(isValidTraceId(12345)).toBe(false);
+    expect(isValidTraceId('')).toBe(false);
+    expect(isValidTraceId('4bf92f35')).toBe(false);
+    expect(isValidTraceId(`${'a'.repeat(32)}0`)).toBe(false);
+    expect(isValidTraceId('z'.repeat(32))).toBe(false);
+    expect(isValidTraceId('00000000000000000000000000000000')).toBe(false);
   });
 });

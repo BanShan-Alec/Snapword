@@ -120,6 +120,20 @@ export async function launchElectronApp(
 
   try {
     // 2. 启动 Electron 应用
+    // 【为什么必须剔除 ELECTRON_RUN_AS_NODE？】
+    // - 宿主环境（T3Code / AI Agent 会话、Electron 系 IDE 内嵌终端，见 t3code#1162）
+    //   可能全局设置 ELECTRON_RUN_AS_NODE=1，并随 ...process.env 继承给被测 Electron 子进程，
+    //   使其以纯 Node 模式启动，主进程 electron.app 为 undefined，应用启动即崩
+    //   （"Process failed to launch!"，见 microsoft/playwright#44272）。
+    // - Playwright 已在 main 分支修复（electron.launch 内部 delete 该变量），
+    //   1.66.0 稳定版发布后升级依赖即可移除本行兼容。
+    const launchEnv: Record<string, string> = {};
+    for (const [key, value] of Object.entries(process.env)) {
+      if (value !== undefined) launchEnv[key] = value;
+    }
+    launchEnv.MODE = 'test';
+    Object.assign(launchEnv, options.extraEnv);
+    delete launchEnv.ELECTRON_RUN_AS_NODE;
     const electronApp = await electron.launch({
       args: [
         '.',
@@ -129,11 +143,7 @@ export async function launchElectronApp(
         '--no-sandbox',
         ...(options.extraArgs ?? []),
       ],
-      env: {
-        ...process.env,
-        MODE: 'test',
-        ...options.extraEnv,
-      },
+      env: launchEnv,
     });
     launchedApp = electronApp;
 

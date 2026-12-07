@@ -1,6 +1,7 @@
 # 发版流水线:本地 changelogen 提升版本并推送 v* tag 后自动触发,三平台构建并发布 GitHub Release。
 # CI 内不提升版本号——package.json 的版本由 changelogen 的发版提交保证与 tag 一致。
-# Release 标题 = package.json 的 productName + tag;正文首行给 CHANGELOG 导航,其余由 GitHub 按本版合并的 PR 自动生成。
+# Release 标题 = package.json 的 productName + tag;正文首行给 CHANGELOG 导航,第二行内嵌
+# 结构化 changelog(HTML 注释,运行端优先消费),其余由 GitHub 按本版合并的 PR 自动生成。
 # 手动 dispatch 仅构建不发布,用于验证构建管线。
 name: Release App
 
@@ -80,14 +81,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 仅安装发版脚本所需的根 devDependencies（tsx）与 @app/shared（zod），
+      # 跳过 postinstall（install-electron / husky）与 Xvfb，避免 publish job 重复做全仓环境初始化
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Install changelog script dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter @app/shared --filter .
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
 
       - name: Resolve release identity
         id: identity
         run: |
           echo "product_name=$(node -p "require('./package.json').productName")" >> "$GITHUB_OUTPUT"
+
+      - name: Compose release body
+        run: |
+          {
+            echo "📖 完整变更日志见 [CHANGELOG.md](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md)"
+            pnpm tsx scripts/generate-release-changelog.ts
+          } > release-body.md
 
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
@@ -98,10 +117,10 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          # 标题 = productName + tag;正文首行给 CHANGELOG 导航,其余交给 GitHub 按合并的 PR 生成
+          # 标题 = productName + tag;正文 = CHANGELOG 导航行 + 内嵌结构化 changelog,
+          # GitHub 自动生成的 release notes 追加在正文之后
           name: ${{ steps.identity.outputs.product_name }} ${{ github.ref_name }}
-          body: |
-            📖 完整变更日志见 [CHANGELOG.md](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md)
+          body_path: release-body.md
           files: release-artifacts/*
           generate_release_notes: true
         env:

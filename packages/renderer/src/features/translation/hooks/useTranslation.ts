@@ -142,7 +142,7 @@ export function useTranslation() {
       unbindFinish();
       unbindError();
       if (activeRequestIdRef.current) {
-        void callIpc('translation.abort', [{ requestId: activeRequestIdRef.current }]).catch(
+        void callIpc('translation.abort', { requestId: activeRequestIdRef.current }).catch(
           () => {},
         );
       }
