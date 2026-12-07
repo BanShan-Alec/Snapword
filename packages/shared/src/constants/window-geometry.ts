@@ -5,13 +5,16 @@
  * e2e/window-state.spec.ts 会自动跟随，不再另行抄写一份。
  */
 
-/** 主窗口默认尺寸 */
-export const DEFAULT_WINDOW_WIDTH = 1024;
-export const DEFAULT_WINDOW_HEIGHT = 700;
+/** 主窗口默认尺寸（ADR-0010 / DESIGN.md §2：1280×800） */
+export const DEFAULT_WINDOW_WIDTH = 1280;
+export const DEFAULT_WINDOW_HEIGHT = 800;
 
-/** 主窗口最小尺寸（低于此值布局不可用） */
-export const MIN_WINDOW_WIDTH = 720;
-export const MIN_WINDOW_HEIGHT = 480;
+/** 主窗口最小尺寸（低于此值统一外壳与内浮画布不可用：960×640） */
+export const MIN_WINDOW_WIDTH = 960;
+export const MIN_WINDOW_HEIGHT = 640;
+
+/** 主窗口一体化顶栏高度（DIPs，与 Win11 WCO 窗控覆盖区等高对齐） */
+export const HOME_HEADER_HEIGHT = 46;
 
 /** 小屏幕安全呼吸比：高度最多占工作区 85%，宽度最多 95% */
 export const MAX_WORK_AREA_RATIO = 0.85;
