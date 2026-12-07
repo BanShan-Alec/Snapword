@@ -128,6 +128,10 @@ msgstr "专业背景描述（最多 300 字）"
 msgid "两次输入的迁移口令不一致"
 msgstr "两次输入的迁移口令不一致"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "两阶段极速查词"
+msgstr "两阶段极速查词"
+
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "两阶段极速查词（推荐）"
 msgstr "两阶段极速查词（推荐）"
@@ -147,6 +151,10 @@ msgstr "主导航"
 #: src/components/layout/Sidebar/index.tsx
 msgid "主导航与语境侧栏"
 msgstr "主导航与语境侧栏"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "主翻译模型、API Key 与语境决策模型"
+msgstr "主翻译模型、API Key 与语境决策模型"
 
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "主翻译模型（OpenAI 兼容）"
@@ -171,6 +179,10 @@ msgstr "仅安装版支持开机自启，当前为免安装便携副本"
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "仅请求 GitHub Releases 元数据，不上传本地内容"
 msgstr "仅请求 GitHub Releases 元数据，不上传本地内容"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "今天"
+msgstr "今天"
 
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "从左侧生词列表点选词条查看完整语境义与原句摘录，或在翻译页点击收藏图标加入新词。"
@@ -199,6 +211,10 @@ msgstr "你可以关闭此窗口，下载会在后台继续。"
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "使用暖炭黑圆底与高对比浅色描边，增强在纯白或暖米色网页中的辨识度"
 msgstr "使用暖炭黑圆底与高对比浅色描边，增强在纯白或暖米色网页中的辨识度"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "使用暖炭黑高对比圆点样式，适配浅色或亮色网页"
+msgstr "使用暖炭黑高对比圆点样式，适配浅色或亮色网页"
 
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "例如：前端工程师 / 金融量化 / 生物医学"
@@ -268,11 +284,16 @@ msgstr "全局划词"
 msgid "全局划词热键"
 msgstr "全局划词热键"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "全局默认翻译角色"
+msgstr "全局默认翻译角色"
+
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "全选"
 msgstr "全选"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/history/index.tsx
 msgid "全部"
 msgstr "全部"
@@ -280,6 +301,10 @@ msgstr "全部"
 #: src/features/card/components/CardWordResult/index.tsx
 msgid "全部义项"
 msgstr "全部义项"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "全部来源"
+msgstr "全部来源"
 
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "全部标签"
@@ -301,6 +326,7 @@ msgstr "共"
 msgid "关于与软件更新"
 msgstr "关于与软件更新"
 
+#: src/components/layout/CommandPalette/index.tsx
 #: src/features/card/components/CardNotice/index.tsx
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "关闭"
@@ -309,6 +335,10 @@ msgstr "关闭"
 #: src/features/card/components/CardHeader/index.tsx
 msgid "关闭卡片"
 msgstr "关闭卡片"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "关闭后保留在托盘"
+msgstr "关闭后保留在托盘"
 
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "关闭后保留在系统托盘"
@@ -367,9 +397,21 @@ msgstr "决策模型名"
 msgid "准备好后可以重新开始下载。"
 msgstr "准备好后可以重新开始下载。"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "切回翻译工作台并开始一次全新翻译"
+msgstr "切回翻译工作台并开始一次全新翻译"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "切换"
+msgstr "切换"
+
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "切换主窗口与翻译卡片的界面语言，保存后即时生效"
 msgstr "切换主窗口与翻译卡片的界面语言，保存后即时生效"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "切换作用域"
+msgstr "切换作用域"
 
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "切换工作台翻译角色"
@@ -379,6 +421,15 @@ msgstr "切换工作台翻译角色"
 msgid "切换术语状态失败: {detail}"
 msgstr "切换术语状态失败: {detail}"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "切换至翻译输入与结果工作台"
+msgstr "切换至翻译输入与结果工作台"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "切换默认翻译角色失败，请稍后重试"
+msgstr "切换默认翻译角色失败，请稍后重试"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/history/index.tsx
 #: src/features/translation/components/RecentTranslations/index.tsx
 msgid "划词"
@@ -387,6 +438,10 @@ msgstr "划词"
 #: src/features/translation/hooks/useTranslation.ts
 msgid "划词卡片中的翻译请求已中止"
 msgstr "划词卡片中的翻译请求已中止"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "划词取词或在工作台翻译后，最近 {maxItems} 条记录将自动留存于此。"
+msgstr "划词取词或在工作台翻译后，最近 {maxItems} 条记录将自动留存于此。"
 
 #: src/features/translation/components/RecentTranslations/index.tsx
 msgid "刚刚"
@@ -402,6 +457,10 @@ msgstr "删除"
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "删除 ({0})"
 msgstr "删除 ({0})"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "删除历史记录失败"
+msgstr "删除历史记录失败"
 
 #: src/features/vocabulary/components/DeleteConfirmModal/index.tsx
 msgid "删除后 5 秒内可通过底部撤销条完整恢复；超时后将永久移除且不可恢复。"
@@ -423,6 +482,10 @@ msgstr "删除术语规则失败: {detail}"
 #: src/features/history/index.tsx
 msgid "删除此条"
 msgstr "删除此条"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "删除此条历史"
+msgstr "删除此条历史"
 
 #: src/features/settings/hooks/usePersonas.ts
 msgid "删除角色失败: {detail}"
@@ -481,6 +544,7 @@ msgstr "匹配方式"
 msgid "单文件 JSON 快照导入导出（含生词本、术语表、翻译角色与可同步偏好；不含 500 条历史记录）"
 msgstr "单文件 JSON 快照导入导出（含生词本、术语表、翻译角色与可同步偏好；不含 500 条历史记录）"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/history/index.tsx
 msgid "单词"
 msgstr "单词"
@@ -539,6 +603,7 @@ msgstr "发现新版本"
 msgid "发现新版本 v{version}"
 msgstr "发现新版本 v{version}"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/card/components/CardBottomBar/index.tsx
 #: src/features/history/index.tsx
 #: src/features/settings/components/BackupCard/index.tsx
@@ -569,6 +634,7 @@ msgstr "取词与圆点"
 msgid "取词范围与隐私保护"
 msgstr "取词范围与隐私保护"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/history/index.tsx
 msgid "句子"
 msgstr "句子"
@@ -598,6 +664,10 @@ msgstr "后确认："
 msgid "含代码片段将自动占位保护"
 msgstr "含代码片段将自动占位保护"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "启动后自动在后台检查新版本"
+msgstr "启动后自动在后台检查新版本"
+
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "启动时自动检查更新"
 msgstr "启动时自动检查更新"
@@ -608,8 +678,24 @@ msgid "启用术语 {0}"
 msgstr "启用术语 {0}"
 
 #: src/components/layout/CommandPalette/index.tsx
-msgid "命令面板"
-msgstr "命令面板"
+msgid "命令"
+msgstr "命令"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "命令与设置"
+msgstr "命令与设置"
+
+#: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
+msgid "命令与设置列表"
+msgstr "命令与设置列表"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "命令面板作用域"
+msgstr "命令面板作用域"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "回填工作台"
+msgstr "回填工作台"
 
 #: src/features/card/components/CardEditBubble/index.tsx
 msgid "回车重新翻译"
@@ -629,13 +715,26 @@ msgstr "固定译法「{0}」"
 msgid "固定译法最多 {MAX_TERM_TRANSLATION_LENGTH} 个字符"
 msgstr "固定译法最多 {MAX_TERM_TRANSLATION_LENGTH} 个字符"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "圆点内显示 Logo"
+msgstr "圆点内显示 Logo"
+
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "圆点内显示燕子微标"
 msgstr "圆点内显示燕子微标"
 
+#: src/components/layout/CommandPalette/index.tsx
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "圆点反色模式"
 msgstr "圆点反色模式"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "圆点外观预览、查词链路与全局热键"
+msgstr "圆点外观预览、查词链路与全局热键"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "在 244px 展开态与 56px 图标轨之间切换"
+msgstr "在 244px 展开态与 56px 图标轨之间切换"
 
 #: src/features/updater/components/ChangelogCard/index.tsx
 msgid "在 GitHub 查看完整日志"
@@ -657,9 +756,21 @@ msgstr "在两阶段单词查词中结合当前原句与翻译角色挑选最贴
 msgid "在主窗口打开"
 msgstr "在主窗口打开"
 
+#: src/components/layout/CommandPalette/components/VocabScopeList/index.tsx
+msgid "在划词卡片或翻译工作台收藏单词后，可在此快速检索定位。"
+msgstr "在划词卡片或翻译工作台收藏单词后，可在此快速检索定位。"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "在划词悬浮圆点中心显示精简版燕子微标"
+msgstr "在划词悬浮圆点中心显示精简版燕子微标"
+
 #: src/features/history/index.tsx
 msgid "在划词浮窗或主窗口发起的翻译将自动记录于此"
 msgstr "在划词浮窗或主窗口发起的翻译将自动记录于此"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "在文件管理器中定位本地运行日志"
+msgstr "在文件管理器中定位本地运行日志"
 
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "在翻译卡片或翻译工作台点击收藏图标即可加入生词本"
@@ -776,6 +887,14 @@ msgstr "完整覆盖将清空本机现有的生词本、术语表与自定义角
 msgid "完整词典义项"
 msgstr "完整词典义项"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "定位生词"
+msgstr "定位生词"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "实时偏好开关"
+msgstr "实时偏好开关"
+
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "导入前先展示统计预检，并自动备份当前数据库与配置；支持智能合并与完整覆盖"
 msgstr "导入前先展示统计预检，并自动备份当前数据库与配置；支持智能合并与完整覆盖"
@@ -794,6 +913,10 @@ msgstr "导入备份迁移包"
 #: src/features/settings/hooks/useBackup.ts
 msgid "导入成功（应用生词 {0} · 角色 {1} · 设置 {2}）"
 msgstr "导入成功（应用生词 {0} · 角色 {1} · 设置 {2}）"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "导出单文件加密快照与智能合并导入"
+msgstr "导出单文件加密快照与智能合并导入"
 
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "导出备份包"
@@ -875,6 +998,10 @@ msgstr "已停用"
 msgid "已关闭"
 msgstr "已关闭"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "已关闭「{label}」"
+msgstr "已关闭「{label}」"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "已加入生词本"
 msgstr "已加入生词本"
@@ -920,9 +1047,17 @@ msgstr "已复制原文"
 msgid "已复制脱敏诊断信息到剪贴板"
 msgstr "已复制脱敏诊断信息到剪贴板"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "已将默认翻译角色切换为「{personaName}」"
+msgstr "已将默认翻译角色切换为「{personaName}」"
+
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "已开启"
 msgstr "已开启"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "已开启「{label}」"
+msgstr "已开启「{label}」"
 
 #: src/features/vocabulary/hooks/useUndoBar.ts
 msgid "已恢复已删除的术语规则"
@@ -941,6 +1076,10 @@ msgstr "已拖离原位 · 自动开启防误关"
 msgid "已收藏"
 msgstr "已收藏"
 
+#: src/components/layout/CommandPalette/components/VocabScopeList/index.tsx
+msgid "已收藏生词"
+msgstr "已收藏生词"
+
 #: src/features/updater/status-mapping.ts
 msgid "已是最新版本"
 msgstr "已是最新版本"
@@ -953,6 +1092,10 @@ msgstr "已添加术语规则"
 #: src/features/settings/hooks/useDiagnostics.ts
 msgid "已清空 {0} 个日志文件"
 msgstr "已清空 {0} 个日志文件"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "已清空翻译历史"
+msgstr "已清空翻译历史"
 
 #: src/features/vocabulary/components/VocabularyUndoBar/index.tsx
 msgid "已移除 {affectedCount} 个生词"
@@ -1039,6 +1182,7 @@ msgstr "开启后展示精简飞燕微标；关闭后切换为极简纯色圆点
 msgid "开始导入"
 msgstr "开始导入"
 
+#: src/components/layout/CommandPalette/index.tsx
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "开机自动启动"
 msgstr "开机自动启动"
@@ -1050,6 +1194,14 @@ msgstr "开源仓库"
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "异常"
 msgstr "异常"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "当前：本地词典 0ms 召回 + 语境决策模型"
+msgstr "当前：本地词典 0ms 召回 + 语境决策模型"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "当前：纯大模型端到端查词"
+msgstr "当前：纯大模型端到端查词"
 
 #: src/features/updater/components/DistributionBoundaryBar/index.tsx
 msgid "当前为免安装副本：不支持开机自启与应用内自动更新；如需升级，请手动下载新版替换。"
@@ -1099,13 +1251,22 @@ msgstr "当前翻译角色（点击底部「重译」可切换）"
 msgid "当前语境未匹配预设义项，请结合下方词典释义参考"
 msgstr "当前语境未匹配预设义项，请结合下方词典释义参考"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "当前运行模式不支持开机自启"
+msgstr "当前运行模式不支持开机自启"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "当前配置的 API Key 无效、已过期，或无权访问所选模型。"
 msgstr "当前配置的 API Key 无效、已过期，或无权访问所选模型。"
 
+#: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "当前默认"
 msgstr "当前默认"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "快捷动作"
+msgstr "快捷动作"
 
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "恢复默认值"
@@ -1119,6 +1280,7 @@ msgstr "恢复默认偏好设置"
 msgid "恢复默认配置失败: {detail}"
 msgstr "恢复默认配置失败: {detail}"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/history/index.tsx
 msgid "手动"
 msgstr "手动"
@@ -1131,17 +1293,34 @@ msgstr "打开「设置 → 模型与接口」核对 API Key 与模型名，执�
 msgid "打开反馈页面失败：{detail}"
 msgstr "打开反馈页面失败：{detail}"
 
+#: src/components/layout/CommandPalette/index.tsx
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "打开日志目录"
 msgstr "打开日志目录"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "打开日志目录失败"
+msgstr "打开日志目录失败"
 
 #: src/features/settings/hooks/useDiagnostics.ts
 msgid "打开日志目录失败：{detail}"
 msgstr "打开日志目录失败：{detail}"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "打开更新窗口失败"
+msgstr "打开更新窗口失败"
+
 #: src/features/settings/hooks/useDiagnostics.ts
 msgid "打开更新窗口失败，请稍后重试"
 msgstr "打开更新窗口失败，请稍后重试"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "打开软件更新与关于窗口"
+msgstr "打开软件更新与关于窗口"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "执行 / 切换"
+msgstr "执行 / 切换"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "执行翻译请求时遇到未预期的异常。"
@@ -1164,6 +1343,10 @@ msgstr "批量管理"
 msgid "折叠侧栏"
 msgstr "折叠侧栏"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "折叠或展开左侧边栏"
+msgstr "折叠或展开左侧边栏"
+
 #: src/components/layout/Sidebar/index.tsx
 msgid "按 Ctrl+P 检索历史与快捷命令"
 msgstr "按 Ctrl+P 检索历史与快捷命令"
@@ -1172,9 +1355,17 @@ msgstr "按 Ctrl+P 检索历史与快捷命令"
 msgid "按处理方式筛选"
 msgstr "按处理方式筛选"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "按来源筛选"
+msgstr "按来源筛选"
+
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "按标签筛选"
 msgstr "按标签筛选"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "按类型筛选"
+msgstr "按类型筛选"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "捕获原句"
@@ -1215,10 +1406,6 @@ msgstr "搜索生词、释义或标签..."
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "搜索词条或固定译法..."
 msgstr "搜索词条或固定译法..."
-
-#: src/components/layout/CommandPalette/index.tsx
-msgid "搜索页面或生词…"
-msgstr "搜索页面或生词…"
 
 #: src/features/vocabulary/hooks/useUndoBar.ts
 msgid "撤销失败: {detail}"
@@ -1277,6 +1464,7 @@ msgstr "新增翻译角色"
 msgid "新增角色"
 msgstr "新增角色"
 
+#: src/components/layout/CommandPalette/index.tsx
 #: src/components/layout/Header/index.tsx
 #: src/components/layout/HintBar/index.tsx
 msgid "新建翻译"
@@ -1285,10 +1473,6 @@ msgstr "新建翻译"
 #: src/features/updater/status-mapping.ts
 msgid "新版本已准备好安装，重启后完成升级。"
 msgstr "新版本已准备好安装，重启后完成升级。"
-
-#: src/components/layout/CommandPalette/index.tsx
-msgid "无匹配结果"
-msgstr "无匹配结果"
 
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
@@ -1307,6 +1491,10 @@ msgstr "无法更新"
 msgid "无法连接翻译接口"
 msgstr "无法连接翻译接口"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "昨天"
+msgstr "昨天"
+
 #: src/features/card/components/CardBottomBar/index.tsx
 msgid "是否使用当前语境更新该词条？"
 msgstr "是否使用当前语境更新该词条？"
@@ -1323,6 +1511,10 @@ msgstr "智能合并（推荐）：按时间戳与版本保留最新记录，不
 #: src/features/translation/components/RecentTranslations/index.tsx
 msgid "暂无最近翻译"
 msgstr "暂无最近翻译"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "暂无翻译历史"
+msgstr "暂无翻译历史"
 
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "暂无翻译角色"
@@ -1351,6 +1543,10 @@ msgstr "更多"
 #: src/features/card/components/CardBottomBar/index.tsx
 msgid "更新"
 msgstr "更新"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "更新「{label}」失败，请稍后重试"
+msgstr "更新「{label}」失败，请稍后重试"
 
 #: src/features/settings/hooks/useAppConfig.ts
 msgid "更新偏好设置失败: {detail}"
@@ -1384,6 +1580,18 @@ msgstr "有新版本时，这里会显示更新内容。"
 #: src/features/history/index.tsx
 msgid "朗读原文"
 msgstr "朗读原文"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "未找到匹配的历史记录"
+msgstr "未找到匹配的历史记录"
+
+#: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
+msgid "未找到匹配的命令或设置"
+msgstr "未找到匹配的命令或设置"
+
+#: src/components/layout/CommandPalette/components/VocabScopeList/index.tsx
+msgid "未找到匹配的生词"
+msgstr "未找到匹配的生词"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "未检测到可用的主翻译模型 API Key，AI 语境分析与句子翻译暂不可用。"
@@ -1514,20 +1722,36 @@ msgstr "检查网络与代理设置，并在「设置 → 模型与接口」核�
 msgid "检查网络连接、缩短长文分段后重试，或在设置中适当调大超时时间。"
 msgstr "检查网络连接、缩短长文分段后重试，或在设置中适当调大超时时间。"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "检查软件更新"
+msgstr "检查软件更新"
+
 #: src/components/layout/Header/index.tsx
 #: src/components/layout/HintBar/index.tsx
 #: src/components/layout/Sidebar/index.tsx
 msgid "检索历史与命令"
 msgstr "检索历史与命令"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "检索已收藏生词、释义或标签…"
+msgstr "检索已收藏生词、释义或标签…"
+
 #: src/components/layout/Sidebar/index.tsx
 #: src/features/translation/components/RecentTranslations/index.tsx
 msgid "检索翻译历史"
 msgstr "检索翻译历史"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "检索翻译历史、生词或命令"
+msgstr "检索翻译历史、生词或命令"
+
 #: src/components/layout/Header/index.tsx
 msgid "检索翻译历史、生词或命令…"
 msgstr "检索翻译历史、生词或命令…"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "检索翻译历史…（输入 > 切命令，# 查生词）"
+msgstr "检索翻译历史…（输入 > 切命令，# 查生词）"
 
 #: src/features/settings/components/ModelConfigCard/index.tsx
 #: src/features/settings/components/SettingsSidebarNav/index.tsx
@@ -1631,6 +1855,10 @@ msgstr "测试连接"
 msgid "测试连接失败: {detail}"
 msgstr "测试连接失败: {detail}"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "浏览与检索已收藏生词与术语表"
+msgstr "浏览与检索已收藏生词与术语表"
+
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "深色编辑器背景"
 msgstr "深色编辑器背景"
@@ -1643,6 +1871,7 @@ msgstr "添加"
 msgid "添加标签"
 msgstr "添加标签"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/history/index.tsx
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "清空"
@@ -1655,6 +1884,10 @@ msgstr "清空全部生词本档案？"
 #: src/features/history/index.tsx
 msgid "清空历史"
 msgstr "清空历史"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "清空历史记录失败"
+msgstr "清空历史记录失败"
 
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "清空日志"
@@ -1692,6 +1925,10 @@ msgstr "清除筛选"
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "点击关闭按钮时最小化至右下角托盘图标，点击托盘可重新打开"
 msgstr "点击关闭按钮时最小化至右下角托盘图标，点击托盘可重新打开"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "点击关闭按钮时隐藏至系统托盘而非退出"
+msgstr "点击关闭按钮时隐藏至系统托盘而非退出"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "点击后按下组合键"
@@ -1741,6 +1978,10 @@ msgstr "版本边界"
 msgid "环境变量"
 msgstr "环境变量"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "环境自检诊断、运行日志与软件更新"
+msgstr "环境自检诊断、运行日志与软件更新"
+
 #: src/features/updater/status-mapping.ts
 msgid "现在下载，并在准备好时自行选择重启安装。"
 msgstr "现在下载，并在准备好时自行选择重启安装。"
@@ -1768,9 +2009,17 @@ msgstr "生词排序方式"
 msgid "生词本"
 msgstr "生词本"
 
+#: src/components/layout/CommandPalette/components/VocabScopeList/index.tsx
+msgid "生词本暂无收藏"
+msgstr "生词本暂无收藏"
+
 #: src/components/layout/Sidebar/index.tsx
 msgid "生词本标签筛选与排序控制位"
 msgstr "生词本标签筛选与排序控制位"
+
+#: src/components/layout/CommandPalette/components/VocabScopeList/index.tsx
+msgid "生词本检索列表"
+msgstr "生词本检索列表"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "由 AI 结合划词上下文判断"
@@ -1784,6 +2033,10 @@ msgstr "由 AI 结合当前翻译角色判断"
 msgid "界面语言"
 msgstr "界面语言"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "界面语言、关闭窗口行为与开机自启"
+msgstr "界面语言、关闭窗口行为与开机自启"
+
 #: src/components/close-behavior/CloseBehaviorDialog/index.tsx
 msgid "留在托盘"
 msgstr "留在托盘"
@@ -1795,6 +2048,10 @@ msgstr "留意"
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "登录 Windows 桌面后静默启动至托盘，保持全局划词可用"
 msgstr "登录 Windows 桌面后静默启动至托盘，保持全局划词可用"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "登录系统后自动在后台启动 Snapword"
+msgstr "登录系统后自动在后台启动 Snapword"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "直接由主翻译模型生成全部释义、语境义与英文例句，延迟取决于外部接口"
@@ -1851,10 +2108,19 @@ msgstr "确认批量删除 {0} 个生词？"
 msgid "确认批量删除 {0} 条术语规则？"
 msgstr "确认批量删除 {0} 条术语规则？"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 #: src/features/vocabulary/components/ClearVocabularyModal/index.tsx
 msgid "确认清空"
 msgstr "确认清空"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "确认清空全部 {total} 条翻译历史？此操作不可撤销。"
+msgstr "确认清空全部 {total} 条翻译历史？此操作不可撤销。"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "确认清空翻译历史"
+msgstr "确认清空翻译历史"
 
 #: src/features/history/index.tsx
 msgid "确认清空翻译历史？"
@@ -1913,6 +2179,14 @@ msgstr "立即翻译"
 msgid "筛选与排序"
 msgstr "筛选与排序"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "管理模型接口、取词圆点与本地备份"
+msgstr "管理模型接口、取词圆点与本地备份"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "管理自定义翻译角色与默认提示词"
+msgstr "管理自定义翻译角色与默认提示词"
+
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "粘贴或输入英文单词、技术文档片段，按 Ctrl+Enter 立即翻译…"
 msgstr "粘贴或输入英文单词、技术文档片段，按 Ctrl+Enter 立即翻译…"
@@ -1944,6 +2218,10 @@ msgstr "系统网络代理"
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "纯栗棕圆点"
 msgstr "纯栗棕圆点"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "统一历史检索与命令面板"
+msgstr "统一历史检索与命令面板"
 
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "继续下载"
@@ -1982,16 +2260,24 @@ msgstr "网络连接失败或超时，请检查网络后重试。"
 msgid "网络连接异常、代理阻断，或接口 Base URL 无法访问。"
 msgstr "网络连接异常、代理阻断，或接口 Base URL 无法访问。"
 
-#: src/components/layout/CommandPalette/index.tsx
 #: src/components/layout/Sidebar/index.tsx
 #: src/features/card/components/CardHeader/index.tsx
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "翻译"
 msgstr "翻译"
 
+#: src/components/layout/CommandPalette/index.tsx
 #: src/features/history/index.tsx
 msgid "翻译历史"
 msgstr "翻译历史"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "翻译历史列表"
+msgstr "翻译历史列表"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "翻译工作台"
+msgstr "翻译工作台"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "翻译接口服务返回错误"
@@ -2026,6 +2312,10 @@ msgstr "翻译请求已中止"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "翻译请求超时"
 msgstr "翻译请求超时"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "自动检查更新"
+msgstr "自动检查更新"
 
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "自动识别"
@@ -2079,16 +2369,52 @@ msgstr "角色已删除"
 msgid "解析备份文件失败: {detail}"
 msgstr "解析备份文件失败: {detail}"
 
+#: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
+msgid "设为默认"
+msgstr "设为默认"
+
 #. placeholder {0}: persona.name
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "设为默认角色 {0}"
 msgstr "设为默认角色 {0}"
 
-#: src/components/layout/CommandPalette/index.tsx
 #: src/components/layout/Sidebar/index.tsx
 msgid "设置"
 msgstr "设置"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "设置 · 取词与圆点"
+msgstr "设置 · 取词与圆点"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "设置 · 备份与迁移"
+msgstr "设置 · 备份与迁移"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "设置 · 术语表"
+msgstr "设置 · 术语表"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "设置 · 模型与接口"
+msgstr "设置 · 模型与接口"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "设置 · 翻译角色"
+msgstr "设置 · 翻译角色"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "设置 · 诊断与更新"
+msgstr "设置 · 诊断与更新"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "设置 · 通用与语言"
+msgstr "设置 · 通用与语言"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "设置中心"
+msgstr "设置中心"
+
+#: src/components/layout/CommandPalette/index.tsx
 #: src/components/layout/Sidebar/index.tsx
 #: src/features/settings/components/SettingsSidebarNav/index.tsx
 msgid "设置分组"
@@ -2232,6 +2558,10 @@ msgstr "输入内容超过 20,000 字上限，请分段后重试"
 msgid "输入单个英文词可立即使用内置本地词典离线查词；配置 OpenAI 兼容 API Key 后，即可启用 AI 语境决策与长句流式翻译。"
 msgstr "输入单个英文词可立即使用内置本地词典离线查词；配置 OpenAI 兼容 API Key 后，即可启用 AI 语境决策与长句流式翻译。"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "输入命令、偏好开关、翻译角色或设置分组…"
+msgstr "输入命令、偏好开关、翻译角色或设置分组…"
+
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "输入新密钥覆盖保存"
 msgstr "输入新密钥覆盖保存"
@@ -2271,6 +2601,10 @@ msgstr "退出应用"
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "选区圆点实时预览（20×20）"
 msgstr "选区圆点实时预览（20×20）"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "选择"
+msgstr "选择"
 
 #. placeholder {0}: item.word
 #: src/features/vocabulary/components/VocabularyList/index.tsx
@@ -2315,6 +2649,10 @@ msgstr "通用、取词圆点、模型接口与角色目录位"
 msgid "通用与语言"
 msgstr "通用与语言"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "配置保持不译与固定译法术语规则"
+msgstr "配置保持不译与固定译法术语规则"
+
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "配置界面显示语言、系统托盘常驻与开机自启（v1.0 采用浅色单主题）"
 msgstr "配置界面显示语言、系统托盘常驻与开机自启（v1.0 采用浅色单主题）"
@@ -2326,6 +2664,10 @@ msgstr "采样温度 (Temperature)"
 #: src/features/updater/status-mapping.ts
 msgid "重启并安装"
 msgstr "重启并安装"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "重置筛选条件"
+msgstr "重置筛选条件"
 
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "重置语言、圆点、热键与模型接口配置（会清除已存 API Key），保留生词本、术语表与翻译角色"
@@ -2371,13 +2713,13 @@ msgstr "防误关"
 msgid "阶段 2 语境决策模型"
 msgstr "阶段 2 语境决策模型"
 
-#: src/components/layout/CommandPalette/index.tsx
-msgid "页面"
-msgstr "页面"
-
 #: src/components/layout/ErrorBoundary/index.tsx
 msgid "页面出错啦~"
 msgstr "页面出错啦~"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "页面导航"
+msgstr "页面导航"
 
 #: src/features/card/components/CardEditBubble/index.tsx
 #: src/features/translation/components/TranslationInput/index.tsx
