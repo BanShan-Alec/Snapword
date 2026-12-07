@@ -21,12 +21,12 @@ Snapword 把划词链路压到 2 个动作：**选中 → 点圆点**；主窗�
 | 能力       | 说明                                                                                                                 |
 | ---------- | -------------------------------------------------------------------------------------------------------------------- |
 | 划词取词   | 通过 Windows UI Automation 读取其他应用的选中文本，**不模拟按键、不碰剪贴板**                                        |
-| 单词词典化 | 音标（美式）+ 多义项 + **该词在当前句子中的准确含义**（取所在段落后本地切句）                                        |
+| 单词词典化 | 本地词典（`ecdict-core.db`）0ms 召回 + **该词在当前句子中的准确语境义**（取所在段落后本地切句）                      |
 | 句子翻译   | 流式输出，分段处理长文，翻译前给出消耗预估                                                                           |
 | 代码保护   | 自动识别代码、变量名、命令行、URL，避免被翻译成中文                                                                  |
-| 术语表     | 自定义「不译 / 固定译法」，保证技术术语一致                                                                          |
-| 生词本     | 一键收藏、搜索、导出 CSV / JSON                                                                                      |
-| 朗读       | 系统 TTS 兜底，可选配云 TTS                                                                                          |
+| 术语表     | 自定义「保持不译 / 固定译法」，保证技术术语一致                                                                      |
+| 生词本     | 一键收藏、搜索、标签筛选、排序与 5 秒软删除撤销                                                                      |
+| 翻译历史   | 本地 SQLite 持久化（500 条 FIFO），经 `Ctrl+P` 统一历史与命令面板回溯                                                |
 | 隐私       | 无服务器、无账号；默认无统计上报，生产构建可选 Sentry 崩溃上报（需显式配置 DSN）；选中内容只发往**你自己配置的**接口 |
 
 ## 当前进度
@@ -40,7 +40,7 @@ snapword/
 ├── packages/
 │   ├── main/          # 主进程：Controller/Service + 取词 / DB / 窗口（Drizzle 迁移在 packages/main/drizzle）
 │   ├── preload/       # 安全桥：apiBridge 封闭暴露面 + invokeTraced 链路追踪
-│   ├── renderer/      # 渲染进程：React 19 + Feature 驱动 + 双主题 + LinguiJS
+│   ├── renderer/      # 渲染进程：React 19 + Feature 驱动 + 浅色纸感单主题 + LinguiJS
 │   ├── shared/        # 跨进程契约层：IPC_CHANNELS / Result<T> / zod schemas
 │   ├── pr-review/     # PR 生命周期与 AI 审查看板 CLI
 │   └── tsconfig/      # base / node / react 编译配置继承包
@@ -52,7 +52,7 @@ snapword/
 ├── e2e/               # Playwright 桌面端 E2E
 ├── native/            # Rust N-API addon：uia-probe（UIA 取词）/ dot-window（圆点宿主窗口）
 ├── resources/         # 打包资源（应用图标等）
-└── scripts/           # dev / build / verify / contrast-check
+└── scripts/           # dev / build / verify:prebuild / verify:postbuild / i18n-check
 ```
 
 各业务包的职责、README 与规则文件都在 `packages/<name>/` 下，AI 协作者从根 [AGENTS.md](AGENTS.md) 的任务路由进入。
@@ -89,15 +89,15 @@ pnpm dev       # 开发模式：Vite DevServer + Electron 双进程热重载
 
 完整文档体系与分层规范见 [docs/README.md](docs/README.md)（含研发玩法与契约先行原则）：
 
-| 分类         | 文档                                                                 | 内容                                                                                                                                                                                 |
-| :----------- | :------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **规格**     | [docs/specs/](docs/specs/)                                           | PRD v3.1、交互规格 v2.2，以及翻译角色 / 两阶段查词 / 设置与备份 / 卡片固定视口四份功能规格                                                                                           |
-| **契约**     | [docs/contracts/](docs/contracts/)                                   | B-01 架构、B-02 取词服务协议、B-03 数据模型、B-04 提示词                                                                                                                             |
-| **术语**     | [GLOSSARY.md](GLOSSARY.md)                                           | 划词/取词、三窗口、语境、请求分段、会话历史、固定视口等标准用词                                                                                                                      |
-| **决策**     | [docs/adr/](docs/adr/)                                               | 10 条架构决策记录：占位符 PUA、temperature=0、Drizzle、Sentry、粘性事件重放、卡片固定视口、凭据存储、文档权威链、Monochrome 视觉与 3 Tab IA（已被取代）、双主题与三 Tab IA（现行）   |
-| **视觉**     | [packages/renderer/docs/DESIGN.md](packages/renderer/docs/DESIGN.md) | 设计令牌（浅色单主题 Monochrome Swallow Editorial）、字号 / 间距、对比度规则；定版交互原型见 [prototypes/](packages/renderer/docs/prototypes/)（唯一真源 `Snapword-Prototype.html`） |
-| **调研**     | [docs/research/](docs/research/)                                     | UIA 取词验证、沉浸式翻译交互剖析、原型定稿到 Agent 交接（均为带日期的快照，非现行口径）                                                                                              |
-| **完整索引** | [docs/README.md](docs/README.md)                                     | 文档体系、分类代号（P/B/C/FR/IA/ADR）与研发阅读路线                                                                                                                                  |
+| 分类         | 文档                                                                 | 内容                                                                                                                                                                                       |
+| :----------- | :------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **规格**     | [docs/specs/](docs/specs/)                                           | PRD v3.2、交互规格 v2.3，以及翻译角色 / 两阶段查词 / 设置与备份 / 卡片固定视口四份功能规格                                                                                                 |
+| **契约**     | [docs/contracts/](docs/contracts/)                                   | B-01 架构、B-02 取词服务协议、B-03 数据模型、B-04 提示词                                                                                                                                   |
+| **术语**     | [GLOSSARY.md](GLOSSARY.md)                                           | 划词/取词、三窗口、语境、请求分段、翻译历史、固定视口等标准用词                                                                                                                            |
+| **决策**     | [docs/adr/](docs/adr/)                                               | 10 条架构决策记录：占位符 PUA、temperature=0、Drizzle、Sentry、粘性事件重放、卡片固定视口、凭据存储、文档权威链、旧单主题 3 Tab IA（已被取代）、燕子编辑部纸感版 v3 与 `Ctrl+P` IA（现行） |
+| **视觉**     | [packages/renderer/docs/DESIGN.md](packages/renderer/docs/DESIGN.md) | 燕子编辑部 · 纸感版 v3 浅色单主题令牌、字号/间距、对比度规则；定版交互原型见 [prototypes/](packages/renderer/docs/prototypes/)（唯一真源 `Snapword-Prototype.html`）                       |
+| **调研**     | [docs/research/](docs/research/)                                     | UIA 取词验证、沉浸式翻译交互剖析、原型定稿到 Agent 交接（均为带日期的快照，非现行口径）                                                                                                    |
+| **完整索引** | [docs/README.md](docs/README.md)                                     | 文档体系、分类代号（P/B/C/FR/IA/ADR）与研发阅读路线                                                                                                                                        |
 
 ## 关键设计决策
 
@@ -110,11 +110,11 @@ pnpm dev       # 开发模式：Vite DevServer + Electron 双进程热重载
 | 取词失败怎么办     | `RangeFromPoint` 取鼠标下的词 → 主窗口翻译页手输                   | 两条都不碰剪贴板                                                                                     |
 | 触发与呈现         | **圆点 → 翻译卡片 → 主窗口**三层                                   | 圆点只做入口，卡片只做这一次翻译，主窗口负责历史/生词本/设置；入口不夺焦                             |
 | 译文呈现           | 贴选区的翻译卡片，**出现时不夺取键盘焦点**                         | 卡片在视线附近，可拖拽、防误关；管理动作移到主窗口                                                   |
-| 卡片尺寸           | 固定 400×280 DIP（仅屏幕可用空间不足时夹限），仅拖动位置，不可缩放 | 自适应会跳动干扰阅读；固定视口保证流式输出与拖拽时窗口不动                                           |
+| 卡片尺寸           | 固定 440×320 DIP（仅屏幕可用空间不足时夹限），仅拖动位置，不可缩放 | 自适应会跳动干扰阅读；固定视口保证流式输出与拖拽时窗口不动                                           |
 | 翻译引擎           | 仅 OpenAI 兼容接口，用户自填 Key                                   | 无服务器成本；开源项目不该替用户承担接口费用与合规责任                                               |
-| 单词结果           | 全部交给 LLM，但**必须结合所在句子**                               | 用户真正的问题是"这词在这句话里什么意思"，不是"这词有几个意思"                                       |
+| 单词结果           | 本地 `ecdict-core.db` 0ms 召回 + LLM 结合所在句语境决策            | 既秒出基础义项又准确回答"这词在这句话里什么意思"，并可离线兜底                                       |
 | 生词本             | 只记主动收藏，不做复习                                             | 翻译工具不该长成背单词软件                                                                           |
-| 历史记录           | 仅内存，退出清空                                                   | 不在磁盘留下用户的阅读痕迹                                                                           |
+| 历史记录           | 本地 SQLite 持久化（500 条 FIFO，不进备份）                        | 跨会话回查最近翻译，同时控制备份包体与同步复杂度                                                     |
 | 数据层             | SQLite + **Drizzle ORM** + Node 内置 `node:sqlite`                 | schema-as-code 单一事实源、迁移可 review、少一个原生依赖；Electron 42/45 已实测；rc.5 迁移缺陷有规避 |
 | 删除与同步         | 软删除 + 墓碑，5 秒撤销；同步用每设备快照 + 按记录 LWW（v1.1）     | 撤销真实可恢复；不把 DB 文件放进云盘；无服务器、无账号                                               |
 | 协议               | MIT                                                                | 传播最广、企业可用、条款最短                                                                         |
@@ -136,14 +136,14 @@ pnpm dev       # 开发模式：Vite DevServer + Electron 双进程热重载
 
 ## 数据与隐私
 
-| 文件/数据                    | 位置                                | 说明                                                    |
-| ---------------------------- | ----------------------------------- | ------------------------------------------------------- |
-| 生词本 / 术语表 / 可同步设置 | `%APPDATA%\Snapword\vocab.db`       | 明文 SQLite；软删除墓碑用于 5 秒撤销与同步              |
-| 设备本地配置                 | `%APPDATA%\Snapword\config.json`    | 非机密项：主题、热键、Base URL、模型名等                |
-| API Key / 设备机密           | `%APPDATA%\Snapword\secrets.json`   | `safeStorage`（DPAPI）密文；明文与密文均不回传渲染进程  |
-| 备份                         | `%APPDATA%\Snapword\vocab.db.bak-*` | 迁移前 / 清空全部数据前自动生成；保留最近 3 份          |
-| 日志                         | `%APPDATA%\Snapword\logs\`          | 脱敏，保留 7 天                                         |
-| 云盘同步（v1.1）             | 用户选择的云盘文件夹                | 每设备一份快照 JSON；明文；**不**把 `vocab.db` 放进云盘 |
+| 文件/数据                         | 位置                                | 说明                                                                                               |
+| --------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 生词本 / 术语表 / 翻译历史 / 设置 | `%APPDATA%\Snapword\vocab.db`       | 明文 SQLite；生词/术语/角色含软删除墓碑；`translation_history` 仅本机 500 条 FIFO（不进备份/同步） |
+| 设备本地配置                      | `%APPDATA%\Snapword\config.json`    | 非机密项：热键、圆点外观、Base URL、窗口关闭偏好等                                                 |
+| API Key / 设备机密                | `%APPDATA%\Snapword\secrets.json`   | `safeStorage`（DPAPI）密文；明文与密文均不回传渲染进程                                             |
+| 备份                              | `%APPDATA%\Snapword\vocab.db.bak-*` | 迁移前 / 清空全部数据前自动生成；保留最近 3 份                                                     |
+| 日志                              | `%APPDATA%\Snapword\logs\`          | 脱敏，保留 7 天                                                                                    |
+| 云盘同步（v1.1）                  | 用户选择的云盘文件夹                | 每设备一份快照 JSON；明文；**不**把 `vocab.db` 放进云盘                                            |
 
 数据库不存完整原文段落、API Key、Base URL 或日志正文；导出与同步文件同样不包含这些内容。同步默认不同步语境片段，可在设置中开启。
 

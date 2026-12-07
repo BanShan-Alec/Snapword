@@ -425,16 +425,19 @@ CREATE TABLE `setting` (
 
 ### 4.6a 字段字典：`translation_history`（本地 500 条 FIFO 持久化历史）
 
-承载划词卡片与主窗口翻译台生成的本地历史记录，在翻译页右侧 `420px` 历史抽屉与「最近 5 条」视图消费。完整列定义与 DDL 以 `packages/main/src/db/schema.ts` 及对应 Drizzle 迁移为准（ADR-0008 §3）。
+承载划词卡片与主窗口翻译台生成的本地历史记录，在主窗口 `Ctrl+P` 统一历史检索面板与翻译页侧栏「最近翻译」速览视图消费。完整列定义与 DDL 以 `packages/main/src/db/schema.ts` 及对应 Drizzle 迁移为准（ADR-0008 §3）。
 
-| 字段          | 类型 | 空  | 说明                                                                  |
-| ------------- | ---- | --- | --------------------------------------------------------------------- |
-| `id`          | TEXT | 否  | 主键（UUID）                                                          |
-| `mode`        | TEXT | 否  | `'word' \| 'sentence'`                                                |
-| `text`        | TEXT | 否  | 原文输入文本（单词或句子）                                            |
-| `context`     | TEXT | 是  | 可选上下文语境或所在句片段                                            |
-| `result_json` | TEXT | 否  | 译文/词典结果 JSON 快照（`json_valid` 约束）                          |
-| `created_at`  | TEXT | 否  | ISO 8601 UTC 创建时间；建降序索引 `ix_translation_history_created_at` |
+| 字段           | 类型 | 空  | 说明                                                                  |
+| -------------- | ---- | --- | --------------------------------------------------------------------- |
+| `id`           | TEXT | 否  | 主键（UUID）                                                          |
+| `source`       | TEXT | 否  | `'card' \| 'home'`（来源：划词卡片 / 主窗口手动）                     |
+| `mode`         | TEXT | 否  | `'word' \| 'sentence'`                                                |
+| `text`         | TEXT | 否  | 原文输入文本（单词或句子）                                            |
+| `context`      | TEXT | 是  | 可选上下文语境或所在句片段                                            |
+| `persona_id`   | TEXT | 是  | 产出该结果时使用的翻译角色 ID                                         |
+| `persona_name` | TEXT | 是  | 产出该结果时使用的翻译角色名称快照                                    |
+| `result_json`  | TEXT | 否  | 译文/词典结果 JSON 快照（`json_valid` 约束）                          |
+| `created_at`   | TEXT | 否  | ISO 8601 UTC 创建时间；建降序索引 `ix_translation_history_created_at` |
 
 - **500 条 FIFO 淘汰不变量**：每次在事务内插入新历史后，若总行数 `> 500`，同事务按 `(created_at ASC, rowid ASC)` 删除最旧超出部分，确保库内始终最多保留最近 500 条。
 - **备份与同步隔离**：`translation_history` 属于过程性本地档案，**不进入**设置页数据备份导出/导入，亦不参与 v1.1 云盘同步，不设软删除墓碑。

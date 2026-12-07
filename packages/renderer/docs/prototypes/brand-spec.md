@@ -1,6 +1,7 @@
 # Snapword · Brand Spec
 
 > 采集日期：2026-12-04
+> **注**：本文件为早期原型品牌资产采集记录；其中「抛弃原有 `DESIGN.md`」及 `logo-compact.svg` 用于主窗口顶栏的口径已被 [ADR-0010](../../../../docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md) 与 [DESIGN.md](../DESIGN.md) v3 取代（现行：主窗口顶栏与更新窗用完整版 `logo.svg`，圆点与设置页圆点预览用 `logo-compact.svg`）。
 > 资产来源：项目仓库 `packages/renderer/src/assets/logo.svg` 与 `packages/renderer/src/assets/logo-compact.svg`
 > 资产完整度：完整（用户明确指示：抛弃原有样式与 `DESIGN.md`，仅保留两枚 Logo 资产）
 
