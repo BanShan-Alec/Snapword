@@ -1,4 +1,13 @@
-import { SoundOutlined, StarFilled, StarOutlined } from '@ant-design/icons';
+import {
+  CheckOutlined,
+  CloseCircleOutlined,
+  CodeOutlined,
+  CopyOutlined,
+  RedoOutlined,
+  SettingOutlined,
+  StarFilled,
+  StarOutlined,
+} from '@ant-design/icons';
 import type {
   SentenceTranslationResult,
   WordTranslationResult,
@@ -6,26 +15,100 @@ import type {
 import type { WordLookupPhase } from '@app/shared/types/translate';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import {
-  Alert,
-  App,
-  Badge,
-  Button,
-  Divider,
-  Empty,
-  Flex,
-  Skeleton,
-  Space,
-  Tag,
-  Tooltip,
-  Typography,
-} from 'antd';
+import { App, Button, Divider, Skeleton, Tooltip } from 'antd';
+import { clsx } from 'clsx';
 import { memo, useState } from 'react';
 import { StatusTag } from '@/components/ui/StatusTag';
+import {
+  buildOrderedSenses,
+  classifyTranslationError,
+  type LongTextEstimate,
+  shouldShowCapturedContext,
+  splitHighlightedSnippet,
+  type TranslationErrorKind,
+  tokenizeCodeProtectedText,
+} from '../../lib/translation-workbench';
 
 // 1. 私有常量
+const TOOLTIP_CLASS_NAMES = { root: 'no-drag' } as const;
+
+interface ThreePartErrorCopy {
+  what: string;
+  why: string;
+  action: string;
+}
 
 // 2. 可抽离的纯逻辑/子渲染函数
+function resolveThreePartErrorCopy(kind: TranslationErrorKind): ThreePartErrorCopy {
+  switch (kind) {
+    case 'unconfigured':
+      return {
+        what: t`尚未配置翻译接口`,
+        why: t`未检测到可用的主翻译模型 API Key，AI 语境分析与句子翻译暂不可用。`,
+        action: t`前往「设置 → 模型与接口」填写 OpenAI 兼容接口与密钥，或先查常用英文单词使用离线本地词典。`,
+      };
+    case 'auth':
+      return {
+        what: t`翻译接口认证失败`,
+        why: t`当前配置的 API Key 无效、已过期，或无权访问所选模型。`,
+        action: t`打开「设置 → 模型与接口」核对 API Key 与模型名，执行测试连接后再重试。`,
+      };
+    case 'rate_limited':
+      return {
+        what: t`接口额度不足或触发限流`,
+        why: t`当前接口返回频率限制或账户配额耗尽（HTTP 429）。`,
+        action: t`稍等片刻后重试，或在「设置 → 模型与接口」切换可用模型与账户。`,
+      };
+    case 'timeout':
+      return {
+        what: t`翻译请求超时`,
+        why: t`接口在设定的超时时间内未返回完整响应。`,
+        action: t`检查网络连接、缩短长文分段后重试，或在设置中适当调大超时时间。`,
+      };
+    case 'network':
+      return {
+        what: t`无法连接翻译接口`,
+        why: t`网络连接异常、代理阻断，或接口 Base URL 无法访问。`,
+        action: t`检查网络与代理设置，并在「设置 → 模型与接口」核对 Base URL 后执行测试连接。`,
+      };
+    case 'invalid_json':
+      return {
+        what: t`词典结果格式解析异常`,
+        why: t`模型未按词典结构化 JSON 契约返回完整字段。`,
+        action: t`点击重试再次生成，或检查当前模型是否兼容结构化输出。`,
+      };
+    case 'delimiter_conflict':
+      return {
+        what: t`原文包含保留分隔标记`,
+        why: t`输入内容与系统内部提示词分隔符冲突，为防指令注入已拦截本次请求。`,
+        action: t`移除文本中的特殊尖括号标记（如 <<<END>>>）或分段改写后再翻译。`,
+      };
+    case 'empty':
+      return {
+        what: t`接口返回了空内容`,
+        why: t`上游模型正常结束响应但未输出译文文本。`,
+        action: t`点击重试重新请求，若持续出现请检查模型配置是否支持中英翻译。`,
+      };
+    case 'aborted':
+      return {
+        what: t`翻译请求已中止`,
+        why: t`本次请求在完成前被手动停止或由划词卡片切回中断。`,
+        action: t`点击重试立即在工作台继续翻译当前原文。`,
+      };
+    case 'upstream':
+      return {
+        what: t`翻译接口服务返回错误`,
+        why: t`上游模型接口返回服务端异常或暂不可用状态。`,
+        action: t`稍后点击重试，或在「设置 → 模型与接口」测试连接确认接口状态。`,
+      };
+    default:
+      return {
+        what: t`翻译未能完成`,
+        why: t`执行翻译请求时遇到未预期的异常。`,
+        action: t`查看下方错误详情后重试，或前往设置页核对接口配置。`,
+      };
+  }
+}
 
 // 3. 组件本体
 const _TranslationResult = (props: TranslationResultProps) => {
@@ -34,232 +117,418 @@ const _TranslationResult = (props: TranslationResultProps) => {
 
   // ① 变量声明、解构
   const {
+    sourceText,
+    capturedContext,
+    resultSource,
+    resultPersonaName,
+    apiKeyConfigured,
     isLoading,
+    isStopped,
     streamingText,
     wordResult,
     sentenceResult,
-    effectiveMode,
+    longTextEstimate,
     lookupPhase = 'decided',
     error,
+    errorCode,
     isFavorite,
     onToggleFavorite,
+    onRetry,
+    onOpenSettings,
   } = props;
 
   // ② 组件状态
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [copiedTarget, setCopiedTarget] = useState<'word' | 'sentence' | 'source' | null>(null);
+
+  // ③ 网络IO
 
   // ④ 数据转换 / 派生
-  const hasContent = Boolean(streamingText) || Boolean(wordResult) || Boolean(sentenceResult);
+  const displaySentenceText = sentenceResult?.text || streamingText;
+  const hasWordContent = Boolean(wordResult);
+  const hasSentenceContent = Boolean(displaySentenceText);
+  const hasContent = hasWordContent || hasSentenceContent;
+
+  const sentenceSegments = hasSentenceContent ? tokenizeCodeProtectedText(displaySentenceText) : [];
+  const protectedCodeCount = sentenceSegments.filter((seg) => seg.kind === 'code').length;
+
+  const capturedSentence = capturedContext.trim() || wordResult?.context_snippet?.trim() || '';
+  const showReadonlyQuote = shouldShowCapturedContext(resultSource, capturedSentence);
+  const highlightedQuoteSegments =
+    showReadonlyQuote && wordResult
+      ? splitHighlightedSnippet(capturedSentence, wordResult.word)
+      : [];
 
   // ⑤ 逻辑处理函数
-  const handleCopy = async (content: string) => {
+  const handleCopy = async (content: string, target: 'word' | 'sentence' | 'source') => {
+    if (!content) return;
     try {
       await navigator.clipboard.writeText(content);
+      setCopiedTarget(target);
       message.success(t`已复制到剪贴板`);
+      window.setTimeout(() => {
+        setCopiedTarget((prev) => (prev === target ? null : prev));
+      }, 1500);
     } catch {
-      message.error(t`复制失败`);
+      message.error(t`复制失败，请重试`);
     }
-  };
-
-  const handleSpeak = (content: string, lang: string) => {
-    if (!content || !('speechSynthesis' in window)) return;
-    if (isPlaying) {
-      window.speechSynthesis.cancel();
-      setIsPlaying(false);
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(content);
-    utterance.lang = lang;
-    utterance.onend = () => setIsPlaying(false);
-    utterance.onerror = () => setIsPlaying(false);
-    setIsPlaying(true);
-    window.speechSynthesis.speak(utterance);
   };
 
   const handleFavorite = async () => {
     const ok = await onToggleFavorite();
-    if (ok) message.success(t`已加入生词本`);
+    if (ok) {
+      message.success(t`已加入生词本`);
+    }
   };
 
-  // ⑥ 组件 Effect（见 ③）
+  // ⑥ 组件 Effect
 
   // ⑦ 组件渲染
+  // 异常态：严格遵循三段式排错规范（发生了什么 + 为什么 + 怎么办），并始终提供「复制原文」兜底
   if (error) {
-    return <Alert type="error" message={t`翻译出错`} description={error} showIcon />;
-  }
-
-  if (isLoading && !hasContent) {
-    return <Skeleton active paragraph={{ rows: 3 }} />;
-  }
-
-  if (!hasContent && !isLoading) {
-    return (
-      <Empty
-        image={Empty.PRESENTED_IMAGE_SIMPLE}
-        description={t`暂无翻译结果，请在左侧输入后点击翻译`}
-      />
-    );
-  }
-
-  // 单词模式卡片展示
-  if (effectiveMode === 'word' && wordResult) {
-    const matchedIdx =
-      typeof wordResult.matched_index === 'number' &&
-      wordResult.matched_index >= 0 &&
-      wordResult.matched_index < wordResult.senses.length
-        ? wordResult.matched_index
-        : null;
-    const orderedSenses = wordResult.senses.map((sense, originalIndex) => ({
-      ...sense,
-      originalIndex,
-      isMatched: matchedIdx === originalIndex,
-    }));
-    if (matchedIdx !== null && matchedIdx > 0) {
-      const [matched] = orderedSenses.splice(matchedIdx, 1);
-      orderedSenses.unshift(matched);
-    }
+    const errorInfo = classifyTranslationError(error, errorCode);
+    const copy = resolveThreePartErrorCopy(errorInfo.kind);
 
     return (
-      <div className="flex flex-col gap-3">
-        {/* 词头与音标 */}
-        <Flex justify="space-between" align="center" wrap="wrap" gap={8}>
-          <Space align="baseline" size="middle">
-            <Typography.Title level={4} className="!mb-0 font-bold">
-              {wordResult.word}
-            </Typography.Title>
-            {wordResult.phonetic_us && (
-              <span className="text-sm text-foreground-secondary font-mono">
-                US /{wordResult.phonetic_us}/
-              </span>
-            )}
-            {wordResult.phonetic_uk && (
-              <span className="text-sm text-foreground-secondary font-mono">
-                UK /{wordResult.phonetic_uk}/
-              </span>
-            )}
-          </Space>
-
-          <Space size="small" wrap>
-            {wordResult.source === 'local_dict' ? (
-              <StatusTag tone={wordResult.offline_context ? 'info' : 'success'}>
-                {lookupPhase === 'local_ready'
-                  ? t`本地词典`
-                  : wordResult.offline_context
-                    ? t`离线词典`
-                    : t`本地词典 · AI 语境`}
-              </StatusTag>
-            ) : (
-              <Tag>{t`AI 生成`}</Tag>
-            )}
-            {wordResult.context_missing && <StatusTag tone="warning">{t`未结合语境`}</StatusTag>}
-            {wordResult.example_missing && <Tag>{t`例句暂缺`}</Tag>}
-            <Tooltip title={isPlaying ? t`停止朗读` : t`朗读`}>
-              <Button
-                size="small"
-                type="text"
-                icon={<SoundOutlined className={isPlaying ? 'text-primary' : ''} />}
-                aria-label={t`朗读`}
-                onClick={() => handleSpeak(wordResult.word, 'en-US')}
-              />
-            </Tooltip>
-            <Tooltip title={isFavorite ? t`已在生词本` : t`加入生词本`}>
-              <Button
-                size="small"
-                type="text"
-                icon={isFavorite ? <StarFilled className="text-warning" /> : <StarOutlined />}
-                aria-label={isFavorite ? t`已在生词本` : t`加入生词本`}
-                onClick={handleFavorite}
-              />
-            </Tooltip>
-            <Button size="small" type="text" onClick={() => handleCopy(wordResult.word)}>
-              {t`复制`}
-            </Button>
-          </Space>
-        </Flex>
-
-        {/* 语境释义（支持两阶段占位与离线降级态） */}
-        {lookupPhase === 'local_ready' ? (
-          <div className="bg-primary-light border-l-4 border-primary rounded-control p-2.5">
-            <div className="h-4 w-2/3 rounded-chip bg-primary/20 mb-1" />
-            <span className="text-xs text-foreground-secondary">{t`正在结合语境分析…`}</span>
+      <div
+        role="alert"
+        data-testid="translation-error-panel"
+        data-error-kind={errorInfo.kind}
+        className="flex flex-col gap-3 rounded-card border border-danger-border bg-danger-soft p-4"
+      >
+        <div className="flex items-start gap-2.5">
+          <CloseCircleOutlined className="mt-0.5 shrink-0 text-base text-danger" />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h3 className="m-0 text-sm font-semibold text-danger">{copy.what}</h3>
+            <p className="m-0 text-13 leading-relaxed text-danger-text">{copy.why}</p>
+            <p className="m-0 text-xs leading-relaxed text-foreground-secondary">{copy.action}</p>
           </div>
-        ) : wordResult.offline_context ? (
-          <div className="bg-background-sunken rounded-control p-2.5">
-            <span className="text-xs text-foreground-secondary">
-              {t`离线词典 · 语境理解暂不可用`}
-            </span>
+        </div>
+
+        {(errorInfo.rawError || errorInfo.code) && (
+          <div className="rounded-control border border-split bg-background-sunken px-3 py-2 font-mono text-xs text-foreground-secondary select-text break-words">
+            {errorInfo.code ? `[${errorInfo.code}] ` : ''}
+            {errorInfo.rawError}
           </div>
-        ) : (
-          wordResult.context_sense && (
-            <div className="bg-primary-light border-l-4 border-primary rounded-control p-2.5">
-              <Space align="baseline" size="small" className="mb-1">
-                <Badge status="processing" color="var(--color-primary)" />
-                <span className="text-xs font-semibold text-primary-text">{t`语境释义`}:</span>
-                <span className="text-sm font-semibold text-foreground">
-                  {wordResult.context_sense}
-                </span>
-              </Space>
-              {wordResult.context_snippet && (
-                <Typography.Paragraph
-                  type="secondary"
-                  italic
-                  className="!mb-0 text-xs pl-4 border-l-2 border-primary/30"
-                >
-                  "{wordResult.context_snippet}"
-                </Typography.Paragraph>
-              )}
-            </div>
-          )
         )}
 
-        <Divider className="my-1" />
-
-        {/* 常见义项列表 */}
-        <div className="flex flex-col gap-2">
-          <Typography.Text strong className="text-xs text-foreground-secondary block">
-            {t`常用词典义项`}:
-          </Typography.Text>
-
-          {orderedSenses.map((sense) => (
-            <div
-              key={`${sense.pos}-${sense.originalIndex}`}
-              className={
-                sense.isMatched
-                  ? 'text-sm rounded-control p-2 bg-primary-light border border-primary/30'
-                  : 'text-sm'
-              }
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          {errorInfo.canRetry && (
+            <Button
+              size="small"
+              icon={<RedoOutlined />}
+              onClick={onRetry}
+              data-testid="error-retry-btn"
             >
-              <Space align="start" size="small">
-                <Tag className="font-mono text-xs">{sense.pos}</Tag>
-                <div className="flex-1">
-                  <div className="text-foreground flex items-baseline gap-2">
-                    <span>{sense.def}</span>
-                    {sense.isMatched && <StatusTag tone="info">{t`语境命中`}</StatusTag>}
-                  </div>
-                  {sense.example && (
-                    <Typography.Text type="secondary" italic className="text-xs block mt-0.5">
-                      {sense.example}
-                    </Typography.Text>
-                  )}
-                </div>
-              </Space>
-            </div>
-          ))}
+              {t`重试`}
+            </Button>
+          )}
+          {errorInfo.canOpenSettings && (
+            <Button
+              size="small"
+              icon={<SettingOutlined />}
+              onClick={onOpenSettings}
+              data-testid="error-settings-btn"
+            >
+              {t`前往设置`}
+            </Button>
+          )}
+          {sourceText.trim() && (
+            <Button
+              size="small"
+              icon={copiedTarget === 'source' ? <CheckOutlined /> : <CopyOutlined />}
+              onClick={() => handleCopy(sourceText, 'source')}
+              data-testid="error-copy-source-btn"
+            >
+              {copiedTarget === 'source' ? t`已复制原文` : t`复制原文`}
+            </Button>
+          )}
         </div>
       </div>
     );
   }
 
-  // 句子模式流式展示
+  // 初始加载态：静态骨架屏（严禁 shimmer 闪烁动画）
+  if (isLoading && !hasContent) {
+    return (
+      <div className="flex flex-col gap-3 py-2" data-testid="translation-loading-skeleton">
+        <Skeleton active={false} title={{ width: '36%' }} paragraph={{ rows: 3 }} />
+      </div>
+    );
+  }
+
+  // 空态：区分未配置 API Key 引导与常规工作台空闲态
+  if (!hasContent && !isLoading) {
+    if (!apiKeyConfigured) {
+      return (
+        <div
+          data-testid="translation-unconfigured-empty"
+          className="flex flex-col items-start gap-3 rounded-card border border-split bg-background-sunken p-5"
+        >
+          <div className="flex flex-col gap-1">
+            <h3 className="m-0 text-sm font-semibold text-foreground">{t`尚未配置翻译接口`}</h3>
+            <p className="m-0 text-13 leading-relaxed text-foreground-secondary">
+              {t`输入单个英文词可立即使用内置本地词典离线查词；配置 OpenAI 兼容 API Key 后，即可启用 AI 语境决策与长句流式翻译。`}
+            </p>
+          </div>
+          <Button size="small" icon={<SettingOutlined />} onClick={onOpenSettings}>
+            {t`前往设置配置`}
+          </Button>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        data-testid="translation-idle-empty"
+        className="flex flex-col items-center justify-center gap-2 py-10 text-center"
+      >
+        <p className="m-0 text-sm font-medium text-foreground-secondary">
+          {t`在上方输入英文单词或长句，按 Ctrl+Enter 开始翻译`}
+        </p>
+        <p className="m-0 text-xs text-foreground-muted">
+          {t`也可在浏览器中划词后点击圆点或按 Alt+W，或从左侧最近翻译点击回看`}
+        </p>
+      </div>
+    );
+  }
+
+  // 单词模式结果区：两阶段查词 + 3px 栗棕左刻线中性语境义块 + 仅划词来源的只读原句 + 带命中标记的编号义项
+  // 按 v1.0 Backlog 范围，不渲染音标（IPA）、朗读（TTS）与「在悬浮卡片预览」
+  if (wordResult) {
+    const orderedSenses = buildOrderedSenses(wordResult);
+
+    return (
+      <div
+        className="card-content-fade flex flex-col gap-4 select-text"
+        data-testid="translation-word-result"
+        data-lookup-phase={lookupPhase}
+        data-lookup-source={wordResult.source ?? 'llm'}
+      >
+        {/* 词头行：28px/700 词头 + 来源胶囊 + 角色标（严格 items-baseline 基线对齐）+ 收藏/复制 */}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-baseline gap-2.5 min-w-0">
+            <h2 className="m-0 text-2xl font-bold tracking-tight text-foreground break-words">
+              {wordResult.word}
+            </h2>
+            <div className="inline-flex flex-wrap items-center gap-1.5">
+              {wordResult.source === 'local_dict' ? (
+                <StatusTag
+                  tone={
+                    lookupPhase === 'local_ready'
+                      ? 'info'
+                      : wordResult.offline_context
+                        ? 'info'
+                        : 'success'
+                  }
+                >
+                  {lookupPhase === 'local_ready'
+                    ? t`本地词典 · 正在结合语境分析…`
+                    : wordResult.offline_context
+                      ? t`离线词典`
+                      : t`本地词典 · AI 语境`}
+                </StatusTag>
+              ) : (
+                <StatusTag tone="info">{t`AI 生成`}</StatusTag>
+              )}
+              {resultPersonaName && (
+                <span
+                  data-testid="result-persona-badge"
+                  className="rounded-chip border border-split bg-background-sunken px-2 py-0.5 text-xs text-foreground-secondary"
+                >
+                  {resultPersonaName}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <Tooltip
+              classNames={TOOLTIP_CLASS_NAMES}
+              title={isFavorite ? t`已在生词本` : t`收藏到生词本`}
+            >
+              <Button
+                size="small"
+                type="text"
+                data-testid="word-favorite-btn"
+                aria-label={isFavorite ? t`已在生词本` : t`收藏到生词本`}
+                icon={
+                  isFavorite ? (
+                    <StarFilled className="text-warning-icon" />
+                  ) : (
+                    <StarOutlined className="text-foreground-secondary" />
+                  )
+                }
+                onClick={handleFavorite}
+                className={clsx(
+                  isFavorite &&
+                    'border border-warning-border bg-warning-soft text-warning-text font-medium',
+                )}
+              >
+                {isFavorite ? t`已收藏` : t`收藏`}
+              </Button>
+            </Tooltip>
+
+            <Button
+              size="small"
+              type="text"
+              data-testid="word-copy-btn"
+              icon={copiedTarget === 'word' ? <CheckOutlined /> : <CopyOutlined />}
+              onClick={() => handleCopy(wordResult.word, 'word')}
+            >
+              {copiedTarget === 'word' ? t`已复制` : t`复制`}
+            </Button>
+          </div>
+        </div>
+
+        {/* 语境义中性卡片（中性暖灰底 + 中性强调边 + 3px 栗棕左刻线） */}
+        <section
+          data-testid="word-context-sense-card"
+          aria-label={t`本句含义`}
+          className="rounded-panel border border-border-accent border-l-[3px] border-l-primary bg-background-sunken px-4 py-3 flex flex-col gap-2"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex items-baseline gap-2">
+              <span className="text-xs font-bold text-primary-text">{t`本句含义`}</span>
+              <span className="text-xs text-foreground-muted">
+                {showReadonlyQuote ? t`由 AI 结合划词上下文判断` : t`由 AI 结合当前翻译角色判断`}
+              </span>
+            </div>
+            {resultPersonaName && (
+              <span className="text-xs font-medium text-foreground-secondary">
+                {t`角色：${resultPersonaName}`}
+              </span>
+            )}
+          </div>
+
+          {lookupPhase === 'local_ready' ? (
+            <div className="flex flex-col gap-1.5" data-testid="context-sense-analyzing">
+              <div className="h-4 w-2/3 rounded-chip bg-background-hover" />
+              <span className="text-xs text-foreground-secondary">{t`正在结合语境分析…`}</span>
+            </div>
+          ) : wordResult.offline_context ? (
+            <p className="m-0 text-13 text-foreground-secondary" data-testid="word-offline-notice">
+              {t`离线词典 · 语境理解暂不可用，请参考下方基础词典义项。`}
+            </p>
+          ) : wordResult.context_sense ? (
+            <p className="m-0 text-base font-medium leading-relaxed text-foreground">
+              {wordResult.context_sense}
+            </p>
+          ) : (
+            <p className="m-0 text-13 text-foreground-secondary">
+              {t`当前未命中特定语境义，请结合下方常用词典义项参考。`}
+            </p>
+          )}
+
+          {/* 仅在来自划词取词时展示的只读捕获原句（绝不提供可编辑语境输入框） */}
+          {showReadonlyQuote && (
+            <blockquote
+              data-testid="captured-context-quote"
+              className="m-0 mt-1 border-t border-split pt-2 text-13 leading-relaxed text-foreground-secondary"
+            >
+              <span className="mr-1.5 font-medium text-foreground-muted">{t`捕获原句`}</span>
+              <span>“</span>
+              {highlightedQuoteSegments.map((seg, idx) =>
+                seg.highlighted ? (
+                  <mark
+                    key={`${seg.text}-${idx}`}
+                    className="rounded-chip bg-mark px-1 font-medium text-foreground not-italic"
+                  >
+                    {seg.text}
+                  </mark>
+                ) : (
+                  <span key={`${seg.text}-${idx}`}>{seg.text}</span>
+                ),
+              )}
+              <span>”</span>
+            </blockquote>
+          )}
+        </section>
+
+        <Divider className="!my-0" />
+
+        {/* 带命中标记的编号义项列表 */}
+        <section
+          data-testid="word-senses-list"
+          aria-label={t`常用词典义项`}
+          className="flex flex-col gap-2"
+        >
+          <div className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
+            {t`常用词典义项`}
+          </div>
+
+          <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {orderedSenses.map((sense) => (
+              <li
+                key={`${sense.pos}-${sense.originalIndex}`}
+                data-sense-index={sense.originalIndex}
+                data-matched={sense.isMatched ? 'true' : 'false'}
+                className={clsx(
+                  'flex items-start gap-2.5 transition-[background-color,border-color] duration-150',
+                  sense.isMatched
+                    ? 'rounded-card border border-border-accent bg-background-sunken px-3 py-2.5'
+                    : 'rounded-control px-3 py-2 hover:bg-background-hover/60',
+                )}
+              >
+                <span className="mt-0.5 w-5 shrink-0 font-mono text-xs tabular-nums text-foreground-muted">
+                  {sense.displayNumber}.
+                </span>
+                <span className="mt-0.5 min-w-8 shrink-0 font-mono text-xs font-semibold text-primary-text">
+                  {sense.pos}
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="text-sm leading-relaxed text-foreground">{sense.def}</span>
+                    {sense.isMatched && <StatusTag tone="info">{t`语境命中`}</StatusTag>}
+                  </div>
+                  {sense.example && (
+                    <p className="m-0 text-13 leading-relaxed text-foreground-secondary">
+                      {sense.example}
+                    </p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+    );
+  }
+
+  // 句子模式结果区：流式译文 + 长文分段提示 + 等宽代码占位符保护胶囊（.code-token）
   return (
-    <div className="flex flex-col gap-3">
-      <Flex justify="space-between" align="center" wrap="wrap" gap={8}>
-        <Space size="small" wrap>
-          <Typography.Text strong className="text-xs text-foreground-secondary">
+    <div
+      className="card-content-fade flex flex-col gap-3 select-text"
+      data-testid="translation-sentence-result"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <span className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
             {t`译文结果`}
-          </Typography.Text>
-          {isLoading && <StatusTag tone="info">{t`生成中...`}</StatusTag>}
+          </span>
+          {isLoading && <StatusTag tone="info">{t`流式生成中…`}</StatusTag>}
+          {isStopped && !isLoading && <StatusTag tone="warning">{t`已停止`}</StatusTag>}
+          {resultPersonaName && (
+            <span
+              data-testid="result-persona-badge"
+              className="rounded-chip border border-split bg-background-sunken px-2 py-0.5 text-xs text-foreground-secondary"
+            >
+              {resultPersonaName}
+            </span>
+          )}
+          {longTextEstimate.isLongText && (
+            <span className="rounded-chip border border-split bg-background-sunken px-2 py-0.5 font-mono text-xs tabular-nums text-foreground-secondary">
+              {t`长文 · 预计 ${longTextEstimate.chunkCount} 段`}
+            </span>
+          )}
+          {protectedCodeCount > 0 && !sentenceResult?.placeholder_mismatch && (
+            <span
+              data-testid="protected-code-count"
+              className="inline-flex items-center gap-1 rounded-chip border border-border-accent bg-background-sunken px-2 py-0.5 font-mono text-xs tabular-nums text-foreground-secondary"
+            >
+              <CodeOutlined className="text-xs" />
+              <span>{t`已保护 ${protectedCodeCount} 处代码`}</span>
+            </span>
+          )}
           {sentenceResult?.untranslated && <StatusTag tone="warning">{t`保留原文`}</StatusTag>}
           {sentenceResult?.length_anomaly && (
             <StatusTag tone="warning">{t`长度比例异常`}</StatusTag>
@@ -267,49 +536,78 @@ const _TranslationResult = (props: TranslationResultProps) => {
           {sentenceResult?.placeholder_mismatch && (
             <StatusTag tone="danger">{t`代码保护还原失败`}</StatusTag>
           )}
-        </Space>
+        </div>
 
-        <Space size="small">
+        <div className="flex items-center gap-1 shrink-0">
+          {isStopped && !isLoading && (
+            <Button size="small" type="text" icon={<RedoOutlined />} onClick={onRetry}>
+              {t`重试`}
+            </Button>
+          )}
           <Button
             size="small"
             type="text"
-            icon={<SoundOutlined className={isPlaying ? 'text-primary' : ''} />}
-            aria-label={t`朗读`}
-            disabled={!streamingText}
-            onClick={() => handleSpeak(streamingText, 'zh-CN')}
-          />
-          <Button
-            size="small"
-            type="text"
-            disabled={!streamingText}
-            onClick={() => handleCopy(streamingText)}
+            data-testid="sentence-copy-btn"
+            icon={copiedTarget === 'sentence' ? <CheckOutlined /> : <CopyOutlined />}
+            disabled={!displaySentenceText}
+            onClick={() => handleCopy(displaySentenceText, 'sentence')}
           >
-            {t`复制译文`}
+            {copiedTarget === 'sentence' ? t`已复制` : t`复制译文`}
           </Button>
-        </Space>
-      </Flex>
+        </div>
+      </div>
 
-      <div className="min-h-24 max-w-prose p-3 bg-background-sunken rounded-control border border-border/50 text-sm leading-relaxed whitespace-pre-wrap select-text font-sans">
-        {streamingText}
+      {/* 流式译文正文：等宽代码保护胶囊（.code-token）+ 受控可读行宽 */}
+      <div
+        data-testid="sentence-translation-body"
+        className="min-h-24 rounded-panel border border-split bg-background-sunken/70 px-4 py-3.5 text-base leading-relaxed text-foreground whitespace-pre-wrap font-sans"
+      >
+        {sentenceSegments.map((segment, index) =>
+          segment.kind === 'code' ? (
+            <code key={`${segment.value}-${index}`} className="code-token mx-0.5 break-words">
+              {segment.value}
+            </code>
+          ) : (
+            <span key={`${index}-${segment.value.length}`}>{segment.value}</span>
+          ),
+        )}
         {isLoading && (
-          <span className="inline-block w-2 h-4 ml-0.5 bg-primary animate-pulse align-middle" />
+          <span
+            aria-hidden="true"
+            className="ml-0.5 inline-block h-4 w-1.5 rounded-chip bg-primary align-text-bottom"
+          />
         )}
       </div>
+
+      {isStopped && !isLoading && (
+        <p className="m-0 text-xs text-foreground-muted">
+          {t`已停止流式输出，保留当前已生成译文。可点击右上角「重试」重新生成。`}
+        </p>
+      )}
     </div>
   );
 };
 
 // 4. Props 类型定义
 export interface TranslationResultProps {
+  sourceText: string;
+  capturedContext: string;
+  resultSource: 'card' | 'home' | null;
+  resultPersonaName: string | null;
+  apiKeyConfigured: boolean;
   isLoading: boolean;
+  isStopped: boolean;
   streamingText: string;
   wordResult: WordTranslationResult | null;
   sentenceResult: SentenceTranslationResult | null;
-  effectiveMode: 'word' | 'sentence';
+  longTextEstimate: LongTextEstimate;
   lookupPhase?: WordLookupPhase;
   error: string | null;
+  errorCode?: string;
   isFavorite: boolean;
   onToggleFavorite: () => Promise<boolean>;
+  onRetry: () => void;
+  onOpenSettings: () => void;
 }
 
 // 5. 导出与 Memo
