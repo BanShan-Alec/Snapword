@@ -43,7 +43,7 @@ export class TrayManager implements AppModule {
         label: mainMessage(lang, 'trayCheckUpdates'),
         click: () => {
           this.logger.info('User requested update check');
-          updaterService.check().catch((err) => {
+          updaterService.check('tray').catch((err) => {
             this.logger.warn('Failed to check for updates from tray:', err);
           });
           getUpdaterWindowModule()

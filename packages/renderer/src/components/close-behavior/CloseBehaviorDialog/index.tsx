@@ -15,7 +15,7 @@ const _CloseBehaviorDialog = (_props: CloseBehaviorDialogProps) => {
       currentModal?.destroy();
       currentModal = null;
       try {
-        await callIpc('window.closeRespond', [choice]);
+        await callIpc('window.closeRespond', choice);
       } catch (error) {
         logger.warn('Failed to submit close behavior choice:', error);
         message.error(t`提交关闭选择失败`);

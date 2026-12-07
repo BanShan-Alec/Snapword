@@ -50,8 +50,10 @@ logger.error(`Renderer process gone unexpectedly: reason=${details.reason}`);
 ## 6. 跨进程排障链路（trace_id 约定）
 
 - **invoke 主干已通**：走 `callIpc` 的调用失败，渲染失败行（`logIpc`）、主进程同一调用的日志行（AsyncLocalStorage 注入）、`traces.ndjson` span 三处共用同一 trace_id，凭行内 `[trace_id:...]` 互查。
+- **trace_id 默认由 preload 现造，预生成是定向能力而非通用做法**：常规调用不传 `IpcCallOptions.traceId`。当前本仓无预生成调用点，保留为定向能力，仅在未来需要「调用发起前」就把号上屏展示与对账时启用；调用点在 `IpcCallOptions.traceId` 预生成时以传入值为准（preload 归一为小写，非法值当场抛错，不静默换成新 id），一次调用一个 id，不得复用。若主进程未沿用预生成值，`callIpc` 的断链哨兵会记一行 `trace_id broken`——看到这行说明页面上的号对不上日志，先查 traceparent 而不是查业务；该哨兵只在预生成调用点生效（未预生成时无从比对，直接跳过）。
 - **事件推送路径无 trace**：不经 invoke 的错误（如 `updater:event:state` 推送）其呈现行不带 trace_id、不产生 span，真实原因按写入点文案到 `main.log` 检索（降级查法）。
 - **主进程背景异步无 trace 属预期**：electron-updater 事件回调、定时器等不在任何 invoke 上下文内，按写入点文案检索即可。
+- **唯一的定向豁免：窗口来源检查更新的 `X-Trace-Id` 请求头**：`updaterService.check(source)` 的判据是**显式声明的来源**，不是「有没有 active context」——托盘菜单同为用户动作但不在 invoke 链内，从上下文反推必然误判。`window-auto` / `window-manual` 两条来源把当前 trace_id 存一手（`pendingTraceId`），`update-available` 事件来时取走并带到 `CHANGELOG.md` 抓取的 `net.fetch` 请求头——上游看不到本机日志，这条头是把「用户点过的那次检查」与上游抓取关联起来的唯一线索。边界：只覆盖窗口来源那一次；`tray` 与静默检查（`checkSilently()`）恒不带该头，且静默检查会清掉上一次可能悬着的残留；electron-updater 自己发的元数据请求加不了头（不受本仓控制）。
 - **启动静默降级必须有行**：UI 静默回落默认值（如 `config.get` 失败不弹窗）时，落盘日志是唯一痕迹，不得空吞——这是「UI 有错必有行」铁律在无提示侧的对偶。
 
 ## 7. 渲染层 IPC 调用合规基线（2026-10-24 全量审计）

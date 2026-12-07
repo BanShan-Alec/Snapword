@@ -55,6 +55,7 @@ Playwright（E2E，真实 Electron 窗口）· pnpm 12 monorepo · Node >= 24
 | 取词 / 翻译 / 提示词                           | [docs/specs/PRD.md](docs/specs/PRD.md) · [docs/contracts/prompt-contract.md](docs/contracts/prompt-contract.md) · [docs/specs/interaction-spec-v2.md](docs/specs/interaction-spec-v2.md) |
 | 数据模型 / 迁移 / 同步                         | [docs/contracts/data-model.md](docs/contracts/data-model.md) · [docs/adr/](docs/adr/)                                                                                                    |
 | 日志输出 / 异常处理 / 链路追踪规范             | [.agents/rules/logging-specification.md](.agents/rules/logging-specification.md)                                                                                                         |
+| 本地调试路由 / MCP 与 E2E 选型                 | [.agents/rules/electron-debugging-routing.md](.agents/rules/electron-debugging-routing.md)                                                                                               |
 | PR 审查 / OpenCodeReview 工作流                | [.agents/skills/pr-review/SKILL.md](.agents/skills/pr-review/SKILL.md)                                                                                                                   |
 | 工程规范 / Commit 纪律 / 路径推导              | [CONTRIBUTING.md](CONTRIBUTING.md)                                                                                                                                                       |
 

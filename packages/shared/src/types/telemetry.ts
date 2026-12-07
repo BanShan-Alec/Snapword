@@ -35,6 +35,14 @@ export interface TraceCarrier {
 
 export interface IpcCallOptions {
   recordSuccess?: boolean;
+  /**
+   * 调用方预生成的 W3C trace_id（32 位 hex、非全 0）：preload 复用而不另造。
+   *
+   * 存在的理由：调用点需要在**发起前**就把 traceId 拿到（先上屏、失败时对照日志），
+   * 而 `Result.traceId` 要等调用返回。一次调用一个 id，不得复用。
+   * 非法值由 preload 直接抛错，不静默换成新 id（否则手上那个号永远对不上日志）。
+   */
+  traceId?: string;
 }
 
 export interface TracedIpcPayload<T = unknown> {

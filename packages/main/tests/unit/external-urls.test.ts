@@ -37,9 +37,17 @@ describe('external-urls security policy', () => {
   it('rejects non-http(s) protocols with INVALID_PROTOCOL before calling opener', async () => {
     const opener = vi.fn(async () => undefined);
 
-    await expect(openExternalUrl('file:///etc/passwd', { openExternal: opener })).rejects.toSatisfy(
-      (err: unknown) => err instanceof AppError && err.code === ErrorCode.INVALID_PROTOCOL,
-    );
+    await expect(
+      openExternalUrl('file:///secret?token=abc', { openExternal: opener }),
+    ).rejects.toSatisfy((err: unknown) => {
+      if (!(err instanceof AppError) || err.code !== ErrorCode.INVALID_PROTOCOL) {
+        return false;
+      }
+      expect(err.message).toContain('file:');
+      expect(err.message).not.toContain('token=abc');
+      expect(err.message).not.toContain('/secret');
+      return true;
+    });
 
     await expect(
       openExternalUrl('javascript:alert(1)', { openExternal: opener }),
@@ -50,17 +58,27 @@ describe('external-urls security policy', () => {
     expect(opener).not.toHaveBeenCalled();
   });
 
-  it('rejects disallowed origins and malformed URLs with INVALID_ARGUMENT', async () => {
+  it('rejects disallowed origins and malformed URLs with INVALID_ARGUMENT without leaking full URLs', async () => {
     const opener = vi.fn(async () => undefined);
 
     await expect(
-      openExternalUrl('https://malicious-site.org/hack', { openExternal: opener }),
+      openExternalUrl('https://malicious-site.org/hack?secret=token123', {
+        openExternal: opener,
+      }),
     ).rejects.toSatisfy(
-      (err: unknown) => err instanceof AppError && err.code === ErrorCode.INVALID_ARGUMENT,
+      (err: unknown) =>
+        err instanceof AppError &&
+        err.code === ErrorCode.INVALID_ARGUMENT &&
+        err.message === 'Disallowed external URL origin (https://malicious-site.org)',
     );
 
-    await expect(openExternalUrl('not-a-valid-url', { openExternal: opener })).rejects.toSatisfy(
-      (err: unknown) => err instanceof AppError && err.code === ErrorCode.INVALID_ARGUMENT,
+    await expect(
+      openExternalUrl('not-a-valid-url?secret=leaked', { openExternal: opener }),
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof AppError &&
+        err.code === ErrorCode.INVALID_ARGUMENT &&
+        err.message === 'Malformed external URL',
     );
 
     expect(opener).not.toHaveBeenCalled();

@@ -16,6 +16,7 @@ import type {
 } from '@app/shared/schemas/personas';
 import type { OpenExternalInput, ShowItemInFolderInput } from '@app/shared/schemas/shell';
 import type { AbortTranslationInput, TranslationInput } from '@app/shared/schemas/translate';
+import type { UpdaterCheckInput } from '@app/shared/schemas/updater';
 import type {
   DeleteWordInput,
   ListWordsInput,
@@ -111,7 +112,8 @@ export const apiBridge: ElectronApi = {
   updater: {
     getState: (_payload, options) =>
       invokeTraced(IPC_CHANNELS.UPDATER_GET_STATE, undefined, options),
-    check: (_payload, options) => invokeTraced(IPC_CHANNELS.UPDATER_CHECK, undefined, options),
+    check: (input: UpdaterCheckInput, options) =>
+      invokeTraced(IPC_CHANNELS.UPDATER_CHECK, input, options),
     download: (_payload, options) =>
       invokeTraced(IPC_CHANNELS.UPDATER_DOWNLOAD, undefined, options),
     cancel: (_payload, options) => invokeTraced(IPC_CHANNELS.UPDATER_CANCEL, undefined, options),

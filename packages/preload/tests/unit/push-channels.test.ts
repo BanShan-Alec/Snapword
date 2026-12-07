@@ -163,17 +163,18 @@ describe('createEventChannel (Preload 普通事件通道)', () => {
     expect(listenersMap.get('test:progress')?.size ?? 0).toBe(0);
   });
 
-  it('支持无载荷事件通知（void），零参回调不收到占位参数', async () => {
+  it('无载荷事件通知（void）：undefined 原样透传，不掩盖主进程漏传 payload', async () => {
     const { createEventChannel } = await import('../../src/push-channels');
     const subscribe = createEventChannel('test:close-requested');
 
     const onClose = vi.fn();
     const unsubscribe = subscribe(onClose);
 
-    // 主进程 send(channel) 不传 payload，监听器以零参调用回调
+    // 主进程 send(channel) 不传 payload：监听器如实把 undefined 传给回调。
+    // void 通道消费方无感；非 void 通道若主进程漏传 payload，消费方能拿到 undefined 尽早暴露
     emitIpc('test:close-requested', undefined);
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onClose).toHaveBeenCalledWith();
+    expect(onClose).toHaveBeenCalledWith(undefined);
 
     unsubscribe();
     emitIpc('test:close-requested', undefined);

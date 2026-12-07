@@ -23,6 +23,7 @@ import type {
 } from '../schemas/personas';
 import type { OpenExternalInput, ShowItemInFolderInput } from '../schemas/shell';
 import type { AbortTranslationInput, TranslationInput } from '../schemas/translate';
+import type { UpdaterCheckInput } from '../schemas/updater';
 import type {
   DeleteWordInput,
   ListWordsInput,
@@ -60,7 +61,7 @@ export type StickyEventSubscriber<T> = ((cb: (data: T) => void) => Unsubscribe) 
 
 /**
  * 普通事件推送通道：标准发布订阅，错过即错过，订阅必须成对释放（须由 preload createEventChannel 创建）。
- * T 为 void 时表示无载荷通知（主进程 send 不传 payload），回调零参。
+ * T 为 void 时表示无载荷通知（主进程 send 不传 payload，preload 透传 `undefined` 给回调）。
  */
 export type EventChannelSubscriber<T = void> = ([T] extends [void]
   ? (cb: () => void) => Unsubscribe
@@ -152,7 +153,7 @@ export interface ElectronApi {
   };
   updater: {
     getState: (_payload?: void, options?: IpcCallOptions) => Promise<Result<UpdaterSnapshot>>;
-    check: (_payload?: void, options?: IpcCallOptions) => Promise<Result<UpdaterSnapshot>>;
+    check: (input: UpdaterCheckInput, options?: IpcCallOptions) => Promise<Result<UpdaterSnapshot>>;
     download: (_payload?: void, options?: IpcCallOptions) => Promise<Result<UpdaterSnapshot>>;
     cancel: (_payload?: void, options?: IpcCallOptions) => Promise<Result<UpdaterSnapshot>>;
     install: (_payload?: void, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;

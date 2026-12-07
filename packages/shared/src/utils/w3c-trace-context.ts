@@ -2,6 +2,7 @@ import type { SpanContext } from '../types/telemetry';
 
 const ALL_ZEROS_TRACE_ID = '00000000000000000000000000000000';
 const ALL_ZEROS_SPAN_ID = '0000000000000000';
+const TRACE_ID_REGEX = /^[0-9a-fA-F]{32}$/;
 const TRACE_PARENT_REGEX =
   /^([0-9a-fA-F]{2})-([0-9a-fA-F]{32})-([0-9a-fA-F]{16})-([0-9a-fA-F]{2})$/;
 
@@ -52,6 +53,26 @@ export function generateSpanId(): string {
 export function serializeTraceParent(ctx: SpanContext, version = '00'): string {
   const flags = ctx.traceFlags || '01';
   return `${version}-${ctx.traceId.toLowerCase()}-${ctx.spanId.toLowerCase()}-${flags.toLowerCase()}`;
+}
+
+/**
+ * 校验外部（渲染端）给定的 trace_id 是否可进 W3C traceparent：32 位 hex 且非全 0。
+ * 调用方预生成 trace_id 是诊断锚点，非法值必须在入口处拒掉——静默换一个新 id 会让
+ * 「用页面上的号去主进程日志里对账」这件事无声失败。
+ */
+export function isValidTraceId(value: unknown): value is string {
+  if (typeof value !== 'string' || !TRACE_ID_REGEX.test(value)) {
+    return false;
+  }
+  return value.toLowerCase() !== ALL_ZEROS_TRACE_ID;
+}
+
+/**
+ * 归一为 W3C 要求的形态：traceparent 只允许小写 hex，比对两端也必须同一口径，
+ * 否则大写输入会被读成「另一个 id」而误报断链。
+ */
+export function normalizeTraceId(value: string): string {
+  return value.toLowerCase();
 }
 
 /**

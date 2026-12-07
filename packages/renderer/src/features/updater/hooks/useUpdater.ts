@@ -19,33 +19,28 @@ export function useUpdater() {
   const requestIdRef = useRef(0);
   const latestEventRef = useRef<UpdaterSnapshot | null>(null);
 
-  const applyEvent = (newSnapshot: UpdaterSnapshot) => {
+  const commitSnapshot = (next: UpdaterSnapshot) => {
     revisionRef.current += 1;
-    latestEventRef.current = newSnapshot;
-    setSnapshot(newSnapshot);
+    latestEventRef.current = next;
+    setSnapshot(next);
   };
 
-  // ⑤ 逻辑处理函数：失败行已由 callIpc 落盘；错误快照经 updater:event:state 推送展示
-  const runSnapshotAction = async (
-    channel: 'updater.check' | 'updater.download' | 'updater.cancel',
-  ) => {
+  // 动作成功即回写快照：主进程动作内置去重时可能不再推送事件，此时 bootstrap 的迟到应答
+  // 不得覆盖用户刚拿到的较新快照；失败的行已由 callIpc 落盘，错误快照经 updater:event:state 推送
+  const runAction = async (pending: Promise<UpdaterSnapshot>) => {
     try {
-      const data = await callIpc(channel);
-      // 手动动作也纳入 revision 防护：主进程动作内置去重时可能不再推送事件，
-      // 此时 bootstrap 的迟到应答不得覆盖用户刚拿到的较新快照
-      revisionRef.current += 1;
-      latestEventRef.current = data;
-      setSnapshot(data);
+      commitSnapshot(await pending);
     } catch {
-      // 同上
+      // 失败不在此处提示，见上
     }
   };
 
-  const handleCheck = () => runSnapshotAction('updater.check');
+  // 窗口内点击 = 用户的显式动作，与开窗即查区分开；来源随调用一起声明
+  const handleCheck = () => runAction(callIpc('updater.check', { source: 'window-manual' }));
 
-  const handleDownload = () => runSnapshotAction('updater.download');
+  const handleDownload = () => runAction(callIpc('updater.download'));
 
-  const handleCancel = () => runSnapshotAction('updater.cancel');
+  const handleCancel = () => runAction(callIpc('updater.cancel'));
 
   const handleInstall = async () => {
     try {
@@ -63,6 +58,7 @@ export function useUpdater() {
     }
   };
 
+  // 错误态重试：有版本号说明坏在下载/安装环节，重试走重新下载；否则才是重新检查（window-manual）
   const handleRetry = async () => {
     if (snapshot.version) {
       await handleDownload();
@@ -94,7 +90,8 @@ export function useUpdater() {
       if (shouldAutoCheckOnOpen(effective.state)) {
         try {
           const seqBeforeCheck = revisionRef.current;
-          const data = await callIpc('updater.check');
+          // 开窗即查属于背景动作（用户没点），与窗口内的手动检查区分开
+          const data = await callIpc('updater.check', { source: 'window-auto' });
           // check 在主进程内先 emit 后返回：事件落地时 revision 已前迸，跳过重复回写
           if (requestId === requestIdRef.current && revisionRef.current === seqBeforeCheck) {
             setSnapshot(data);
@@ -107,7 +104,7 @@ export function useUpdater() {
     void bootstrap();
 
     // 状态流转订阅
-    const unsubState = subscribeIpc('updater.onStateChanged', applyEvent);
+    const unsubState = subscribeIpc('updater.onStateChanged', commitSnapshot);
 
     // 下载进度流式订阅：进度不是完整快照，仅前迸 revision 并叠加在前一状态上
     const unsubProgress = subscribeIpc('updater.onProgressChanged', (progress) => {

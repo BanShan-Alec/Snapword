@@ -1,5 +1,5 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import { updaterMockActionSchema } from '@app/shared/schemas/updater';
+import { updaterCheckInputSchema, updaterMockActionSchema } from '@app/shared/schemas/updater';
 import { isTest } from '../env';
 import { getUpdaterWindowModule } from '../modules/window/updater-window.module';
 import { updaterService } from '../services/updater.service';
@@ -8,7 +8,9 @@ import { handleTraced } from '../telemetry/ipc-tracer';
 export function registerUpdaterControllers(): void {
   handleTraced(IPC_CHANNELS.UPDATER_GET_STATE, () => updaterService.getSnapshot());
 
-  handleTraced(IPC_CHANNELS.UPDATER_CHECK, () => updaterService.check());
+  handleTraced(IPC_CHANNELS.UPDATER_CHECK, { schema: updaterCheckInputSchema }, ({ source }) =>
+    updaterService.check(source),
+  );
 
   handleTraced(IPC_CHANNELS.UPDATER_DOWNLOAD, () => updaterService.download());
 
