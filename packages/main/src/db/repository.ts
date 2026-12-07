@@ -467,6 +467,26 @@ export class VocabularyRepository {
     };
   }
 
+  updateWordTags(id: number, tags: string[], deviceId = 'local-device'): VocabularyRecord | null {
+    const cleanTags = Array.from(
+      new Set(tags.map((t) => t.trim()).filter((t) => t.length > 0 && t.length <= 32)),
+    ).slice(0, 5);
+    const now = new Date().toISOString();
+    const rows = this.database
+      .update(vocabulary)
+      .set({
+        tagsJson: cleanTags,
+        updatedAt: now,
+        rev: sql`${vocabulary.rev} + 1`,
+        originDevice: deviceId,
+      })
+      .where(and(eq(vocabulary.id, id), isNull(vocabulary.deletedAt)))
+      .returning()
+      .all();
+
+    return rows.length > 0 ? mapVocabularyRow(rows[0]) : null;
+  }
+
   purgeOldTombstones(options?: { fiveSecondsAgoCutoff?: string; hardDeleteCutoff?: string }): {
     cleanedCount: number;
     hardDeletedCount: number;
@@ -585,6 +605,134 @@ export class TermRepository {
       .all();
 
     return rows.map(mapTermRow);
+  }
+
+  listAllTerms(): TermRecord[] {
+    const rows = this.database
+      .select()
+      .from(term)
+      .where(isNull(term.deletedAt))
+      .orderBy(desc(term.updatedAt), desc(term.id))
+      .all();
+
+    return rows.map(mapTermRow);
+  }
+
+  getTermById(id: number, includeDeleted = false): TermRecord | null {
+    const conditions = [eq(term.id, id)];
+    if (!includeDeleted) {
+      conditions.push(isNull(term.deletedAt));
+    }
+    const rows = this.database
+      .select()
+      .from(term)
+      .where(and(...conditions))
+      .limit(1)
+      .all();
+    return rows.length > 0 ? mapTermRow(rows[0]) : null;
+  }
+
+  getTermByNormAndMatch(
+    termNorm: string,
+    matchType: 'exact' | 'contains' | 'regex',
+    includeDeleted = false,
+  ): TermRecord | null {
+    const conditions = [eq(term.termNorm, termNorm), eq(term.matchType, matchType)];
+    if (!includeDeleted) {
+      conditions.push(isNull(term.deletedAt));
+    }
+    const rows = this.database
+      .select()
+      .from(term)
+      .where(and(...conditions))
+      .limit(1)
+      .all();
+    return rows.length > 0 ? mapTermRow(rows[0]) : null;
+  }
+
+  saveTerm(params: UpsertTermInput & { id?: number }): TermRecord {
+    const trimmed = params.term.trim();
+    if (trimmed.length < 1 || trimmed.length > 200) {
+      throw new Error('Term length must be between 1 and 200 characters');
+    }
+
+    if (params.matchType === 'regex') {
+      try {
+        new RegExp(trimmed);
+      } catch (e) {
+        throw new Error(`Invalid regular expression: ${(e as Error).message}`);
+      }
+    }
+
+    const translation = params.action === 'translate' ? (params.translation?.trim() ?? '') : null;
+    if (params.action === 'translate' && (!translation || translation.length === 0)) {
+      throw new Error('Translation must be provided when action is "translate"');
+    }
+
+    const termNorm = normalizeTerm(trimmed);
+    const originDevice = params.originDevice ?? 'local-device';
+
+    if (params.id === undefined) {
+      const existingLive = this.getTermByNormAndMatch(termNorm, params.matchType, false);
+      if (existingLive) {
+        throw new Error('Term rule already exists');
+      }
+      return this.upsertTerm({
+        ...params,
+        term: trimmed,
+        translation,
+        originDevice,
+      });
+    }
+
+    const current = this.getTermById(params.id, false);
+    if (!current) {
+      throw new Error('Term rule not found');
+    }
+
+    const conflict = this.getTermByNormAndMatch(termNorm, params.matchType, true);
+    if (conflict && conflict.id !== current.id) {
+      if (conflict.deletedAt === null) {
+        throw new Error('Term rule already exists');
+      }
+      this.database.delete(term).where(eq(term.id, conflict.id)).run();
+    }
+
+    const now = new Date().toISOString();
+    const rows = this.database
+      .update(term)
+      .set({
+        term: trimmed,
+        termNorm,
+        matchType: params.matchType,
+        action: params.action,
+        translation,
+        enabled: params.enabled ?? current.enabled,
+        updatedAt: now,
+        rev: sql`${term.rev} + 1`,
+        originDevice,
+      })
+      .where(and(eq(term.id, current.id), isNull(term.deletedAt)))
+      .returning()
+      .all();
+
+    return mapTermRow(rows[0]);
+  }
+
+  setTermEnabled(id: number, enabled: boolean, deviceId = 'local-device'): TermRecord | null {
+    const now = new Date().toISOString();
+    const rows = this.database
+      .update(term)
+      .set({
+        enabled,
+        updatedAt: now,
+        rev: sql`${term.rev} + 1`,
+        originDevice: deviceId,
+      })
+      .where(and(eq(term.id, id), isNull(term.deletedAt)))
+      .returning()
+      .all();
+    return rows.length > 0 ? mapTermRow(rows[0]) : null;
   }
 
   getAllTermsForBackup(): TermRecord[] {

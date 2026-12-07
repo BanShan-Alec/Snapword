@@ -6,6 +6,7 @@ import { registerHistoryControllers } from './history.controller';
 import { registerPersonasControllers } from './personas.controller';
 import { registerShellControllers } from './shell.controller';
 import { registerSystemControllers } from './system.controller';
+import { registerTermControllers } from './term.controller';
 import { registerTranslationControllers } from './translation.controller';
 import { registerUpdaterControllers } from './updater.controller';
 import { registerVocabularyControllers } from './vocabulary.controller';
@@ -28,4 +29,5 @@ export function registerAllControllers(): void {
   registerCardControllers();
   registerVocabularyControllers();
   registerHistoryControllers();
+  registerTermControllers();
 }

@@ -1,43 +1,82 @@
 import { UndoOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Badge, Button } from 'antd';
 import { memo } from 'react';
-import type { UndoDeleteState } from '../../hooks/useVocabulary';
+import type { UndoDeleteState } from '../../hooks/useUndoBar';
 
 // 1. 私有常量
 
 // 2. 可抽离的纯逻辑/子渲染函数
+function formatUndoDescription(undoState: UndoDeleteState): string {
+  const { domain, affectedCount, subjectLabel } = undoState;
+  if (domain === 'glossary') {
+    if (affectedCount === 1 && subjectLabel) {
+      return t`已移除术语「${subjectLabel}」`;
+    }
+    return t`已移除 ${affectedCount} 条术语规则`;
+  }
+  if (affectedCount === 1 && subjectLabel) {
+    return t`已移除生词「${subjectLabel}」`;
+  }
+  return affectedCount > 1 ? t`已移除 ${affectedCount} 个生词` : t`已移除该生词`;
+}
 
 // 3. 组件本体
 const _VocabularyUndoBar = (props: VocabularyUndoBarProps) => {
   useLingui();
+
   // ① 变量声明、解构
   const { undoState, onUndo } = props;
+
+  // ② 组件状态
+
+  // ③ 网络IO
+
+  // ④ 数据转换 / 派生
+
+  // ⑤ 逻辑处理函数
+
+  // ⑥ 组件 Effect
 
   // ⑦ 组件渲染
   if (!undoState) return null;
 
-  const count = undoState.affectedCount;
-  const seconds = undoState.remainingSeconds;
+  const description = formatUndoDescription(undoState);
 
   return (
     <div
-      role="alert"
-      className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2 rounded-panel bg-background-elevated text-foreground shadow-overlay border border-border transition-opacity duration-150 select-none"
+      role="status"
+      aria-live="polite"
+      data-testid="vocabulary-undo-bar"
+      style={{
+        backgroundColor: 'var(--color-undo-bg)',
+        color: 'var(--color-undo-text)',
+        boxShadow: 'var(--shadow-popover)',
+      }}
+      className="no-drag fixed bottom-10 left-1/2 -translate-x-1/2 z-[40] flex items-center gap-3 rounded-card px-3.5 py-2 text-13 select-none transition-opacity duration-150 ease-out"
     >
-      <div className="flex items-center gap-2 text-xs text-foreground-secondary">
-        <Badge status="warning" color="var(--color-warning)" />
-        <span>
-          {count > 1 ? t`已删除 ${count} 个单词` : t`已删除该生词`} ·{' '}
-          <strong className="text-foreground font-semibold tabular-nums">{seconds}s</strong>{' '}
-          {t`内可撤销`}
-        </span>
-      </div>
-
-      <Button type="primary" size="small" icon={<UndoOutlined />} onClick={onUndo}>
-        {t`撤销`}
-      </Button>
+      <span>{description}</span>
+      <span
+        data-testid="vocabulary-undo-countdown"
+        style={{ color: 'var(--color-undo-countdown)' }}
+        className="font-mono text-xs tabular-nums"
+      >
+        {undoState.remainingSeconds}s
+      </span>
+      <button
+        type="button"
+        data-testid="vocabulary-undo-btn"
+        onClick={onUndo}
+        style={{
+          backgroundColor: 'var(--color-undo-btn-bg)',
+          color: 'var(--color-undo-text)',
+          borderColor: 'var(--color-undo-countdown)',
+        }}
+        className="inline-flex items-center gap-1.5 rounded-control border px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors duration-150 hover:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      >
+        <UndoOutlined className="text-xs" />
+        <span>{t`撤销恢复`}</span>
+      </button>
     </div>
   );
 };
