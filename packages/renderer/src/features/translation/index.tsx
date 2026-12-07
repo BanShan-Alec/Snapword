@@ -1,39 +1,71 @@
-import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { useEffect } from 'react';
+import { useLocation } from 'wouter';
+import { SidebarSlot } from '@/components/layout/Sidebar/SidebarSlotContext';
 import { AppCard } from '@/components/ui/AppCard';
 import { useAppStore } from '@/stores/useAppStore';
 import { RecentTranslations } from './components/RecentTranslations';
 import { TranslationInput } from './components/TranslationInput';
 import { TranslationResult } from './components/TranslationResult';
+import { useRecentTranslations } from './hooks/useRecentTranslations';
 import { useTranslation } from './hooks/useTranslation';
 
-// 私有常量
+// 1. 私有常量
 
-// 可抽离的逻辑处理函数/组件
+// 2. 可抽离的纯逻辑/子渲染函数
+function triggerCommandPaletteShortcut(): void {
+  window.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: 'p',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+}
 
+// 3. 组件本体
 /**
- * 翻译功能域入口（feature 唯一公开面）。
- * 方案 C：非对称 40% / 60% 工作区 —— 左栏源文本输入 + 最近五条，右栏全高结果舞台。
+ * 翻译工作台功能域入口（feature 唯一公开面）：
+ * - 右侧内浮纸面画布承载输入卡 + 单词/句子结果舞台
+ * - 通过 <SidebarSlot> 向主窗口左侧语境侧栏注入精简「最近翻译」速览（6–8 条）
  */
 function TranslationFeature() {
   useLingui();
 
-  // 变量声明、解构
+  // ① 变量声明、解构
+  const [, navigate] = useLocation();
+  const pendingReplay = useAppStore((s) => s.pendingReplay);
+  const setPendingReplay = useAppStore((s) => s.setPendingReplay);
+
+  // ② 组件状态
+
+  // ③ 网络IO / 领域 hook
+  const recentItems = useRecentTranslations();
   const {
     text,
-    setText,
-    context,
-    setContext,
+    handleTextChange,
+    capturedContext,
+    resultSource,
     mode,
     setMode,
     effectiveMode,
+    longTextEstimate,
+    personas,
+    activePersona,
+    isLocalPersonaOverride,
+    handleSelectLocalPersona,
+    resultPersonaName,
+    activeHistoryId,
+    apiKeyConfigured,
     lookupPhase,
     isLoading,
+    isStopped,
     streamingText,
     wordResult,
     sentenceResult,
     error,
+    errorCode,
     resultFavorite,
     toggleResultFavorite,
     handleTranslate,
@@ -42,9 +74,24 @@ function TranslationFeature() {
     handleReplay,
   } = useTranslation();
 
-  // 「从历史带回翻译页编辑」：消费一次性交接载荷
-  const pendingReplay = useAppStore((s) => s.pendingReplay);
-  const setPendingReplay = useAppStore((s) => s.setPendingReplay);
+  // ④ 数据转换 / 派生
+  const hasResultOrError = Boolean(error || streamingText || wordResult || sentenceResult);
+
+  // ⑤ 逻辑处理函数
+  const handleOpenSettings = () => {
+    try {
+      sessionStorage.setItem('snapword:settings-section', 'models');
+    } catch {
+      // 忽略沙盒存储写入失败
+    }
+    window.dispatchEvent(
+      new CustomEvent('snapword:navigate-settings-section', { detail: 'models' }),
+    );
+    navigate('/settings');
+  };
+
+  // ⑥ 组件 Effect
+  // 消费「从历史 / 命令面板带回翻译页」的一次性交接载荷
   useEffect(() => {
     if (pendingReplay) {
       handleReplay(pendingReplay);
@@ -53,57 +100,71 @@ function TranslationFeature() {
     }
   }, [pendingReplay, handleReplay, setPendingReplay]);
 
-  // 组件渲染
+  // ⑦ 组件渲染
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[2fr_3fr] gap-4 items-start">
-      {/* 左栏：源文本输入（模式/语境/翻译）+ 最近五条速览 */}
-      <div className="flex min-w-0 flex-col gap-4">
-        <AppCard
-          title={<span className="text-sm font-semibold">{t`输入`}</span>}
-          extra={
-            <span className="text-xs text-foreground-secondary">{t`日日新 SenseNova LLM 驱动`}</span>
-          }
-        >
+    <>
+      <SidebarSlot>
+        <RecentTranslations
+          items={recentItems}
+          activeId={activeHistoryId}
+          onSelect={handleReplay}
+          onOpenHistoryPalette={triggerCommandPaletteShortcut}
+        />
+      </SidebarSlot>
+
+      <div
+        data-testid="translation-workbench"
+        className="mx-auto flex w-full max-w-3xl flex-col gap-5"
+      >
+        <AppCard>
           <TranslationInput
             text={text}
-            onTextChange={setText}
-            context={context}
-            onContextChange={setContext}
+            onTextChange={handleTextChange}
             mode={mode}
             onModeChange={setMode}
             effectiveMode={effectiveMode}
+            longTextEstimate={longTextEstimate}
+            personas={personas}
+            activePersona={activePersona}
+            isLocalPersonaOverride={isLocalPersonaOverride}
+            onSelectPersona={handleSelectLocalPersona}
             isLoading={isLoading}
+            hasResultOrError={hasResultOrError}
             onTranslate={handleTranslate}
             onAbort={handleAbort}
             onClear={handleClear}
           />
         </AppCard>
 
-        <RecentTranslations onSelect={handleReplay} />
-      </div>
-
-      {/* 右栏：全高结果舞台 */}
-      <div className="min-w-0">
-        <AppCard
-          title={<span className="text-sm font-semibold">{t`翻译结果`}</span>}
-          className="h-full"
-        >
+        <AppCard>
           <TranslationResult
+            sourceText={text}
+            capturedContext={capturedContext}
+            resultSource={resultSource}
+            resultPersonaName={resultPersonaName}
+            apiKeyConfigured={apiKeyConfigured}
             isLoading={isLoading}
+            isStopped={isStopped}
             streamingText={streamingText}
             wordResult={wordResult}
             sentenceResult={sentenceResult}
-            effectiveMode={effectiveMode}
+            longTextEstimate={longTextEstimate}
             lookupPhase={lookupPhase}
             error={error}
+            errorCode={errorCode}
             isFavorite={resultFavorite}
             onToggleFavorite={toggleResultFavorite}
+            onRetry={handleTranslate}
+            onOpenSettings={handleOpenSettings}
           />
         </AppCard>
       </div>
-    </div>
+    </>
   );
 }
 
+// 4. Props 类型定义
+export type TranslationFeatureProps = Record<string, never>;
+
+// 5. 导出
 export { TranslationFeature };
-export default TranslationFeature;

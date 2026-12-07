@@ -13,6 +13,21 @@ msgstr " and {0} words total"
 msgid " 等 {0} 条规则"
 msgstr " and {0} rules total"
 
+#. placeholder {0}: age.count
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "{0} 分钟前"
+msgstr "{0}m ago"
+
+#. placeholder {0}: age.count
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "{0} 天前"
+msgstr "{0}d ago"
+
+#. placeholder {0}: age.count
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "{0} 小时前"
+msgstr "{0}h ago"
+
 #. placeholder {0}: APP_INFO.license
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "{0} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装"
@@ -73,6 +88,14 @@ msgstr "v{version} is ready to install."
 msgid "v1.0 通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同源页面优先验收），自动跳过密码框与全屏独占应用，全程不读写剪贴板。"
 msgstr "v1.0 reads foreground selections non-intrusively via Windows UIA (verified on Chrome / Edge 138+ same-origin pages), skipping password fields and exclusive fullscreen apps without touching the clipboard."
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "上游模型接口返回服务端异常或暂不可用状态。"
+msgstr "The upstream model endpoint returned a server error or is temporarily unavailable."
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "上游模型正常结束响应但未输出译文文本。"
+msgstr "The upstream model completed the response without returning any translated text."
+
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "下载不会被取消，重新打开本窗口即可查看进度。"
 msgstr "The download is not cancelled. Reopen this window to see progress."
@@ -129,6 +152,14 @@ msgstr "Primary navigation and contextual sidebar"
 msgid "主翻译模型（OpenAI 兼容）"
 msgstr "Primary Translation Model (OpenAI-Compatible)"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "也可在浏览器中划词后点击圆点或按 Alt+W，或从左侧最近翻译点击回看"
+msgstr "You can also select English text in your browser and click the dot or press Alt+W, or pick a recent item on the left."
+
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "仅作用于下一次翻译，不改动全局默认"
+msgstr "Applies only to the next translation; global default stays unchanged"
+
 #: src/features/history/index.tsx
 msgid "仅保留本次运行（上限 20 条），退出后清空"
 msgstr "Memory only this session (max 20), cleared on exit"
@@ -168,10 +199,6 @@ msgstr "You can close this window. The download will continue in the background.
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "使用暖炭黑圆底与高对比浅色描边，增强在纯白或暖米色网页中的辨识度"
 msgstr "Uses a warm charcoal circle with high-contrast light border for bright or warm web pages"
-
-#: src/features/translation/components/TranslationResult/index.tsx
-msgid "例句暂缺"
-msgstr "Example missing"
 
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "例如：前端工程师 / 金融量化 / 生物医学"
@@ -227,10 +254,6 @@ msgstr "Preferences"
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "停止"
 msgstr "Stop"
-
-#: src/features/translation/components/TranslationResult/index.tsx
-msgid "停止朗读"
-msgstr "Stop speaking"
 
 #: src/features/updater/components/DistributionBoundaryBar/index.tsx
 msgid "免安装 / 便携版"
@@ -320,12 +343,9 @@ msgid "再次确认迁移口令"
 msgstr "Confirm migration passphrase"
 
 #: src/components/layout/Sidebar/index.tsx
+#: src/features/translation/components/RecentTranslations/index.tsx
 msgid "最近翻译"
 msgstr "Recent"
-
-#: src/features/translation/components/RecentTranslations/index.tsx
-msgid "最近翻译（点击恢复展示）"
-msgstr "Recent translations (click to restore)"
 
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "最近错误日志（已脱敏，最多 50 条）"
@@ -351,13 +371,26 @@ msgstr "Start the download again when you are ready."
 msgid "切换主窗口与翻译卡片的界面语言，保存后即时生效"
 msgstr "Switch the UI language for the main window and floating card; takes effect immediately"
 
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "切换工作台翻译角色"
+msgstr "Switch workbench persona"
+
 #: src/features/vocabulary/hooks/useGlossary.ts
 msgid "切换术语状态失败: {detail}"
 msgstr "Failed to toggle term status: {detail}"
 
 #: src/features/history/index.tsx
+#: src/features/translation/components/RecentTranslations/index.tsx
 msgid "划词"
 msgstr "Selection"
+
+#: src/features/translation/hooks/useTranslation.ts
+msgid "划词卡片中的翻译请求已中止"
+msgstr "The translation request from the floating card was aborted"
+
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "刚刚"
+msgstr "Just now"
 
 #: src/features/settings/components/PersonasCard/index.tsx
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
@@ -399,13 +432,24 @@ msgstr "Failed to delete persona: {detail}"
 msgid "刷新重试"
 msgstr "Reload and retry"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "前往「设置 → 模型与接口」填写 OpenAI 兼容接口与密钥，或先查常用英文单词使用离线本地词典。"
+msgstr "Open Settings → Models & API to configure an OpenAI-compatible API key, or look up single English words offline using the built-in dictionary."
+
 #: src/features/settings/components/GlossaryEntryCard/index.tsx
 msgid "前往术语表管理"
 msgstr "Open Glossary"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "前往设置"
+msgstr "Open Settings"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "前往设置配置"
+msgstr "Configure in Settings"
+
 #: src/features/card/components/CardBottomBar/index.tsx
 #: src/features/history/index.tsx
-#: src/features/translation/components/TranslationResult/index.tsx
 msgid "加入生词本"
 msgstr "Add to vocabulary"
 
@@ -446,10 +490,6 @@ msgid "单词查词链路"
 msgstr "Word Lookup Pipeline"
 
 #: src/features/translation/components/TranslationInput/index.tsx
-msgid "单词自动走词典模式，长句走翻译管线"
-msgstr "Words use dictionary mode; sentences use translation pipeline"
-
-#: src/features/translation/components/TranslationInput/index.tsx
 msgid "单词词典"
 msgstr "Dictionary"
 
@@ -478,6 +518,10 @@ msgstr "Context: "
 #: src/features/history/index.tsx
 msgid "原文"
 msgstr "Source"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "原文包含保留分隔标记"
+msgstr "Source text contains reserved delimiters"
 
 #: src/features/history/index.tsx
 msgid "去翻译"
@@ -546,13 +590,13 @@ msgstr "Show {hiddenCount} more docs and refactor changes"
 msgid "只防止点击外部关闭；切换应用仍会关闭，新划词会替换内容"
 msgstr "Keeps card open on outside click; switching apps still closes it"
 
-#: src/features/translation/components/TranslationInput/index.tsx
-msgid "可选上下文语境 (Context)"
-msgstr "Optional Context"
-
 #: src/features/vocabulary/components/ClearVocabularyModal/index.tsx
 msgid "后确认："
 msgstr "to confirm:"
+
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "含代码片段将自动占位保护"
+msgstr "Code tokens will be preserved automatically"
 
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "启动时自动检查更新"
@@ -601,6 +645,10 @@ msgstr "View full changelog on GitHub"
 msgid "在上方添加词条，即可让模型保持专有名词原文或采用固定中文译法"
 msgstr "Add terms above to keep proper nouns untranslated or enforce fixed Chinese translations."
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "在上方输入英文单词或长句，按 Ctrl+Enter 开始翻译"
+msgstr "Enter an English word or passage above and press Ctrl+Enter to translate"
+
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "在两阶段单词查词中结合当前原句与翻译角色挑选最贴切的词典义项"
 msgstr "Selects the best dictionary sense using the surrounding sentence and active persona in two-phase lookup"
@@ -644,16 +692,17 @@ msgstr "Copy"
 
 #: src/features/card/components/CardNotice/index.tsx
 #: src/features/card/components/CardSourceText/index.tsx
+#: src/features/translation/components/TranslationResult/index.tsx
 msgid "复制原文"
 msgstr "Copy source"
-
-#: src/features/translation/components/TranslationResult/index.tsx
-msgid "复制失败"
-msgstr "Failed to copy"
 
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "复制失败，请检查剪贴板权限"
 msgstr "Copy failed. Please check clipboard permissions."
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "复制失败，请重试"
+msgstr "Copy failed. Please try again."
 
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "复制诊断信息"
@@ -710,6 +759,10 @@ msgstr "Exact"
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "完成"
 msgstr "Done"
+
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "完成翻译或划词后将在此展示"
+msgstr "Translations and captures will appear here"
 
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "完整覆盖：清空本机现有生词本、术语表与自定义角色并替换为备份包内容"
@@ -770,6 +823,10 @@ msgstr "Resets general preferences, dot appearance, hotkey, and model endpoints 
 msgid "尚未运行本次自检。点击右上角「运行诊断」即可一次性检测以下 8 项："
 msgstr "Self-check has not been run yet. Click \"Run Diagnostics\" to inspect all 8 items:"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "尚未配置翻译接口"
+msgstr "Translation API not configured"
+
 #: src/components/layout/HintBar/index.tsx
 msgid "就绪"
 msgstr "Ready"
@@ -786,13 +843,29 @@ msgstr "Show {remainingCount} more senses"
 msgid "展开原文"
 msgstr "Show more"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "已保护 {protectedCodeCount} 处代码"
+msgstr "{protectedCodeCount} code tokens preserved"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "已停止"
+msgstr "Stopped"
+
 #: src/features/card/components/CardBottomBar/index.tsx
 msgid "已停止 · 重试"
 msgstr "Stopped · Retry"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "已停止流式输出，保留当前已生成译文。可点击右上角「重试」重新生成。"
+msgstr "Streaming stopped. Partial output is kept; click Retry above to translate again."
+
 #: src/features/card/components/CardSentenceResult/index.tsx
 msgid "已停止流式输出（保留当前已输出译文）"
 msgstr "Streaming stopped (partial result kept)"
+
+#: src/features/translation/hooks/useTranslation.ts
+msgid "已停止翻译"
+msgstr "Translation stopped"
 
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "已停用"
@@ -824,6 +897,7 @@ msgstr "In vocabulary; click to update context"
 #: src/features/card/components/CardSourceText/index.tsx
 #: src/features/history/index.tsx
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/translation/components/TranslationResult/index.tsx
 msgid "已复制"
 msgstr "Copied"
 
@@ -838,6 +912,7 @@ msgstr "Copied to clipboard"
 
 #: src/features/card/components/CardNotice/index.tsx
 #: src/features/card/components/CardSourceText/index.tsx
+#: src/features/translation/components/TranslationResult/index.tsx
 msgid "已复制原文"
 msgstr "Source copied"
 
@@ -862,6 +937,7 @@ msgid "已拖离原位 · 自动开启防误关"
 msgstr "Moved · Auto keep-open enabled"
 
 #: src/features/card/components/CardBottomBar/index.tsx
+#: src/features/translation/components/TranslationResult/index.tsx
 msgid "已收藏"
 msgstr "Saved"
 
@@ -903,6 +979,27 @@ msgstr "Removed word"
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "已脱敏保护（{0}）；留空保持不变"
 msgstr "Protected ({0}); leave blank to keep current key"
+
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "已识别为单词"
+msgstr "Detected: Word"
+
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "已识别为句段"
+msgstr "Detected: Passage"
+
+#. placeholder {0}: formatCount(trimmedLength)
+#. placeholder {1}: longTextEstimate.chunkCount
+#. placeholder {2}: formatCount(longTextEstimate.estimatedTokens)
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "已输入 {0} 字 · 预计分 {1} 段处理，预估消耗约 {2} tokens（估算）"
+msgstr "{0} chars · ~{1} segments, est. ~{2} tokens"
+
+#. placeholder {0}: formatCount(trimmedLength)
+#. placeholder {1}: formatCount(MAX_TRANSLATION_LENGTH)
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "已输入 {0} 字，超过 {1} 字上限。请精简内容或分段粘贴后再翻译。"
+msgstr "{0} chars exceeds the {1}-char limit. Shorten or split the text before translating."
 
 #. placeholder {0}: judgeTestResult.latencyMs
 #. placeholder {0}: primaryTestResult.latencyMs
@@ -962,6 +1059,10 @@ msgstr "Running as portable copy: startup launch and in-app updates are disabled
 msgid "当前安装的应用已包含全部最新功能。"
 msgstr "The installed app already includes all the latest features."
 
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "当前已输入字符数 / 单次上限"
+msgstr "Current character count / per-request limit"
+
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "当前平台不支持开机自启"
 msgstr "Auto launch is not supported on this platform"
@@ -970,6 +1071,10 @@ msgstr "Auto launch is not supported on this platform"
 msgid "当前平台不支持自启；Windows 安装版支持开机自启与应用内更新，便携版需手动更新。"
 msgstr "Startup launch unsupported here; Windows Installer supports startup & in-app updates, Portable updates manually."
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "当前接口返回频率限制或账户配额耗尽（HTTP 429）。"
+msgstr "The endpoint returned a rate limit or exhausted quota error (HTTP 429)."
+
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "当前搜索词或标签筛选条件下暂无结果"
 msgstr "No words match the current search or tag filter."
@@ -977,6 +1082,10 @@ msgstr "No words match the current search or tag filter."
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "当前日志文件中未记录错误行。"
 msgstr "No error entries recorded in current log files."
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "当前未命中特定语境义，请结合下方常用词典义项参考。"
+msgstr "No specific contextual sense matched. See the common dictionary definitions below."
 
 #: src/features/card/components/CardHeader/index.tsx
 msgid "当前翻译角色：{personaName}"
@@ -989,6 +1098,10 @@ msgstr "Current persona (click Retranslate below to switch)"
 #: src/features/card/components/CardWordResult/index.tsx
 msgid "当前语境未匹配预设义项，请结合下方词典释义参考"
 msgstr "No preset sense matched this context; see dictionary definitions below"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "当前配置的 API Key 无效、已过期，或无权访问所选模型。"
+msgstr "The configured API key is invalid, expired, or lacks permission for the selected model."
 
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "当前默认"
@@ -1010,6 +1123,10 @@ msgstr "Couldn't restore defaults: {detail}"
 msgid "手动"
 msgstr "Manual"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "打开「设置 → 模型与接口」核对 API Key 与模型名，执行测试连接后再重试。"
+msgstr "Open Settings → Models & API to verify your API key and model name, run Test Connection, then retry."
+
 #: src/features/settings/hooks/useDiagnostics.ts
 msgid "打开反馈页面失败：{detail}"
 msgstr "Failed to open feedback page: {detail}"
@@ -1025,6 +1142,10 @@ msgstr "Failed to open log folder: {detail}"
 #: src/features/settings/hooks/useDiagnostics.ts
 msgid "打开更新窗口失败，请稍后重试"
 msgstr "Failed to open updater window; please try again later"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "执行翻译请求时遇到未预期的异常。"
+msgstr "An unexpected error occurred while running the translation request."
 
 #: src/features/settings/hooks/useDiagnostics.ts
 msgid "执行自检诊断失败：{detail}。请稍后重试或打开日志目录查看详情"
@@ -1055,6 +1176,10 @@ msgstr "Filter by action"
 msgid "按标签筛选"
 msgstr "Filter by tag"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "捕获原句"
+msgstr "Captured sentence"
+
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "排序方式"
 msgstr "Sort by"
@@ -1062,6 +1187,18 @@ msgstr "Sort by"
 #: src/features/card/components/CardSkeleton/index.tsx
 msgid "接口响应较慢，仍在请求中…"
 msgstr "Slow response, still loading…"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "接口在设定的超时时间内未返回完整响应。"
+msgstr "The endpoint did not complete a response within the configured timeout."
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "接口返回了空内容"
+msgstr "Endpoint returned empty content"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "接口额度不足或触发限流"
+msgstr "API quota exceeded or rate limited"
 
 #: src/components/close-behavior/CloseBehaviorDialog/index.tsx
 msgid "提交关闭选择失败"
@@ -1104,12 +1241,17 @@ msgid "支持完全匹配、包含匹配或正则表达式，按规则保留英�
 msgstr "Match by exact word, substring, or regex to keep English terms intact or enforce fixed translations."
 
 #: src/features/card/components/CardBottomBar/index.tsx
+#: src/features/translation/components/TranslationResult/index.tsx
 msgid "收藏"
 msgstr "Save"
 
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "收藏于 {createdDate}"
 msgstr "Saved {createdDate}"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "收藏到生词本"
+msgstr "Save to vocabulary"
 
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "收藏时的语境释义"
@@ -1161,9 +1303,9 @@ msgstr "Couldn't save this setting"
 msgid "无法更新"
 msgstr "Could not update"
 
-#: src/features/translation/index.tsx
-msgid "日日新 SenseNova LLM 驱动"
-msgstr "Powered by SenseNova LLM"
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "无法连接翻译接口"
+msgstr "Unable to reach translation endpoint"
 
 #: src/features/card/components/CardBottomBar/index.tsx
 msgid "是否使用当前语境更新该词条？"
@@ -1178,9 +1320,9 @@ msgstr "{0} words"
 msgid "智能合并（推荐）：按时间戳与版本保留最新记录，不误删本机独有数据"
 msgstr "Smart Merge (Recommended): keeps newer records by timestamp & revision without removing local-only data"
 
-#: src/features/translation/components/TranslationResult/index.tsx
-msgid "暂无翻译结果，请在左侧输入后点击翻译"
-msgstr "No result yet. Enter text on the left and translate."
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "暂无最近翻译"
+msgstr "No recent translations"
 
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "暂无翻译角色"
@@ -1239,21 +1381,17 @@ msgstr "Something went wrong during the update. Try again."
 msgid "有新版本时，这里会显示更新内容。"
 msgstr "New releases show up here, ready to download."
 
-#: src/features/translation/components/TranslationResult/index.tsx
-msgid "朗读"
-msgstr "Speak"
-
 #: src/features/history/index.tsx
 msgid "朗读原文"
 msgstr "Pronounce source"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "未检测到可用的主翻译模型 API Key，AI 语境分析与句子翻译暂不可用。"
+msgstr "No primary model API key was detected, so AI contextual analysis and sentence translation are unavailable."
+
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "未知"
 msgstr "Unknown"
-
-#: src/features/translation/components/TranslationResult/index.tsx
-msgid "未结合语境"
-msgstr "Context unapplied"
 
 #: src/features/card/components/CardWordResult/index.tsx
 msgid "未结合语境（未能获取上下文原句）"
@@ -1273,6 +1411,7 @@ msgid "未配置"
 msgstr "Not configured"
 
 #: src/features/card/components/CardWordResult/index.tsx
+#: src/features/translation/components/TranslationResult/index.tsx
 msgid "本句含义"
 msgstr "In this sentence"
 
@@ -1281,7 +1420,6 @@ msgid "本句含义："
 msgstr "In this sentence: "
 
 #: src/features/card/components/CardWordResult/index.tsx
-#: src/features/translation/components/TranslationResult/index.tsx
 msgid "本地词典"
 msgstr "Local Dict"
 
@@ -1290,9 +1428,21 @@ msgstr "Local Dict"
 msgid "本地词典 · AI 语境"
 msgstr "Local Dict · AI Context"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "本地词典 · 正在结合语境分析…"
+msgstr "Local Dict · Analyzing context…"
+
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "本地词典与数据存储"
 msgstr "Local Dictionary & Storage"
+
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "本次"
+msgstr "Once"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "本次请求在完成前被手动停止或由划词卡片切回中断。"
+msgstr "This request was stopped manually or interrupted when handing off from the floating card."
 
 #: src/features/settings/components/BackupCard/index.tsx
 #: src/features/settings/components/GlossaryEntryCard/index.tsx
@@ -1314,6 +1464,10 @@ msgstr "Term rule updated"
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "来源页面：{0}"
 msgstr "Source: {0}"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "查看下方错误详情后重试，或前往设置页核对接口配置。"
+msgstr "Review the error details below and retry, or check your API configuration in Settings."
 
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "查看应用版本、唤起更新窗口，并执行 8 项环境与接口自检"
@@ -1352,6 +1506,14 @@ msgstr "Check for updates"
 msgid "检查版本、UIA 取词、白名单保护、热键注册、模型连通、系统代理、本地词典与脱敏错误日志（绝不显示明文 Key 或原文）"
 msgstr "Inspects version, UIA capture, privacy guard, hotkey registration, model connectivity, system proxy, local dictionary, and sanitized error logs (never exposes keys or source text)"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "检查网络与代理设置，并在「设置 → 模型与接口」核对 Base URL 后执行测试连接。"
+msgstr "Check your network/proxy settings, verify the Base URL in Settings → Models & API, and run Test Connection."
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "检查网络连接、缩短长文分段后重试，或在设置中适当调大超时时间。"
+msgstr "Check your network, split long text into shorter segments, or increase the timeout in Settings."
+
 #: src/components/layout/Header/index.tsx
 #: src/components/layout/HintBar/index.tsx
 #: src/components/layout/Sidebar/index.tsx
@@ -1359,6 +1521,7 @@ msgid "检索历史与命令"
 msgstr "History & commands"
 
 #: src/components/layout/Sidebar/index.tsx
+#: src/features/translation/components/RecentTranslations/index.tsx
 msgid "检索翻译历史"
 msgstr "Search history"
 
@@ -1379,9 +1542,9 @@ msgstr "Model Name"
 msgid "模型接口连通性"
 msgstr "Model API Connectivity"
 
-#: src/features/translation/components/TranslationInput/index.tsx
-msgid "模式"
-msgstr "Mode"
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "模型未按词典结构化 JSON 契约返回完整字段。"
+msgstr "The model did not return a complete structured dictionary JSON payload."
 
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "正则表达式"
@@ -1451,6 +1614,10 @@ msgstr "No matching glossary rules"
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "没有匹配的生词"
 msgstr "No matching words"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "流式生成中…"
+msgstr "Streaming…"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "浅色文档背景"
@@ -1530,9 +1697,25 @@ msgstr "Minimize to the system tray icon when closing; click the tray icon to re
 msgid "点击后按下组合键"
 msgstr "Click and press a key combo"
 
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "点击回看详情"
+msgstr "Click to view"
+
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "点击输入框后按下新的组合键（需含 Ctrl / Alt / Shift 之一），保存后即时生效。适用于无法弹出圆点的窗口。"
 msgstr "Click the box and press a new shortcut (must include Ctrl, Alt, or Shift); takes effect on save."
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "点击重试再次生成，或检查当前模型是否兼容结构化输出。"
+msgstr "Click Retry to try again, or verify that your selected model supports structured output."
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "点击重试立即在工作台继续翻译当前原文。"
+msgstr "Click Retry to translate the current text in the workbench."
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "点击重试重新请求，若持续出现请检查模型配置是否支持中英翻译。"
+msgstr "Click Retry to try again. If this persists, check whether the model supports English-to-Chinese translation."
 
 #: src/features/updater/components/AppInfoHeader/index.tsx
 msgid "版本 v{currentVersion}"
@@ -1562,10 +1745,6 @@ msgstr "Env Var"
 msgid "现在下载，并在准备好时自行选择重启安装。"
 msgstr "Download it now and choose when to restart and install."
 
-#: src/features/translation/components/TranslationResult/index.tsx
-msgid "生成中..."
-msgstr "Generating..."
-
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "生成单文件 JSON 快照，默认不含 API Key 与 Base URL，也不包含翻译历史"
 msgstr "Generates a single JSON snapshot; excludes API Key, Base URL, and translation history by default"
@@ -1592,6 +1771,14 @@ msgstr "Vocabulary"
 #: src/components/layout/Sidebar/index.tsx
 msgid "生词本标签筛选与排序控制位"
 msgstr "Vocabulary tag filters and sort controls"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "由 AI 结合划词上下文判断"
+msgstr "Inferred by AI from captured context"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "由 AI 结合当前翻译角色判断"
+msgstr "Inferred by AI using active persona"
 
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "界面语言"
@@ -1699,9 +1886,24 @@ msgid "离线词典"
 msgstr "Offline Dict"
 
 #: src/features/card/components/CardWordResult/index.tsx
-#: src/features/translation/components/TranslationResult/index.tsx
 msgid "离线词典 · 语境理解暂不可用"
 msgstr "Offline Dict · Context analysis unavailable"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "离线词典 · 语境理解暂不可用，请参考下方基础词典义项。"
+msgstr "Offline dictionary · Contextual analysis is unavailable; refer to the definitions below."
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "移除文本中的特殊尖括号标记（如 <<<END>>>）或分段改写后再翻译。"
+msgstr "Remove special angle-bracket markers (such as <<<END>>>) or split the text before translating."
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "稍后点击重试，或在「设置 → 模型与接口」测试连接确认接口状态。"
+msgstr "Retry in a moment, or run Test Connection in Settings → Models & API to check endpoint status."
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "稍等片刻后重试，或在「设置 → 模型与接口」切换可用模型与账户。"
+msgstr "Wait a moment and retry, or switch to another model/account in Settings → Models & API."
 
 #: src/components/layout/HintBar/index.tsx
 msgid "立即翻译"
@@ -1710,6 +1912,10 @@ msgstr "Translate now"
 #: src/components/layout/Sidebar/index.tsx
 msgid "筛选与排序"
 msgstr "Filter & sort"
+
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "粘贴或输入英文单词、技术文档片段，按 Ctrl+Enter 立即翻译…"
+msgstr "Paste or type an English word or passage, then press Ctrl+Enter to translate…"
 
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "精确控制高频专有名词的保留或固定译法，在句段翻译时自动注入约束；修改后对新的翻译生效，进行中的翻译不受影响。"
@@ -1772,36 +1978,40 @@ msgstr "Edit Persona"
 msgid "网络连接失败或超时，请检查网络后重试。"
 msgstr "Network failed or timed out. Check your connection."
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "网络连接异常、代理阻断，或接口 Base URL 无法访问。"
+msgstr "Network connection failed, a proxy blocked the request, or the Base URL is unreachable."
+
 #: src/components/layout/CommandPalette/index.tsx
 #: src/components/layout/Sidebar/index.tsx
 #: src/features/card/components/CardHeader/index.tsx
+#: src/features/translation/components/TranslationInput/index.tsx
 msgid "翻译"
 msgstr "Translate"
-
-#: src/features/translation/components/TranslationInput/index.tsx
-msgid "翻译 (Ctrl+Enter)"
-msgstr "Translate (Ctrl+Enter)"
-
-#: src/features/translation/components/TranslationResult/index.tsx
-msgid "翻译出错"
-msgstr "Translation error"
 
 #: src/features/history/index.tsx
 msgid "翻译历史"
 msgstr "History"
 
-#: src/features/translation/hooks/useTranslation.ts
-msgid "翻译已中止"
-msgstr "Translation aborted"
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "翻译接口服务返回错误"
+msgstr "Translation endpoint returned an error"
 
 #: src/features/card/hooks/useCardTranslation.ts
-#: src/features/translation/hooks/useTranslation.ts
 msgid "翻译接口未初始化"
 msgstr "Translation API not initialized"
 
-#: src/features/translation/index.tsx
-msgid "翻译结果"
-msgstr "Result"
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "翻译接口认证失败"
+msgstr "Translation API authentication failed"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "翻译未能完成"
+msgstr "Translation could not be completed"
+
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "翻译模式"
+msgstr "Translation mode"
 
 #: src/features/settings/components/BackupCard/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
@@ -1809,10 +2019,17 @@ msgstr "Result"
 msgid "翻译角色"
 msgstr "Personas"
 
-#. placeholder {0}: effectiveMode === 'word' ? '词典' : '句子'
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "翻译请求已中止"
+msgstr "Translation request aborted"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "翻译请求超时"
+msgstr "Translation request timed out"
+
 #: src/features/translation/components/TranslationInput/index.tsx
-msgid "自动识别 ({0})"
-msgstr "Auto ({0})"
+msgid "自动识别"
+msgstr "Auto"
 
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "自动采集的原句上下文（只读）"
@@ -1830,6 +2047,10 @@ msgstr "Custom Term Protection & Fixed Translations"
 msgid "若为当前默认角色，将自动回退至「通用技术」，不会删除已收藏生词。"
 msgstr "If this is the active default persona, it will fall back to \"通用技术\". Saved vocabulary is unaffected."
 
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "英文 → 简体中文"
+msgstr "English → Simplified Chinese"
+
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "英文词条"
 msgstr "English term"
@@ -1837,6 +2058,10 @@ msgstr "English term"
 #: src/features/card/components/CardEditBubble/index.tsx
 msgid "角色："
 msgstr "Persona: "
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "角色：{resultPersonaName}"
+msgstr "Persona: {resultPersonaName}"
 
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "角色名称（最多 12 字）"
@@ -1885,6 +2110,10 @@ msgstr "Failed to set default persona: {detail}"
 msgid "词典"
 msgstr "Dict"
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "词典结果格式解析异常"
+msgstr "Dictionary output format error"
+
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "词条不能为空"
 msgstr "Term cannot be empty"
@@ -1922,7 +2151,6 @@ msgstr "Contextual meaning"
 msgid "语境命中"
 msgstr "Context Match"
 
-#: src/features/translation/components/TranslationResult/index.tsx
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "语境释义"
 msgstr "Contextual Sense"
@@ -1951,10 +2179,6 @@ msgstr "Enter the migration passphrase used during export"
 msgid "请输入待翻译内容"
 msgstr "Please enter text to translate"
 
-#: src/features/translation/components/TranslationInput/index.tsx
-msgid "请输入英文单词或句子，按 Ctrl+Enter 快速翻译..."
-msgstr "Enter English words or sentences, press Ctrl+Enter to translate..."
-
 #: src/features/settings/hooks/useAppConfig.ts
 msgid "读取偏好设置失败: {detail}"
 msgstr "Couldn't read preferences: {detail}"
@@ -1975,6 +2199,10 @@ msgstr "Configure 20px selection dot appearance, two-phase lookup pipeline, and 
 msgid "负责句子翻译、纯大模型查词与本地词典未命中自动回退"
 msgstr "Handles sentence translation, legacy LLM lookup, and fallback when local dictionary misses"
 
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "超出单次 20,000 字上限，请精简或分段后翻译"
+msgstr "Exceeds the 20,000-character limit; shorten or split before translating"
+
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "跟随系统 (System)"
 msgstr "System"
@@ -1988,13 +2216,21 @@ msgstr "Skip credential decryption and import only vocabulary, personas, and set
 msgid "软件更新与自检诊断"
 msgstr "Updates & Diagnostics"
 
-#: src/features/translation/index.tsx
-msgid "输入"
-msgstr "Input"
-
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "输入 API Key（加密保存于本机）"
 msgstr "Enter API Key (encrypted locally)"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "输入内容与系统内部提示词分隔符冲突，为防指令注入已拦截本次请求。"
+msgstr "The input conflicts with internal prompt delimiters and was blocked to prevent prompt injection."
+
+#: src/features/translation/hooks/useTranslation.ts
+msgid "输入内容超过 20,000 字上限，请分段后重试"
+msgstr "Input exceeds the 20,000-character limit. Please split it and retry."
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "输入单个英文词可立即使用内置本地词典离线查词；配置 OpenAI 兼容 API Key 后，即可启用 AI 语境决策与长句流式翻译。"
+msgstr "Look up single English words offline right away with the built-in dictionary. Configure an OpenAI-compatible API key to enable AI contextual lookup and streaming sentence translation."
 
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "输入新密钥覆盖保存"
@@ -2003,10 +2239,6 @@ msgstr "Enter new key to overwrite"
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "输入标签后回车"
 msgstr "Enter tag and press Enter"
-
-#: src/features/translation/components/TranslationInput/index.tsx
-msgid "输入词句所在的上下文段落（帮助词典模式精准匹配语境义，≤2000字）"
-msgstr "Enter context paragraph (helps dictionary mode match contextual sense, ≤2000 chars)"
 
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "运行诊断"
@@ -2109,6 +2341,7 @@ msgid "重译输入框"
 msgstr "Retranslate input"
 
 #: src/features/card/components/CardNotice/index.tsx
+#: src/features/translation/components/TranslationResult/index.tsx
 #: src/features/updater/status-mapping.ts
 msgid "重试"
 msgstr "Retry"
@@ -2120,6 +2353,11 @@ msgstr "Error Logs (Latest 50)"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "长度比例异常"
 msgstr "Length anomaly"
+
+#. placeholder {0}: longTextEstimate.chunkCount
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "长文 · 预计 {0} 段"
+msgstr "Long text · ~{0} segments"
 
 #: src/features/updater/components/AppInfoHeader/index.tsx
 msgid "问题反馈"
@@ -2142,6 +2380,7 @@ msgid "页面出错啦~"
 msgstr "Something went wrong~"
 
 #: src/features/card/components/CardEditBubble/index.tsx
+#: src/features/translation/components/TranslationInput/index.tsx
 msgid "默认"
 msgstr "Default"
 
