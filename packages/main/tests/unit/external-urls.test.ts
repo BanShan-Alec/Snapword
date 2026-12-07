@@ -69,9 +69,7 @@ describe('external-urls security policy', () => {
       (err: unknown) =>
         err instanceof AppError &&
         err.code === ErrorCode.INVALID_ARGUMENT &&
-        err.message.includes('https://malicious-site.org') &&
-        !err.message.includes('secret=token123') &&
-        !err.message.includes('/hack'),
+        err.message === 'Disallowed external URL origin (https://malicious-site.org)',
     );
 
     await expect(
@@ -80,8 +78,7 @@ describe('external-urls security policy', () => {
       (err: unknown) =>
         err instanceof AppError &&
         err.code === ErrorCode.INVALID_ARGUMENT &&
-        !err.message.includes('not-a-valid-url') &&
-        !err.message.includes('secret=leaked'),
+        err.message === 'Malformed external URL',
     );
 
     expect(opener).not.toHaveBeenCalled();
