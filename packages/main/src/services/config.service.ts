@@ -16,7 +16,6 @@ import type { JsonValue } from '../db/schema';
 import { getCaptureSupervisorModule } from '../modules/capture-supervisor.module';
 import { getAppConfigStore } from '../modules/config.module';
 import { getLogManager } from '../modules/log.module';
-import { applyNativeThemeSource } from '../modules/native-theme.module';
 import { getTrayManager } from '../modules/tray.module';
 import { autoLaunchService } from './auto-launch.service';
 import { maskSecretValue, secretStorageService } from './secret-storage.service';
@@ -137,7 +136,6 @@ export class ConfigService {
 
       if (Object.keys(patch).length > 0) {
         const updated = store.set(patch);
-        applyNativeThemeSource(updated.theme);
         getTrayManager().updateLanguage(updated.language);
       }
     } catch (err) {
@@ -231,10 +229,6 @@ export class ConfigService {
       }
     }
 
-    if (plainPatch.theme !== undefined) {
-      // 主题偏好变更即时同步系统级主题（nativeTheme），无需重启即原生 UI 生效
-      applyNativeThemeSource(plainPatch.theme);
-    }
     if (plainPatch.language !== undefined) {
       // 语言偏好变更即时同步托盘菜单文案
       getTrayManager().updateLanguage(plainPatch.language);
@@ -274,7 +268,6 @@ export class ConfigService {
       }
     }
 
-    applyNativeThemeSource(reset.theme);
     getTrayManager().updateLanguage(reset.language);
     this.pushDotAppearance(reset);
     this.logger.info('App config reset to defaults');

@@ -1,5 +1,5 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import { STARTUP_THEME_QUERY_KEY, WINDOW_IDS } from '@app/shared/constants/windows';
+import { WINDOW_IDS } from '@app/shared/constants/windows';
 import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
 import { app, BrowserWindow, screen } from 'electron';
 import type { AppInitConfig } from '../../AppInitConfig';
@@ -10,7 +10,6 @@ import type { ModuleContext } from '../../ModuleContext';
 import { updaterService } from '../../services/updater.service';
 import { getAppConfigStore } from '../config.module';
 import { getLogManager } from '../log.module';
-import { applyTitleBarOverlay, resolveNativeTheme } from '../native-theme.module';
 import { getTitleBarOverlayOptions, getWindowBackgroundColor } from './titlebar-overlay';
 import {
   broadcast,
@@ -92,15 +91,10 @@ export class HomeWindowModule implements AppModule {
     // 原生标题栏定制（平台分支参照 VS Code windows.ts/windowImpl.ts）：
     // - darwin: titleBarStyle hidden 保留红绿灯；titleBarOverlay: true 仅启用
     //   WCO JS API 与 CSS env(titlebar-area-*)（color/symbolColor 在 darwin 无效）
-    // - win32: hidden + frame:false 启用 WCO，overlay 颜色随主题
-    //   （运行时更新见 native-theme.module applyTitleBarOverlay）
+    // - win32: hidden + frame:false 启用 WCO，overlay 固定对齐浅色统一外壳暖灰 #F7F7F4
     // - linux: 保持系统默认边框，不做定制
     const isMac = process.platform === 'darwin';
     const isWin = process.platform === 'win32';
-
-    // 显式主题链：读持久偏好 → 幂等同步 themeSource → 解析具体明暗。
-    // backgroundColor / WCO overlay / renderer 首帧 query 均以本次解析结果为准，不依赖模块装配顺序。
-    const resolvedTheme = resolveNativeTheme(getAppConfigStore().get('theme'));
 
     const browserWindow = new BrowserWindow({
       title: app.getName(),
@@ -110,7 +104,7 @@ export class HomeWindowModule implements AppModule {
       name: WINDOW_IDS.HOME,
       windowStatePersistence: this.keepState,
       // 首屏渐进式加载：不设 show:false 门禁，窗口创建即可见，
-      // 首个可视内容为 backgroundColor 主题底色（与 WCO overlay 同源），禁止白屏期
+      // 首个可视内容为统一外壳暖灰底色（与 WCO overlay 同源），禁止白屏期
       x: initialBounds.x,
       y: initialBounds.y,
       width: initialBounds.width,
@@ -118,7 +112,7 @@ export class HomeWindowModule implements AppModule {
       // 最小尺寸下限，防止窗口缩到布局不可用（updater 窗口为 700×460 并按工作区收缩，不可缩放）
       minWidth: MIN_WINDOW_WIDTH,
       minHeight: MIN_WINDOW_HEIGHT,
-      backgroundColor: getWindowBackgroundColor(),
+      backgroundColor: getWindowBackgroundColor(WINDOW_IDS.HOME),
       ...(isMac ? { titleBarStyle: 'hidden', titleBarOverlay: true } : {}),
       ...(isWin
         ? {
@@ -143,9 +137,6 @@ export class HomeWindowModule implements AppModule {
 
     // 注册到 window-registry 唯一事实源
     registerWindow(WINDOW_IDS.HOME, browserWindow);
-
-    // WCO overlay 初刷：与 backgroundColor 同源同时点（本模块只负责运行时 updated 重刷）
-    applyTitleBarOverlay();
 
     browserWindow.on('closed', () => {
       this.closeRequestPending = false;
@@ -218,13 +209,9 @@ export class HomeWindowModule implements AppModule {
     attachWindowsWindowRepaint(browserWindow);
 
     if (this.renderer instanceof URL) {
-      const url = new URL(this.renderer.href);
-      url.searchParams.set(STARTUP_THEME_QUERY_KEY, resolvedTheme);
-      await browserWindow.loadURL(url.href);
+      await browserWindow.loadURL(this.renderer.href);
     } else {
-      await browserWindow.loadFile(this.renderer.path, {
-        query: { [STARTUP_THEME_QUERY_KEY]: resolvedTheme },
-      });
+      await browserWindow.loadFile(this.renderer.path);
     }
 
     return browserWindow;

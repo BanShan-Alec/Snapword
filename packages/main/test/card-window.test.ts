@@ -187,7 +187,6 @@ vi.mock('../src/env', async (importOriginal) => {
 });
 
 import { registerCardControllers } from '../src/controllers/card.controller';
-import { applyNativeThemeSource } from '../src/modules/native-theme.module';
 import { calculateCardBounds, type RectangleLike } from '../src/modules/window/card-geometry';
 import { isEnglishText, resolveSelectionDispatch } from '../src/modules/window/card-shortcut';
 import { CardWindowModule } from '../src/modules/window/card-window.module';
@@ -235,7 +234,7 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
       expect(instance.options.height).toBe(CARD_WINDOW_HEIGHT);
       expect(instance.options.width).toBe(400);
       expect(instance.options.height).toBe(280);
-      expect(instance.options.backgroundColor).toBe('#F0EDE2');
+      expect(instance.options.backgroundColor).toBe('#FCFCFA');
     });
 
     it('moved 事件仅 1:1 记录用户拖拽坐标，不触发任何 setBounds 回弹修正', async () => {
@@ -329,7 +328,7 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
       );
     });
 
-    it('切换主题时同步更新已注册卡片窗口的原生 backgroundColor', async () => {
+    it('浅色单主题下卡片窗口首帧底色固定对齐内浮纸面 #FCFCFA 且不注入 theme query', async () => {
       const module = new CardWindowModule({
         initConfig: {
           preload: { path: '/fake/preload.cjs' },
@@ -344,11 +343,9 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
       await module.createWindow();
       const instance = electronMocks.browserWindowInstances[0];
 
-      applyNativeThemeSource('dark');
-      expect(instance.setBackgroundColor).toHaveBeenCalledWith('#181B1A');
-
-      applyNativeThemeSource('light');
-      expect(instance.setBackgroundColor).toHaveBeenCalledWith('#F0EDE2');
+      expect(instance.options.backgroundColor).toBe('#FCFCFA');
+      expect(instance.loadURL).toHaveBeenCalledWith('http://localhost:3000/card');
+      expect(instance.setBackgroundColor).not.toHaveBeenCalled();
     });
   });
 

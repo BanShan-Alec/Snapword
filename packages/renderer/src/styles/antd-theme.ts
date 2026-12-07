@@ -1,26 +1,145 @@
 import type { ThemeConfig } from 'antd';
-import { claudeLightTheme, paseoDarkTheme } from 'paseo-antd-themes';
-import { CSS_VAR_KEY, type ResolvedTheme } from './design-tokens';
+import { CSS_VAR_KEY, FONT_FAMILY_MONO, FONT_FAMILY_SANS, PALETTE } from './design-tokens';
 
 /**
- * antd 主题配置（C-05）：浅色槽 = Claude Light，深色槽 = Paseo Dark。
+ * antd v6 浅色单主题配置（燕子编辑部 · 纸感版 v3，DESIGN.md §3.5）。
  *
- * paseo 只做两件事：token 注入（ThemeConfig 的 algorithm 钉死调色板与形态 token）
- * 与 behavior 注入（PaseoThemeProvider 的组件级行为）；CSS 变量管线仍走 temp5 机制。
- * paseo 内置 ThemeConfig 不含 cssVar，故在槽位上补 cssVar.key——index.css 的
- * --ant-* → --color-* 语义别名依赖它（类由 applyColorScheme 挂到 <html>）。
- *
- * 不要在槽位上再叠 token：包的 algorithm 会剥掉 seed 覆盖层，改色走包的 extendTheme。
+ * 所有色值唯一源自 design-tokens.ts 的 PALETTE，不引入任何第三方主题包；
+ * 经 ConfigProvider 在 `.css-var-app` 作用域输出 --ant-* 变量，再由 index.css 映射为 --color-*。
  */
-function withCssVar(config: ThemeConfig): ThemeConfig {
-  return { ...config, cssVar: { key: CSS_VAR_KEY } };
-}
-
-const THEME_SLOTS: Record<ResolvedTheme, ThemeConfig> = {
-  light: withCssVar(claudeLightTheme),
-  dark: withCssVar(paseoDarkTheme),
+export const lightAntdTheme: ThemeConfig = {
+  cssVar: { key: CSS_VAR_KEY },
+  token: {
+    colorPrimary: PALETTE.primary,
+    colorPrimaryHover: PALETTE.primaryHover,
+    colorPrimaryActive: PALETTE.primaryActive,
+    colorPrimaryBg: PALETTE.primaryBg,
+    colorPrimaryBgHover: PALETTE.bgHover,
+    colorPrimaryBorder: PALETTE.primaryBorder,
+    colorPrimaryBorderHover: PALETTE.border,
+    colorPrimaryText: PALETTE.primaryHover,
+    colorPrimaryTextHover: PALETTE.primaryActive,
+    colorPrimaryTextActive: PALETTE.primaryActive,
+    colorLink: PALETTE.primaryHover,
+    colorLinkHover: PALETTE.primaryActive,
+    colorLinkActive: PALETTE.primaryActive,
+    colorInfo: PALETTE.info,
+    colorInfoBg: PALETTE.infoBg,
+    colorInfoBorder: PALETTE.infoBorder,
+    colorInfoText: PALETTE.infoText,
+    colorSuccess: PALETTE.successText,
+    colorSuccessBg: PALETTE.successBg,
+    colorSuccessBorder: PALETTE.successBorder,
+    colorWarning: PALETTE.warningText,
+    colorWarningBg: PALETTE.warningBg,
+    colorWarningBorder: PALETTE.warningBorder,
+    colorError: PALETTE.danger,
+    colorErrorHover: PALETTE.dangerHover,
+    colorErrorBg: PALETTE.dangerBg,
+    colorErrorBorder: PALETTE.dangerBorder,
+    colorBgBase: PALETTE.bgCanvas,
+    colorBgLayout: PALETTE.bgShell,
+    colorBgContainer: PALETTE.bgCanvas,
+    colorBgElevated: PALETTE.bgCanvas,
+    colorBgMask: PALETTE.mask,
+    colorFillAlter: PALETTE.bgSunken,
+    colorFillSecondary: PALETTE.bgSunken,
+    colorFillTertiary: PALETTE.bgHover,
+    colorTextBase: PALETTE.textPrimary,
+    colorText: PALETTE.textPrimary,
+    colorTextSecondary: PALETTE.textSecondary,
+    colorTextTertiary: PALETTE.textMuted,
+    colorTextQuaternary: PALETTE.textMuted,
+    colorTextLightSolid: PALETTE.textOnPrimary,
+    colorBorder: PALETTE.border,
+    colorBorderSecondary: PALETTE.borderAccent,
+    colorSplit: PALETTE.split,
+    controlOutline: 'transparent',
+    borderRadius: 6,
+    borderRadiusSM: 4,
+    borderRadiusLG: 12,
+    borderRadiusXS: 4,
+    fontFamily: FONT_FAMILY_SANS,
+    fontFamilyCode: FONT_FAMILY_MONO,
+    fontSize: 14,
+    boxShadow: PALETTE.shadowCanvas,
+    boxShadowSecondary: PALETTE.shadowPopover,
+    boxShadowTertiary: PALETTE.shadowCanvas,
+    motionDurationFast: '0.1s',
+    motionDurationMid: '0.15s',
+    motionDurationSlow: '0.22s',
+  },
+  components: {
+    Button: {
+      primaryShadow: 'none',
+      defaultShadow: 'none',
+      dangerShadow: 'none',
+      borderRadius: 6,
+      borderRadiusSM: 6,
+      controlHeight: 36,
+      controlHeightSM: 32,
+    },
+    Card: {
+      borderRadiusLG: 10,
+      colorBorderSecondary: PALETTE.split,
+    },
+    Modal: {
+      borderRadiusLG: 14,
+      contentBg: PALETTE.bgCanvas,
+      headerBg: PALETTE.bgCanvas,
+    },
+    Popover: {
+      borderRadiusLG: 12,
+      colorBgElevated: PALETTE.bgCanvas,
+    },
+    Tooltip: {
+      colorBgSpotlight: PALETTE.textPrimary,
+      colorTextLightSolid: PALETTE.textOnPrimary,
+      borderRadius: 6,
+    },
+    Switch: {
+      colorTextQuaternary: PALETTE.controlTrack,
+      colorTextTertiary: PALETTE.controlTrack,
+      colorPrimary: PALETTE.primary,
+      colorPrimaryHover: PALETTE.primaryHover,
+    },
+    Input: {
+      borderRadius: 6,
+      borderRadiusSM: 6,
+      activeShadow: 'none',
+      hoverBorderColor: PALETTE.border,
+      activeBorderColor: PALETTE.textPrimary,
+    },
+    Select: {
+      borderRadius: 6,
+      borderRadiusSM: 6,
+      optionSelectedBg: PALETTE.bgSunken,
+      optionSelectedColor: PALETTE.primaryHover,
+      optionActiveBg: PALETTE.bgHover,
+    },
+    Segmented: {
+      trackBg: PALETTE.bgSunken,
+      itemSelectedBg: PALETTE.bgCanvas,
+      itemSelectedColor: PALETTE.primaryHover,
+      itemColor: PALETTE.textSecondary,
+      itemHoverColor: PALETTE.textPrimary,
+      itemHoverBg: PALETTE.bgHover,
+    },
+    Progress: {
+      defaultColor: PALETTE.primary,
+      remainingColor: PALETTE.bgHover,
+    },
+    Tag: {
+      borderRadiusSM: 6,
+      defaultBg: PALETTE.bgSunken,
+      defaultColor: PALETTE.textSecondary,
+    },
+    Radio: {
+      colorPrimary: PALETTE.primary,
+    },
+  },
 };
 
-export function getAntdThemeConfig(mode: ResolvedTheme): ThemeConfig {
-  return THEME_SLOTS[mode];
+export function getAntdThemeConfig(): ThemeConfig {
+  return lightAntdTheme;
 }
