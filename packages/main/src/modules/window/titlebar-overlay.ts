@@ -1,3 +1,4 @@
+import { HOME_HEADER_HEIGHT } from '@app/shared/constants/window-geometry';
 import { WINDOW_IDS, type WindowId } from '@app/shared/constants/windows';
 
 /**
@@ -33,11 +34,16 @@ export function getWindowBackgroundColor(windowId: WindowId = WINDOW_IDS.HOME): 
 }
 
 /**
- * Windows 原生标题栏覆盖区配色：与主窗口 `#F7F7F4` 统一外壳顶栏及 `#141413` 一级主墨同值。
+ * Windows 原生标题栏覆盖区配色与高度：与主窗口 `46px` 统一外壳顶栏（`#F7F7F4`）及 `#141413` 一级主墨同值对齐。
  */
-export function getTitleBarOverlayOptions(): { color: string; symbolColor: string } {
+export function getTitleBarOverlayOptions(): {
+  color: string;
+  symbolColor: string;
+  height: number;
+} {
   return {
     color: HOME_SHELL_BG,
     symbolColor: TITLEBAR_SYMBOL_COLOR,
+    height: HOME_HEADER_HEIGHT,
   };
 }

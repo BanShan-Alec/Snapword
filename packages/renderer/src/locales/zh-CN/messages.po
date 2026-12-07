@@ -72,6 +72,14 @@ msgstr "中文译文"
 msgid "义项"
 msgstr "义项"
 
+#: src/components/layout/Sidebar/index.tsx
+msgid "主导航"
+msgstr "主导航"
+
+#: src/components/layout/Sidebar/index.tsx
+msgid "主导航与语境侧栏"
+msgstr "主导航与语境侧栏"
+
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "主翻译模型（OpenAI 兼容）"
 msgstr "主翻译模型（OpenAI 兼容）"
@@ -223,6 +231,10 @@ msgstr "内可撤销"
 msgid "再次确认迁移口令"
 msgstr "再次确认迁移口令"
 
+#: src/components/layout/Sidebar/index.tsx
+msgid "最近翻译"
+msgstr "最近翻译"
+
 #: src/features/translation/components/RecentTranslations/index.tsx
 msgid "最近翻译（点击恢复展示）"
 msgstr "最近翻译（点击恢复展示）"
@@ -302,11 +314,6 @@ msgstr "单词自动走词典模式，长句走翻译管线"
 msgid "单词词典"
 msgstr "单词词典"
 
-#: src/components/layout/CommandPalette/index.tsx
-#: src/components/layout/Header/index.tsx
-msgid "历史"
-msgstr "历史"
-
 #: src/features/card/components/CardWordResult/index.tsx
 msgid "原句："
 msgstr "原句："
@@ -382,7 +389,6 @@ msgid "启动时自动检查更新"
 msgstr "启动时自动检查更新"
 
 #: src/components/layout/CommandPalette/index.tsx
-#: src/components/layout/HintBar/index.tsx
 msgid "命令面板"
 msgstr "命令面板"
 
@@ -511,6 +517,14 @@ msgstr "导出迁移备份包"
 #: src/features/history/index.tsx
 msgid "将清空本次运行的全部记录，不会影响生词本。"
 msgstr "将清空本次运行的全部记录，不会影响生词本。"
+
+#: src/components/layout/HintBar/index.tsx
+msgid "就绪"
+msgstr "就绪"
+
+#: src/components/layout/Header/index.tsx
+msgid "展开侧栏"
+msgstr "展开侧栏"
 
 #: src/features/card/components/CardWordResult/index.tsx
 msgid "展开剩余 {remainingCount} 条义项"
@@ -652,10 +666,6 @@ msgstr "恢复默认配置失败: {detail}"
 msgid "手动"
 msgstr "手动"
 
-#: src/components/layout/Header/index.tsx
-msgid "打开命令面板"
-msgstr "打开命令面板"
-
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "打开更新窗口失败"
 msgstr "打开更新窗口失败"
@@ -664,9 +674,18 @@ msgstr "打开更新窗口失败"
 msgid "托盘与窗口"
 msgstr "托盘与窗口"
 
+#: src/components/layout/Header/index.tsx
+#: src/components/layout/HintBar/index.tsx
+msgid "折叠侧栏"
+msgstr "折叠侧栏"
+
 #: src/features/card/components/CardSourceText/index.tsx
 msgid "折叠内容"
 msgstr "折叠内容"
+
+#: src/components/layout/Sidebar/index.tsx
+msgid "按 Ctrl+P 检索历史与快捷命令"
+msgstr "按 Ctrl+P 检索历史与快捷命令"
 
 #: src/features/card/components/CardSkeleton/index.tsx
 msgid "接口响应较慢，仍在请求中…"
@@ -683,10 +702,6 @@ msgstr "搜索单词或释义..."
 #: src/features/history/index.tsx
 msgid "搜索原文或译文..."
 msgstr "搜索原文或译文..."
-
-#: src/components/layout/Header/index.tsx
-msgid "搜索或跳转"
-msgstr "搜索或跳转"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "搜索页面或生词…"
@@ -728,6 +743,11 @@ msgstr "新增翻译角色"
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "新增角色"
 msgstr "新增角色"
+
+#: src/components/layout/Header/index.tsx
+#: src/components/layout/HintBar/index.tsx
+msgid "新建翻译"
+msgstr "新建翻译"
 
 #: src/features/updater/status-mapping.ts
 msgid "新版本已准备好安装，重启后完成升级。"
@@ -868,6 +888,20 @@ msgstr "检查最新版本与下载安装"
 msgid "检查更新"
 msgstr "检查更新"
 
+#: src/components/layout/Header/index.tsx
+#: src/components/layout/HintBar/index.tsx
+#: src/components/layout/Sidebar/index.tsx
+msgid "检索历史与命令"
+msgstr "检索历史与命令"
+
+#: src/components/layout/Sidebar/index.tsx
+msgid "检索翻译历史"
+msgstr "检索翻译历史"
+
+#: src/components/layout/Header/index.tsx
+msgid "检索翻译历史、生词或命令…"
+msgstr "检索翻译历史、生词或命令…"
+
 #: src/features/settings/components/ModelConfigCard/index.tsx
 msgid "模型与接口配置"
 msgstr "模型与接口配置"
@@ -1004,11 +1038,15 @@ msgid "生词"
 msgstr "生词"
 
 #: src/components/layout/CommandPalette/index.tsx
-#: src/components/layout/Header/index.tsx
+#: src/components/layout/Sidebar/index.tsx
 #: src/features/settings/components/BackupCard/index.tsx
 #: src/features/vocabulary/index.tsx
 msgid "生词本"
 msgstr "生词本"
+
+#: src/components/layout/Sidebar/index.tsx
+msgid "生词本标签筛选与排序控制位"
+msgstr "生词本标签筛选与排序控制位"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "界面语言 (Language)"
@@ -1064,6 +1102,10 @@ msgstr "离线词典 · 语境理解暂不可用"
 msgid "立即翻译"
 msgstr "立即翻译"
 
+#: src/components/layout/Sidebar/index.tsx
+msgid "筛选与排序"
+msgstr "筛选与排序"
+
 #: src/features/vocabulary/components/VocabularyToolbar/index.tsx
 msgid "筛选标签"
 msgstr "筛选标签"
@@ -1109,7 +1151,7 @@ msgid "美式发音"
 msgstr "美式发音"
 
 #: src/components/layout/CommandPalette/index.tsx
-#: src/components/layout/Header/index.tsx
+#: src/components/layout/Sidebar/index.tsx
 #: src/features/card/components/CardHeader/index.tsx
 msgid "翻译"
 msgstr "翻译"
@@ -1185,9 +1227,13 @@ msgid "解析备份文件失败: {detail}"
 msgstr "解析备份文件失败: {detail}"
 
 #: src/components/layout/CommandPalette/index.tsx
-#: src/components/layout/Header/index.tsx
+#: src/components/layout/Sidebar/index.tsx
 msgid "设置"
 msgstr "设置"
+
+#: src/components/layout/Sidebar/index.tsx
+msgid "设置分组"
+msgstr "设置分组"
 
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "设置迁移口令（换机导入时需输入）"
@@ -1332,6 +1378,10 @@ msgstr "选择性包含 API Key 与 Base URL（使用迁移口令 AES-256-GCM �
 #: src/features/updater/components/StatusSection/index.tsx
 msgid "通常几秒内完成"
 msgstr "通常几秒内完成"
+
+#: src/components/layout/Sidebar/index.tsx
+msgid "通用、取词圆点、模型接口与角色目录位"
+msgstr "通用、取词圆点、模型接口与角色目录位"
 
 #: src/features/settings/components/SettingsCard/index.tsx
 msgid "通用与语言"

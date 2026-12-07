@@ -1,7 +1,6 @@
 import {
   ArrowRightOutlined,
   FileTextOutlined,
-  HistoryOutlined,
   SettingOutlined,
   StarOutlined,
 } from '@ant-design/icons';
@@ -38,14 +37,6 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         keywords: 'translation translate',
         icon: <FileTextOutlined />,
         run: () => go('/'),
-      },
-      {
-        key: 'nav-history',
-        label: t`历史`,
-        group: t`页面`,
-        keywords: 'history',
-        icon: <HistoryOutlined />,
-        run: () => go('/history'),
       },
       {
         key: 'nav-vocabulary',
@@ -107,7 +98,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:pt-24">
+    <div className="no-drag fixed inset-0 z-[120] flex items-start justify-center p-4 pt-16 sm:pt-24">
       <button
         type="button"
         aria-label={t`关闭命令面板`}
