@@ -33,18 +33,23 @@ const baseLocalWord: WordTranslationResult = {
 };
 
 describe('CardWordResult - 两阶段渐进式状态机接缝测试', () => {
-  it('local_ready 阶段：瞬间展示权威音标与释义列表，顶部为静态语境占位（禁 shimmer）', () => {
+  it('local_ready 阶段：瞬间展示词头与编号释义列表，顶部为静态语境占位（禁 shimmer），不渲染音标与朗读', () => {
     const html = renderToStaticMarkup(
       createElement(CardWordResult, { data: baseLocalWord, phase: 'local_ready' }),
     );
 
     expect(html).toContain('data-lookup-phase="local_ready"');
     expect(html).toContain('thread');
-    expect(html).toContain('/θred/');
+    // v1.0 范围裁减：不渲染 IPA 音标与 TTS 朗读按钮
+    expect(html).not.toContain('/θred/');
+    expect(html).not.toContain('美式发音');
+    expect(html).not.toContain('英式发音');
     expect(html).toContain('线；细丝');
     expect(html).toContain('线程；线索');
     expect(html).toContain('本地词典');
-    expect(html).toContain('语境义');
+    expect(html).toContain('本句含义');
+    expect(html).toContain('border-l-2');
+    expect(html).toContain('border-l-primary');
     expect(html).toContain('rounded-control');
     expect(html).toContain('text-primary-text');
     expect(html).not.toContain('▎');
@@ -55,7 +60,7 @@ describe('CardWordResult - 两阶段渐进式状态机接缝测试', () => {
     expect(html).not.toContain('animate-pulse');
   });
 
-  it('decided 阶段（命中索引）：顶部展示语境义，对应义项获得高亮并前置到首位', () => {
+  it('decided 阶段（命中索引）：顶部展示本句含义与高亮原句，对应义项获得中性高亮并前置到首位', () => {
     const decidedData: WordTranslationResult = {
       ...baseLocalWord,
       context_sense: '线程；线索',
@@ -70,6 +75,8 @@ describe('CardWordResult - 两阶段渐进式状态机接缝测试', () => {
     expect(html).toContain('本地词典 · AI 语境');
     expect(html).toContain('语境命中');
     expect(html).toContain('matched-sense');
+    expect(html).toContain('<mark');
+    expect(html).toContain('bg-mark');
     expect(html).toContain('data-sense-index="1" data-matched="true"');
     // 命中义项前置：index 1 在 DOM 中应早于 index 0 出现
     expect(html.indexOf('data-sense-index="1"')).toBeLessThan(html.indexOf('data-sense-index="0"'));
@@ -126,5 +133,6 @@ describe('CardWordResult - 两阶段渐进式状态机接缝测试', () => {
 
     expect(html).toContain('AI 生成');
     expect(html).toContain('We migrated to turbopack.');
+    expect(html).not.toContain('/ˈtɜːrboʊpæk/');
   });
 });

@@ -58,7 +58,7 @@ function clampToWorkArea(
 }
 
 /**
- * 依据工作区与选区 DIP 坐标计算固定视口卡片（400×280）初始位置与几何边界 (RC-02 / RC-03)
+ * 依据工作区与选区 DIP 坐标计算固定视口卡片（440×320）初始位置与几何边界 (RC-02 / RC-03)
  */
 export function calculateCardBounds(options: CalculateCardBoundsOptions): CardBoundsResult {
   const { selectionRect, workArea, lastDraggedPosition } = options;

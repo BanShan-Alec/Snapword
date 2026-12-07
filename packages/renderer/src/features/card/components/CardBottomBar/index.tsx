@@ -1,90 +1,92 @@
 import {
   CheckOutlined,
   CopyOutlined,
-  EditOutlined,
-  ExpandOutlined,
   PauseCircleOutlined,
   RedoOutlined,
+  RetweetOutlined,
   StarFilled,
   StarOutlined,
 } from '@ant-design/icons';
+import type { PersonaDto } from '@app/shared/schemas/personas';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Popover, Tooltip } from 'antd';
-import type React from 'react';
-import { useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { CardEditBubble } from '../CardEditBubble';
 
-export interface CardBottomBarProps {
-  mode: 'word' | 'sentence';
-  contentToCopy: string;
-  isLoading: boolean;
-  isStopped: boolean;
-  isFavorite: boolean;
-  isOverflowing?: boolean;
-  initialText?: string;
-  onStop: () => void;
-  onRetry: () => void;
-  onToggleFavorite: () => void;
-  onUpdateFavorite?: () => void;
-  onOpenInHome: () => void;
-  onRetranslate?: (text: string) => void;
-}
+const OVERLAY_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
 
-export const CardBottomBar: React.FC<CardBottomBarProps> = ({
-  mode,
-  contentToCopy,
-  isLoading,
-  isStopped,
-  isFavorite,
-  isOverflowing = false,
-  initialText = '',
-  onStop,
-  onRetry,
-  onToggleFavorite,
-  onUpdateFavorite,
-  onOpenInHome,
-  onRetranslate,
-}) => {
+const _CardBottomBar = (props: CardBottomBarProps) => {
   useLingui();
+
+  // ① 变量声明、解构
+  const {
+    mode,
+    contentToCopy,
+    isLoading,
+    isStopped,
+    isFavorite,
+    initialText = '',
+    activePersonaId,
+    personas = [],
+    onStop,
+    onRetry,
+    onCopy,
+    onToggleFavorite,
+    onUpdateFavorite,
+    onRetranslate,
+  } = props;
+
+  // ② 组件状态
   const [copied, setCopied] = useState(false);
   const [duplicatePromptOpen, setDuplicatePromptOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
+  const [retranslateOpen, setRetranslateOpen] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // ⑤ 逻辑处理函数
   const handleCopy = async () => {
     if (!contentToCopy) return;
     try {
-      if (window.api?.card?.copyText) {
-        await window.api.card.copyText(contentToCopy);
+      if (onCopy) {
+        await onCopy(contentToCopy);
       } else {
         await navigator.clipboard.writeText(contentToCopy);
       }
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      try {
-        await navigator.clipboard.writeText(contentToCopy);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      } catch {
-        // ignore
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
       }
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // ignore
     }
   };
 
+  // ⑥ 组件 Effect
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  // ⑦ 组件渲染
   return (
-    <footer className="relative flex h-9 shrink-0 w-full items-center justify-between border-t border-border/60 bg-background-sunken px-3 select-none">
-      {/* 改词气泡：从底栏上方按需弹出 */}
-      {editOpen && (
+    <footer className="no-drag relative flex h-10 w-full shrink-0 items-center justify-between border-t border-split bg-background-sunken px-3 select-none">
+      {/* 重译气泡：从底栏上方按需弹出，支持原文编辑与开放角色切换 */}
+      {retranslateOpen && (
         <CardEditBubble
           initialValue={initialText}
-          onClose={() => setEditOpen(false)}
-          onSubmit={(text) => onRetranslate?.(text)}
+          initialPersonaId={activePersonaId}
+          personas={personas}
+          onClose={() => setRetranslateOpen(false)}
+          onSubmit={(text, personaId) => onRetranslate?.(text, personaId)}
         />
       )}
 
-      {/* 左侧：流式中显示停止，已停止显示重试（瞬态控件，不计入常驻动作） */}
-      <div className="flex items-center shrink-0">
+      {/* 左侧瞬态控件：流式中显示停止，已停止显示重试 */}
+      <div className="flex shrink-0 items-center">
         {isLoading && (
           <Button
             type="text"
@@ -92,7 +94,7 @@ export const CardBottomBar: React.FC<CardBottomBarProps> = ({
             danger
             icon={<PauseCircleOutlined />}
             onClick={onStop}
-            className="h-7 px-1.5 text-xs font-semibold"
+            className="no-drag h-7 px-2 text-xs font-semibold"
           >
             {t`停止`}
           </Button>
@@ -103,34 +105,45 @@ export const CardBottomBar: React.FC<CardBottomBarProps> = ({
             size="small"
             icon={<RedoOutlined />}
             onClick={onRetry}
-            className="h-7 px-1.5 text-xs font-semibold text-primary-text"
+            className="no-drag h-7 px-2 text-xs font-semibold text-primary-text"
           >
             {t`已停止 · 重试`}
           </Button>
         )}
       </div>
 
-      {/* 右侧常驻动作 ≤ 4：改词、复制、收藏（仅单词）、在主窗口展开 */}
-      <div className="flex items-center gap-0.5 ml-auto shrink-0">
-        <Tooltip title={t`改词：改词或改句后原地重译`}>
+      {/* 右侧常驻动作严格收敛：重译 / 复制 / 收藏（仅单词）；已移除重复的「在主窗口展开」 */}
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <Tooltip
+          title={retranslateOpen ? undefined : t`编辑文本或切换翻译角色后重译`}
+          classNames={OVERLAY_NO_DRAG_CLASSNAMES}
+        >
           <Button
             type="text"
             size="small"
-            icon={<EditOutlined />}
-            onClick={() => setEditOpen((prev) => !prev)}
-            className="h-7 px-1.5 text-xs"
+            data-retranslate-trigger="true"
+            aria-expanded={retranslateOpen}
+            aria-haspopup="dialog"
+            icon={<RetweetOutlined />}
+            onClick={() => setRetranslateOpen((prev) => !prev)}
+            className={`no-drag h-7 px-2 text-xs font-medium ${
+              retranslateOpen ? 'bg-background-hover text-primary-text' : ''
+            }`}
           >
-            {t`改词`}
+            {t`重译`}
           </Button>
         </Tooltip>
 
-        <Tooltip title={copied ? t`已复制` : mode === 'word' ? t`点击复制` : t`点击复制译文`}>
+        <Tooltip
+          title={copied ? t`已复制` : mode === 'word' ? t`复制释义` : t`复制译文`}
+          classNames={OVERLAY_NO_DRAG_CLASSNAMES}
+        >
           <Button
             type="text"
             size="small"
             icon={copied ? <CheckOutlined className="text-success" /> : <CopyOutlined />}
             onClick={handleCopy}
-            className="h-7 px-1.5 text-xs"
+            className="no-drag h-7 px-2 text-xs font-medium"
           >
             {copied ? t`已复制` : t`复制`}
           </Button>
@@ -143,17 +156,16 @@ export const CardBottomBar: React.FC<CardBottomBarProps> = ({
               onOpenChange={setDuplicatePromptOpen}
               trigger="click"
               placement="topRight"
+              classNames={OVERLAY_NO_DRAG_CLASSNAMES}
               content={
-                <div className="flex flex-col gap-2 p-1 text-xs select-none">
-                  <div className="font-semibold text-foreground">{t`已收藏 · 更新 / 取消`}</div>
-                  <div className="text-foreground-secondary">
-                    {t`是否使用当前语境片段更新该词条？`}
-                  </div>
+                <div className="no-drag flex flex-col gap-2 p-1 text-xs select-none">
+                  <div className="font-semibold text-foreground">{t`已在生词本`}</div>
+                  <div className="text-foreground-secondary">{t`是否使用当前语境更新该词条？`}</div>
                   <div className="flex items-center justify-end gap-1.5 pt-1">
                     <Button
                       size="small"
                       onClick={() => setDuplicatePromptOpen(false)}
-                      className="h-7 text-xs"
+                      className="no-drag h-7 text-xs"
                     >
                       {t`取消`}
                     </Button>
@@ -164,7 +176,7 @@ export const CardBottomBar: React.FC<CardBottomBarProps> = ({
                         setDuplicatePromptOpen(false);
                         onUpdateFavorite?.();
                       }}
-                      className="h-7 text-xs"
+                      className="no-drag h-7 text-xs"
                     >
                       {t`更新`}
                     </Button>
@@ -172,43 +184,55 @@ export const CardBottomBar: React.FC<CardBottomBarProps> = ({
                 </div>
               }
             >
-              <Tooltip title={duplicatePromptOpen ? undefined : t`已在生词本`}>
+              <Tooltip
+                title={duplicatePromptOpen ? undefined : t`已在生词本，点击可更新当前语境`}
+                classNames={OVERLAY_NO_DRAG_CLASSNAMES}
+              >
                 <Button
                   type="text"
                   size="small"
-                  aria-label={t`已在生词本`}
-                  icon={<StarFilled className="text-warning" />}
-                  className="h-7 w-7 p-0"
-                />
+                  aria-label={t`已收藏`}
+                  icon={<StarFilled className="text-warning-icon" />}
+                  className="no-drag h-7 px-2 text-xs font-medium text-warning-text"
+                >
+                  {t`已收藏`}
+                </Button>
               </Tooltip>
             </Popover>
           ) : (
-            <Tooltip title={t`加入生词本`}>
+            <Tooltip title={t`加入生词本`} classNames={OVERLAY_NO_DRAG_CLASSNAMES}>
               <Button
                 type="text"
                 size="small"
-                aria-label={t`加入生词本`}
+                aria-label={t`收藏`}
                 icon={<StarOutlined />}
                 onClick={onToggleFavorite}
-                className="h-7 w-7 p-0"
-              />
+                className="no-drag h-7 px-2 text-xs font-medium"
+              >
+                {t`收藏`}
+              </Button>
             </Tooltip>
           ))}
-
-        <Tooltip title={t`在主窗口展开完整阅读`}>
-          <Button
-            type={isOverflowing ? 'primary' : 'text'}
-            size="small"
-            icon={<ExpandOutlined />}
-            onClick={onOpenInHome}
-            className={`h-7 px-1.5 text-xs font-semibold ${
-              isOverflowing ? '' : 'text-primary-text hover:bg-primary-light'
-            }`}
-          >
-            {t`在主窗口展开`}
-          </Button>
-        </Tooltip>
       </div>
     </footer>
   );
 };
+
+export interface CardBottomBarProps {
+  mode: 'word' | 'sentence';
+  contentToCopy: string;
+  isLoading: boolean;
+  isStopped: boolean;
+  isFavorite: boolean;
+  initialText?: string;
+  activePersonaId?: string;
+  personas?: readonly PersonaDto[];
+  onStop: () => void;
+  onRetry: () => void;
+  onCopy?: (content: string) => Promise<void>;
+  onToggleFavorite: () => void;
+  onUpdateFavorite?: () => void;
+  onRetranslate?: (text: string, personaId?: string) => void;
+}
+
+export const CardBottomBar = memo(_CardBottomBar);

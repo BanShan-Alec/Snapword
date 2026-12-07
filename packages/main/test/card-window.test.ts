@@ -74,8 +74,8 @@ const electronMocks = vi.hoisted(() => {
       this.bounds = {
         x: Number(options.x ?? 0),
         y: Number(options.y ?? 0),
-        width: Number(options.width ?? 400),
-        height: Number(options.height ?? 280),
+        width: Number(options.width ?? 440),
+        height: Number(options.height ?? 320),
       };
       browserWindowInstances.push(this);
     }
@@ -208,7 +208,7 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
   });
 
   describe('CardWindowModule 原生无边框窗口装配与废除 resize/rebound', () => {
-    it('创建 BrowserWindow 时使用 transparent:false, hasShadow:true, frame:false 与 400x280 固定尺寸', async () => {
+    it('创建 BrowserWindow 时使用 transparent:false, hasShadow:true, frame:false 与 440x320 固定尺寸', async () => {
       const module = new CardWindowModule({
         initConfig: {
           preload: { path: '/fake/preload.cjs' },
@@ -232,8 +232,8 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
       expect(instance.options.skipTaskbar).toBe(true);
       expect(instance.options.width).toBe(CARD_WINDOW_WIDTH);
       expect(instance.options.height).toBe(CARD_WINDOW_HEIGHT);
-      expect(instance.options.width).toBe(400);
-      expect(instance.options.height).toBe(280);
+      expect(instance.options.width).toBe(440);
+      expect(instance.options.height).toBe(320);
       expect(instance.options.backgroundColor).toBe('#FCFCFA');
     });
 
@@ -253,7 +253,7 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
       const instance = electronMocks.browserWindowInstances[0];
 
       // 模拟用户将窗口紧贴屏幕左下角甚至部分贴边
-      instance.bounds = { x: 0, y: 760, width: 400, height: 280 };
+      instance.bounds = { x: 0, y: 760, width: 440, height: 320 };
       instance.emit('moved');
 
       expect(instance.setBounds).not.toHaveBeenCalled();
@@ -359,33 +359,33 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
 
       expect(bounds.x).toBe(200 + 80 + 8); // 288
       expect(bounds.y).toBe(200 + 24 + 8); // 232
-      expect(bounds.width).toBe(400);
-      expect(bounds.height).toBe(280);
+      expect(bounds.width).toBe(440);
+      expect(bounds.height).toBe(320);
     });
 
     it('右下空间不足时，自动向内翻转至下方居中 (Priority 2)', () => {
-      // 靠近屏幕右边界 (x: 1600)，右下放不下 400px，但下方居中可放下
+      // 靠近屏幕右边界 (x: 1600)，右下放不下 440px，但下方居中可放下
       const selection = { x: 1600, y: 200, width: 100, height: 24 };
       const bounds = calculateCardBounds({
         selectionRect: selection,
         workArea: mockWorkArea,
       });
 
-      // 居中于选区 (1600 + 50 - 200 = 1450)
-      expect(bounds.x).toBe(1450);
+      // 居中于选区 (1600 + 50 - 220 = 1430)
+      expect(bounds.x).toBe(1430);
       expect(bounds.y).toBe(200 + 24 + 8);
     });
 
     it('下方空间不足时，自动向上翻转至选区上方居中 (Priority 3)', () => {
-      // 靠近屏幕底部 (y: 950)，下方放不下 280px，上方居中可放下
+      // 靠近屏幕底部 (y: 950)，下方放不下 320px，上方居中可放下
       const selection = { x: 1600, y: 950, width: 100, height: 24 };
       const bounds = calculateCardBounds({
         selectionRect: selection,
         workArea: mockWorkArea,
       });
 
-      expect(bounds.x).toBe(1450);
-      expect(bounds.y).toBe(950 - 8 - 280); // 662
+      expect(bounds.x).toBe(1430);
+      expect(bounds.y).toBe(950 - 8 - 320); // 622
     });
 
     it('四周均放不下时，翻转至屏幕右侧固定位置 (Priority 5)', () => {
@@ -396,8 +396,8 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
         workArea: mockWorkArea,
       });
 
-      // 屏幕右侧固定 16px: 1920 - 400 - 16 = 1504
-      expect(bounds.x).toBe(1504);
+      // 屏幕右侧固定 16px: 1920 - 440 - 16 = 1464
+      expect(bounds.x).toBe(1464);
     });
 
     it('极端小屏下高度受控于 45% 工作区高度上限', () => {

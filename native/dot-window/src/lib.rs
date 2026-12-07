@@ -244,13 +244,26 @@ pub const DOT_CANVAS_SIZE: usize = 48;
 const DOT_FILL_RADIUS: f64 = 9.0;
 const DOT_RING_RADIUS: f64 = 10.0;
 
+/// 划词圆点无障碍可读名称（供屏幕阅读器与 UIA 读取；圆点永不进入键盘 Tab 序列）
+pub const DOT_ACCESSIBLE_NAME: &str = "翻译选中文本";
+
+/// 燕子编辑部 · 纸感版 v3 圆点三态色板（与 DESIGN.md §3.4 / design-tokens.ts 同源）
+pub const DOT_INVERTED_FILL_RGB: (u32, u32, u32) = (0x1F, 0x1E, 0x1C); // 暖炭黑 #1F1E1C
+pub const DOT_SOLID_FILL_RGB: (u32, u32, u32) = (0x7D, 0x55, 0x3B); // 品牌栗棕 #7D553B
+pub const DOT_STANDARD_FILL_RGB: (u32, u32, u32) = (0xF3, 0xE0, 0xBE); // 标准暖米 #F3E0BE
+
+const DOT_INVERTED_RING_RGB: (u32, u32, u32) = (109, 109, 107); // rgba(255,255,255,0.35) over #1F1E1C
+const DOT_INVERTED_LOGO_RGB: (u32, u32, u32) = (0xFC, 0xFC, 0xFA); // #FCFCFA
+const DOT_STANDARD_RING_RGB: (u32, u32, u32) = (210, 185, 153); // rgba(125,85,59,0.28) over #F3E0BE
+const DOT_SOLID_RING_RGB: (u32, u32, u32) = (0xFF, 0xFF, 0xFF); // #FFFFFF
+
 /// 圆点绘制纯函数：返回 48×48 画布的 32bit 像素（0xAARRGGBB，直通 alpha，与 DIB 约定一致）。
-/// - is_dark: 深色主题翡翠 / 浅色主题赤陶
+/// - _is_dark: 兼容旧签名的保留参数（v3 为浅色单主题，统一使用纸感版暖色板）
 /// - show_logo: 居中叠放极简燕子微标
-/// - inverted: 反色模式（浅色高对比容器底 + 品牌色描边与微标）
+/// - inverted: 反色模式（暖炭黑 #1F1E1C 填充 + 高对比浅色描边与微标）
 /// 纯函数无 Windows 依赖，供跨平台单元测试断言尺寸、居中与样式开关对输出的影响。
 pub fn render_dot_pixels(
-    is_dark: bool,
+    _is_dark: bool,
     show_logo: bool,
     inverted: bool,
     scale: f64,
@@ -262,24 +275,31 @@ pub fn render_dot_pixels(
     let fill_radius = (DOT_FILL_RADIUS * scale).max(0.0);
     let ring_radius = (DOT_RING_RADIUS * scale).max(0.0);
 
-    // 品牌色：浅色赤陶 #BA5B37 / 深色翡翠 #20744A
-    let brand = if is_dark {
-        (32u32, 116u32, 74u32)
+    // 三态对齐 DESIGN.md §3.4：
+    // 1. 反色态（inverted=true）：暖炭黑 #1F1E1C + rgba(255,255,255,0.35) 描边 + #FCFCFA 微标
+    // 2. 标准暖米态（inverted=false, show_logo=true）：暖米 #F3E0BE + rgba(125,85,59,0.28) 描边 + 栗棕 #7D553B 微标
+    // 3. 纯色态（inverted=false, show_logo=false）：品牌栗棕 #7D553B + 白色描边
+    let (fill_r, fill_g, fill_b) = if inverted {
+        DOT_INVERTED_FILL_RGB
+    } else if show_logo {
+        DOT_STANDARD_FILL_RGB
     } else {
-        (186u32, 91u32, 55u32)
+        DOT_SOLID_FILL_RGB
     };
-    let bright = if is_dark {
-        (250u32, 250u32, 250u32)
+    let (ring_r, ring_g, ring_b) = if inverted {
+        DOT_INVERTED_RING_RGB
+    } else if show_logo {
+        DOT_STANDARD_RING_RGB
     } else {
-        (255u32, 255u32, 255u32)
+        DOT_SOLID_RING_RGB
     };
-    // 反色容器底：高对比浅色（双主题一致）
-    let container = (245u32, 245u32, 240u32);
-
-    // 反色：浅底 + 品牌描边 + 品牌微标；默认：品牌填充 + 亮色描边 + 亮色微标
-    let (fill_r, fill_g, fill_b) = if inverted { container } else { brand };
-    let (ring_r, ring_g, ring_b) = if inverted { brand } else { bright };
-    let (logo_r, logo_g, logo_b) = if inverted { brand } else { bright };
+    let (logo_r, logo_g, logo_b) = if inverted {
+        DOT_INVERTED_LOGO_RGB
+    } else if show_logo {
+        DOT_SOLID_FILL_RGB
+    } else {
+        DOT_SOLID_RING_RGB
+    };
 
     let mut pixels = vec![0u32; size * size];
     for y in 0..size {
@@ -380,6 +400,104 @@ mod tests {
             "show_logo must change output"
         );
     }
+
+    fn rgb_of(pixel: u32) -> (u32, u32, u32) {
+        ((pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff)
+    }
+
+    fn relative_luminance((r, g, b): (u32, u32, u32)) -> f64 {
+        fn linearize(c: u32) -> f64 {
+            let s = (c as f64) / 255.0;
+            if s <= 0.03928 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            }
+        }
+        0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b)
+    }
+
+    fn contrast_ratio(a: (u32, u32, u32), b: (u32, u32, u32)) -> f64 {
+        let la = relative_luminance(a);
+        let lb = relative_luminance(b);
+        let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    #[test]
+    fn inverted_dot_uses_warm_charcoal_fill() {
+        let px_light = render_dot_pixels(false, false, true, 1.0, 1.0);
+        let px_dark = render_dot_pixels(true, false, true, 1.0, 1.0);
+        let mid = DOT_CANVAS_SIZE / 2;
+        let center_light = px_light[mid * DOT_CANVAS_SIZE + mid];
+        let center_dark = px_dark[mid * DOT_CANVAS_SIZE + mid];
+        assert_eq!((center_light >> 24) & 0xff, 255);
+        assert_eq!(rgb_of(center_light), DOT_INVERTED_FILL_RGB);
+        assert_eq!(rgb_of(center_dark), DOT_INVERTED_FILL_RGB);
+        assert_eq!(DOT_INVERTED_FILL_RGB, (0x1F, 0x1E, 0x1C));
+    }
+
+    #[test]
+    fn solid_and_standard_dot_use_v3_palette() {
+        let mid = DOT_CANVAS_SIZE / 2;
+        let solid = render_dot_pixels(false, false, false, 1.0, 1.0);
+        assert_eq!(rgb_of(solid[mid * DOT_CANVAS_SIZE + mid]), DOT_SOLID_FILL_RGB);
+
+        // 带微标的标准暖米态：取远离中心微标但仍在填充圆内的像素（center - 6px）
+        let standard = render_dot_pixels(false, true, false, 1.0, 1.0);
+        let fill_sample = standard[(mid - 6) * DOT_CANVAS_SIZE + mid];
+        assert_eq!(rgb_of(fill_sample), DOT_STANDARD_FILL_RGB);
+        assert_eq!(rgb_of(standard[mid * DOT_CANVAS_SIZE + mid]), DOT_SOLID_FILL_RGB);
+    }
+
+    #[test]
+    fn dot_contrast_meets_wcag_aa() {
+        let canvas_bg = (0xFC, 0xFC, 0xFA);
+        let pure_white = (0xFF, 0xFF, 0xFF);
+        assert!(
+            contrast_ratio(DOT_INVERTED_FILL_RGB, canvas_bg) >= 4.5,
+            "warm charcoal inverted dot must have >= 4.5:1 contrast against canvas"
+        );
+        assert!(
+            contrast_ratio(DOT_INVERTED_FILL_RGB, DOT_INVERTED_LOGO_RGB) >= 4.5,
+            "inverted dot logo must have >= 4.5:1 contrast against warm charcoal fill"
+        );
+        assert!(
+            contrast_ratio(DOT_SOLID_FILL_RGB, pure_white) >= 4.5,
+            "solid brand dot must have >= 4.5:1 contrast against white"
+        );
+        assert!(
+            contrast_ratio(DOT_SOLID_FILL_RGB, DOT_STANDARD_FILL_RGB) >= 4.5,
+            "standard dot logo must have >= 4.5:1 contrast against warm cream fill"
+        );
+    }
+
+    #[test]
+    fn dot_has_accessible_name_and_never_enters_tab_order() {
+        assert!(!DOT_ACCESSIBLE_NAME.trim().is_empty());
+        assert_eq!(DOT_ACCESSIBLE_NAME, "翻译选中文本");
+        #[cfg(windows)]
+        {
+            use windows::Win32::UI::WindowsAndMessaging::{
+                WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_TABSTOP,
+            };
+            assert_eq!(
+                imp::DOT_WINDOW_STYLE.0 & WS_TABSTOP.0,
+                0,
+                "dot window must never carry WS_TABSTOP"
+            );
+            assert_ne!(
+                imp::DOT_WINDOW_EX_STYLE.0 & WS_EX_NOACTIVATE.0,
+                0,
+                "dot window must carry WS_EX_NOACTIVATE"
+            );
+            assert_ne!(
+                imp::DOT_WINDOW_EX_STYLE.0 & WS_EX_TOOLWINDOW.0,
+                0,
+                "dot window must carry WS_EX_TOOLWINDOW"
+            );
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -397,6 +515,11 @@ mod imp {
     pub const WM_DOT_THEME_CHANGED: u32 = WM_USER + 104;
     pub const WM_DOT_APPEARANCE_CHANGED: u32 = WM_USER + 105;
     pub const DOT_WINDOW_SIZE: i32 = 48;
+    /// 无焦点工具浮窗样式：禁止进入 Alt+Tab 与键盘 Tab 序列（永不含 WS_TABSTOP）
+    pub const DOT_WINDOW_EX_STYLE: WINDOW_EX_STYLE = WINDOW_EX_STYLE(
+        WS_EX_LAYERED.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0 | WS_EX_NOACTIVATE.0,
+    );
+    pub const DOT_WINDOW_STYLE: WINDOW_STYLE = WS_POPUP;
     const TIMER_ID: usize = 1;
     const TIMER_ANIM_ID: usize = 2;
     const ANIM_FRAME_MS: u32 = 16;
@@ -1027,10 +1150,10 @@ mod imp {
             RegisterClassW(&wc);
 
             let hwnd_res = CreateWindowExW(
-                WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+                DOT_WINDOW_EX_STYLE,
                 PCWSTR(class_name.as_ptr()),
-                PCWSTR(wide_null("SnapwordDot").as_ptr()),
-                WS_POPUP,
+                PCWSTR(wide_null(DOT_ACCESSIBLE_NAME).as_ptr()),
+                DOT_WINDOW_STYLE,
                 0,
                 0,
                 DOT_WINDOW_SIZE,

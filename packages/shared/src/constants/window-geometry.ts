@@ -41,9 +41,9 @@ export const UPDATER_WINDOW_MIN_WIDTH = 480;
 export const UPDATER_WINDOW_MIN_HEIGHT = 380;
 
 /** 翻译卡片固定视口宽度（DIPs） */
-export const CARD_WINDOW_WIDTH = 400;
+export const CARD_WINDOW_WIDTH = 440;
 /** 翻译卡片固定视口高度（DIPs） */
-export const CARD_WINDOW_HEIGHT = 280;
+export const CARD_WINDOW_HEIGHT = 320;
 /** 翻译卡片最大占用工作区高度比例（45%） */
 export const CARD_WINDOW_MAX_WORK_AREA_RATIO = 0.45;
 /** 翻译卡片水平夹限预留总边距（左右各 16px，共 32px） */

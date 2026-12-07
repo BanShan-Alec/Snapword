@@ -1,4 +1,10 @@
 import {
+  DEFAULT_PERSONA_ID,
+  DEFAULT_PERSONA_NAME,
+  DEFAULT_PERSONA_PROMPT,
+} from '@app/shared/constants/preferences';
+import type { PersonaDto } from '@app/shared/schemas/personas';
+import {
   isWordCandidate,
   type SentenceTranslationResult,
   type WordTranslationResult,
@@ -13,8 +19,41 @@ import type {
   WordLookupPhase,
 } from '@app/shared/types/translate';
 import { t } from '@lingui/core/macro';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { subscribeIpc } from '@/lib/ipc';
+import { useEffect, useRef, useState } from 'react';
+import { callIpc, subscribeIpc } from '@/lib/ipc';
+
+const FALLBACK_DEFAULT_PERSONA: PersonaDto = {
+  id: DEFAULT_PERSONA_ID,
+  name: DEFAULT_PERSONA_NAME,
+  prompt: DEFAULT_PERSONA_PROMPT,
+  isSystem: true,
+  isDefault: true,
+  sortOrder: 0,
+  createdAt: '',
+  updatedAt: '',
+  rev: 0,
+  deletedAt: null,
+  originDevice: 'local',
+};
+
+function findDefaultPersona(personas: readonly PersonaDto[]): PersonaDto {
+  return (
+    personas.find((item) => item.isDefault) ??
+    personas.find((item) => item.id === DEFAULT_PERSONA_ID) ??
+    personas[0] ??
+    FALLBACK_DEFAULT_PERSONA
+  );
+}
+
+function resolvePersona(personas: readonly PersonaDto[], personaId?: string): PersonaDto {
+  if (personaId) {
+    const matched = personas.find((item) => item.id === personaId);
+    if (matched) {
+      return matched;
+    }
+  }
+  return findDefaultPersona(personas);
+}
 
 export function useCardTranslation() {
   const [action, setAction] = useState<'idle' | 'notice' | 'translate'>('idle');
@@ -33,98 +72,133 @@ export function useCardTranslation() {
   const [isPinned, setIsPinned] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
   const [autoPinNotice, setAutoPinNotice] = useState(false);
+  const [personas, setPersonas] = useState<PersonaDto[]>([FALLBACK_DEFAULT_PERSONA]);
+  const [activePersonaId, setActivePersonaId] = useState<string>(DEFAULT_PERSONA_ID);
 
   const activeRequestIdRef = useRef<string | null>(null);
   const hasLocalWordResultRef = useRef(false);
   const slowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const personasRef = useRef<PersonaDto[]>([FALLBACK_DEFAULT_PERSONA]);
+  const activePersonaIdRef = useRef<string>(DEFAULT_PERSONA_ID);
 
-  const clearSlowTimer = useCallback(() => {
+  const activePersona = resolvePersona(personas, activePersonaId);
+
+  const clearSlowTimer = () => {
     if (slowTimerRef.current) {
       clearTimeout(slowTimerRef.current);
       slowTimerRef.current = null;
     }
-  }, []);
+  };
 
-  const dismissAutoPinNotice = useCallback(() => setAutoPinNotice(false), []);
+  const dismissAutoPinNotice = () => setAutoPinNotice(false);
 
-  const triggerTranslate = useCallback(
-    async (targetText: string, targetContext = '', targetMode?: 'word' | 'sentence') => {
-      const trimmed = targetText.trim();
-      if (!trimmed) {
-        setAction('notice');
-        setNotice(t`未获取到选中文本`);
-        setIsLoading(false);
-        return;
-      }
+  const checkFavorite = async (word: string) => {
+    const trimmed = word.trim();
+    if (!trimmed || !window.api?.vocabulary?.getByWord) return;
+    try {
+      const record = await callIpc('vocabulary.getByWord', trimmed);
+      setIsFavorite(Boolean(record && !record.deletedAt));
+    } catch {
+      // ignore
+    }
+  };
 
-      const inferredMode = targetMode ?? (isWordCandidate(trimmed) ? 'word' : 'sentence');
+  const triggerTranslate = async (
+    targetText: string,
+    targetContext = '',
+    targetMode?: 'word' | 'sentence',
+    targetPersonaId?: string,
+  ) => {
+    const trimmed = targetText.trim();
+    if (!trimmed) {
+      setAction('notice');
+      setNotice(t`未获取到选中文本`);
+      setIsLoading(false);
+      return;
+    }
 
-      const translationApi = window.api?.translation;
-      if (!translationApi) {
-        setError(t`翻译接口未初始化`);
-        return;
-      }
+    const inferredMode = targetMode ?? (isWordCandidate(trimmed) ? 'word' : 'sentence');
 
-      // 中止上一请求
-      if (activeRequestIdRef.current) {
-        try {
-          await translationApi.abort({ requestId: activeRequestIdRef.current });
-        } catch {
-          // ignore
-        }
-      }
+    if (!window.api?.translation?.translate) {
+      setError(t`翻译接口未初始化`);
+      return;
+    }
 
-      clearSlowTimer();
-      hasLocalWordResultRef.current = false;
-      setAction('translate');
-      setNotice(null);
-      setError(null);
-      setText(trimmed);
-      setContext(targetContext);
-      setMode(inferredMode);
-      setLookupPhase(inferredMode === 'word' ? 'fallback' : 'idle');
-      setStreamingText('');
-      setWordResult(null);
-      setSentenceResult(null);
-      setIsStopped(false);
-      setIsLoading(true);
-      setIsSlow(false);
+    const selectedPersona = resolvePersona(personasRef.current, targetPersonaId);
+    activePersonaIdRef.current = selectedPersona.id;
+    setActivePersonaId(selectedPersona.id);
 
-      // 3 秒无首包提示 (RC-09/RC-10)
-      slowTimerRef.current = setTimeout(() => {
-        setIsSlow(true);
-      }, 3000);
-
+    // 中止上一请求
+    if (activeRequestIdRef.current) {
+      const prevReqId = activeRequestIdRef.current;
+      activeRequestIdRef.current = null;
       try {
-        const res = await translationApi.translate({
-          text: trimmed,
-          context: targetContext,
-          mode: inferredMode,
-          source: 'card',
-        });
-
-        if (res.success && res.data?.requestId) {
-          activeRequestIdRef.current = res.data.requestId;
-        } else if (!res.success) {
-          clearSlowTimer();
-          setIsLoading(false);
-          setError(res.error ?? '发起翻译请求失败');
-        }
-      } catch (err) {
-        clearSlowTimer();
-        setIsLoading(false);
-        setError(err instanceof Error ? err.message : String(err));
+        await callIpc('translation.abort', { requestId: prevReqId });
+      } catch {
+        // ignore
       }
-    },
-    [clearSlowTimer],
-  );
+    }
 
-  const stopTranslation = useCallback(async () => {
+    clearSlowTimer();
+    hasLocalWordResultRef.current = false;
+    setAction('translate');
+    setNotice(null);
+    setError(null);
+    setText(trimmed);
+    setContext(targetContext);
+    setMode(inferredMode);
+    setLookupPhase(inferredMode === 'word' ? 'fallback' : 'idle');
+    setStreamingText('');
+    setWordResult(null);
+    setSentenceResult(null);
+    setIsStopped(false);
+    setIsLoading(true);
+    setIsSlow(false);
+
+    // 3 秒无首包提示 (RC-09/RC-10)
+    slowTimerRef.current = setTimeout(() => {
+      setIsSlow(true);
+    }, 3000);
+
+    try {
+      const data = await callIpc('translation.translate', {
+        text: trimmed,
+        context: targetContext,
+        mode: inferredMode,
+        source: 'card',
+        personaId: selectedPersona.id,
+        personaName: selectedPersona.name,
+        persona: selectedPersona.prompt,
+      });
+
+      if (data?.requestId) {
+        activeRequestIdRef.current = data.requestId;
+      }
+    } catch (err) {
+      clearSlowTimer();
+      setIsLoading(false);
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const triggerTranslateRef = useRef(triggerTranslate);
+  const checkFavoriteRef = useRef(checkFavorite);
+
+  useEffect(() => {
+    triggerTranslateRef.current = triggerTranslate;
+    checkFavoriteRef.current = checkFavorite;
+  });
+
+  useEffect(() => {
+    personasRef.current = personas;
+  }, [personas]);
+
+  const stopTranslation = async () => {
     if (activeRequestIdRef.current) {
       const reqId = activeRequestIdRef.current;
       activeRequestIdRef.current = null;
       try {
-        await window.api?.translation?.abort({ requestId: reqId });
+        await callIpc('translation.abort', { requestId: reqId });
       } catch {
         // ignore
       }
@@ -132,38 +206,38 @@ export function useCardTranslation() {
     clearSlowTimer();
     setIsLoading(false);
     setIsStopped(true);
-  }, [clearSlowTimer]);
+  };
 
-  const retry = useCallback(() => {
+  const retry = () => {
     if (text) {
-      triggerTranslate(text, context, mode);
+      void triggerTranslate(text, context, mode, activePersonaIdRef.current);
     }
-  }, [text, context, mode, triggerTranslate]);
+  };
 
-  const togglePin = useCallback(async () => {
+  const togglePin = async () => {
     const next = !isPinned;
     setIsPinned(next);
     try {
-      await window.api?.card?.setPin(next);
+      await callIpc('card.setPin', next);
     } catch {
       // ignore
     }
-  }, [isPinned]);
+  };
 
-  const hideCard = useCallback(async () => {
+  const hideCard = async () => {
     await stopTranslation();
     try {
-      await window.api?.card?.hide();
+      await callIpc('card.hide');
     } catch {
       // ignore
     }
-  }, [stopTranslation]);
+  };
 
-  const openInHome = useCallback(async () => {
+  const openInHome = async () => {
     const wasLoading = isLoading;
     await stopTranslation();
     try {
-      await window.api?.card?.openInHome({
+      await callIpc('card.openInHome', {
         text,
         context,
         mode,
@@ -174,23 +248,22 @@ export function useCardTranslation() {
     } catch {
       // ignore
     }
-  }, [text, context, mode, wordResult, sentenceResult, isLoading, stopTranslation]);
+  };
 
-  const checkFavorite = useCallback(async (word: string) => {
-    if (!word?.trim() || !window.api?.vocabulary?.getByWord) return;
+  const copyText = async (content: string) => {
+    if (!content) return;
     try {
-      const res = await window.api.vocabulary.getByWord(word.trim());
-      if (res?.success && res.data && !res.data.deletedAt) {
-        setIsFavorite(true);
-      } else {
-        setIsFavorite(false);
+      if (typeof window.api?.card?.copyText === 'function') {
+        await callIpc('card.copyText', content);
+        return;
       }
     } catch {
-      // ignore
+      // fallback below
     }
-  }, []);
+    await navigator.clipboard.writeText(content);
+  };
 
-  const saveFavorite = useCallback(async () => {
+  const saveFavorite = async () => {
     if (!wordResult || !window.api?.vocabulary?.save) return;
     try {
       // 优先保留被语境命中的义项并满足生词本最多 5 条义项的契约约束
@@ -201,7 +274,7 @@ export function useCardTranslation() {
         orderedSenses.unshift(matched);
       }
 
-      const res = await window.api.vocabulary.save({
+      await callIpc('vocabulary.save', {
         word: wordResult.word,
         phoneticUs: wordResult.phonetic_us,
         phoneticUk: wordResult.phonetic_uk,
@@ -209,50 +282,90 @@ export function useCardTranslation() {
         contextSnippet: context.trim() || wordResult.context_snippet || undefined,
         senses: orderedSenses.slice(0, 5),
       });
-      if (res?.success) {
-        setIsFavorite(true);
-      }
+      setIsFavorite(true);
     } catch {
       // ignore
     }
-  }, [wordResult, context]);
+  };
 
-  const toggleFavorite = useCallback(() => {
+  const toggleFavorite = () => {
     if (!isFavorite) {
-      saveFavorite();
+      void saveFavorite();
     }
-  }, [isFavorite, saveFavorite]);
+  };
+
+  // 拉取开放翻译角色集合并订阅主进程变更广播
+  useEffect(() => {
+    let mounted = true;
+    const syncPersonas = (list: PersonaDto[]) => {
+      if (!mounted || list.length === 0) return;
+      personasRef.current = list;
+      setPersonas(list);
+      const currentStillExists = list.some((item) => item.id === activePersonaIdRef.current);
+      if (!currentStillExists) {
+        const nextDefault = findDefaultPersona(list);
+        activePersonaIdRef.current = nextDefault.id;
+        setActivePersonaId(nextDefault.id);
+      }
+    };
+
+    if (typeof window.api?.personas?.list === 'function') {
+      callIpc('personas.list')
+        .then((list) => {
+          if (mounted && Array.isArray(list) && list.length > 0) {
+            const nextDefault = findDefaultPersona(list);
+            personasRef.current = list;
+            setPersonas(list);
+            if (!list.some((item) => item.id === activePersonaIdRef.current)) {
+              activePersonaIdRef.current = nextDefault.id;
+              setActivePersonaId(nextDefault.id);
+            } else if (activePersonaIdRef.current === DEFAULT_PERSONA_ID) {
+              activePersonaIdRef.current = nextDefault.id;
+              setActivePersonaId(nextDefault.id);
+            }
+          }
+        })
+        .catch(() => {
+          // 保留内置默认角色兜底
+        });
+    }
+
+    const unbindPersonas = subscribeIpc('personas.onChanged', (list) => {
+      syncPersonas(list);
+    });
+
+    return () => {
+      mounted = false;
+      unbindPersonas();
+    };
+  }, []);
 
   // 监听生词本变更广播，实时同步收藏状态
   useEffect(() => {
     const unbind = subscribeIpc('vocabulary.onChanged', () => {
       if (wordResult?.word) {
-        checkFavorite(wordResult.word);
+        void checkFavoriteRef.current(wordResult.word);
       }
     });
     return () => {
       unbind();
     };
-  }, [wordResult?.word, checkFavorite]);
+  }, [wordResult?.word]);
 
   // 挂载主进程 Card 事件与 Translation 流式事件
   useEffect(() => {
-    const translationApi = window.api?.translation;
-
     const handleAction = (payload: CardActionPayload) => {
       if (payload.action === 'notice') {
         if (activeRequestIdRef.current) {
           const reqId = activeRequestIdRef.current;
           activeRequestIdRef.current = null;
-          if (translationApi) {
-            translationApi.abort({ requestId: reqId }).catch(() => {});
-          }
+          void callIpc('translation.abort', { requestId: reqId }).catch(() => {});
         }
         clearSlowTimer();
         hasLocalWordResultRef.current = false;
         setLookupPhase('idle');
         setAction('notice');
-        setNotice(payload.notice ?? '未获取到选中文本');
+        setNotice(payload.notice ?? t`未获取到选中文本`);
         setError(null);
         setText(payload.text ?? '');
         setIsLoading(false);
@@ -262,7 +375,13 @@ export function useCardTranslation() {
         setSentenceResult(null);
         setStreamingText('');
       } else if (payload.action === 'translate') {
-        triggerTranslate(payload.text ?? '', payload.context ?? '', payload.mode);
+        const defaultPersona = findDefaultPersona(personasRef.current);
+        void triggerTranslateRef.current(
+          payload.text ?? '',
+          payload.context ?? '',
+          payload.mode,
+          defaultPersona.id,
+        );
       } else if (payload.action === 'auto_pin') {
         setIsPinned(true);
         setAutoPinNotice(true);
@@ -297,7 +416,7 @@ export function useCardTranslation() {
             matched_index: null,
             source: 'local_dict',
           });
-          checkFavorite(event.entry.word);
+          void checkFavoriteRef.current(event.entry.word);
         }
       },
     );
@@ -331,7 +450,7 @@ export function useCardTranslation() {
         if (event.result.mode === 'word') {
           setWordResult(event.result.data);
           setLookupPhase(event.result.data.source === 'local_dict' ? 'decided' : 'fallback');
-          checkFavorite(event.result.data.word);
+          void checkFavoriteRef.current(event.result.data.word);
         } else {
           setSentenceResult(event.result.data);
           setStreamingText(event.result.data.text);
@@ -364,10 +483,12 @@ export function useCardTranslation() {
       unbindFinish();
       unbindError();
       if (activeRequestIdRef.current) {
-        translationApi?.abort({ requestId: activeRequestIdRef.current });
+        void callIpc('translation.abort', { requestId: activeRequestIdRef.current }).catch(
+          () => {},
+        );
       }
     };
-  }, [triggerTranslate, checkFavorite, clearSlowTimer]);
+  }, []);
 
   return {
     action,
@@ -386,6 +507,9 @@ export function useCardTranslation() {
     isPinned,
     isFavorite,
     autoPinNotice,
+    personas,
+    activePersonaId: activePersona.id,
+    activePersonaName: activePersona.name,
     triggerTranslate,
     stopTranslation,
     retry,
@@ -393,6 +517,7 @@ export function useCardTranslation() {
     dismissAutoPinNotice,
     hideCard,
     openInHome,
+    copyText,
     toggleFavorite,
     saveFavorite,
   };
