@@ -1,6 +1,6 @@
 # ADR-0007 — 翻译凭据的存储与配置来源
 
-- 状态：Accepted（2026-12-01）
+- 状态：Accepted（2026-12-01；由 [ADR-0011](0011-provider-pool-and-zero-tuning-model-config.md) 演进：凭据从双槽扩展为多服务商 `providerKeysEncrypted` 映射，模型配置单归口 `config.json` 不进 `vocab.db`，且备份包彻底移除加密凭据/迁移口令导出）
 - 关联：issue #25 / #35；术语见 `GLOSSARY.md`（翻译引擎 / 翻译接口 / 模型名 / API Key）
 
 ## 背景（Context）

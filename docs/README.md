@@ -153,7 +153,8 @@ docs/
 │   ├── 0007-translation-credentials-storage.md     # 凭据存 secrets.json (safeStorage)
 │   ├── 0008-doc-authority-chain.md                 # 文档权威链：规格改契约必须回写
 │   ├── 0009-monochrome-editorial-and-three-tab-ia.md # [已取代] 旧版浅色单主题与 3 Tab / 420px 抽屉 IA
-│   └── 0010-editorial-paper-shell-and-command-palette-ia.md # 燕子编辑部纸感视觉、统一外壳侧栏与 Ctrl+P 命令面板 IA
+│   ├── 0010-editorial-paper-shell-and-command-palette-ia.md # 燕子编辑部纸感视觉、统一外壳侧栏与 Ctrl+P 命令面板 IA
+│   └── 0011-provider-pool-and-zero-tuning-model-config.md # 服务商池 + 场景指派模型配置、内置协议适配器与零高级调参
 │
 ├── tasks/                             # [交接任务卡] 原型 → 代码的六道门与完成判据
 │   └── 0010-visual-ia-handoff.md # 视觉与 IA 交接任务卡（门 0–5）

@@ -3505,6 +3505,36 @@
     .fc-role-select-wrap {
       position: relative;
       align-self: flex-start;
+      min-width: 0;
+    }
+
+    .fc-popover-selectors {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .fc-model-cycle-label {
+      max-width: 132px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: inline-block;
+      vertical-align: bottom;
+    }
+
+    .fc-role-menu.align-right {
+      left: auto;
+      right: -4px;
+      min-width: 210px;
+    }
+
+    .fc-model-menu-provider {
+      font-size: 11px;
+      color: var(--ink-muted);
+      font-weight: 400;
+      margin-left: 6px;
     }
 
     .fc-role-menu {
@@ -4272,88 +4302,104 @@
                   </div>
                 </div>
 
-                <!-- Group 3: Models & API -->
+                <!-- Group 3: Models & API (ADR-0011: Provider Pool + Slot Assignment + Zero Tuning) -->
                 <div class="settings-pane" id="spane-models">
                   <div class="settings-header">
                     <h2 class="settings-title">模型与接口</h2>
-                    <p class="settings-desc">兼容所有 OpenAI Chat Completions 接口，密钥通过 Windows DPAPI 仅在本机加密落盘。</p>
+                    <p class="settings-desc">采用「服务商池 + 场景指派」两层配置；API Key 经 Windows DPAPI 仅在本机加密落盘，采样温度与思考链策略由系统自动锁定最优值。</p>
                   </div>
 
-                  <div class="setting-card">
-                    <div class="setting-row" style="padding: 0; border: none;">
-                      <h3 class="setting-card-title">主翻译模型</h3>
-                      <span class="pill mint" id="primaryKeyPill">API Key 已本地加密</span>
-                    </div>
-
-                    <div class="form-grid-2">
-                      <div class="form-field">
-                        <label class="form-label" for="primaryBaseUrl">接口 Base URL</label>
-                        <input type="text" id="primaryBaseUrl" class="text-input mono" value="https://api.openai.com/v1">
-                      </div>
-                      <div class="form-field">
-                        <label class="form-label" for="primaryModel">模型名称</label>
-                        <input type="text" id="primaryModel" class="text-input mono" value="gpt-4.1-mini">
-                      </div>
-                    </div>
-
-                    <div class="form-grid-2">
-                      <div class="form-field">
-                        <label class="form-label" for="primaryApiKey">
-                          <span>API Key</span>
-                          <button type="button" class="ctx-link-btn" id="clearPrimaryKeyBtn" style="color: var(--danger);">清除密钥</button>
-                        </label>
-                        <input type="password" id="primaryApiKey" class="text-input mono" value="sk-proj-••••••••••••••••••••9a2f" placeholder="输入新的 API Key">
-                      </div>
-                      <div class="form-field">
-                        <label class="form-label" for="primaryTemp">
-                          <span>采样温度（Temperature）</span>
-                          <span class="tabular mono" id="tempValLabel">0.2</span>
-                        </label>
-                        <input type="range" id="primaryTemp" min="0" max="1" step="0.1" value="0.2" style="accent-color: var(--accent); margin-top: 8px;">
-                      </div>
-                    </div>
-
-                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                      <span class="setting-sub tabular" id="primaryTestStatus">上次连接测试正常（耗时 218 ms）</span>
-                      <div style="display: flex; gap: 8px;">
-                        <button type="button" class="btn btn-secondary btn-sm" id="testPrimaryBtn">测试连接</button>
-                        <button type="button" class="btn btn-primary btn-sm" id="savePrimaryBtn">保存配置</button>
-                      </div>
-                    </div>
-                  </div>
-
+                  <!-- Layer 2: Slot Assignment -->
                   <div class="setting-card">
                     <div class="setting-row" style="padding: 0; border: none;">
                       <div class="setting-info">
-                        <h3 class="setting-card-title">阶段 2 语境决策模型（TypeSafe AI）</h3>
-                        <span class="setting-sub">负责依据划词原句筛选最贴切词典义项，推荐使用低延迟轻量模型</span>
+                        <h3 class="setting-card-title">当前模型指派</h3>
+                        <span class="setting-sub">切换后立即生效，也支持在 Ctrl+P 命令面板中一键切换主翻译模型</span>
                       </div>
-                      <label class="switch">
-                        <input type="checkbox" id="stage2CustomToggle" checked>
-                        <span class="slider"></span>
-                      </label>
+                      <span class="pill" id="modelRoutingSummaryPill">温度锁定 0 · 自动抑制思考链</span>
                     </div>
 
-                    <div id="stage2FieldsWrap" style="display: flex; flex-direction: column; gap: 12px;">
-                      <div class="form-grid-2">
-                        <div class="form-field">
-                          <label class="form-label" for="stage2BaseUrl">独立接口 Base URL</label>
-                          <input type="text" id="stage2BaseUrl" class="text-input mono" value="https://api.deepseek.com/v1">
-                        </div>
-                        <div class="form-field">
-                          <label class="form-label" for="stage2Model">决策模型名称</label>
-                          <input type="text" id="stage2Model" class="text-input mono" value="deepseek-chat">
-                        </div>
+                    <div class="form-grid-2">
+                      <div class="form-field">
+                        <label class="form-label" for="primaryModelSelect">主翻译模型（句子翻译 / 词典回退）</label>
+                        <select id="primaryModelSelect" class="select-input mono"></select>
                       </div>
                       <div class="form-field">
-                        <label class="form-label" for="stage2ApiKey">独立 API Key（留空则复用主模型密钥）</label>
-                        <input type="password" id="stage2ApiKey" class="text-input mono" value="sk-ds-••••••••••••••••••4c1e">
+                        <label class="form-label" for="judgeModelSelect">阶段 2 语境决策模型（推荐轻量快模型）</label>
+                        <select id="judgeModelSelect" class="select-input mono"></select>
                       </div>
-                      <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                        <span class="setting-sub tabular" id="stage2TestStatus">已启用独立极速决策通道</span>
+                    </div>
+                  </div>
+
+                  <!-- Layer 1: Provider Pool -->
+                  <div class="setting-card">
+                    <div class="setting-row" style="padding: 0; border: none;">
+                      <div class="setting-info">
+                        <h3 class="setting-card-title">模型服务商</h3>
+                        <span class="setting-sub">内置 OpenAI 兼容与 TypeSafe System One 协议适配器，支持主流预设与自定义中转站</span>
+                      </div>
+                      <div style="display: flex; align-items: center; gap: 6px;">
+                        <select id="providerPresetSelect" class="select-input" style="height: 30px; padding: 0 26px 0 8px; font-size: 12px;">
+                          <option value="openai">OpenAI</option>
+                          <option value="openrouter">OpenRouter</option>
+                          <option value="google">Google Gemini</option>
+                          <option value="deepseek">DeepSeek</option>
+                          <option value="ollama">Ollama（本地）</option>
+                          <option value="typesafe">TypeSafe AI（System One）</option>
+                          <option value="custom">自定义（OpenAI 兼容）</option>
+                        </select>
+                        <button type="button" class="btn btn-primary btn-sm" id="addProviderBtn">+ 添加</button>
+                      </div>
+                    </div>
+
+                    <div id="providerTabsRow" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+
+                    <div id="providerEditorWrap" style="display: flex; flex-direction: column; gap: 12px; padding-top: 8px; border-top: 1px solid var(--border-subtle);">
+                      <div class="setting-row" style="padding: 0; border: none;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                          <span class="setting-label" id="providerEditorTitle">OpenRouter</span>
+                          <span class="pill" id="providerProtocolPill">openai-compatible</span>
+                        </div>
+                        <span class="pill mint" id="providerKeyPill">API Key 已本地加密</span>
+                      </div>
+
+                      <div class="form-grid-2">
+                        <div class="form-field">
+                          <label class="form-label" for="providerNameInput">服务商名称</label>
+                          <input type="text" id="providerNameInput" class="text-input">
+                        </div>
+                        <div class="form-field">
+                          <label class="form-label" for="providerBaseUrlInput">接口 Base URL</label>
+                          <input type="text" id="providerBaseUrlInput" class="text-input mono" placeholder="https://api.example.com/v1">
+                        </div>
+                      </div>
+
+                      <div class="form-field">
+                        <label class="form-label" for="providerApiKeyInput">
+                          <span id="providerApiKeyLabel">API Key</span>
+                          <button type="button" class="ctx-link-btn" id="clearProviderKeyBtn" style="color: var(--danger);">清除密钥</button>
+                        </label>
+                        <input type="password" id="providerApiKeyInput" class="text-input mono" placeholder="输入新的 API Key（仅在本机 DPAPI 加密保存）">
+                      </div>
+
+                      <div class="form-field">
+                        <label class="form-label" for="providerModelAddInput">
+                          <span>已添加模型（用于上方场景指派）</span>
+                          <button type="button" class="ctx-link-btn" id="fetchProviderModelsBtn">拉取模型 /models</button>
+                        </label>
+                        <div id="providerModelChips" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px;"></div>
                         <div style="display: flex; gap: 8px;">
-                          <button type="button" class="btn btn-secondary btn-sm" id="testStage2Btn">测试连接</button>
-                          <button type="button" class="btn btn-primary btn-sm" id="saveStage2Btn">保存配置</button>
+                          <input type="text" id="providerModelAddInput" class="text-input mono" placeholder="输入模型 ID 后回车添加，例如 gpt-4.1-mini 或 gemini-2.5-flash-lite">
+                          <button type="button" class="btn btn-secondary btn-sm" id="addProviderModelBtn">添加模型</button>
+                        </div>
+                      </div>
+
+                      <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                        <span class="setting-sub tabular" id="providerTestStatus">点击「测试连接」验证该服务商连通性</span>
+                        <div style="display: flex; gap: 8px;">
+                          <button type="button" class="btn btn-ghost btn-sm" id="deleteProviderBtn" style="color: var(--danger);">删除</button>
+                          <button type="button" class="btn btn-secondary btn-sm" id="testProviderBtn">测试连接</button>
+                          <button type="button" class="btn btn-primary btn-sm" id="saveProviderBtn">保存服务商</button>
                         </div>
                       </div>
                     </div>
@@ -4400,35 +4446,11 @@
                 <div class="settings-pane" id="spane-backup">
                   <div class="settings-header">
                     <h2 class="settings-title">备份与迁移</h2>
-                    <p class="settings-desc">将生词本、术语表、翻译角色与常规偏好打包为单文件 JSON 快照，方便跨设备无痛迁移。</p>
+                    <p class="settings-desc">将生词本、术语表、翻译角色与常规偏好打包为单文件 JSON 快照，不含任何模型 API Key（换机后重填密钥即可）。</p>
                   </div>
 
                   <div class="setting-card">
                     <h3 class="setting-card-title">导出本地快照</h3>
-                    <div class="setting-row" style="padding: 0; border: none;">
-                      <div class="setting-info">
-                        <span class="setting-label">可选包含加密模型凭据（AES-256-GCM）</span>
-                        <span class="setting-sub">勾选后将使用自定义迁移口令加密 API Key 与 Base URL，不落盘明文</span>
-                      </div>
-                      <label class="switch">
-                        <input type="checkbox" id="exportIncludeSecretToggle">
-                        <span class="slider"></span>
-                      </label>
-                    </div>
-
-                    <div id="exportPassphraseBox" style="display: none; flex-direction: column; gap: 10px;">
-                      <div class="form-grid-2">
-                        <div class="form-field">
-                          <label class="form-label" for="exportPass1">设置迁移口令（至少 6 位）</label>
-                          <input type="password" id="exportPass1" class="text-input mono" placeholder="输入迁移口令">
-                        </div>
-                        <div class="form-field">
-                          <label class="form-label" for="exportPass2">再次确认口令</label>
-                          <input type="password" id="exportPass2" class="text-input mono" placeholder="重复输入口令">
-                        </div>
-                      </div>
-                    </div>
-
                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                       <span class="setting-sub tabular" id="exportSummaryNote">当前可导出：14 条生词、4 条术语、3 个角色及偏好设置</span>
                       <button type="button" class="btn btn-primary btn-sm" id="exportSnapshotBtn">导出 JSON 快照</button>
@@ -4608,17 +4630,26 @@
 
             <div class="fc-footer">
               <!-- Inline Edit Word Popover -->
-              <div class="fc-popover" id="fcEditWordPopover" style="width: 296px;">
+              <div class="fc-popover" id="fcEditWordPopover" style="width: 336px;">
                 <div class="fc-popover-row">
                   <input type="text" id="fcEditWordInput" class="text-input" style="height: 31px; padding: 0 9px; font-size: 13px; flex: 1;" value="reconcile" placeholder="编辑原文后重译">
                   <button type="button" class="btn btn-primary btn-sm" id="fcApplyEditWordBtn" style="height: 31px;">重译</button>
                 </div>
-                <div class="fc-role-select-wrap">
-                  <button type="button" class="fc-role-cycle" id="fcRoleCycleBtn" aria-haspopup="listbox" title="选择重译角色">
-                    <span>角色：<span id="fcRoleCycleLabel">前端工程师</span></span>
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                  </button>
-                  <div class="fc-role-menu" id="fcRoleMenu" role="listbox"></div>
+                <div class="fc-popover-selectors">
+                  <div class="fc-role-select-wrap">
+                    <button type="button" class="fc-role-cycle" id="fcRoleCycleBtn" aria-haspopup="listbox" title="选择重译角色">
+                      <span>角色：<span id="fcRoleCycleLabel">前端工程师</span></span>
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
+                    <div class="fc-role-menu" id="fcRoleMenu" role="listbox"></div>
+                  </div>
+                  <div class="fc-role-select-wrap">
+                    <button type="button" class="fc-role-cycle" id="fcModelCycleBtn" aria-haspopup="listbox" title="临时切换本次重译模型（不改全局默认）">
+                      <span>模型：<span id="fcModelCycleLabel" class="fc-model-cycle-label mono">gpt-4.1-mini</span></span>
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
+                    <div class="fc-role-menu align-right" id="fcModelMenu" role="listbox"></div>
+                  </div>
                 </div>
               </div>
 
@@ -4871,11 +4902,6 @@
         <span class="pill tabular">术语 4 条</span>
         <span class="pill tabular">角色 3 个</span>
         <span class="pill">偏好设置</span>
-      </div>
-
-      <div class="context-box" style="padding: 12px 14px; gap: 8px;">
-        <span class="context-box-label">检测到 AES-256-GCM 加密模型凭据</span>
-        <input type="password" id="importPassphraseInput" class="text-input mono" placeholder="输入导出时设置的迁移口令解锁 API Key（留空则跳过凭据）">
       </div>
 
       <div class="radio-stack" id="importStrategyGroup">
@@ -5334,6 +5360,40 @@
         editingPersonaId: null,
         glossary: GLOSSARY_INITIAL.map(g => ({ ...g })),
         recordingHotkey: false,
+
+        // Model Provider Pool & Slot Assignment (ADR-0011)
+        providers: [
+          {
+            id: 'prov-openrouter',
+            name: 'OpenRouter',
+            protocol: 'openai-compatible',
+            baseUrl: 'https://openrouter.ai/api/v1',
+            keyMasked: 'sk-or-••••••••••••9a2f',
+            hasKey: true,
+            models: ['openai/gpt-4.1-mini', 'google/gemini-2.5-flash-lite', 'deepseek/deepseek-chat']
+          },
+          {
+            id: 'prov-google',
+            name: 'Google Gemini',
+            protocol: 'openai-compatible',
+            baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+            keyMasked: 'AIza••••••••••••3c1d',
+            hasKey: true,
+            models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite']
+          },
+          {
+            id: 'prov-typesafe',
+            name: 'TypeSafe AI（System One）',
+            protocol: 'typesafe-systemone',
+            baseUrl: 'https://api.typesafe.ai',
+            keyMasked: 'ts-••••••••••••4c1e',
+            hasKey: true,
+            models: ['jev-latest']
+          }
+        ],
+        activeProviderId: 'prov-openrouter',
+        primaryModel: { providerId: 'prov-openrouter', modelId: 'openai/gpt-4.1-mini' },
+        judgeModel: { providerId: 'prov-openrouter', modelId: 'google/gemini-2.5-flash-lite' },
 
         // Floating Card (Screen 2) State
         fcDotStyle: 'logo', // 'logo' | 'invert' | 'solid'
@@ -6144,6 +6204,119 @@
         }
       }
 
+      const PROVIDER_PRESETS = {
+        openai: { name: 'OpenAI', protocol: 'openai-compatible', baseUrl: 'https://api.openai.com/v1', models: ['gpt-4.1-mini', 'gpt-4.1-nano'] },
+        openrouter: { name: 'OpenRouter', protocol: 'openai-compatible', baseUrl: 'https://openrouter.ai/api/v1', models: ['openai/gpt-4.1-mini', 'google/gemini-2.5-flash-lite'] },
+        google: { name: 'Google Gemini', protocol: 'openai-compatible', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite'] },
+        deepseek: { name: 'DeepSeek', protocol: 'openai-compatible', baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-chat'] },
+        ollama: { name: 'Ollama（本地）', protocol: 'openai-compatible', baseUrl: 'http://127.0.0.1:11434/v1', models: ['qwen2.5:7b'] },
+        typesafe: { name: 'TypeSafe AI（System One）', protocol: 'typesafe-systemone', baseUrl: 'https://api.typesafe.ai', models: ['jev-latest'] },
+        custom: { name: '自定义服务商', protocol: 'openai-compatible', baseUrl: '', models: [] }
+      };
+
+      function getActiveProvider() {
+        return state.providers.find(p => p.id === state.activeProviderId) || state.providers[0] || null;
+      }
+
+      function renderModelSettings() {
+        const primarySelect = $('#primaryModelSelect');
+        const judgeSelect = $('#judgeModelSelect');
+        const tabsRow = $('#providerTabsRow');
+        const editorWrap = $('#providerEditorWrap');
+        if (!primarySelect || !judgeSelect || !tabsRow || !editorWrap) return;
+
+        // 1. Render Primary Model Select (translate capability = openai-compatible only)
+        const translateProviders = state.providers.filter(p => p.protocol === 'openai-compatible' && p.models.length > 0);
+        if (translateProviders.length === 0) {
+          primarySelect.innerHTML = '<option value="">尚未添加可用翻译模型，请在下方添加服务商</option>';
+        } else {
+          primarySelect.innerHTML = translateProviders.map(p => (
+            `<optgroup label="${escapeHtml(p.name)}">${p.models.map(m => {
+              const val = `${p.id}::${m}`;
+              const selected = state.primaryModel && state.primaryModel.providerId === p.id && state.primaryModel.modelId === m ? ' selected' : '';
+              return `<option value="${escapeHtml(val)}"${selected}>${escapeHtml(m)}</option>`;
+            }).join('')}</optgroup>`
+          )).join('');
+        }
+
+        // 2. Render Judge Model Select (follow primary + all judge-capable models incl. System One)
+        const judgeProviders = state.providers.filter(p => p.models.length > 0);
+        const followSelected = !state.judgeModel ? ' selected' : '';
+        judgeSelect.innerHTML = `<option value=""${followSelected}>跟随主翻译模型（默认）</option>` + judgeProviders.map(p => {
+          const suffix = p.protocol === 'typesafe-systemone' ? ' · 仅语境决策' : '';
+          return `<optgroup label="${escapeHtml(p.name + suffix)}">${p.models.map(m => {
+            const val = `${p.id}::${m}`;
+            const selected = state.judgeModel && state.judgeModel.providerId === p.id && state.judgeModel.modelId === m ? ' selected' : '';
+            return `<option value="${escapeHtml(val)}"${selected}>${escapeHtml(m)}</option>`;
+          }).join('')}</optgroup>`;
+        }).join('');
+
+        // 3. Render Provider Pool Tabs
+        tabsRow.innerHTML = state.providers.map(p => {
+          const isActive = p.id === state.activeProviderId;
+          const isLocal = p.baseUrl.includes('127.0.0.1') || p.baseUrl.includes('localhost');
+          const statusDot = p.hasKey || isLocal ? '●' : '○';
+          return `<button type="button" class="btn btn-sm ${isActive ? 'btn-primary' : 'btn-secondary'}" data-provider-tab="${escapeHtml(p.id)}">${statusDot} ${escapeHtml(p.name)}</button>`;
+        }).join('');
+
+        tabsRow.querySelectorAll('[data-provider-tab]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.activeProviderId = btn.dataset.providerTab;
+            renderModelSettings();
+          });
+        });
+
+        // 4. Render Active Provider Editor
+        const active = getActiveProvider();
+        if (!active) {
+          editorWrap.style.display = 'none';
+          return;
+        }
+        editorWrap.style.display = 'flex';
+        const isLocal = active.baseUrl.includes('127.0.0.1') || active.baseUrl.includes('localhost');
+        $('#providerEditorTitle').textContent = active.name;
+        $('#providerProtocolPill').textContent = active.protocol === 'typesafe-systemone' ? 'typesafe-systemone · 仅语境决策' : 'openai-compatible · 翻译 + 决策';
+        const keyPill = $('#providerKeyPill');
+        if (isLocal && !active.hasKey) {
+          keyPill.textContent = '本地服务 · 免密钥';
+          keyPill.className = 'pill';
+        } else if (active.hasKey) {
+          keyPill.textContent = `已本机加密 · ${active.keyMasked}`;
+          keyPill.className = 'pill mint';
+        } else {
+          keyPill.textContent = '未配置密钥';
+          keyPill.className = 'pill amber';
+        }
+        $('#providerNameInput').value = active.name;
+        $('#providerBaseUrlInput').value = active.baseUrl;
+        $('#providerApiKeyInput').value = '';
+        $('#providerApiKeyInput').placeholder = isLocal
+          ? '本地 Ollama 可留空'
+          : (active.hasKey ? `已脱敏保护（${active.keyMasked}）；留空保持不变` : '输入 API Key（仅在本机 DPAPI 加密保存）');
+        $('#clearProviderKeyBtn').style.display = active.hasKey ? 'inline' : 'none';
+
+        const chipsWrap = $('#providerModelChips');
+        chipsWrap.innerHTML = active.models.length === 0
+          ? '<span class="setting-sub">暂未添加模型，请点击「拉取模型」或在下方输入模型 ID</span>'
+          : active.models.map(m => (
+            `<span class="pill mono" style="display:inline-flex;align-items:center;gap:6px;">${escapeHtml(m)}<button type="button" class="ctx-link-btn" data-remove-model="${escapeHtml(m)}" aria-label="移除模型">×</button></span>`
+          )).join('');
+        chipsWrap.querySelectorAll('[data-remove-model]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const targetModel = btn.dataset.removeModel;
+            active.models = active.models.filter(x => x !== targetModel);
+            if (state.primaryModel && state.primaryModel.providerId === active.id && state.primaryModel.modelId === targetModel) {
+              state.primaryModel = null;
+            }
+            if (state.judgeModel && state.judgeModel.providerId === active.id && state.judgeModel.modelId === targetModel) {
+              state.judgeModel = null;
+            }
+            renderModelSettings();
+            showToast(`已移除模型「${targetModel}」`);
+          });
+        });
+      }
+
       /* ==================== Unified Command Palette (VSCode-style: Ctrl+P default history, > / Ctrl+Shift+P commands, # vocab) ==================== */
       const CMD_SCOPES = ['history', 'commands', 'vocab'];
       const CMD_SCOPE_PREFIXES = { history: '', commands: '>', vocab: '#' };
@@ -6271,6 +6444,25 @@
               showToast(`已将默认翻译角色切换为「${p.name}」，下次翻译生效`);
             }
           })),
+          // Quick Switch Primary Model (ADR-0011)
+          ...state.providers
+            .filter(p => p.protocol === 'openai-compatible')
+            .flatMap(p => p.models.map(m => {
+              const isCurrent = state.primaryModel && state.primaryModel.providerId === p.id && state.primaryModel.modelId === m;
+              return {
+                group: '切换主翻译模型',
+                icon: 'settings',
+                label: `切换主翻译模型：${m}`,
+                sub: `服务商：${p.name}（温度锁定 0）`,
+                tag: isCurrent ? '当前使用' : undefined,
+                action: () => {
+                  if (isCurrent) { showToast(`「${m}」已是当前主翻译模型`); return; }
+                  state.primaryModel = { providerId: p.id, modelId: m };
+                  renderModelSettings();
+                  showToast(`主翻译模型已切换为「${p.name} / ${m}」`);
+                }
+              };
+            })),
           // 7 Settings Sections
           {
             group: '设置分组',
@@ -6290,7 +6482,7 @@
             group: '设置分组',
             icon: 'settings',
             label: '设置 / 模型与接口',
-            sub: '配置主翻译模型 API Key、温度与阶段 2 语境模型',
+            sub: '管理模型服务商池与主翻译/语境决策模型指派',
             action: () => { setActiveView('settings'); setActiveSettingsPane('models'); }
           },
           {
@@ -6311,7 +6503,7 @@
             group: '设置分组',
             icon: 'settings',
             label: '设置 / 备份与迁移',
-            sub: '导出或导入含 AES-256-GCM 加密凭据的本地快照',
+            sub: '导出或导入生词本、术语表与翻译角色 JSON 快照（不含密钥）',
             action: () => { setActiveView('settings'); setActiveSettingsPane('backup'); }
           },
           {
@@ -6821,6 +7013,8 @@
       function closeFcPopovers() {
         $('#fcEditWordPopover').classList.remove('open');
         $('#fcDupSavePopover').classList.remove('open');
+        $('#fcRoleMenu').classList.remove('open');
+        $('#fcModelMenu').classList.remove('open');
       }
 
       /* ==================== Screen 3: Update Window (700x460) ==================== */
@@ -7174,45 +7368,116 @@
           btn.textContent = '请按下组合键…';
         });
 
-        // Models Events
-        $('#primaryTemp').addEventListener('input', (e) => {
-          $('#tempValLabel').textContent = Number(e.target.value).toFixed(1);
+        // Models Events (ADR-0011 Provider Pool + Slot Assignment)
+        $('#primaryModelSelect').addEventListener('change', (e) => {
+          const val = e.target.value;
+          if (!val) { state.primaryModel = null; return; }
+          const [providerId, ...rest] = val.split('::');
+          const modelId = rest.join('::');
+          state.primaryModel = { providerId, modelId };
+          showToast(`主翻译模型已切换为「${modelId}」`);
         });
-        $('#clearPrimaryKeyBtn').addEventListener('click', () => {
-          $('#primaryApiKey').value = '';
-          $('#primaryKeyPill').textContent = '未配置密钥';
-          $('#primaryKeyPill').className = 'pill amber';
-          showToast('已清除本地保存的主模型 API Key');
-        });
-        $('#testPrimaryBtn').addEventListener('click', () => {
-          $('#primaryTestStatus').textContent = '正在测试接口连通性…';
-          setTimeout(() => {
-            const ms = 165 + Math.floor(Math.random() * 90);
-            $('#primaryTestStatus').textContent = `连接正常，模型响应耗时 ${ms} ms`;
-            showToast(`主翻译模型连通测试通过（${ms} ms）`);
-          }, 420);
-        });
-        $('#savePrimaryBtn').addEventListener('click', () => {
-          if ($('#primaryApiKey').value.trim()) {
-            $('#primaryKeyPill').textContent = 'API Key 已本地加密';
-            $('#primaryKeyPill').className = 'pill mint';
+        $('#judgeModelSelect').addEventListener('change', (e) => {
+          const val = e.target.value;
+          if (!val) {
+            state.judgeModel = null;
+            showToast('语境决策模型已设为「跟随主翻译模型」');
+            return;
           }
-          showToast('主翻译模型配置已加密保存');
+          const [providerId, ...rest] = val.split('::');
+          const modelId = rest.join('::');
+          state.judgeModel = { providerId, modelId };
+          showToast(`语境决策模型已切换为「${modelId}」`);
         });
-        $('#stage2CustomToggle').addEventListener('change', (e) => {
-          $('#stage2FieldsWrap').style.display = e.target.checked ? 'flex' : 'none';
-          showToast(e.target.checked ? '阶段 2 已启用独立语境模型' : '阶段 2 将直接复用主翻译模型');
+        $('#addProviderBtn').addEventListener('click', () => {
+          const presetKey = $('#providerPresetSelect').value;
+          const preset = PROVIDER_PRESETS[presetKey] || PROVIDER_PRESETS.custom;
+          const newId = `prov-${presetKey}-${Date.now().toString(36)}`;
+          state.providers.push({
+            id: newId,
+            name: preset.name,
+            protocol: preset.protocol,
+            baseUrl: preset.baseUrl,
+            keyMasked: '',
+            hasKey: false,
+            models: [...preset.models]
+          });
+          state.activeProviderId = newId;
+          renderModelSettings();
+          showToast(`已添加服务商「${preset.name}」`);
         });
-        $('#testStage2Btn').addEventListener('click', () => {
-          $('#stage2TestStatus').textContent = '正在测试阶段 2 模型…';
+        $('#clearProviderKeyBtn').addEventListener('click', () => {
+          const active = getActiveProvider();
+          if (!active) return;
+          active.hasKey = false;
+          active.keyMasked = '';
+          renderModelSettings();
+          showToast(`已清除「${active.name}」的本机 API Key`);
+        });
+        const appendModelToActiveProvider = () => {
+          const active = getActiveProvider();
+          const input = $('#providerModelAddInput');
+          const modelId = input.value.trim();
+          if (!active || !modelId) return;
+          if (!active.models.includes(modelId)) {
+            active.models.push(modelId);
+            renderModelSettings();
+            showToast(`已添加模型「${modelId}」`);
+          }
+          input.value = '';
+        };
+        $('#addProviderModelBtn').addEventListener('click', appendModelToActiveProvider);
+        $('#providerModelAddInput').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            appendModelToActiveProvider();
+          }
+        });
+        $('#fetchProviderModelsBtn').addEventListener('click', () => {
+          const active = getActiveProvider();
+          if (!active) return;
+          $('#providerTestStatus').textContent = `正在从 ${active.name} 拉取模型列表…`;
           setTimeout(() => {
-            const ms = 110 + Math.floor(Math.random() * 60);
-            $('#stage2TestStatus').textContent = `语境决策通道就绪（耗时 ${ms} ms）`;
-            showToast(`阶段 2 语境模型测试通过（${ms} ms）`);
+            const sample = active.protocol === 'typesafe-systemone' ? 'jev-latest' : 'gpt-4.1-nano';
+            if (!active.models.includes(sample)) active.models.push(sample);
+            renderModelSettings();
+            $('#providerTestStatus').textContent = `已同步 ${active.models.length} 个可用模型`;
+            showToast(`已从「${active.name}」拉取模型列表`);
           }, 360);
         });
-        $('#saveStage2Btn').addEventListener('click', () => {
-          showToast('阶段 2 语境模型配置已保存');
+        $('#testProviderBtn').addEventListener('click', () => {
+          const active = getActiveProvider();
+          if (!active) return;
+          $('#providerTestStatus').textContent = '正在测试接口连通性…';
+          setTimeout(() => {
+            const ms = 120 + Math.floor(Math.random() * 90);
+            $('#providerTestStatus').textContent = `连接正常，模型响应耗时 ${ms} ms`;
+            showToast(`「${active.name}」连通测试通过（${ms} ms）`);
+          }, 380);
+        });
+        $('#saveProviderBtn').addEventListener('click', () => {
+          const active = getActiveProvider();
+          if (!active) return;
+          active.name = $('#providerNameInput').value.trim() || active.name;
+          active.baseUrl = $('#providerBaseUrlInput').value.trim();
+          const draftKey = $('#providerApiKeyInput').value.trim();
+          if (draftKey) {
+            active.hasKey = true;
+            active.keyMasked = `${draftKey.slice(0, 4)}••••••••${draftKey.slice(-4)}`;
+          }
+          renderModelSettings();
+          showToast(`已保存服务商「${active.name}」配置`);
+        });
+        $('#deleteProviderBtn').addEventListener('click', () => {
+          const active = getActiveProvider();
+          if (!active) return;
+          const removedName = active.name;
+          state.providers = state.providers.filter(p => p.id !== active.id);
+          if (state.primaryModel && state.primaryModel.providerId === active.id) state.primaryModel = null;
+          if (state.judgeModel && state.judgeModel.providerId === active.id) state.judgeModel = null;
+          state.activeProviderId = state.providers[0] ? state.providers[0].id : null;
+          renderModelSettings();
+          showToast(`已删除服务商「${removedName}」`);
         });
 
         // Persona Modal Events
@@ -7266,30 +7531,11 @@
           showToast(`已添加术语规则「${term}」`);
         });
 
-        // Backup & Import Events
-        $('#exportIncludeSecretToggle').addEventListener('change', (e) => {
-          $('#exportPassphraseBox').style.display = e.target.checked ? 'flex' : 'none';
-        });
+        // Backup & Import Events (Pure business snapshot, zero credentials / passphrase)
         $('#exportSnapshotBtn').addEventListener('click', () => {
-          const includeSecret = $('#exportIncludeSecretToggle').checked;
-          if (includeSecret) {
-            const p1 = $('#exportPass1').value;
-            const p2 = $('#exportPass2').value;
-            if (p1.length < 6) {
-              showToast('迁移口令长度至少需要 6 位字符');
-              return;
-            }
-            if (p1 !== p2) {
-              showToast('两次输入的迁移口令不一致，请核对');
-              return;
-            }
-            showToast('已导出含 AES-256-GCM 加密凭据的 JSON 快照');
-          } else {
-            showToast('已导出本地 JSON 快照（不含模型密钥）');
-          }
+          showToast('已导出本地 JSON 快照（仅含生词本、术语表、角色与常规偏好）');
         });
         $('#openImportPreviewBtn').addEventListener('click', () => {
-          $('#importPassphraseInput').value = '';
           $('#importPreviewBackdrop').classList.add('open');
         });
         $$('#importStrategyGroup input[type="radio"]').forEach(radio => {
@@ -7302,9 +7548,8 @@
         $('#cancelImportModalBtn').addEventListener('click', () => $('#importPreviewBackdrop').classList.remove('open'));
         $('#confirmImportModalBtn').addEventListener('click', () => {
           const strategy = $('input[name="importStrategy"]:checked').value;
-          const hasPass = $('#importPassphraseInput').value.trim().length > 0;
           $('#importPreviewBackdrop').classList.remove('open');
-          showToast(`已按「${strategy === 'merge' ? '智能合并' : '完整覆盖'}」导入快照${hasPass ? '并解密模型凭据' : '（已跳过加密凭据）'}`);
+          showToast(`已按「${strategy === 'merge' ? '智能合并' : '完整覆盖'}」导入业务快照`);
         });
 
         // Settings -> Software Update jumps smoothly to Screen 3
@@ -7383,6 +7628,15 @@
         $('#sceneCaptureDot').addEventListener('click', reopenCard);
         $('#fcReopenBtn').addEventListener('click', reopenCard);
 
+        const getPrimaryModelKey = () => (
+          state.primaryModel ? `${state.primaryModel.providerId}::${state.primaryModel.modelId}` : ''
+        );
+        const formatModelShortLabel = (modelId) => {
+          if (!modelId) return '未配置';
+          const parts = modelId.split('/');
+          return parts[parts.length - 1];
+        };
+
         $('#fcEditWordBtn').addEventListener('click', () => {
           $('#fcDupSavePopover').classList.remove('open');
           const pop = $('#fcEditWordPopover');
@@ -7391,6 +7645,11 @@
             $('#fcEditWordInput').value = state.fcWord;
             pop.dataset.role = state.fcRole;
             $('#fcRoleCycleLabel').textContent = state.fcRole;
+            const defaultModelKey = getPrimaryModelKey();
+            pop.dataset.model = defaultModelKey;
+            $('#fcModelCycleLabel').textContent = formatModelShortLabel(state.primaryModel ? state.primaryModel.modelId : '');
+            $('#fcRoleMenu').classList.remove('open');
+            $('#fcModelMenu').classList.remove('open');
             setTimeout(() => { $('#fcEditWordInput').focus(); $('#fcEditWordInput').select(); }, 20);
           }
         });
@@ -7400,13 +7659,19 @@
           const pop = $('#fcEditWordPopover');
           const nextRole = pop.dataset.role || state.fcRole;
           const roleChanged = nextRole !== state.fcRole;
+          const selectedModelKey = pop.dataset.model || getPrimaryModelKey();
+          const selectedModelId = selectedModelKey ? selectedModelKey.split('::').slice(1).join('::') : '';
+          const modelChanged = selectedModelKey && selectedModelKey !== getPrimaryModelKey();
           state.fcWord = next;
           state.fcRole = nextRole;
           state.fcState = 'word';
           syncFcStatePills();
           closeFcPopovers();
           renderFloatingCard();
-          showToast(roleChanged ? `已按「${nextRole}」重译「${next}」` : `已重译「${next}」`);
+          const detailParts = [];
+          if (roleChanged) detailParts.push(`角色「${nextRole}」`);
+          if (modelChanged) detailParts.push(`模型「${formatModelShortLabel(selectedModelId)}」`);
+          showToast(detailParts.length > 0 ? `已按${detailParts.join('、')}重译「${next}」（本次生效）` : `已重译「${next}」`);
         };
         $('#fcApplyEditWordBtn').addEventListener('click', applyFcWordEdit);
         const renderFcRoleMenu = () => {
@@ -7419,7 +7684,7 @@
               ${p.name === cur ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
             </button>
           `).join('');
-          $$('.fc-role-menu-option').forEach(btn => {
+          menu.querySelectorAll('.fc-role-menu-option').forEach(btn => {
             btn.addEventListener('click', (ev) => {
               ev.stopPropagation();
               pop.dataset.role = btn.dataset.role;
@@ -7428,14 +7693,51 @@
             });
           });
         };
+        const renderFcModelMenu = () => {
+          const pop = $('#fcEditWordPopover');
+          const cur = pop.dataset.model || getPrimaryModelKey();
+          const menu = $('#fcModelMenu');
+          const options = state.providers
+            .filter(p => p.protocol === 'openai-compatible')
+            .flatMap(p => p.models.map(m => ({ key: `${p.id}::${m}`, modelId: m, providerName: p.name })));
+          if (options.length === 0) {
+            menu.innerHTML = '<div style="padding: 8px 10px; font-size: 12px; color: var(--ink-muted);">请先在设置中配置翻译服务商</div>';
+            return;
+          }
+          menu.innerHTML = options.map(opt => `
+            <button type="button" class="fc-role-menu-option ${opt.key === cur ? 'active' : ''}" data-model-key="${escapeHtml(opt.key)}" data-model-id="${escapeHtml(opt.modelId)}" role="option" aria-selected="${opt.key === cur}">
+              <span class="mono">${escapeHtml(formatModelShortLabel(opt.modelId))}<span class="fc-model-menu-provider">${escapeHtml(opt.providerName)}</span></span>
+              ${opt.key === cur ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
+            </button>
+          `).join('');
+          menu.querySelectorAll('.fc-role-menu-option').forEach(btn => {
+            btn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              pop.dataset.model = btn.dataset.modelKey;
+              $('#fcModelCycleLabel').textContent = formatModelShortLabel(btn.dataset.modelId);
+              menu.classList.remove('open');
+            });
+          });
+        };
         $('#fcRoleCycleBtn').addEventListener('click', (e) => {
           e.stopPropagation();
+          $('#fcModelMenu').classList.remove('open');
           const menu = $('#fcRoleMenu');
           if (!menu.classList.contains('open')) renderFcRoleMenu();
           menu.classList.toggle('open');
         });
+        $('#fcModelCycleBtn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          $('#fcRoleMenu').classList.remove('open');
+          const menu = $('#fcModelMenu');
+          if (!menu.classList.contains('open')) renderFcModelMenu();
+          menu.classList.toggle('open');
+        });
         document.addEventListener('click', (e) => {
-          if (!e.target.closest('.fc-role-select-wrap')) $('#fcRoleMenu').classList.remove('open');
+          if (!e.target.closest('.fc-role-select-wrap')) {
+            $('#fcRoleMenu').classList.remove('open');
+            $('#fcModelMenu').classList.remove('open');
+          }
         });
         $('#fcEditWordInput').addEventListener('keydown', (e) => {
           if (e.key === 'Enter') applyFcWordEdit();
@@ -7617,6 +7919,7 @@
         renderVocabDetail();
         renderPersonas();
         renderGlossary();
+        renderModelSettings();
         syncSettingsDotPreview();
         updateBackupSummary();
         renderFloatingCard();
