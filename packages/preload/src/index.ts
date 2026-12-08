@@ -2,7 +2,7 @@
 // 运行时零外部依赖，故作为 devDependencies 安装与管理
 import '@sentry/electron/preload';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import type { ExportBackupInput, ImportBackupInput } from '@app/shared/schemas/backup';
+import type { ImportBackupInput } from '@app/shared/schemas/backup';
 import type { CardOpenInHomeInput } from '@app/shared/schemas/card';
 import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
 import type { AppConfig, UpdateConfigInput } from '@app/shared/schemas/config';
@@ -128,8 +128,7 @@ export const apiBridge: ElectronApi = {
     onChanged: createEventChannel<PersonaDto[]>(IPC_CHANNELS.PERSONAS_EVENT_CHANGED),
   },
   backup: {
-    export: (input: ExportBackupInput, options) =>
-      invokeTraced(IPC_CHANNELS.BACKUP_EXPORT, input, options),
+    export: (_payload, options) => invokeTraced(IPC_CHANNELS.BACKUP_EXPORT, undefined, options),
     selectAndInspect: (_payload, options) =>
       invokeTraced(IPC_CHANNELS.BACKUP_SELECT_AND_INSPECT, undefined, options),
     import: (input: ImportBackupInput, options) =>
