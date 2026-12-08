@@ -5,7 +5,7 @@ import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { ExportBackupInput, ImportBackupInput } from '@app/shared/schemas/backup';
 import type { CardOpenInHomeInput } from '@app/shared/schemas/card';
 import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
-import type { AppConfig, TestConnectionInput, UpdateConfigInput } from '@app/shared/schemas/config';
+import type { AppConfig, UpdateConfigInput } from '@app/shared/schemas/config';
 import type {
   LogInput,
   PerformActionInput,
@@ -99,7 +99,7 @@ export const apiBridge: ElectronApi = {
     update: (input: UpdateConfigInput, options) =>
       invokeTraced(IPC_CHANNELS.CONFIG_UPDATE, input, options),
     reset: (_payload, options) => invokeTraced(IPC_CHANNELS.CONFIG_RESET, undefined, options),
-    testConnection: (input: TestConnectionInput | ProviderConnectivityTestInput, options) =>
+    testConnection: (input: ProviderConnectivityTestInput, options) =>
       invokeTraced(IPC_CHANNELS.CONFIG_TEST_CONNECTION, input, options),
     onChanged: createStickyChannel<AppConfig>(IPC_CHANNELS.CONFIG_EVENT_CHANGED),
   },

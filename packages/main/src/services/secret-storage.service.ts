@@ -12,17 +12,22 @@ export interface SafeStorageAdapter {
   decryptString: (encrypted: Buffer) => string;
 }
 
+/**
+ * secrets.json 落盘形态（ADR-0011 服务商池）：
+ * - `providerKeysEncrypted`：providerId → base64 DPAPI 密文映射（单一密钥槽，
+ *   不再区分 api/judge 双槽；旧版 apiKeyEncrypted/judgeKeyEncrypted 字段由
+ *   Zod/electron-store 读取时静默忽略，首次写入后自然覆写淘汰，不写迁移分支）；
+ * - `deviceId` 恢复默认设置（clearAllSecrets）时必须保留，避免设备标识漂移。
+ */
 export interface LocalSecretsPayload {
   deviceId: string;
-  apiKeyEncrypted: string;
-  judgeKeyEncrypted: string;
+  providerKeysEncrypted: Record<string, string>;
   settingMigrated: boolean;
 }
 
 const DEFAULT_SECRETS: LocalSecretsPayload = {
   deviceId: '',
-  apiKeyEncrypted: '',
-  judgeKeyEncrypted: '',
+  providerKeysEncrypted: {},
   settingMigrated: false,
 };
 
@@ -50,14 +55,15 @@ export function maskSecretValue(plainText: string): string {
 
 /**
  * 本地安全凭据与设备标识存储服务：
- * - 密钥经 Electron safeStorage（Windows DPAPI）加密后存入独立 secrets.json
- * - safeStorage 不可用时严格拒绝明文落盘
+ * - 密钥经 Electron safeStorage（Windows DPAPI）加密后按 providerId 存入独立 secrets.json；
+ * - safeStorage 不可用时严格拒绝明文落盘；
+ * - 单向写入语义：密文永不导出给渲染层，仅主进程解密自用。
  */
 export class SecretStorageService {
   private readonly adapter: SafeStorageAdapter;
   private readonly customDir?: string;
   private store: Store<LocalSecretsPayload> | null = null;
-  private memoryState: LocalSecretsPayload = { ...DEFAULT_SECRETS };
+  private memoryState: LocalSecretsPayload = structuredClone(DEFAULT_SECRETS);
   private initialized = false;
 
   constructor(options?: { adapter?: SafeStorageAdapter; customDir?: string }) {
@@ -73,12 +79,15 @@ export class SecretStorageService {
       this.store = new Store<LocalSecretsPayload>({
         name: 'secrets',
         cwd: this.customDir,
-        defaults: { ...DEFAULT_SECRETS },
+        defaults: { ...DEFAULT_SECRETS, providerKeysEncrypted: {} },
       });
+      const storedKeys = this.store.get('providerKeysEncrypted');
       this.memoryState = {
         deviceId: this.store.get('deviceId') || '',
-        apiKeyEncrypted: this.store.get('apiKeyEncrypted') || '',
-        judgeKeyEncrypted: this.store.get('judgeKeyEncrypted') || '',
+        providerKeysEncrypted:
+          storedKeys && typeof storedKeys === 'object' && !Array.isArray(storedKeys)
+            ? { ...storedKeys }
+            : {},
         settingMigrated: Boolean(this.store.get('settingMigrated')),
       };
     } catch {
@@ -94,7 +103,7 @@ export class SecretStorageService {
   private persist(): void {
     if (!this.store) return;
     try {
-      this.store.store = { ...this.memoryState };
+      this.store.store = structuredClone(this.memoryState);
     } catch {
       // 磁盘不可写时保持内存态，避免崩溃
     }
@@ -136,14 +145,20 @@ export class SecretStorageService {
     return bakPath;
   }
 
-  setSecret(slot: 'api' | 'judge', plainText: string): void {
+  /**
+   * 按 providerId 单向写入 API Key（ADR-0011）：
+   * 传入 null（或空串）表示清除该服务商密文。
+   */
+  setProviderKey(providerId: string, plainText: string | null): void {
+    const id = providerId.trim();
+    if (!id) {
+      throw new AppError('providerId 不能为空', ErrorCode.INVALID_ARGUMENT);
+    }
     this.ensureStore();
-    const trimmed = plainText.trim();
-    const field = slot === 'api' ? 'apiKeyEncrypted' : 'judgeKeyEncrypted';
 
+    const trimmed = plainText?.trim() ?? '';
     if (!trimmed) {
-      this.memoryState[field] = '';
-      this.persist();
+      this.clearProviderKey(id);
       return;
     }
 
@@ -155,14 +170,18 @@ export class SecretStorageService {
     }
 
     const encrypted = this.adapter.encryptString(trimmed).toString('base64');
-    this.memoryState[field] = encrypted;
+    this.memoryState.providerKeysEncrypted[id] = encrypted;
     this.persist();
   }
 
-  getSecret(slot: 'api' | 'judge'): string {
+  /**
+   * 读取指定服务商密钥明文（仅主进程内部使用；解密失败/无密文返回空串）。
+   */
+  getProviderKey(providerId: string): string {
+    const id = providerId.trim();
+    if (!id) return '';
     this.ensureStore();
-    const field = slot === 'api' ? 'apiKeyEncrypted' : 'judgeKeyEncrypted';
-    const encrypted = this.memoryState[field];
+    const encrypted = this.memoryState.providerKeysEncrypted[id];
     if (!encrypted) return '';
     if (!this.adapter.isEncryptionAvailable()) return '';
 
@@ -173,10 +192,32 @@ export class SecretStorageService {
     }
   }
 
+  /**
+   * 判断指定服务商是否已保存密钥（无需解密，仅查密文存在性）。
+   */
+  hasProviderKey(providerId: string): boolean {
+    const id = providerId.trim();
+    if (!id) return false;
+    this.ensureStore();
+    return Boolean(this.memoryState.providerKeysEncrypted[id]);
+  }
+
+  clearProviderKey(providerId: string): void {
+    const id = providerId.trim();
+    if (!id) return;
+    this.ensureStore();
+    if (!(id in this.memoryState.providerKeysEncrypted)) return;
+    delete this.memoryState.providerKeysEncrypted[id];
+    this.persist();
+  }
+
+  /**
+   * 清空全部密文但保留 deviceId 与 settingMigrated（「恢复默认设置」语义，
+   * 设备标识用于备份/LWW 设备身份，恢复默认不得漂移）。
+   */
   clearAllSecrets(): void {
     this.ensureStore();
-    this.memoryState.apiKeyEncrypted = '';
-    this.memoryState.judgeKeyEncrypted = '';
+    this.memoryState.providerKeysEncrypted = {};
     this.persist();
   }
 }

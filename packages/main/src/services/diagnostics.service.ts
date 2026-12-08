@@ -1,17 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ErrorCode } from '@app/shared/constants/error-codes';
-import { DEFAULT_JUDGE_PROVIDER } from '@app/shared/constants/preferences';
-import type {
-  AppConfig,
-  TestConnectionInput,
-  TestConnectionResult,
-} from '@app/shared/schemas/config';
+import type { AppConfig, TestConnectionResult } from '@app/shared/schemas/config';
 import type {
   LogInput,
   PerformActionInput,
   RunSelfCheckInput,
 } from '@app/shared/schemas/diagnostics';
+import type { ProviderConnectivityTestInput } from '@app/shared/schemas/model-providers';
 import type {
   ActionResult,
   ClearLogsResult,
@@ -26,7 +22,7 @@ import { getCaptureSupervisorModule } from '../modules/capture-supervisor.module
 import { getLogManager } from '../modules/log.module';
 import { openExternalUrl } from '../modules/security/external-urls';
 import { getCardWindowModule } from '../modules/window/card-window.module';
-import { configService } from './config.service';
+import { configService, isLocalEndpoint } from './config.service';
 import { dictService } from './dict.service';
 import { translationService } from './translation.service';
 
@@ -161,7 +157,7 @@ export interface DiagnosticsServiceDeps {
   getConfig?: () => AppConfig;
   getCaptureSnapshot?: () => Promise<CaptureDiagnosticSnapshot>;
   getHotkeySnapshot?: () => HotkeyDiagnosticSnapshot;
-  testConnection?: (input: TestConnectionInput) => Promise<TestConnectionResult>;
+  testConnection?: (input: ProviderConnectivityTestInput) => Promise<TestConnectionResult>;
   resolveProxy?: (targetUrl: string) => Promise<string>;
   getStorageSnapshot?: () => StorageDiagnosticSnapshot;
 }
@@ -304,26 +300,27 @@ export class DiagnosticsService {
     const shouldTestConnection = input?.testConnection !== false;
     const appVersion = this.deps.getAppVersion();
     const logDirectory = this.deps.getLogDirectory();
-    const cfgRaw = this.deps.getConfig();
-    // ⚠️ 过渡期运行时兑底（#62 契约迁移 → #63 主进程迁移）：configSchema.parse 产物
-    // 已不再携带旧平铺字段（类型仅由 AppConfig 兼容垫片保留），此处按「未配置」语义
-    // 归一，避免 undefined 塔塔；#63 迁移到 providers/primaryModel 后整段删除。
-    const cfg: AppConfig = {
-      ...cfgRaw,
-      apiBaseUrl: cfgRaw.apiBaseUrl ?? '',
-      apiModel: cfgRaw.apiModel ?? '',
-      judgeProvider: cfgRaw.judgeProvider ?? DEFAULT_JUDGE_PROVIDER,
-      apiKeyStatus: cfgRaw.apiKeyStatus ?? { configured: false, masked: '', source: 'unset' },
-    };
+    const cfg = this.deps.getConfig();
+
+    // 场景指派解析（ADR-0011：judge null = 跟随主模型）
+    const primaryRef = cfg.primaryModel ?? null;
+    const primaryProvider = primaryRef
+      ? (cfg.providers.find((p) => p.id === primaryRef.providerId) ?? null)
+      : null;
+    const judgeRef = cfg.judgeModel ?? primaryRef;
+    const judgeProvider = judgeRef
+      ? (cfg.providers.find((p) => p.id === judgeRef.providerId) ?? null)
+      : null;
+
     const storage = this.deps.getStorageSnapshot();
     const hotkey = this.deps.getHotkeySnapshot();
     const recentErrors = collectRecentErrorLines(logDirectory, MAX_RECENT_ERROR_LINES);
 
     const [capture, proxyRule, primaryTest] = await Promise.all([
       this.deps.getCaptureSnapshot(),
-      this.deps.resolveProxy(cfg.apiBaseUrl.trim() || 'https://api.openai.com/v1'),
-      shouldTestConnection && cfg.apiKeyStatus.configured
-        ? this.deps.testConnection({ target: 'primary' }).catch((err: unknown) => ({
+      this.deps.resolveProxy(primaryProvider?.baseUrl.trim() || 'https://api.openai.com/v1'),
+      shouldTestConnection && primaryProvider?.apiKeyStatus.configured
+        ? this.deps.testConnection({ providerId: primaryProvider.id }).catch((err: unknown) => ({
             ok: false,
             latencyMs: 0,
             message: err instanceof Error ? err.message : String(err),
@@ -389,14 +386,26 @@ export class DiagnosticsService {
 
     // 5. 模型接口与凭据（绝不回显明文 Key）
     let apiItem: DiagnosticCheckItem;
-    if (!cfg.apiKeyStatus.configured) {
+    if (!primaryProvider) {
+      apiItem = {
+        id: 'api',
+        label: '模型接口连通性',
+        status: 'warn',
+        summary: '主翻译模型未指派（离线词典模式可用）',
+        detail: `主模型=未指派 · 决策模型=${judgeProvider ? judgeProvider.name : '跟随主模型'}（未指派）`,
+        nextStep: '前往「模型与接口」添加服务商、配置 API Key 并指派主翻译模型。',
+      };
+    } else if (
+      !primaryProvider.apiKeyStatus.configured &&
+      !isLocalEndpoint(primaryProvider.baseUrl)
+    ) {
       apiItem = {
         id: 'api',
         label: '模型接口连通性',
         status: 'warn',
         summary: '主翻译模型未配置 API Key（离线词典模式可用）',
-        detail: `主模型=${cfg.apiModel || '默认'} · 凭据状态=未配置 · 阶段2=${cfg.judgeProvider}`,
-        nextStep: '前往「模型与接口」填入 Base URL 与 API Key 后点击测试连接。',
+        detail: `服务商=${primaryProvider.name} · 模型=${primaryRef?.modelId ?? '-'} · 凭据状态=未配置 · 决策模型=${judgeProvider ? judgeProvider.name : '跟随主模型'}`,
+        nextStep: '前往「模型与接口」为该服务商填入 API Key 并点击测试连接。',
       };
     } else if (primaryTest) {
       apiItem = {
@@ -406,7 +415,7 @@ export class DiagnosticsService {
         summary: primaryTest.ok
           ? `主模型已连通（${primaryTest.latencyMs} ms）`
           : '主模型连接测试失败',
-        detail: `${sanitizeDiagnosticLogLine(primaryTest.message)} · Key来源=${cfg.apiKeyStatus.source} (${cfg.apiKeyStatus.masked})`,
+        detail: `${sanitizeDiagnosticLogLine(primaryTest.message)} · Key来源=${primaryProvider.apiKeyStatus.source} (${primaryProvider.apiKeyStatus.masked})`,
         nextStep: primaryTest.ok
           ? undefined
           : '请检查「模型与接口」中的 Base URL、模型名、API Key 有效性或本地网络代理。',
@@ -416,8 +425,8 @@ export class DiagnosticsService {
         id: 'api',
         label: '模型接口连通性',
         status: 'pass',
-        summary: `已配置主模型凭据（${cfg.apiKeyStatus.masked}）`,
-        detail: `Key来源=${cfg.apiKeyStatus.source} · 阶段2=${cfg.judgeProvider}（本次未发起远端连通探测）`,
+        summary: `已配置主模型凭据（${primaryProvider.apiKeyStatus.masked || '本地端点免鉴权'}）`,
+        detail: `Key来源=${primaryProvider.apiKeyStatus.source} · 服务商=${primaryProvider.name} · 决策模型=${judgeProvider ? judgeProvider.name : '跟随主模型'}（本次未发起远端连通探测）`,
       };
     }
 

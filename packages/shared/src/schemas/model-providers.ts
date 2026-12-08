@@ -54,11 +54,18 @@ export type DeleteProviderInput = z.infer<typeof deleteProviderInputSchema>;
 
 /**
  * 按 providerId 单向写入 / 清除 API Key：
- * undefined 不出现于该通道（走 IPC 序列化必然缺失），空串 '' 表示清除已保存密钥。
+ * null（或空串 ''）表示清除已保存密钥；主进程单向写、永不回读明文或密文。
  */
 export const setProviderApiKeyInputSchema = z.object({
   providerId: z.string().min(1).max(64),
-  apiKey: z.string().max(512),
+  apiKey: z.preprocess(
+    (val) => (val === '' ? null : val),
+    z
+      .string()
+      .max(512)
+      .refine((val) => val.trim().length > 0, '请勿传入纯空白字符串')
+      .nullable(),
+  ),
 });
 export type SetProviderApiKeyInput = z.infer<typeof setProviderApiKeyInputSchema>;
 

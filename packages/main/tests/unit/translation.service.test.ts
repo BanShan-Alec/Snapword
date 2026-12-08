@@ -298,6 +298,8 @@ describe('TranslationService - 契约与算法单元测试', () => {
         fetchFn: mockFetch,
         judgeProvider: 'typesafe',
         judgeApiKey: 'test-typesafe-key',
+        judgeBaseURL: 'https://api.typesafe.ai',
+        judgeModel: 'jev-latest',
         dictService: mockDict,
       });
 
@@ -471,10 +473,10 @@ describe('TranslationService - 契约与算法单元测试', () => {
       expect(result.mode).toBe('sentence');
     });
 
-    it('testConnection 支持主翻译模型 ping 与 TypeSafe AI /v1/models 连通性测试', async () => {
+    it('testConnection 支持草稿直测（OpenAI ping 与 TypeSafe /v1/models）', async () => {
       const mockFetch = vi.fn().mockImplementation((url: string) => {
         if (url.endsWith('/v1/models')) {
-          return Promise.resolve({ ok: true, status: 200, json: async () => ({ models: [] }) });
+          return Promise.resolve({ ok: true, status: 200, json: async () => ({ data: [] }) });
         }
         return Promise.resolve({
           ok: true,
@@ -483,19 +485,24 @@ describe('TranslationService - 契约与算法单元测试', () => {
         });
       });
 
-      const service = new TranslationService({
-        fetchFn: mockFetch,
+      const service = new TranslationService({ fetchFn: mockFetch });
+
+      const openaiRes = await service.testConnection({
+        protocol: 'openai-compatible',
+        baseUrl: 'https://api.example.com/v1',
         apiKey: 'sk-test',
-        judgeApiKey: 'apikey_test',
-        judgeProvider: 'typesafe',
+        modelId: 'test-model',
       });
+      expect(openaiRes.ok).toBe(true);
+      expect(openaiRes.resolvedModel).toBe('test-model');
 
-      const primaryRes = await service.testConnection({ target: 'primary' });
-      expect(primaryRes.ok).toBe(true);
-      expect(primaryRes.resolvedModel).toBe('test-model');
-
-      const judgeRes = await service.testConnection({ target: 'judge' });
-      expect(judgeRes.ok).toBe(true);
+      const typesafeRes = await service.testConnection({
+        protocol: 'typesafe-systemone',
+        baseUrl: 'https://api.typesafe.ai',
+        apiKey: 'apikey_test',
+        modelId: 'jev-test',
+      });
+      expect(typesafeRes.ok).toBe(true);
     });
   });
 });
