@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   normalizeBaseUrl,
   normalizeTypeSafeUrl,
+} from '../../src/services/protocol-adapter.service';
+import {
   PUA_END,
   PUA_START,
   PuaTailBuffer,
@@ -348,9 +350,19 @@ describe('TranslationService - 契约与算法单元测试', () => {
         return Promise.resolve({
           ok: true,
           status: 200,
-          body: createMockSseStream([
-            JSON.stringify({ context_sense: '计算机中的执行线程', matched_index: 1 }),
-          ]),
+          // word-judge-v1 为非流式补全（prompt-contract v1.3）
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    context_sense: '计算机中的执行线程',
+                    matched_index: 1,
+                  }),
+                },
+              },
+            ],
+          }),
         });
       });
 

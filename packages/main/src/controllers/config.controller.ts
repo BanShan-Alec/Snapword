@@ -107,7 +107,7 @@ export function registerConfigControllers(): void {
     (data) => translationService.testConnection(data),
   );
 
-  // 拉取上游模型列表（骨架实现；协议适配器抽象归 #64）
+  // 拉取上游模型列表（经协议适配器分发：providerId 或草稿）
   handleTraced(
     IPC_CHANNELS.CONFIG_FETCH_MODELS,
     { schema: fetchProviderModelsInputSchema },

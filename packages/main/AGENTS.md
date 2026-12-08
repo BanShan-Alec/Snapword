@@ -32,11 +32,19 @@
 - **窗口模块间越权操纵** — 窗口模块（如 `HomeWindowModule`、`UpdaterWindowModule`）自治管理自身生命周期，严禁在一个窗口关闭时跨模块显式销毁其他窗口；所有原生窗口的创建与销毁收敛至 `window-registry` 集中感知与清理。
 - **漏配 external 导致打包污染** — 主进程生产依赖必须 100% 在 `packages/main/vite.config.ts` 的 `rolldownOptions.external` 中排除（门禁：CI `pnpm verify:prebuild` 拦截；`@sentry/electron` 经 `ssr.noExternal` 主动内联除外）。
 
-## 4. 新增业务领域流程路由
+## 4. 模型协议适配器与零调参请求层（ADR-0011）
+
+- **协议分支只许在适配器层**：所有模型协议 HTTP 语义（URL 拼装、Bearer 头、请求体、SSE 解析、双协议降级）统一收敛在 `services/protocol-adapter.service.ts`，经 `getProtocolAdapter(protocol)` 按 shared `MODEL_PROTOCOL_CAPABILITIES` 能力表分发；Service 层严禁再散写协议分支（`if protocol === ...` 手拼 URL/头）。新增协议 = 实现一个无状态适配器对象 + 注册表扩项 + shared 能力表扩项，能力不满足的场景由 `assertProtocolCapability` 在指派与请求两层拒绝（如 typesafe-systemone 不可被指派为主翻译 / modelOverride）。
+- **零调参常量锁死**：temperature 恒 0；超时锁定主翻译 30s（`TRANSLATE_TIMEOUT_MS`）、语境决策与连通测试/拉模型 10s（`JUDGE_TIMEOUT_MS` / `CONNECTIVITY_TIMEOUT_MS`）；这些是适配器层内部常量，不入 Schema、不入用户配置。
+- **思考链/JSON Schema 400 静默降级**：默认尝试携带思考链关闭参数与 response_format；HTTP 400 命中不支持参数特征时，按端点维度（baseUrl 键）在**本次运行内**记忆并自动去掉该字段重试（`AdapterCallContext.quirks`，每次翻译/测试运行新建），不落盘、不跨请求复用。
+- **modelOverride 逐请求解析**：`ConfigService.getEffectiveModelRuntimeConfig(translateOverride?)` 承担仲裁（env 目标 > override > 场景指派；env 仅覆盖凭据时 override 端点 + env Key），永不写回持久化 `primaryModel`；校验类 `AppError` 一律向上透传。
+- **翻译链路按次解析**：`TranslationService.translate()` 每次调用经 `resolveRuntimeConfig(input.modelOverride)` 解析一次并创建 `TranslationRun`（runtime + 本次兼容记忆）贯穿全链，严禁在子方法内重复解析。
+
+## 5. 新增业务领域流程路由
 
 仅在新增主进程业务领域时，按[新增业务领域 SOP](../../.agents/rules/main-domain-sop.md) 编写 Service、Controller 并集中挂载；日常修复和维护继续遵循本文件 §1–3。
 
-## 5. 提交前门禁
+## 6. 提交前门禁
 
 - 通用验证门禁与命令见根 [AGENTS.md](../../AGENTS.md) §5。
 - 修改主进程生产依赖或 Vite 配置时，按根 AGENTS.md §5 的预构建检查项执行。

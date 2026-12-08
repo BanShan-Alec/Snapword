@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { ErrorCode } from '@app/shared/constants/error-codes';
-import type { ModelProtocol } from '@app/shared/constants/model-presets';
+import type { ModelCapability, ModelProtocol } from '@app/shared/constants/model-presets';
 import {
   DEFAULT_PERSONA_ID,
   SYNCABLE_SETTING_KEYS,
@@ -24,6 +24,7 @@ import { type ConfigStore, getAppConfigStore } from '../modules/config.module';
 import { getLogManager } from '../modules/log.module';
 import { getTrayManager } from '../modules/tray.module';
 import { autoLaunchService } from './auto-launch.service';
+import { assertProtocolCapability } from './protocol-adapter.service';
 import {
   maskSecretValue,
   type SecretStorageService,
@@ -236,21 +237,31 @@ export class ConfigService {
    * 主进程内部专用：返回运行时解析后的模型端点（含明文密钥），
    * 严禁通过 IPC 返回给渲染进程。
    * 解析失败（无指派 / 指向不存在的服务商）返回 null，由调用方给出「未配置」错误。
+   *
+   * translateOverride（modelOverride，ADR-0011 §3 / 工单 #64）：仅本次主翻译请求，
+   * 优先级 env（Base URL / 模型目标）> override > 场景指派；不写回持久化指派。
+   * 指向不存在的服务商/模型或协议无 translate 能力时抛校验错误（INVALID_ARGUMENT）。
    */
-  getEffectiveModelRuntimeConfig(): EffectiveModelRuntimeConfig {
+  getEffectiveModelRuntimeConfig(translateOverride?: ModelRef): EffectiveModelRuntimeConfig {
     const cfg = this.store.getAll();
     const providersById = new Map(cfg.providers.map((p) => [p.id, p]));
 
     const primaryRef = cfg.primaryModel ?? null;
-    const primary = this.resolveEndpoint({
-      ref: primaryRef,
-      provider: primaryRef ? (providersById.get(primaryRef.providerId) ?? null) : null,
-      baseUrlEnv: readEnvDefault('SNAPWORD_API_BASE_URL'),
-      modelEnv: readEnvDefault('SNAPWORD_API_MODEL'),
-      apiKeyEnv: getEnvPrimaryApiKey(),
-      protocolEnv: null,
-      fallbackProtocol: 'openai-compatible',
-    });
+    // env 目标（Base URL / 模型）激活时 modelOverride 让位（env 优先）
+    const envPrimaryTargetActive =
+      readEnvDefault('SNAPWORD_API_BASE_URL') || readEnvDefault('SNAPWORD_API_MODEL');
+    const primary =
+      translateOverride && !envPrimaryTargetActive
+        ? this.resolveOverrideEndpoint(translateOverride, providersById)
+        : this.resolveEndpoint({
+            ref: primaryRef,
+            provider: primaryRef ? (providersById.get(primaryRef.providerId) ?? null) : null,
+            baseUrlEnv: readEnvDefault('SNAPWORD_API_BASE_URL'),
+            modelEnv: readEnvDefault('SNAPWORD_API_MODEL'),
+            apiKeyEnv: getEnvPrimaryApiKey(),
+            protocolEnv: null,
+            fallbackProtocol: 'openai-compatible',
+          });
 
     const judgeRef = cfg.judgeModel ?? primaryRef;
     const judge = this.resolveEndpoint({
@@ -264,6 +275,41 @@ export class ConfigService {
     });
 
     return { primary, judge, wordLookupMode: cfg.wordLookupMode };
+  }
+
+  /**
+   * 解析 modelOverride 指定的主翻译端点（仅本次请求生效，不写回持久化指派）：
+   * 指向不存在的服务商/模型或协议无 translate 能力（typesafe-systemone）时拒绝。
+   */
+  private resolveOverrideEndpoint(
+    ref: ModelRef,
+    providersById: Map<
+      string,
+      { id: string; protocol: ModelProtocol; baseUrl: string; models: string[] }
+    >,
+  ): ModelRuntimeEndpoint | null {
+    const provider = providersById.get(ref.providerId);
+    if (!provider) {
+      throw new AppError(`重译模型所指服务商不存在：${ref.providerId}`, ErrorCode.INVALID_ARGUMENT);
+    }
+    if (!provider.models.includes(ref.modelId)) {
+      throw new AppError(
+        `重译模型不在该服务商的模型列表中：${ref.modelId}`,
+        ErrorCode.INVALID_ARGUMENT,
+      );
+    }
+    assertProtocolCapability(provider.protocol, 'translate', '主翻译模型');
+    const baseUrl = provider.baseUrl.trim();
+    const modelId = ref.modelId.trim();
+    if (!baseUrl || !modelId) return null;
+    return {
+      providerId: provider.id,
+      protocol: provider.protocol,
+      baseUrl,
+      modelId,
+      // env 凭据优先（ADR-0007），否则用该服务商已保存密钥
+      apiKey: getEnvPrimaryApiKey() || this.secrets.getProviderKey(provider.id),
+    };
   }
 
   private resolveEndpoint(args: {
@@ -416,13 +462,13 @@ export class ConfigService {
     const patch: Partial<AppConfig> = {};
     if (input.primaryModel !== undefined) {
       if (input.primaryModel !== null) {
-        this.assertModelRefValid(input.primaryModel, providersById, '主翻译模型');
+        this.assertModelRefValid(input.primaryModel, providersById, '主翻译模型', 'translate');
       }
       patch.primaryModel = input.primaryModel;
     }
     if (input.judgeModel !== undefined) {
       if (input.judgeModel !== null) {
-        this.assertModelRefValid(input.judgeModel, providersById, '语境决策模型');
+        this.assertModelRefValid(input.judgeModel, providersById, '语境决策模型', 'judge');
       }
       patch.judgeModel = input.judgeModel;
     }
@@ -436,8 +482,9 @@ export class ConfigService {
 
   private assertModelRefValid(
     ref: ModelRef,
-    providersById: Map<string, { models: string[] }>,
+    providersById: Map<string, { protocol: ModelProtocol; models: string[] }>,
     label: string,
+    requiredCapability: ModelCapability,
   ): void {
     const provider = providersById.get(ref.providerId);
     if (!provider) {
@@ -452,6 +499,8 @@ export class ConfigService {
         ErrorCode.INVALID_ARGUMENT,
       );
     }
+    // 协议能力表校验（ADR-0011 / 工单 #64）：如 typesafe-systemone 不可被指派为主翻译模型
+    assertProtocolCapability(provider.protocol, requiredCapability, label);
   }
 
   updateConfig(input: UpdateConfigInput): AppConfig {
