@@ -388,7 +388,7 @@ describe('TranslationHistory SQLite 500 条 FIFO 持久化与备份隔离', () =
     });
 
     const backupFile = path.join(tmpDir, 'backup.json');
-    backupService.exportBackupToFile(backupFile, { includeCredentials: false });
+    backupService.exportBackupToFile(backupFile);
     const rawBackup = fs.readFileSync(backupFile, 'utf8');
     const parsedBackup = JSON.parse(rawBackup) as Record<string, unknown>;
 
@@ -410,14 +410,12 @@ describe('TranslationHistory SQLite 500 条 FIFO 持久化与备份隔离', () =
 
     backupService.importBackupSnapshot(craftedSnapshot, {
       mode: 'merge',
-      skipCredentials: true,
     });
     expect(historyService.listRecords().total).toBe(1);
     expect(historyService.getRecords()[0].id).toBe('local-hist-1');
 
     backupService.importBackupSnapshot(craftedSnapshot, {
       mode: 'overwrite',
-      skipCredentials: true,
     });
     expect(historyService.listRecords().total).toBe(1);
     expect(historyService.getRecords()[0].id).toBe('local-hist-1');

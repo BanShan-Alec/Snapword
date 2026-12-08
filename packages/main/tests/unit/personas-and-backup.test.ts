@@ -15,8 +15,6 @@ import {
   BACKUP_SCHEMA_VERSION,
   BackupService,
   compareLww,
-  decryptCredentialsBlock,
-  encryptCredentialsBlock,
 } from '../../src/services/backup.service';
 import { PersonasService } from '../../src/services/personas.service';
 import {
@@ -45,7 +43,10 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
         decryptString: (buf) => buf.toString('utf8').replace(/^enc:/, ''),
       };
 
-      const svc = new SecretStorageService({ adapter: mockAdapter, customDir: tmpDir });
+      const svc = new SecretStorageService({
+        adapter: mockAdapter,
+        customDir: tmpDir,
+      });
       svc.setProviderKey('provider-a', 'sk-live-secret-9876');
       svc.setProviderKey('provider-b', 'apikey_abcdef1234567890');
 
@@ -74,12 +75,17 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
         decryptString: () => '',
       };
 
-      const svc = new SecretStorageService({ adapter: unavailableAdapter, customDir: tmpDir });
+      const svc = new SecretStorageService({
+        adapter: unavailableAdapter,
+        customDir: tmpDir,
+      });
       expect(() => svc.setProviderKey('provider-a', 'sk-should-not-write')).toThrowError();
       try {
         svc.setProviderKey('provider-a', 'sk-should-not-write');
       } catch (err) {
-        expect(err).toMatchObject({ code: ErrorCode.SECURE_STORAGE_UNAVAILABLE });
+        expect(err).toMatchObject({
+          code: ErrorCode.SECURE_STORAGE_UNAVAILABLE,
+        });
       }
       expect(svc.getProviderKey('provider-a')).toBe('');
     });
@@ -91,7 +97,10 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
         decryptString: (buf) => buf.toString('utf8').replace(/^enc:/, ''),
       };
 
-      const svc = new SecretStorageService({ adapter: mockAdapter, customDir: tmpDir });
+      const svc = new SecretStorageService({
+        adapter: mockAdapter,
+        customDir: tmpDir,
+      });
       const deviceId = svc.getDeviceId();
       svc.setProviderKey('provider-a', 'sk-live-secret-9876');
       svc.clearAllSecrets();
@@ -159,30 +168,7 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
     });
   });
 
-  describe('BackupService 加密导出与 LWW 合并/覆盖导入', () => {
-    it('凭据区块支持 scrypt + AES-256-GCM 往返加解密，错误口令抛出 BACKUP_WRONG_PASSPHRASE', () => {
-      const payload = {
-        providerKeys: {
-          '11111111-1111-1111-1111-111111111111': 'sk-test-secret-1234',
-          '22222222-2222-2222-2222-222222222222': 'apikey_test_5678',
-        },
-      };
-
-      const encrypted = encryptCredentialsBlock(payload, 'my-strong-pass');
-      expect(encrypted.cipher).toBe('aes-256-gcm');
-      expect(encrypted.ciphertext).not.toContain('sk-test-secret-1234');
-
-      const decrypted = decryptCredentialsBlock(encrypted, 'my-strong-pass');
-      expect(decrypted).toEqual(payload);
-
-      expect(() => decryptCredentialsBlock(encrypted, 'wrong-pass')).toThrowError();
-      try {
-        decryptCredentialsBlock(encrypted, 'wrong-pass');
-      } catch (err) {
-        expect(err).toMatchObject({ code: ErrorCode.BACKUP_WRONG_PASSPHRASE });
-      }
-    });
-
+  describe('BackupService 纯业务快照导出与 LWW 合并/覆盖导入', () => {
     it('LWW 比较器严格遵循 (updatedAt, rev, originDevice) 全序规则', () => {
       expect(
         compareLww(
@@ -200,13 +186,70 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
 
       expect(
         compareLww(
-          { updatedAt: '2026-11-26T01:00:00.000Z', rev: 2, originDevice: 'dev-b' },
-          { updatedAt: '2026-11-26T01:00:00.000Z', rev: 2, originDevice: 'dev-a' },
+          {
+            updatedAt: '2026-11-26T01:00:00.000Z',
+            rev: 2,
+            originDevice: 'dev-b',
+          },
+          {
+            updatedAt: '2026-11-26T01:00:00.000Z',
+            rev: 2,
+            originDevice: 'dev-a',
+          },
         ),
       ).toBeGreaterThan(0);
     });
 
-    it('导出与智能合并（LWW）：保留较新本地记录、合入远端新词、还原加密凭据并触发导入前备份', () => {
+    it('纯业务快照不含任何凭据或加密字段（JSON 逐键断言），无需任何导出选项', () => {
+      const { db } = initDatabase({ dbPath: ':memory:' });
+      const personaRepo = new PersonaRepository(db);
+      const settingRepo = new SettingRepository(db);
+
+      personaRepo.ensureSystemDefault('device-a');
+      settingRepo.setSetting(SYNCABLE_SETTING_KEYS.LOOKUP_MODE, 'two-phase', 'device-a');
+
+      const service = new BackupService({
+        database: db,
+        getDeviceId: () => 'device-a',
+      });
+
+      const snapshot = service.buildBackupSnapshot();
+      // 导出快照仅含七个纯业务键，绝无服务商 / API Key / 加密区块
+      expect(Object.keys(snapshot).sort()).toEqual([
+        'deviceId',
+        'exportedAt',
+        'personas',
+        'schemaVersion',
+        'settings',
+        'terms',
+        'vocabulary',
+      ]);
+
+      const backupFile = path.join(tmpDir, 'snapword-pure-business.json');
+      const counts = service.exportBackupToFile(backupFile);
+      expect(Object.keys(counts).sort()).toEqual(['personas', 'settings', 'terms', 'vocabulary']);
+      expect(counts.personas).toBe(1);
+      expect(counts.settings).toBe(1);
+
+      // 落盘 JSON 逐键不含任何凭据与加密痕迹（含值级子串扫描）
+      const rawJson = fs.readFileSync(backupFile, 'utf8');
+      expect(rawJson).not.toContain('encryptedCredentials');
+      expect(rawJson).not.toContain('providerKeys');
+      expect(rawJson).not.toContain('apiKey');
+      expect(rawJson).not.toContain('apiBaseUrl');
+      expect(rawJson).not.toContain('sk-');
+      expect(rawJson).not.toContain('ciphertext');
+
+      // 预览统计不含凭据相关字段
+      const preview = service.inspectBackupFile(backupFile);
+      expect(preview.vocabularyCount).toBe(0);
+      expect(preview.termCount).toBe(0);
+      expect(preview.personaCount).toBe(1);
+      expect(preview.settingCount).toBe(1);
+      expect(Object.keys(preview)).not.toContain('hasEncryptedCredentials');
+    });
+
+    it('导出与智能合并（LWW）：保留较新本地记录、合入远端新词、无口令完成合并并触发导入前备份', () => {
       const { db } = initDatabase({ dbPath: ':memory:' });
       const vocabRepo = new VocabularyRepository(db);
       const termRepo = new TermRepository(db);
@@ -237,7 +280,6 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
       });
       settingRepo.setSetting(SYNCABLE_SETTING_KEYS.LOOKUP_MODE, 'two-phase', 'device-a');
 
-      const restoredCreds = vi.fn();
       const preBackupHook = vi.fn().mockReturnValue({
         dbBackupPath: '/tmp/vocab.db.bak',
         configBackupPath: '/tmp/config.json.bak',
@@ -246,37 +288,26 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
       const service = new BackupService({
         database: db,
         getDeviceId: () => 'device-a',
-        getCredentialsForExport: () => ({
-          providerKeys: {
-            '11111111-1111-1111-1111-111111111111': 'sk-exported-key',
-            '22222222-2222-2222-2222-222222222222': 'apikey_exported_judge',
-          },
-        }),
-        applyImportedCredentials: restoredCreds,
         createPreImportBackups: preBackupHook,
         afterImportSync: vi.fn(),
       });
 
-      // 1. 导出含加密凭据的备份文件
+      // 1. 导出纯业务备份文件（无任何导出选项）
       const backupFile = path.join(tmpDir, 'snapword-test-backup.json');
-      const exportCounts = service.exportBackupToFile(backupFile, {
-        includeCredentials: true,
-        passphrase: 'migrate-password',
-      });
+      const exportCounts = service.exportBackupToFile(backupFile);
       expect(exportCounts.vocabulary).toBe(2);
-      expect(exportCounts.includesCredentials).toBe(true);
 
       const rawJson = fs.readFileSync(backupFile, 'utf8');
-      expect(rawJson).not.toContain('sk-exported-key');
-      expect(rawJson).not.toContain('apikey_exported_judge');
+      expect(rawJson).not.toContain('encryptedCredentials');
+      expect(rawJson).not.toContain('sk-');
 
-      // 2. 校验预览接口
+      // 2. 校验预览接口（不含凭据字段）
       const preview = service.inspectBackupFile(backupFile);
       expect(preview.schemaVersion).toBe(BACKUP_SCHEMA_VERSION);
       expect(preview.vocabularyCount).toBe(2);
       expect(preview.termCount).toBe(1);
       expect(preview.personaCount).toBe(1);
-      expect(preview.hasEncryptedCredentials).toBe(true);
+      expect(Object.keys(preview)).not.toContain('hasEncryptedCredentials');
 
       // 3. 构造来自另一台设备的更新备份并执行 LWW merge 导入
       const remoteSnapshot = service.parseBackupJson(rawJson);
@@ -317,43 +348,50 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
         },
       ];
 
-      // 错误口令必须直接失败且不触碰数据库
+      // 旧版快照残留的 encryptedCredentials 键被 Schema 静默忽略：全程无口令导入成功
+      const legacySnapshot = service.parseBackupJson(rawJson);
+      const legacyWithCreds = {
+        ...legacySnapshot,
+        encryptedCredentials: {
+          kdf: 'scrypt',
+          cipher: 'aes-256-gcm',
+          salt: 'legacy-salt',
+          iv: 'legacy-iv',
+          tag: 'legacy-tag',
+          ciphertext: 'legacy-ciphertext',
+        },
+      } as unknown as typeof legacySnapshot;
       expect(() =>
-        service.importBackupSnapshot(remoteSnapshot, {
-          mode: 'merge',
-          passphrase: 'bad-password',
-        }),
-      ).toThrowError();
-      expect(vocabRepo.getWordByNorm('closure')).toBeNull();
+        service.importBackupSnapshot(legacyWithCreds, { mode: 'overwrite' }),
+      ).not.toThrowError();
+      expect(vocabRepo.getWordByNorm('thread')).not.toBeNull();
+      preBackupHook.mockClear();
 
-      // 正确口令执行智能合并
+      // 无口令执行智能合并
       const importRes = service.importBackupSnapshot(remoteSnapshot, {
         mode: 'merge',
-        passphrase: 'migrate-password',
       });
 
       expect(preBackupHook).toHaveBeenCalledOnce();
-      expect(importRes.applied.credentialsRestored).toBe(true);
-      expect(restoredCreds).toHaveBeenCalledWith({
-        providerKeys: {
-          '11111111-1111-1111-1111-111111111111': 'sk-exported-key',
-          '22222222-2222-2222-2222-222222222222': 'apikey_exported_judge',
-        },
-      });
+      expect(Object.keys(importRes.applied).sort()).toEqual([
+        'personas',
+        'settings',
+        'terms',
+        'vocabulary',
+      ]);
 
       // thread 已被远端更新版本覆盖，closure 已新增，localonly 保持存活未被误删
       expect(vocabRepo.getWordByNorm('thread')?.contextSense).toBe('远端更新后的线程释义');
       expect(vocabRepo.getWordByNorm('closure')?.contextSense).toBe('闭包');
       expect(vocabRepo.getWordByNorm('localonly')?.contextSense).toBe('仅本机独有');
 
-      // 4. 覆盖模式：localonly 应被清除，仅保留快照内容
+      // 4. 覆盖模式：localonly 应被清除，仅保留快照内容（同样无需口令）
       const overwriteRes = service.importBackupSnapshot(remoteSnapshot, {
         mode: 'overwrite',
-        skipCredentials: true,
       });
-      expect(overwriteRes.applied.credentialsRestored).toBe(false);
       expect(vocabRepo.getWordByNorm('localonly')).toBeNull();
       expect(vocabRepo.getWordByNorm('closure')).not.toBeNull();
+      expect(overwriteRes.mode).toBe('overwrite');
     });
 
     it('拒绝高于当前版本的备份 schemaVersion', () => {

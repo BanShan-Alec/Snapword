@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ErrorCode } from '@app/shared/constants/error-codes';
@@ -26,29 +25,6 @@ import { personasService } from './personas.service';
 import { secretStorageService } from './secret-storage.service';
 
 export const BACKUP_SCHEMA_VERSION = 1;
-
-export interface CredentialsPlaintextPayload {
-  /** providerId → 明文 API Key（仅含被场景指派引用的服务商；导入侧按 id 回写） */
-  providerKeys: Record<string, string>;
-}
-
-export interface EncryptedCredentialsBlock {
-  kdf: 'scrypt';
-  cipher: 'aes-256-gcm';
-  salt: string;
-  iv: string;
-  tag: string;
-  ciphertext: string;
-}
-
-const encryptedCredentialsSchema = z.object({
-  kdf: z.literal('scrypt'),
-  cipher: z.literal('aes-256-gcm'),
-  salt: z.string().min(1),
-  iv: z.string().min(1),
-  tag: z.string().min(1),
-  ciphertext: z.string().min(1),
-});
 
 const backupSenseSchema = z.object({
   pos: z.string(),
@@ -117,7 +93,6 @@ export const backupSnapshotSchema = z.object({
   terms: z.array(backupTermItemSchema).default([]),
   personas: z.array(backupPersonaItemSchema).default([]),
   settings: z.array(backupSettingItemSchema).default([]),
-  encryptedCredentials: encryptedCredentialsSchema.optional(),
 });
 
 export type BackupSnapshot = z.infer<typeof backupSnapshotSchema>;
@@ -146,80 +121,17 @@ export function compareLww(incoming: LwwVersion, local: LwwVersion): number {
 }
 
 /**
- * 使用用户口令对敏感凭据区块执行 scrypt + AES-256-GCM 认证加密
+ * 使用迁移口令解密凭据区块的逻辑已随「纯业务快照」决策彻底移除（spec #60 用户故事 5-7、ADR-0011）：
+ * 备份仅承载 vocabulary/terms/personas/settings，模型服务商与密钥永不进入备份链路。
  */
-export function encryptCredentialsBlock(
-  credentials: CredentialsPlaintextPayload,
-  passphrase: string,
-): EncryptedCredentialsBlock {
-  const trimmedPass = passphrase.trim();
-  if (!trimmedPass) {
-    throw new AppError('包含敏感凭据时必须提供迁移口令', ErrorCode.VALIDATION_ERROR);
-  }
-
-  const salt = crypto.randomBytes(16);
-  const iv = crypto.randomBytes(12);
-  const key = crypto.scryptSync(trimmedPass, salt, 32, { N: 16384, r: 8, p: 1 });
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  const plaintext = Buffer.from(JSON.stringify(credentials), 'utf8');
-  const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-  const tag = cipher.getAuthTag();
-
-  return {
-    kdf: 'scrypt',
-    cipher: 'aes-256-gcm',
-    salt: salt.toString('base64'),
-    iv: iv.toString('base64'),
-    tag: tag.toString('base64'),
-    ciphertext: encrypted.toString('base64'),
-  };
-}
-
-/**
- * 使用迁移口令解密凭据区块，口令错误或密文篡改抛出 BACKUP_WRONG_PASSPHRASE
- */
-export function decryptCredentialsBlock(
-  block: EncryptedCredentialsBlock,
-  passphrase: string,
-): CredentialsPlaintextPayload {
-  const trimmedPass = passphrase.trim();
-  if (!trimmedPass) {
-    throw new AppError('请输入迁移口令以解密敏感凭据', ErrorCode.BACKUP_WRONG_PASSPHRASE);
-  }
-
-  try {
-    const salt = Buffer.from(block.salt, 'base64');
-    const iv = Buffer.from(block.iv, 'base64');
-    const tag = Buffer.from(block.tag, 'base64');
-    const ciphertext = Buffer.from(block.ciphertext, 'base64');
-    const key = crypto.scryptSync(trimmedPass, salt, 32, { N: 16384, r: 8, p: 1 });
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAuthTag(tag);
-    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString(
-      'utf8',
-    );
-    const parsed = JSON.parse(decrypted) as Partial<CredentialsPlaintextPayload>;
-    const providerKeys: Record<string, string> = {};
-    if (parsed.providerKeys && typeof parsed.providerKeys === 'object') {
-      for (const [providerId, apiKey] of Object.entries(parsed.providerKeys)) {
-        if (typeof apiKey === 'string' && apiKey) {
-          providerKeys[providerId] = apiKey;
-        }
-      }
-    }
-    // 旧版平铺凭据（apiBaseUrl/apiKey/judge*）已随双槽密钥存储废弃，导入时静默忽略
-    return { providerKeys };
-  } catch {
-    throw new AppError('迁移口令错误或凭据区块已损坏', ErrorCode.BACKUP_WRONG_PASSPHRASE);
-  }
-}
 
 export interface BackupServiceDependencies {
   database?: NodeSQLiteDatabase;
   getDeviceId?: () => string;
-  getCredentialsForExport?: () => CredentialsPlaintextPayload;
-  applyImportedCredentials?: (creds: CredentialsPlaintextPayload) => void;
-  createPreImportBackups?: () => { dbBackupPath?: string; configBackupPath?: string };
+  createPreImportBackups?: () => {
+    dbBackupPath?: string;
+    configBackupPath?: string;
+  };
   afterImportSync?: () => void;
 }
 
@@ -230,8 +142,6 @@ export class BackupService {
   private readonly personaRepo: PersonaRepository;
   private readonly settingRepo: SettingRepository;
   private readonly getDeviceId: () => string;
-  private readonly getCredentialsForExport: () => CredentialsPlaintextPayload;
-  private readonly applyImportedCredentials: (creds: CredentialsPlaintextPayload) => void;
   private readonly createPreImportBackups: () => {
     dbBackupPath?: string;
     configBackupPath?: string;
@@ -245,32 +155,6 @@ export class BackupService {
     this.personaRepo = new PersonaRepository(this.database);
     this.settingRepo = new SettingRepository(this.database);
     this.getDeviceId = deps.getDeviceId ?? (() => secretStorageService.getDeviceId());
-    this.getCredentialsForExport =
-      deps.getCredentialsForExport ??
-      (() => {
-        // 导出「被场景指派引用」的服务商明文密钥（主/决策；决策 null 跟随主模型）
-        const cfg = configService.getConfig();
-        const referenced = new Set<string>();
-        if (cfg.primaryModel) referenced.add(cfg.primaryModel.providerId);
-        const judgeRef = cfg.judgeModel ?? cfg.primaryModel;
-        if (judgeRef) referenced.add(judgeRef.providerId);
-        const providerKeys: Record<string, string> = {};
-        for (const providerId of referenced) {
-          const key = secretStorageService.getProviderKey(providerId);
-          if (key) providerKeys[providerId] = key;
-        }
-        return { providerKeys };
-      });
-    this.applyImportedCredentials =
-      deps.applyImportedCredentials ??
-      ((creds) => {
-        // 按 providerId 回写明文密钥（DPAPI 重新加密）；服务商本体与指派随 config.json 导入
-        for (const [providerId, apiKey] of Object.entries(creds.providerKeys)) {
-          if (providerId && apiKey) {
-            secretStorageService.setProviderKey(providerId, apiKey);
-          }
-        }
-      });
     this.createPreImportBackups =
       deps.createPreImportBackups ?? (() => this.defaultCreatePreImportBackups());
     this.afterImportSync =
@@ -281,7 +165,10 @@ export class BackupService {
       });
   }
 
-  private defaultCreatePreImportBackups(): { dbBackupPath?: string; configBackupPath?: string } {
+  private defaultCreatePreImportBackups(): {
+    dbBackupPath?: string;
+    configBackupPath?: string;
+  } {
     const tag = new Date().toISOString().replace(/[:.]/g, '-');
     let dbBackupPath: string | undefined;
     let configBackupPath: string | undefined;
@@ -319,12 +206,9 @@ export class BackupService {
   }
 
   /**
-   * 构造确定性、可 diff 的全量备份快照对象
+   * 构造确定性、可 diff 的纯业务备份快照对象（不含任何模型服务商与密钥信息，ADR-0011）
    */
-  buildBackupSnapshot(options: {
-    includeCredentials: boolean;
-    passphrase?: string;
-  }): BackupSnapshot {
+  buildBackupSnapshot(): BackupSnapshot {
     const deviceId = this.getDeviceId();
     const vocabRows = this.vocabRepo.getAllWordsForBackup();
     const termRows = this.termRepo.getAllTermsForBackup();
@@ -411,28 +295,19 @@ export class BackupService {
       })),
     };
 
-    if (options.includeCredentials) {
-      const creds = this.getCredentialsForExport();
-      snapshot.encryptedCredentials = encryptCredentialsBlock(creds, options.passphrase ?? '');
-    }
-
     return snapshot;
   }
 
   /**
    * 原子写入备份文件（临时文件 + rename）
    */
-  exportBackupToFile(
-    filePath: string,
-    options: { includeCredentials: boolean; passphrase?: string },
-  ): {
+  exportBackupToFile(filePath: string): {
     vocabulary: number;
     terms: number;
     personas: number;
     settings: number;
-    includesCredentials: boolean;
   } {
-    const snapshot = this.buildBackupSnapshot(options);
+    const snapshot = this.buildBackupSnapshot();
     const json = `${JSON.stringify(snapshot, null, 2)}\n`;
     const tmpPath = `${filePath}.tmp-${Date.now()}`;
     fs.writeFileSync(tmpPath, json, 'utf8');
@@ -443,7 +318,6 @@ export class BackupService {
       terms: snapshot.terms.filter((t) => !t.deletedAt).length,
       personas: snapshot.personas.filter((p) => !p.deletedAt).length,
       settings: snapshot.settings.length,
-      includesCredentials: Boolean(snapshot.encryptedCredentials),
     };
   }
 
@@ -488,28 +362,14 @@ export class BackupService {
       termCount: snapshot.terms.filter((t) => !t.deletedAt).length,
       personaCount: snapshot.personas.filter((p) => !p.deletedAt).length,
       settingCount: snapshot.settings.length,
-      hasEncryptedCredentials: Boolean(snapshot.encryptedCredentials),
     };
   }
 
   importBackupSnapshot(
     snapshot: BackupSnapshot,
-    options: {
-      mode: BackupImportMode;
-      passphrase?: string;
-      skipCredentials?: boolean;
-    },
+    options: { mode: BackupImportMode },
   ): ImportBackupResult {
-    // 1. 若需还原凭据，先在写库前解密校验口令，口令错误立刻中止零污染
-    let decryptedCredentials: CredentialsPlaintextPayload | null = null;
-    if (snapshot.encryptedCredentials && !options.skipCredentials) {
-      decryptedCredentials = decryptCredentialsBlock(
-        snapshot.encryptedCredentials,
-        options.passphrase ?? '',
-      );
-    }
-
-    // 2. 导入前强制自动备份当前本机数据
+    // 1. 导入前强制自动备份当前本机数据（回滚保护）
     const backupFiles = this.createPreImportBackups();
 
     let appliedVocab = 0;
@@ -517,7 +377,7 @@ export class BackupService {
     let appliedPersonas = 0;
     let appliedSettings = 0;
 
-    // 3. 单同步事务内执行合并或覆盖（node:sqlite 事务回调必须严格同步）
+    // 2. 单同步事务内执行合并或覆盖（node:sqlite 事务回调必须严格同步）
     try {
       this.database.transaction(
         (tx) => {
@@ -795,13 +655,7 @@ export class BackupService {
       );
     }
 
-    // 4. 数据库事务提交后再还原凭据与回填 ConfigStore
-    let credentialsRestored = false;
-    if (decryptedCredentials) {
-      this.applyImportedCredentials(decryptedCredentials);
-      credentialsRestored = true;
-    }
-
+    // 3. 数据库事务提交后回填内存态
     this.afterImportSync();
 
     return {
@@ -811,20 +665,12 @@ export class BackupService {
         terms: appliedTerms,
         personas: appliedPersonas,
         settings: appliedSettings,
-        credentialsRestored,
       },
       backupFiles,
     };
   }
 
-  importBackupFromFile(
-    filePath: string,
-    options: {
-      mode: BackupImportMode;
-      passphrase?: string;
-      skipCredentials?: boolean;
-    },
-  ): ImportBackupResult {
+  importBackupFromFile(filePath: string, options: { mode: BackupImportMode }): ImportBackupResult {
     if (!fs.existsSync(filePath)) {
       throw new AppError('找不到指定的备份文件', ErrorCode.NOT_FOUND);
     }

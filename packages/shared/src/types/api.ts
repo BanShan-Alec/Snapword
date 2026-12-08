@@ -1,5 +1,4 @@
 import type {
-  ExportBackupInput,
   ExportBackupResult,
   ImportBackupInput,
   ImportBackupResult,
@@ -161,10 +160,7 @@ export interface ElectronApi {
     onChanged: EventChannelSubscriber<PersonaDto[]>;
   };
   backup: {
-    export: (
-      input: ExportBackupInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<ExportBackupResult>>;
+    export: (_payload?: void, options?: IpcCallOptions) => Promise<Result<ExportBackupResult>>;
     selectAndInspect: (
       _payload?: void,
       options?: IpcCallOptions,
