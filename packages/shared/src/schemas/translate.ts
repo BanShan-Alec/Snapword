@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { WORD_LOOKUP_MODES } from '../constants/preferences';
+import { modelRefSchema } from './model-providers';
 
 export const translationInputSchema = z.object({
   requestId: z.string().min(1).optional(),
@@ -11,6 +12,12 @@ export const translationInputSchema = z.object({
   personaName: z.string().max(64).optional(),
   lookupMode: z.enum(WORD_LOOKUP_MODES).optional(),
   source: z.enum(['card', 'home']).optional(),
+  /**
+   * 场景级模型覆写（ADR-0011）：仅本次请求生效，覆盖主进程由场景指派
+   * （primaryModel / judgeModel）解析出的目标模型，供「零调优」卡片上的一次性
+   * 「换模重试」等即时体验使用；缺省时不覆写，走全局指派链路。
+   */
+  modelOverride: modelRefSchema.optional(),
 });
 export type TranslationInput = z.infer<typeof translationInputSchema>;
 

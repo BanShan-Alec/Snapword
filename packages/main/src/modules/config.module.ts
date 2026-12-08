@@ -53,7 +53,9 @@ export class ConfigStore implements AppModule {
     }
     const parsed = configSchema.safeParse(this.store.store);
     if (parsed.success) {
-      return parsed.data;
+      // ⚠️ 过渡期类型断言：parse 产物为新结构，AppConfig 兼容视图上的旧平铺字段
+      // 运行时为 undefined（#63 主进程迁移后移除断言）
+      return parsed.data as AppConfig;
     }
     // 检验失败即重置：默认值立即写回，覆盖坏文件
     this.logError(
@@ -110,7 +112,8 @@ export class ConfigStore implements AppModule {
       this.logWarn('Invalid config update rejected:', parsed.error.issues);
       return { ...this.config };
     }
-    this.config = parsed.data;
+    // ⚠️ 过渡期类型断言（同 loadConfig）
+    this.config = parsed.data as AppConfig;
     this.persist();
     return { ...this.config };
   }

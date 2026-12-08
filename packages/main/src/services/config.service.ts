@@ -160,20 +160,24 @@ export class ConfigService {
     const cfg = getAppConfigStore().getAll();
 
     const apiKey = getEnvPrimaryApiKey() || secretStorageService.getSecret('api');
+    // ⚠️ 过渡期运行时兑底（#63 主进程迁移后移除）：旧平铺字段已被 schema 剥离，
+    // parse 产物运行时为 undefined，此处兑底后落入内建默认端点/模型。
     const apiBaseUrl =
       readEnvDefault('SNAPWORD_API_BASE_URL') ||
-      cfg.apiBaseUrl.trim() ||
+      (cfg.apiBaseUrl ?? '').trim() ||
       'https://token.sensenova.cn/v1';
     const apiModel =
-      readEnvDefault('SNAPWORD_API_MODEL') || cfg.apiModel.trim() || 'sensenova-6.8-flash-lite';
+      readEnvDefault('SNAPWORD_API_MODEL') ||
+      (cfg.apiModel ?? '').trim() ||
+      'sensenova-6.8-flash-lite';
 
     const judgeApiKey = getEnvJudgeApiKey() || secretStorageService.getSecret('judge');
     const judgeBaseUrl =
       readEnvDefault('SNAPWORD_JUDGE_BASE_URL') ||
-      cfg.judgeBaseUrl.trim() ||
+      (cfg.judgeBaseUrl ?? '').trim() ||
       'https://api.typesafe.ai';
     const judgeModel =
-      readEnvDefault('SNAPWORD_JUDGE_MODEL') || cfg.judgeModel.trim() || 'jev-latest';
+      readEnvDefault('SNAPWORD_JUDGE_MODEL') || (cfg.judgeModel ?? '').trim() || 'jev-latest';
 
     const envJudgeProvider = readEnvDefault('SNAPWORD_JUDGE_PROVIDER');
     const judgeProvider: JudgeProviderMode =
@@ -185,8 +189,8 @@ export class ConfigService {
       apiBaseUrl,
       apiKey,
       apiModel,
-      apiTemperature: cfg.apiTemperature,
-      apiTimeoutMs: cfg.apiTimeoutMs,
+      apiTemperature: cfg.apiTemperature ?? 0,
+      apiTimeoutMs: cfg.apiTimeoutMs ?? 30000,
       judgeProvider,
       judgeBaseUrl,
       judgeApiKey,
@@ -212,9 +216,11 @@ export class ConfigService {
     }
 
     // 3. 更新 ConfigStore
+    //    ⚠️ 过渡期类型断言：UpdateConfigInput 兼容视图携带旧平铺键（类型层面 string），
+    //    运行时已被 updateConfigInputSchema 静默剥离，实际仅含新结构键；#63 迁移后移除。
     const updated =
       Object.keys(plainPatch).length > 0
-        ? getAppConfigStore().set(plainPatch)
+        ? getAppConfigStore().set(plainPatch as Partial<AppConfig>)
         : getAppConfigStore().getAll();
 
     // 4. 将可同步字段写入 vocab.db setting 表（带 rev/updated_at/origin_device）
