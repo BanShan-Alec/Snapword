@@ -1,3 +1,4 @@
+import { ErrorCode } from '@app/shared/constants/error-codes';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type {
   ListWordsInput,
@@ -6,6 +7,7 @@ import type {
   SaveWordResult,
 } from '@app/shared/schemas/vocabulary';
 import { normalizeWord, type VocabularyRecord, VocabularyRepository } from '../db/repository';
+import { AppError } from '../errors/AppError';
 import { broadcast } from '../modules/window/window-registry';
 import { formatVocabularyCsv } from './vocabulary-csv';
 
@@ -96,6 +98,20 @@ export class VocabularyService {
     const words = this.repository.getAllLiveWords();
     const csv = formatVocabularyCsv(words);
     return { csv, count: words.length };
+  }
+
+  updateTags(id: number, tags: string[]): VocabularyRecord {
+    const updated = this.repository.updateWordTags(id, tags);
+    if (!updated) {
+      throw new AppError('目标生词不存在或已被删除', ErrorCode.NOT_FOUND);
+    }
+    const count = this.repository.countWords();
+    this.broadcastChanged({
+      action: 'updateTags',
+      word: updated.word,
+      count,
+    });
+    return updated;
   }
 
   private broadcastChanged(payload: unknown): void {

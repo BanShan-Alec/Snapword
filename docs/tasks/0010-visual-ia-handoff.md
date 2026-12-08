@@ -10,7 +10,7 @@
 | :------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 视觉令牌 + 画布小节 | `packages/renderer/docs/DESIGN.md` §3（令牌）/ §4（六个画布小节）/ §5（组件与交互）、§6（提交前清单）                                                                                                           |
 | 视觉意图证据        | `packages/renderer/docs/prototypes/Snapword-Prototype.html`（只读，**禁拷 class / hex**，见 DESIGN.md §3.6）                                                                                                    |
-| 交互行为            | `docs/specs/interaction-spec-v2.md` v2.2                                                                                                                                                                        |
+| 交互行为            | `docs/specs/interaction-spec-v2.md` v2.3                                                                                                                                                                        |
 | 跨端契约            | `docs/contracts/architecture.md`、`data-model.md`（含 `translation_history`）、`prompt-contract.md`                                                                                                             |
 | 术语                | `GLOSSARY.md`（`固定视口` = 440×320 DIPs，真源 `window-geometry.ts`）                                                                                                                                           |
 | 包级纪律            | `AGENTS.md` 与四包各自 `AGENTS.md`                                                                                                                                                                              |
@@ -68,7 +68,7 @@
 | **改动范围** | `packages/renderer/src/app/`（外壳、路由）、`features/`（顶栏项、侧栏、命令面板挂载）；**不做页面细部**                                                                                                 |
 | **完成判据** | ① 顶栏项数 = 3（翻译/历史/设置），`grep -rn "Ctrl+K" packages/renderer/src` 仅剩输入框语义；② `Ctrl+P` / `Ctrl+Shift+P` / `#` / `>` 四种前缀行为有 e2e 覆盖；③ 侧栏折叠状态持久化；④ `pnpm test:e2e` 绿 |
 | **禁止**     | 不在此门做页面视觉细部（留给门 4）；不引入路由库（现用自有路由，不得新增依赖）                                                                                                                          |
-| **风险**     | 侧栏宽度与 `minWidth` 联动，折叠会改可用内容宽度；`interaction-spec-v2.md` 里仍有 `Ctrl+K`×6 / `420px`×4 旧口径，以 `DESIGN.md` §4.1 为准并同步改 spec                                                  |
+| **风险**     | 侧栏宽度与 `minWidth` 联动，折叠会改可用内容宽度；`interaction-spec-v2.md` 现已随 Wave 4 收口同步至 ADR-0010（移除旧 `Ctrl+K` / `420px` 抽屉口径）                                                      |
 
 ## 6. 门 4 · 逐页落地（一页一 PR）
 
@@ -87,13 +87,13 @@
 
 ## 7. 门 5 · 视觉验收基线
 
-| 字段         | 内容                                                                                                                                                                                             |
-| :----------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **输入物**   | 定版原型（真实手感基准）+ `DESIGN.md` §3 的实测对比度                                                                                                                                            |
-| **改动范围** | `e2e/`（或 `packages/renderer/tests/`）新增 `toHaveScreenshot` 用例与 `*-snapshots/` 基线目录；`playwright.config.ts` 的 `expect.toHaveScreenshot` 阈值                                          |
-| **完成判据** | ① 每个门 4 页面至少 1 张稳定截图；② 基线文件入库（committed）；③ CI 上 `pnpm test:e2e` 绿且二次运行无 diff；④ 对比度回归脚本（`scripts/contrast-check.mjs`，当前**尚不存在**，需新建或明确放弃） |
-| **禁止**     | 不改 `e2e` 超时与重试掩盖不稳定；不使用 `--update-snapshots` 掩盖真实差异                                                                                                                        |
-| **风险**     | Electron 窗口截图受 DPI / 字体渲染影响，需固定 `deviceScaleFactor` 与窗口尺寸；基线要按平台标记（Windows only）                                                                                  |
+| 字段         | 内容                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| :----------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **输入物**   | 定版原型（真实手感基准）+ `DESIGN.md` §3 的实测对比度                                                                                                                                                                                                                                                                                                                                                                                           |
+| **改动范围** | `e2e/`（或 `packages/renderer/tests/`）新增 `toHaveScreenshot` 用例与 `*-snapshots/` 基线目录；`playwright.config.ts` 的 `expect.toHaveScreenshot` 阈值                                                                                                                                                                                                                                                                                         |
+| **完成判据** | ① 每个核心页面/窗口至少 1 张稳定截图（主窗口 `1280×800` 与 `960×640`、浮卡 `440×320`、更新窗 `700×460`）；② 基线文件入库（`e2e/visual-regression.spec.ts-snapshots/`）；③ `pnpm test:e2e` 绿且连续二次运行无 diff；④ 双层对比度验收机制落地并通过：`packages/renderer/tests/unit/design-tokens.test.ts` 色板 WCAG 对比度单测 + `e2e/visual-regression.spec.ts` 运行时 DOM 计算样式对比度与焦点环校验（替代单独的 `scripts/contrast-check.mjs`） |
+| **禁止**     | 不改 `e2e` 超时与重试掩盖不稳定；不使用 `--update-snapshots` 掩盖真实差异                                                                                                                                                                                                                                                                                                                                                                       |
+| **风险**     | Electron 窗口截图受 DPI / 字体渲染影响，需固定 `deviceScaleFactor` 与窗口尺寸；基线要按平台标记（Windows only）                                                                                                                                                                                                                                                                                                                                 |
 
 ## 8. 全局禁止清单（R1–R12，每张卡都适用）
 

@@ -11,7 +11,7 @@
   - **完整版飞燕圆标**（`src/assets/logo.svg`、`build/resources/icon.png`）：用于主窗口 `46px` 顶栏品牌区（`26×26`）、软件更新与关于窗口头部（`64×64`）；
   - **精简版飞燕微标**（`src/assets/logo-compact.svg`）：用于 `20×20` 划词悬浮圆点（开启「圆点内显示 Logo」时）与设置页圆点实时预览；
   - 严禁拉伸、重画、以 CSS 图形或 Emoji 替代。
-- **组件底座与单一令牌链路**：antd v6 + Tailwind v4；**移除 `paseo-antd-themes` 第三方双主题包**，由 `src/styles/design-tokens.ts` 作为全仓唯一色板真源，驱动自建浅色单主题 `src/styles/antd-theme.ts` → `--ant-*` → `--color-*` → Tailwind `@theme inline`（注：代码侧切换与 `paseo-antd-themes` 移除随 C-05 实施任务落地）。
+- **组件底座与单一令牌链路**：antd v6 + Tailwind v4；**已移除 `paseo-antd-themes` 第三方双主题包**，由 `src/styles/design-tokens.ts` 作为全仓唯一色板真源，驱动自建浅色单主题 `src/styles/antd-theme.ts` → `--ant-*` → `--color-*` → Tailwind `@theme inline`（根级 Impeccable 索引同步于 `packages/renderer/DESIGN.md` 与 `packages/renderer/.impeccable/design.json`）。
 
 ---
 
@@ -330,7 +330,7 @@ borderRadius: 6; // 控件默认 6px；卡片/弹窗按组件 token 覆写 10/12
 ## 指针
 
 - 视觉与 IA 架构决策：[docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md](../../../docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md)（取代 [ADR-0009](../../../docs/adr/0009-monochrome-editorial-and-three-tab-ia.md)）
-- 定版可交互原型：[docs/prototypes/Snapword-Prototype.html](./prototypes/Snapword-Prototype.html)（决策链见 [polish-log.md](./prototypes/polish-log.md) Round 1–5；更早的方向门记录已归档至 `prototypes/_archive/direction-approved.md`，不具规范效力）
+- 定版可交互原型：[Snapword-Prototype.html](./prototypes/Snapword-Prototype.html)（决策链见 [polish-log.md](./prototypes/polish-log.md) Round 1–5；更早的中间态门记录已本地归档至 `prototypes/_archive/` 且不入 git，不具规范效力）
 - 代码令牌与主题实现：`src/styles/design-tokens.ts`、`src/styles/antd-theme.ts`、`src/styles/index.css`、`src/styles/tokens.css`
 - 上游需求与 Backlog：[docs/specs/PRD.md](../../../docs/specs/PRD.md)
 - 交互细则：[docs/specs/interaction-spec-v2.md](../../../docs/specs/interaction-spec-v2.md)

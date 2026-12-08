@@ -1,6 +1,12 @@
 import crypto from 'node:crypto';
 import { ErrorCode } from '@app/shared/constants/error-codes';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
+import {
+  DEFAULT_PERSONA_ID,
+  DEFAULT_PERSONA_NAME,
+  DEFAULT_PERSONA_PROMPT,
+} from '@app/shared/constants/preferences';
+import type { TranslationInput } from '@app/shared/schemas/translate';
 import { abortTranslationInputSchema, translationInputSchema } from '@app/shared/schemas/translate';
 import type {
   TranslationChunkEvent,
@@ -16,6 +22,63 @@ import { translationHistoryService } from '../services/history.service';
 import { personasService } from '../services/personas.service';
 import { translationService } from '../services/translation.service';
 import { handleTraced } from '../telemetry/ipc-tracer';
+
+function resolveTranslationPersona(input: TranslationInput): {
+  id: string | null;
+  name: string | null;
+  prompt: string;
+} {
+  const trimmedPersonaId = input.personaId?.trim();
+  const trimmedPersonaPrompt = input.persona?.trim();
+  const trimmedPersonaName = input.personaName?.trim();
+
+  try {
+    const personas = personasService.listPersonas();
+    const defaultPersona =
+      personas.find((p) => p.isDefault) ?? personasService.getActiveDefaultPersona();
+    const matched = trimmedPersonaId
+      ? personas.find((p) => p.id === trimmedPersonaId)
+      : trimmedPersonaPrompt
+        ? personas.find((p) => p.prompt === trimmedPersonaPrompt)
+        : undefined;
+
+    if (matched) {
+      return {
+        id: matched.id,
+        name: trimmedPersonaName || matched.name,
+        prompt: trimmedPersonaPrompt || matched.prompt,
+      };
+    }
+
+    if (trimmedPersonaPrompt) {
+      return {
+        id: trimmedPersonaId || null,
+        name: trimmedPersonaName || null,
+        prompt: trimmedPersonaPrompt,
+      };
+    }
+
+    if (trimmedPersonaId) {
+      return {
+        id: trimmedPersonaId,
+        name: trimmedPersonaName || defaultPersona.name,
+        prompt: defaultPersona.prompt,
+      };
+    }
+
+    return {
+      id: defaultPersona.id,
+      name: defaultPersona.name,
+      prompt: defaultPersona.prompt,
+    };
+  } catch {
+    return {
+      id: trimmedPersonaId || (trimmedPersonaPrompt ? null : DEFAULT_PERSONA_ID),
+      name: trimmedPersonaName || (trimmedPersonaPrompt ? null : DEFAULT_PERSONA_NAME),
+      prompt: trimmedPersonaPrompt || DEFAULT_PERSONA_PROMPT,
+    };
+  }
+}
 
 // 维护进行中的请求与 AbortController，便于中途取消
 interface ActiveRequestRecord {
@@ -61,10 +124,9 @@ export function registerTranslationControllers(): void {
 
         try {
           const lookupMode = input.lookupMode ?? configService.getConfig().wordLookupMode;
-          const resolvedPersona =
-            input.persona?.trim() || personasService.getActiveDefaultPersona().prompt;
+          const resolvedPersonaMeta = resolveTranslationPersona(input);
           const result = await translationService.translate(
-            { ...input, persona: resolvedPersona },
+            { ...input, persona: resolvedPersonaMeta.prompt },
             {
               signal: abortController.signal,
               lookupMode,
@@ -116,16 +178,26 @@ export function registerTranslationControllers(): void {
               `Translation completed: id=${requestId}, mode=${result.mode}, total=${totalTime.toFixed(0)}ms, ttfb=${ttfbStr}ms`,
             );
 
-          // 记录至内存共享最近 20 条翻译历史 (RM-04 / IA-14/15/26/27)
-          translationHistoryService.addRecord({
-            id: requestId,
-            timestamp: Date.now(),
-            source: input.source ?? 'home',
-            mode: result.mode,
-            text: input.text,
-            context: input.context,
-            result,
-          });
+          // 持久化保存至 SQLite 翻译历史（单事务 FIFO 上限 500 条）
+          try {
+            translationHistoryService.addRecord({
+              id: requestId,
+              timestamp: Date.now(),
+              source: input.source ?? 'home',
+              mode: result.mode,
+              text: input.text,
+              context: input.context,
+              personaId: resolvedPersonaMeta.id,
+              personaName: resolvedPersonaMeta.name,
+              result,
+            });
+          } catch (historyErr: unknown) {
+            getLogManager()
+              .scoped('TranslationController')
+              .warn(
+                `Failed to persist translation history: id=${requestId}, error=${historyErr instanceof Error ? historyErr.message : String(historyErr)}`,
+              );
+          }
 
           if (!sender.isDestroyed()) {
             const finishEvent: TranslationFinishEvent = { requestId, result };

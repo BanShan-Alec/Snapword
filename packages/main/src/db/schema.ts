@@ -1,3 +1,4 @@
+import type { TranslationResult } from '@app/shared/types/translate';
 import { desc, sql } from 'drizzle-orm';
 import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
@@ -155,6 +156,32 @@ export const personas = sqliteTable(
   ],
 );
 
+export const translationHistory = sqliteTable(
+  'translation_history',
+  {
+    id: text('id').primaryKey().notNull(),
+    source: text('source', { enum: ['card', 'home'] }).notNull(),
+    mode: text('mode', { enum: ['word', 'sentence'] }).notNull(),
+    text: text('text').notNull(),
+    context: text('context'),
+    personaId: text('persona_id'),
+    personaName: text('persona_name'),
+    resultJson: text('result_json', { mode: 'json' }).$type<TranslationResult>().notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    index('ix_translation_history_created_at').on(desc(t.createdAt)),
+    index('ix_translation_history_mode_source').on(t.mode, t.source, desc(t.createdAt)),
+    check('ck_translation_history_source', sql`${t.source} IN ('card','home')`),
+    check('ck_translation_history_mode', sql`${t.mode} IN ('word','sentence')`),
+    check('ck_translation_history_text_len', sql`length(trim(${t.text})) >= 1`),
+    check(
+      'ck_translation_history_result_json',
+      sql`json_valid(${t.resultJson}) AND json_type(${t.resultJson}) = 'object'`,
+    ),
+  ],
+);
+
 export type VocabularyTable = typeof vocabulary.$inferSelect;
 export type NewVocabularyTable = typeof vocabulary.$inferInsert;
 export type TermTable = typeof term.$inferSelect;
@@ -163,3 +190,5 @@ export type SettingTable = typeof setting.$inferSelect;
 export type NewSettingTable = typeof setting.$inferInsert;
 export type PersonaTable = typeof personas.$inferSelect;
 export type NewPersonaTable = typeof personas.$inferInsert;
+export type TranslationHistoryTable = typeof translationHistory.$inferSelect;
+export type NewTranslationHistoryTable = typeof translationHistory.$inferInsert;

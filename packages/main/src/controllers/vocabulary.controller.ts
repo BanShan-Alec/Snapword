@@ -5,6 +5,7 @@ import {
   listWordsInputSchema,
   saveWordInputSchema,
   undoDeleteInputSchema,
+  updateWordTagsInputSchema,
 } from '@app/shared/schemas/vocabulary';
 import { vocabularyService } from '../services/vocabulary.service';
 import { handleTraced } from '../telemetry/ipc-tracer';
@@ -35,4 +36,8 @@ export function registerVocabularyControllers(): void {
   handleTraced(IPC_CHANNELS.VOCABULARY_CLEAR, () => vocabularyService.clearAll());
 
   handleTraced(IPC_CHANNELS.VOCABULARY_EXPORT_CSV, () => vocabularyService.exportCsv());
+
+  handleTraced(IPC_CHANNELS.VOCABULARY_UPDATE_TAGS, { schema: updateWordTagsInputSchema }, (data) =>
+    vocabularyService.updateTags(data.id, data.tags),
+  );
 }

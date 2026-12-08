@@ -1,6 +1,5 @@
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { CardBottomBar } from './components/CardBottomBar';
 import { CardHeader } from './components/CardHeader';
@@ -17,12 +16,15 @@ function shouldShowBottomFade(el: HTMLElement): boolean {
   );
 }
 
-export const CardFeature: React.FC = () => {
+export const CardFeature = () => {
   useLingui();
+
+  // ② 组件状态
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const scrollContentRef = useRef<HTMLDivElement>(null);
   const [showBottomFade, setShowBottomFade] = useState(false);
 
+  // ③ 网络IO / 异步操作
   const {
     action,
     notice,
@@ -40,6 +42,9 @@ export const CardFeature: React.FC = () => {
     isPinned,
     isFavorite,
     autoPinNotice,
+    personas,
+    activePersonaId,
+    activePersonaName,
     triggerTranslate,
     stopTranslation,
     retry,
@@ -47,10 +52,33 @@ export const CardFeature: React.FC = () => {
     dismissAutoPinNotice,
     hideCard,
     openInHome,
+    copyText,
     toggleFavorite,
     saveFavorite,
   } = useCardTranslation();
 
+  // ④ 数据转换 / 派生
+  const showSkeleton = (isLoading || action === 'idle') && !streamingText && !wordResult;
+  const isNoticeOrError = (action === 'notice' && !wordResult && !streamingText) || Boolean(error);
+
+  const contentToCopy = (() => {
+    if (mode === 'word' && wordResult) {
+      const senses = wordResult.senses
+        .map((s) => `${s.pos} ${s.def}${s.example ? ` (${s.example})` : ''}`)
+        .join('\n');
+      return `${wordResult.word}\n${
+        wordResult.context_sense ? `${t`本句含义：`}${wordResult.context_sense}\n` : ''
+      }${senses}`;
+    }
+    return sentenceResult?.text || streamingText;
+  })();
+
+  // ⑤ 逻辑处理函数
+  const handleRetranslate = (nextText: string, nextPersonaId?: string) => {
+    void triggerTranslate(nextText, context, undefined, nextPersonaId);
+  };
+
+  // ⑥ 组件 Effect
   // 自动防误关轻提示：2.5 秒后自动消隐
   useEffect(() => {
     if (!autoPinNotice) return;
@@ -77,31 +105,22 @@ export const CardFeature: React.FC = () => {
     return () => observer.disconnect();
   }, []);
 
-  // 组装剪贴板复制内容
-  const getContentToCopy = (): string => {
-    if (mode === 'word' && wordResult) {
-      const senses = wordResult.senses
-        .map((s) => `${s.pos} ${s.def}${s.example ? ` (${s.example})` : ''}`)
-        .join('\n');
-      return `${wordResult.word}\n${wordResult.phonetic_us ? `美 /${wordResult.phonetic_us}/\n` : ''}${
-        wordResult.context_sense ? `本句含义：${wordResult.context_sense}\n` : ''
-      }${senses}`;
-    }
-    return sentenceResult?.text || streamingText;
-  };
-
-  const showSkeleton = (isLoading || action === 'idle') && !streamingText && !wordResult;
-  const isNoticeOrError = (action === 'notice' && !wordResult && !streamingText) || Boolean(error);
-
+  // ⑦ 组件渲染
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-background-container text-foreground select-none transition-colors duration-150">
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-canvas text-foreground select-none">
       {autoPinNotice && (
-        <div className="pointer-events-none absolute inset-x-2 top-1 z-40 rounded-control border border-border bg-background-elevated/95 px-2.5 py-1.5 text-center text-xs text-foreground-secondary shadow-overlay">
-          {t`已拖离原位 · 自动 Pin 防误关`}
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute inset-x-3 top-1.5 z-40 rounded-control border border-border bg-canvas px-2.5 py-1.5 text-center text-xs text-foreground-secondary shadow-popover"
+        >
+          {t`已拖离原位 · 自动开启防误关`}
         </div>
       )}
+
       <CardHeader
         mode={mode}
+        personaName={activePersonaName}
         isPinned={isPinned}
         onTogglePin={togglePin}
         onClose={hideCard}
@@ -116,7 +135,9 @@ export const CardFeature: React.FC = () => {
         >
           <div ref={scrollContentRef} className="flex min-h-full flex-col">
             {/* 原文条：仅句子模式保留单行可折叠条；单词模式不单独画原文框 */}
-            {mode === 'sentence' && text && !isNoticeOrError && <CardSourceText text={text} />}
+            {mode === 'sentence' && text && !isNoticeOrError && (
+              <CardSourceText text={text} onCopy={copyText} />
+            )}
 
             {/* 状态展示与结果区 */}
             {isNoticeOrError ? (
@@ -125,6 +146,7 @@ export const CardFeature: React.FC = () => {
                 error={error}
                 text={text}
                 onRetry={retry}
+                onCopy={copyText}
                 onClose={hideCard}
               />
             ) : showSkeleton ? (
@@ -159,18 +181,19 @@ export const CardFeature: React.FC = () => {
       {!isNoticeOrError && (
         <CardBottomBar
           mode={mode}
-          contentToCopy={getContentToCopy()}
+          contentToCopy={contentToCopy}
           isLoading={isLoading}
           isStopped={isStopped}
           isFavorite={isFavorite}
-          isOverflowing={showBottomFade}
           initialText={text}
+          activePersonaId={activePersonaId}
+          personas={personas}
           onStop={stopTranslation}
           onRetry={retry}
+          onCopy={copyText}
           onToggleFavorite={toggleFavorite}
           onUpdateFavorite={saveFavorite}
-          onOpenInHome={openInHome}
-          onRetranslate={(value) => triggerTranslate(value, context)}
+          onRetranslate={handleRetranslate}
         />
       )}
     </div>

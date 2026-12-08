@@ -9,8 +9,13 @@ import type { UseAutoCheckSettingResult } from '../../hooks/useAutoCheckSetting'
 /** 溢出菜单项 key（当前只有一项，用常量避免字面量散落） */
 const MORE_MENU_AUTO_CHECK = 'auto-check';
 
-/** 头部工具条按钮共用样式：静音图标按钮，hover 才升到正文色 */
-const TOOL_BUTTON_CLASS = 'h-8 w-8 text-foreground-muted hover:text-foreground';
+/** 头部工具条按钮共用样式：必须显式挂 .no-drag 防止 42px 顶栏拖拽区吞掉悬停/点击 */
+const TOOL_BUTTON_BASE_CLASS =
+  'no-drag flex h-7 w-7 items-center justify-center rounded-control text-foreground-secondary transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2';
+
+const MORE_BUTTON_CLASS = `${TOOL_BUTTON_BASE_CLASS} hover:bg-background-hover hover:text-foreground`;
+
+const CLOSE_BUTTON_CLASS = `${TOOL_BUTTON_BASE_CLASS} hover:bg-[var(--color-win-close-hover)] hover:text-on-primary`;
 
 // 可抽离的逻辑处理函数/组件
 
@@ -33,9 +38,18 @@ const _HeaderActions = (props: HeaderActionsProps) => {
       // 勾选状态自己表达：antd v6（@rc-component/menu）的 selectedKeys 只加类名、不渲染勾，
       // 也不产出 aria-checked。视觉用勾号，读屏用 sr-only 文本，保证不只靠颜色/图形传状态
       label: (
-        <span className="flex items-center gap-3">
-          {autoCheckLabel}
-          {autoCheck.checked ? <CheckOutlined aria-hidden className="text-primary" /> : null}
+        <span className="no-drag flex items-center justify-between gap-4 py-0.5">
+          <span className="flex flex-col">
+            <span className="text-13 font-medium text-foreground">{autoCheckLabel}</span>
+            <span className="text-xs text-foreground-secondary">
+              {t`仅请求 GitHub Releases 元数据，不上传本地内容`}
+            </span>
+          </span>
+          {autoCheck.checked ? (
+            <CheckOutlined aria-hidden="true" className="shrink-0 text-primary-text" />
+          ) : (
+            <span aria-hidden="true" className="inline-block size-3.5 shrink-0" />
+          )}
           <span className="sr-only">{autoCheck.checked ? t`已开启` : t`已关闭`}</span>
         </span>
       ),
@@ -72,12 +86,13 @@ const _HeaderActions = (props: HeaderActionsProps) => {
 
   // ⑦ 组件渲染
   return (
-    <div className="no-drag absolute top-2 right-2 flex items-center gap-1">
+    <div className="no-drag flex shrink-0 items-center gap-1">
       <Dropdown
         trigger={['click']}
         placement="bottomRight"
-        // 浮层落在信息区拖拽区矩形内：`no-drag` 必须挂 popup 根节点才能点到（AGENTS §5.3）
-        rootClassName="no-drag"
+        // 浮层落在顶栏拖拽区矩形附近：`no-drag` 必须挂 popup 根节点及菜单项（AGENTS §5.3）
+        rootClassName="no-drag z-30"
+        classNames={{ root: 'no-drag', item: 'no-drag' }}
         menu={{
           items: menuItems,
           onClick: ({ key }) => {
@@ -93,7 +108,7 @@ const _HeaderActions = (props: HeaderActionsProps) => {
           aria-label={t`更多`}
           aria-haspopup="menu"
           icon={<MoreOutlined />}
-          className={TOOL_BUTTON_CLASS}
+          className={MORE_BUTTON_CLASS}
         />
       </Dropdown>
 
@@ -103,7 +118,7 @@ const _HeaderActions = (props: HeaderActionsProps) => {
         aria-label={t`关闭`}
         icon={<CloseOutlined />}
         onClick={handleClose}
-        className={TOOL_BUTTON_CLASS}
+        className={CLOSE_BUTTON_CLASS}
       />
     </div>
   );

@@ -1,5 +1,5 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import { STARTUP_THEME_QUERY_KEY, WINDOW_IDS } from '@app/shared/constants/windows';
+import { WINDOW_IDS } from '@app/shared/constants/windows';
 import type {
   DotHiddenMessage,
   ForegroundChangedMessage,
@@ -16,7 +16,6 @@ import type { ModuleContext } from '../../ModuleContext';
 import { getCaptureSupervisorModule } from '../capture-supervisor.module';
 import { getAppConfigStore } from '../config.module';
 import { getLogManager } from '../log.module';
-import { resolveNativeTheme } from '../native-theme.module';
 import {
   type BlurReason,
   CardAntiCloseStateMachine,
@@ -139,8 +138,28 @@ export class CardWindowModule implements AppModule {
     }
   }
 
+  /** 只读查询当前配置热键与系统注册状态（供自检诊断使用） */
+  public getHotkeyStatus(): {
+    configuredHotkey: string;
+    registeredHotkey: string | null;
+    isRegistered: boolean;
+  } {
+    const configuredHotkey = getAppConfigStore().get('hotkey') || 'Alt+W';
+    let isRegistered = false;
+    try {
+      isRegistered = globalShortcut.isRegistered(configuredHotkey);
+    } catch {
+      isRegistered = false;
+    }
+    return {
+      configuredHotkey,
+      registeredHotkey: this.currentHotkey,
+      isRegistered,
+    };
+  }
+
   /**
-   * 创建或复用独立的 400×280 固定视口置顶原生无边框 Card BrowserWindow (RC-01 / RC-03)
+   * 创建或复用独立的 440×320 固定视口置顶原生无边框 Card BrowserWindow (RC-01 / RC-03)
    */
   async createWindow(): Promise<BrowserWindow> {
     const existing = getWindow(WINDOW_IDS.CARD);
@@ -148,7 +167,7 @@ export class CardWindowModule implements AppModule {
       return existing;
     }
 
-    this.logger.info('Creating Card browser window (400x280 native frameless alwaysOnTop)');
+    this.logger.info('Creating Card browser window (440x320 native frameless alwaysOnTop)');
 
     const primaryDisplay = screen.getPrimaryDisplay();
     const initialBounds = calculateCardBounds({
@@ -156,8 +175,6 @@ export class CardWindowModule implements AppModule {
       workArea: primaryDisplay.workArea,
       lastDraggedPosition: this.lastDraggedPosition,
     });
-
-    const resolvedTheme = resolveNativeTheme(getAppConfigStore().get('theme'));
 
     const browserWindow = new BrowserWindow({
       name: WINDOW_IDS.CARD,
@@ -175,7 +192,7 @@ export class CardWindowModule implements AppModule {
       fullscreenable: false,
       transparent: false,
       hasShadow: true,
-      backgroundColor: getWindowBackgroundColor(),
+      backgroundColor: getWindowBackgroundColor(WINDOW_IDS.CARD),
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -238,7 +255,6 @@ export class CardWindowModule implements AppModule {
       this.renderer instanceof URL
         ? new URL(this.renderer.toString())
         : new URL(`file://${this.renderer.path}`);
-    targetUrl.searchParams.set(STARTUP_THEME_QUERY_KEY, resolvedTheme);
 
     await browserWindow.loadURL(targetUrl.toString());
 

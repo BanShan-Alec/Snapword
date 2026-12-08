@@ -1,8 +1,9 @@
+import { ErrorCode } from '@app/shared/constants/error-codes';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
-import {
-  isWordCandidate,
-  type SentenceTranslationResult,
-  type WordTranslationResult,
+import type { PersonaDto } from '@app/shared/schemas/personas';
+import type {
+  SentenceTranslationResult,
+  WordTranslationResult,
 } from '@app/shared/schemas/translate';
 import type {
   TranslationChunkEvent,
@@ -15,51 +16,127 @@ import type {
 import { t } from '@lingui/core/macro';
 import { App } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { callIpc, subscribeIpc } from '@/lib/ipc';
+import { callIpc, IpcError, subscribeIpc } from '@/lib/ipc';
+import {
+  estimateLongTextSegmentation,
+  MAX_TRANSLATION_LENGTH,
+  resolveEffectiveMode,
+  resolveWorkbenchPersona,
+  type TranslationMode,
+} from '../lib/translation-workbench';
 
-export type TranslationMode = 'auto' | 'word' | 'sentence';
+export type { TranslationMode };
 
 export function useTranslation() {
   const { message } = App.useApp();
 
   const [text, setText] = useState('');
-  const [context, setContext] = useState('');
+  const [capturedContext, setCapturedContext] = useState('');
+  const [resultSource, setResultSource] = useState<'card' | 'home' | null>(null);
   const [mode, setMode] = useState<TranslationMode>('auto');
+  const [personas, setPersonas] = useState<PersonaDto[]>([]);
+  const [localPersonaId, setLocalPersonaId] = useState<string | null>(null);
+  const [resultPersonaName, setResultPersonaName] = useState<string | null>(null);
+  const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
+  const [apiKeyConfigured, setApiKeyConfigured] = useState(true);
+
   const [lookupPhase, setLookupPhase] = useState<WordLookupPhase>('idle');
   const [isLoading, setIsLoading] = useState(false);
+  const [isStopped, setIsStopped] = useState(false);
   const [streamingText, setStreamingText] = useState('');
   const [wordResult, setWordResult] = useState<WordTranslationResult | null>(null);
   const [sentenceResult, setSentenceResult] = useState<SentenceTranslationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
   const [resultFavorite, setResultFavorite] = useState(false);
 
-  // 记录当前活跃的 requestId 引用，避免闭包捕获旧值
+  // 记录当前活跃的 requestId 与本地词典就绪标记，避免流式回调闭包捕获过期值
   const activeRequestIdRef = useRef<string | null>(null);
   const hasLocalWordResultRef = useRef(false);
 
-  // 结果收藏状态（仅单词模式）：随当前词条变化异步校验；IPC 收敛在本 hook
+  // 派生状态（由 React Compiler 自动记忆化）
+  const trimmed = text.trim();
+  const effectiveMode = resolveEffectiveMode(mode, text);
+  const longTextEstimate = estimateLongTextSegmentation(text);
+  const resolvedPersona = resolveWorkbenchPersona(personas, localPersonaId);
+  const activePersona = resolvedPersona.active;
+  const globalDefaultPersona = resolvedPersona.globalDefault;
+  const isLocalPersonaOverride = resolvedPersona.isLocalOverride;
+
+  // 1. 加载翻译角色列表并监听变更（仅读取全局默认，切换工作台角色不回写全局默认）
   useEffect(() => {
-    const word = wordResult?.word;
-    if (!word) return;
     let mounted = true;
-    window.api?.vocabulary
-      ?.getByWord(word)
-      .then((res) => {
-        if (mounted) setResultFavorite(Boolean(res?.success && res.data));
+    void callIpc('personas.list')
+      .then((list) => {
+        if (mounted && Array.isArray(list)) {
+          setPersonas(list);
+        }
       })
       .catch(() => {});
+
+    const unbindPersonas = subscribeIpc('personas.onChanged', (nextList) => {
+      if (mounted && Array.isArray(nextList)) {
+        setPersonas(nextList);
+      }
+    });
+
     return () => {
       mounted = false;
+      unbindPersonas();
+    };
+  }, []);
+
+  // 2. 加载接口配置状态（用于空态未配置 API 引导；遵循事件非真相源：先 invoke 取值再监听粘性更新）
+  useEffect(() => {
+    let mounted = true;
+    void callIpc('config.get')
+      .then((cfg) => {
+        if (mounted) {
+          setApiKeyConfigured(Boolean(cfg.apiKeyStatus?.configured));
+        }
+      })
+      .catch(() => {});
+
+    const unbindConfig = subscribeIpc('config.onChanged', (cfg) => {
+      if (mounted) {
+        setApiKeyConfigured(Boolean(cfg.apiKeyStatus?.configured));
+      }
+    });
+
+    return () => {
+      mounted = false;
+      unbindConfig();
+    };
+  }, []);
+
+  // 3. 结果收藏状态（仅单词模式）：随当前词条与生词本变更实时同步
+  useEffect(() => {
+    const word = wordResult?.word;
+    if (!word) {
+      return;
+    }
+
+    let mounted = true;
+    const syncFavorite = () => {
+      void callIpc('vocabulary.getByWord', word)
+        .then((record) => {
+          if (mounted) {
+            setResultFavorite(Boolean(record && !record.deletedAt));
+          }
+        })
+        .catch(() => {});
+    };
+
+    syncFavorite();
+    const unbindVocab = subscribeIpc('vocabulary.onChanged', syncFavorite);
+
+    return () => {
+      mounted = false;
+      unbindVocab();
     };
   }, [wordResult?.word]);
 
-  // 自动推断模式：纯单英文单词走 word，多词或包含标点/句子走 sentence
-  const trimmed = text.trim();
-  const isSingleWord = isWordCandidate(trimmed);
-  const effectiveMode: 'word' | 'sentence' =
-    mode === 'auto' ? (isSingleWord ? 'word' : 'sentence') : mode;
-
-  // 挂载主进程流式 IPC 事件监听
+  // 4. 挂载主进程翻译流式 IPC 事件监听
   useEffect(() => {
     const unbindChunk = subscribeIpc('translation.onChunk', (event: TranslationChunkEvent) => {
       if (event.requestId === activeRequestIdRef.current) {
@@ -110,6 +187,7 @@ export function useTranslation() {
     const unbindFinish = subscribeIpc('translation.onFinish', (event: TranslationFinishEvent) => {
       if (event.requestId === activeRequestIdRef.current) {
         setIsLoading(false);
+        setIsStopped(false);
         activeRequestIdRef.current = null;
         if (event.result.mode === 'word') {
           setWordResult(event.result.data);
@@ -130,7 +208,7 @@ export function useTranslation() {
           setWordResult((prev) => (prev ? { ...prev, offline_context: true } : prev));
         } else {
           setError(event.error);
-          message.error(event.error);
+          setErrorCode(event.code);
         }
       }
     });
@@ -147,34 +225,44 @@ export function useTranslation() {
         );
       }
     };
-  }, [message]);
+  }, []);
 
-  // 联动监听来自卡片的「在主窗口打开」(RC-18 / IA-25)
+  // 5. 联动监听来自划词卡片的「在主窗口打开」：仅此入口与划词历史保留只读捕获原句
   useEffect(() => {
     const unbindOpenInHome = subscribeIpc('card.onOpenInHome', (payload) => {
       if (!payload) return;
-      const data = payload;
 
-      if (typeof data.text === 'string') {
-        setText(data.text);
+      if (typeof payload.text === 'string') {
+        setText(payload.text);
       }
-      if (typeof data.context === 'string') {
-        setContext(data.context);
+      const nextCaptured =
+        payload.context?.trim() || payload.wordResult?.context_snippet?.trim() || '';
+      setCapturedContext(nextCaptured);
+      setResultSource('card');
+      setActiveHistoryId(null);
+      setIsStopped(false);
+
+      if (payload.mode === 'word' || payload.mode === 'sentence') {
+        setMode(payload.mode);
       }
-      if (data.mode === 'word' || data.mode === 'sentence') {
-        setMode(data.mode);
+      if (payload.wordResult) {
+        setWordResult(payload.wordResult);
+        setLookupPhase(payload.wordResult.source === 'local_dict' ? 'decided' : 'fallback');
+        setSentenceResult(null);
+        setStreamingText('');
       }
-      if (data.wordResult) {
-        setWordResult(data.wordResult);
+      if (payload.sentenceResult) {
+        setSentenceResult(payload.sentenceResult);
+        setStreamingText(payload.sentenceResult.text);
+        setWordResult(null);
+        setLookupPhase('idle');
       }
-      if (data.sentenceResult) {
-        setSentenceResult(data.sentenceResult);
-        setStreamingText(data.sentenceResult.text);
-      }
-      if (data.aborted) {
-        setError('请求已中止 · 重新翻译');
+      if (payload.aborted) {
+        setError(t`划词卡片中的翻译请求已中止`);
+        setErrorCode(ErrorCode.TRANSLATION_ABORTED);
       } else {
         setError(null);
+        setErrorCode(undefined);
       }
     });
 
@@ -183,25 +271,49 @@ export function useTranslation() {
     };
   }, []);
 
+  const handleTextChange = (nextText: string) => {
+    setText(nextText);
+    // 手动编辑原文后解除旧划词捕获语境与历史高亮，确保不将上一词的原句误用于新输入
+    if (capturedContext) {
+      setCapturedContext('');
+    }
+    if (activeHistoryId) {
+      setActiveHistoryId(null);
+    }
+  };
+
+  const handleSelectLocalPersona = (personaId: string) => {
+    setLocalPersonaId(personaId === globalDefaultPersona.id ? null : personaId);
+  };
+
   const handleTranslate = async () => {
     if (!trimmed) {
       message.warning(t`请输入待翻译内容`);
       return;
     }
-
-    const translationApi = window.api?.translation;
-    if (!translationApi) {
-      message.error(t`翻译接口未初始化`);
+    if (trimmed.length > MAX_TRANSLATION_LENGTH) {
+      message.warning(t`输入内容超过 20,000 字上限，请分段后重试`);
       return;
     }
 
-    // 中止上一个请求
     if (activeRequestIdRef.current) {
-      await translationApi.abort({ requestId: activeRequestIdRef.current });
+      try {
+        await callIpc('translation.abort', { requestId: activeRequestIdRef.current });
+      } catch {
+        // 忽略中止旧请求的瞬态异常
+      }
+      activeRequestIdRef.current = null;
     }
+
+    const keepCaptured = Boolean(capturedContext) && resultSource === 'card';
 
     hasLocalWordResultRef.current = false;
     setError(null);
+    setErrorCode(undefined);
+    setIsStopped(false);
+    setActiveHistoryId(null);
+    setResultSource(keepCaptured ? 'card' : 'home');
+    setResultPersonaName(activePersona.name);
     setLookupPhase(effectiveMode === 'word' ? 'fallback' : 'idle');
     setStreamingText('');
     setWordResult(null);
@@ -209,105 +321,154 @@ export function useTranslation() {
     setIsLoading(true);
 
     try {
-      const res = await translationApi.translate({
+      const data = await callIpc('translation.translate', {
         mode: effectiveMode,
         text: trimmed,
-        context: context.trim() || undefined,
+        context: keepCaptured ? capturedContext : undefined,
+        persona: activePersona.prompt,
+        personaId: activePersona.id,
+        personaName: activePersona.name,
         source: 'home',
       });
-
-      if (!res.success) {
-        setIsLoading(false);
-        setError(res.error);
-        message.error(res.error);
-        return;
-      }
-
-      activeRequestIdRef.current = res.data.requestId;
+      activeRequestIdRef.current = data.requestId;
     } catch (err: unknown) {
       setIsLoading(false);
-      const detail = err instanceof Error ? err.message : String(err);
-      setError(detail);
-      message.error(detail);
+      if (err instanceof IpcError) {
+        setError(err.message);
+        setErrorCode(err.code);
+      } else {
+        setError(err instanceof Error ? err.message : String(err));
+        setErrorCode(undefined);
+      }
     }
   };
 
   const handleAbort = async () => {
     const reqId = activeRequestIdRef.current;
-    if (reqId && window.api?.translation) {
-      await window.api.translation.abort({ requestId: reqId });
-      activeRequestIdRef.current = null;
-      setIsLoading(false);
-      message.info(t`翻译已中止`);
+    if (!reqId) return;
+    activeRequestIdRef.current = null;
+    setIsLoading(false);
+    setIsStopped(true);
+    try {
+      await callIpc('translation.abort', { requestId: reqId });
+    } catch {
+      // 忽略取消时的 IPC 瞬态异常
     }
+    message.info(t`已停止翻译`);
   };
 
   const handleClear = () => {
+    if (activeRequestIdRef.current) {
+      const reqId = activeRequestIdRef.current;
+      activeRequestIdRef.current = null;
+      void callIpc('translation.abort', { requestId: reqId }).catch(() => {});
+    }
     setText('');
-    setContext('');
+    setCapturedContext('');
+    setResultSource(null);
+    setResultPersonaName(null);
+    setActiveHistoryId(null);
     setLookupPhase('idle');
+    setIsLoading(false);
+    setIsStopped(false);
     setStreamingText('');
     setWordResult(null);
     setSentenceResult(null);
     setError(null);
+    setErrorCode(undefined);
   };
 
-  // 点击历史记录条目恢复结果，不重新请求 (RM-03 / IA-27)
+  // 点击历史记录条目回看结果，不重新发起翻译请求
   const handleReplay = (item: TranslationHistoryItem) => {
+    if (activeRequestIdRef.current) {
+      const reqId = activeRequestIdRef.current;
+      activeRequestIdRef.current = null;
+      void callIpc('translation.abort', { requestId: reqId }).catch(() => {});
+    }
+
+    setIsLoading(false);
+    setIsStopped(false);
     setText(item.text);
-    setContext(item.context || '');
-    setMode(item.mode);
+    const autoMode = resolveEffectiveMode('auto', item.text);
+    setMode(autoMode === item.mode ? 'auto' : item.mode);
+    setResultSource(item.source);
+    setResultPersonaName(item.personaName ?? null);
+    setActiveHistoryId(item.id);
     setError(null);
-    if (item.mode === 'word') {
-      const data = item.result.data as WordTranslationResult;
+    setErrorCode(undefined);
+
+    if (item.mode === 'word' && item.result.mode === 'word') {
+      const data = item.result.data;
+      const cardSnippet =
+        item.source === 'card' ? item.context?.trim() || data.context_snippet?.trim() || '' : '';
+      setCapturedContext(cardSnippet);
       setWordResult(data);
       setLookupPhase(data.source === 'local_dict' ? 'decided' : 'fallback');
       setSentenceResult(null);
       setStreamingText('');
-    } else {
-      setSentenceResult(item.result.data as SentenceTranslationResult);
+    } else if (item.mode === 'sentence' && item.result.mode === 'sentence') {
+      setCapturedContext('');
+      setSentenceResult(item.result.data);
       setWordResult(null);
       setLookupPhase('idle');
-      setStreamingText((item.result.data as SentenceTranslationResult).text || '');
+      setStreamingText(item.result.data.text || '');
     }
   };
 
   const toggleResultFavorite = async (): Promise<boolean> => {
     if (!wordResult) return false;
     try {
-      const res = await window.api?.vocabulary?.save({
+      const orderedSenses = [...wordResult.senses];
+      const matchedIdx = wordResult.matched_index;
+      if (typeof matchedIdx === 'number' && matchedIdx > 0 && matchedIdx < orderedSenses.length) {
+        const [matched] = orderedSenses.splice(matchedIdx, 1);
+        orderedSenses.unshift(matched);
+      }
+
+      await callIpc('vocabulary.save', {
         word: wordResult.word,
         phoneticUs: wordResult.phonetic_us ?? undefined,
         phoneticUk: wordResult.phonetic_uk ?? undefined,
         contextSense: wordResult.context_sense ?? undefined,
-        contextSnippet: wordResult.context_snippet ?? undefined,
-        senses: wordResult.senses,
+        contextSnippet:
+          resultSource === 'card'
+            ? capturedContext.trim() || wordResult.context_snippet || undefined
+            : undefined,
+        senses: orderedSenses.slice(0, 5),
       });
-      if (res?.success) {
-        setResultFavorite(true);
-        return true;
-      }
+      setResultFavorite(true);
+      return true;
     } catch {
-      // ignore
+      return false;
     }
-    return false;
   };
 
   return {
     text,
-    setText,
-    context,
-    setContext,
+    handleTextChange,
+    capturedContext,
+    resultSource,
     mode,
     setMode,
     effectiveMode,
+    longTextEstimate,
+    personas,
+    activePersona,
+    globalDefaultPersona,
+    isLocalPersonaOverride,
+    handleSelectLocalPersona,
+    resultPersonaName,
+    activeHistoryId,
+    apiKeyConfigured,
     lookupPhase,
     isLoading,
+    isStopped,
     streamingText,
     wordResult,
     sentenceResult,
     error,
-    resultFavorite,
+    errorCode,
+    resultFavorite: Boolean(wordResult?.word) && resultFavorite,
     toggleResultFavorite,
     handleTranslate,
     handleAbort,

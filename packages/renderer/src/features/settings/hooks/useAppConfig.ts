@@ -28,7 +28,6 @@ export interface UseAppConfigResult {
 
 export function useAppConfig(): UseAppConfigResult {
   const { message } = App.useApp();
-  const setThemeMode = useAppStore((state) => state.setThemeMode);
   const setLanguage = useAppStore((state) => state.setLanguage);
 
   // 网络IO（显式挂载触发）—— 拉取偏好配置
@@ -39,7 +38,6 @@ export function useAppConfig(): UseAppConfigResult {
     run: fetchConfigRun,
   } = useIpc('config.get', {
     onSuccess: (data) => {
-      setThemeMode(data.theme);
       setLanguage(data.language);
     },
     onError: (err) => {
@@ -64,14 +62,13 @@ export function useAppConfig(): UseAppConfigResult {
   // 监听主进程广播（如导入备份或切换默认角色后即时刷新配置）
   useEffect(() => {
     const unbind = subscribeIpc('config.onChanged', (updated) => {
-      setThemeMode(updated.theme);
       setLanguage(updated.language);
       fetchConfigRun();
     });
     return () => {
       unbind();
     };
-  }, [fetchConfigRun, setThemeMode, setLanguage]);
+  }, [fetchConfigRun, setLanguage]);
 
   // 网络IO（显式触发）—— 局部更新后回填
   const { runAsync: updateConfigAsync, loading: isUpdating } = useIpc('config.update', {
@@ -84,7 +81,6 @@ export function useAppConfig(): UseAppConfigResult {
   // 网络IO（显式触发）—— 恢复默认值后回填
   const { runAsync: resetConfigAsync, loading: isResetting } = useIpc('config.reset', {
     onSuccess: (data) => {
-      setThemeMode(data.theme);
       setLanguage(data.language);
     },
     onError: (err) => {
@@ -112,9 +108,6 @@ export function useAppConfig(): UseAppConfigResult {
   const handleUpdateConfig = async (partial: UpdateConfigInput) => {
     try {
       await updateConfigAsync(partial);
-      if (partial.theme !== undefined) {
-        setThemeMode(partial.theme);
-      }
       if (partial.language !== undefined) {
         setLanguage(partial.language);
       }

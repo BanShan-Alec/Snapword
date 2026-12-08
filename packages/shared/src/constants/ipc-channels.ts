@@ -26,6 +26,8 @@ export const IPC_CHANNELS = {
   DIAGNOSTICS_LOG: 'diagnostics:log',
   DIAGNOSTICS_OPEN_LOG_FOLDER: 'diagnostics:open-log-folder',
   DIAGNOSTICS_PERFORM_ACTION: 'diagnostics:perform-action',
+  DIAGNOSTICS_RUN_SELF_CHECK: 'diagnostics:run-self-check',
+  DIAGNOSTICS_CLEAR_LOGS: 'diagnostics:clear-logs',
 
   SHELL_SHOW_ITEM_IN_FOLDER: 'shell:show-item-in-folder',
   SHELL_OPEN_EXTERNAL: 'shell:open-external',
@@ -84,13 +86,23 @@ export const IPC_CHANNELS = {
   VOCABULARY_UNDO_DELETE: 'vocabulary:undo-delete',
   VOCABULARY_CLEAR: 'vocabulary:clear',
   VOCABULARY_EXPORT_CSV: 'vocabulary:export-csv',
+  VOCABULARY_UPDATE_TAGS: 'vocabulary:update-tags',
   VOCABULARY_EVENT_CHANGED: 'vocabulary:event:changed',
 
   // 翻译历史通道 (Translation History IPC Channels)
   HISTORY_GET: 'history:get',
+  HISTORY_LIST: 'history:list',
   HISTORY_CLEAR: 'history:clear',
   HISTORY_DELETE: 'history:delete',
   HISTORY_EVENT_CHANGED: 'history:event:changed',
+
+  // 术语表通道 (Glossary / Terms IPC Channels)
+  TERMS_LIST: 'terms:list',
+  TERMS_SAVE: 'terms:save',
+  TERMS_TOGGLE_ENABLED: 'terms:toggle-enabled',
+  TERMS_DELETE: 'terms:delete',
+  TERMS_UNDO_DELETE: 'terms:undo-delete',
+  TERMS_EVENT_CHANGED: 'terms:event:changed',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

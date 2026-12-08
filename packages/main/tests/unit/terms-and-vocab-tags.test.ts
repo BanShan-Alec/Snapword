@@ -1,0 +1,140 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { ErrorCode } from '@app/shared/constants/error-codes';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { closeDatabase, getDefaultMigrationsFolder, initDatabase } from '../../src/db/client';
+import { TermRepository, VocabularyRepository } from '../../src/db/repository';
+import { AppError } from '../../src/errors/AppError';
+import { TermService } from '../../src/services/term.service';
+import { VocabularyService } from '../../src/services/vocabulary.service';
+
+const migrationsFolder = getDefaultMigrationsFolder();
+
+describe('TermService & VocabularyService updateTags (Issue #54)', () => {
+  let tmpDir: string;
+  let dbPath: string;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'snapword-terms-test-'));
+    dbPath = path.join(tmpDir, 'test.db');
+  });
+
+  afterEach(() => {
+    closeDatabase();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('VocabularyService.updateTags 支持修改标签并清空为 []，且保留原释义与收藏时间', () => {
+    const { db } = initDatabase({ dbPath, migrationsFolder });
+
+    const repo = new VocabularyRepository(db);
+    const service = new VocabularyService(repo);
+
+    const saved = service.saveWord({
+      word: 'Reconcile',
+      contextSense: '协调（调和渲染树）',
+      contextSnippet: 'React reconciles the fiber tree.',
+      senses: [{ pos: 'v.', def: '协调；调解' }],
+      tags: ['React', '架构'],
+    });
+
+    const updated = service.updateTags(saved.record.id, ['React', 'Fiber', 'React']);
+    expect(updated.tags).toEqual(['React', 'Fiber']);
+    expect(updated.createdAt).toBe(saved.record.createdAt);
+    expect(updated.contextSense).toBe('协调（调和渲染树）');
+    expect(updated.contextSnippet).toBe('React reconciles the fiber tree.');
+
+    const cleared = service.updateTags(saved.record.id, []);
+    expect(cleared.tags).toEqual([]);
+
+    expect(() => service.updateTags(99999, ['test'])).toThrowError(AppError);
+  });
+
+  it('TermService 支持不译/固定译法新增、编辑、查重、正则校验、启用切换与 5 秒软删除撤销', () => {
+    const { db } = initDatabase({ dbPath, migrationsFolder });
+
+    const termRepo = new TermRepository(db);
+    const termService = new TermService(termRepo, () => 'test-device');
+
+    // 新增保持不译与固定译法
+    const keepRule = termService.saveTerm({
+      term: 'Scheduler',
+      matchType: 'exact',
+      action: 'keep',
+    });
+    expect(keepRule.action).toBe('keep');
+    expect(keepRule.translation).toBeNull();
+    expect(keepRule.enabled).toBe(true);
+
+    const fixedRule = termService.saveTerm({
+      term: 'hook',
+      matchType: 'exact',
+      action: 'translate',
+      translation: '钩子',
+    });
+    expect(fixedRule.action).toBe('translate');
+    expect(fixedRule.translation).toBe('钩子');
+
+    // 重复词条 + 匹配方式拦截
+    try {
+      termService.saveTerm({
+        term: 'scheduler',
+        matchType: 'exact',
+        action: 'keep',
+      });
+      throw new Error('should have thrown duplicate error');
+    } catch (err) {
+      expect(err).toBeInstanceOf(AppError);
+      expect((err as AppError).code).toBe(ErrorCode.INVALID_OPERATION);
+    }
+
+    // 不同匹配方式允许共存
+    const regexRule = termService.saveTerm({
+      term: '^use[A-Z]\\w+$',
+      matchType: 'regex',
+      action: 'keep',
+    });
+    expect(regexRule.matchType).toBe('regex');
+
+    // 非法正则拒绝
+    expect(() =>
+      termService.saveTerm({
+        term: '[unclosed',
+        matchType: 'regex',
+        action: 'keep',
+      }),
+    ).toThrowError(AppError);
+
+    // 切换启用/停用：listTerms 仍保留停用项，getLiveTerms 仅含启用项
+    const disabled = termService.toggleEnabled(fixedRule.id, false);
+    expect(disabled.enabled).toBe(false);
+    expect(termService.listTerms()).toHaveLength(3);
+    expect(termRepo.getLiveTerms()).toHaveLength(2);
+
+    // 按 ID 编辑规则（保留 enabled 状态）
+    const edited = termService.saveTerm({
+      id: fixedRule.id,
+      term: 'hook',
+      matchType: 'contains',
+      action: 'translate',
+      translation: '挂钩',
+    });
+    expect(edited.id).toBe(fixedRule.id);
+    expect(edited.matchType).toBe('contains');
+    expect(edited.translation).toBe('挂钩');
+    expect(edited.enabled).toBe(false);
+
+    // 批量软删除与撤销恢复
+    const del = termService.deleteTerm([keepRule.id, edited.id]);
+    expect(del.affectedCount).toBe(2);
+    expect(termService.listTerms()).toHaveLength(1);
+
+    const undo = termService.undoDelete(del.batchId);
+    expect(undo.restoredCount).toBe(2);
+    const restoredAll = termService.listTerms();
+    expect(restoredAll).toHaveLength(3);
+    expect(restoredAll.find((item) => item.id === edited.id)?.enabled).toBe(false);
+    expect(restoredAll.find((item) => item.id === edited.id)?.translation).toBe('挂钩');
+  });
+});

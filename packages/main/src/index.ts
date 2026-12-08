@@ -1,5 +1,5 @@
 import { ALLOWED_EXTERNAL_URLS } from '@app/shared/constants/security';
-import { app } from 'electron';
+import { app, nativeTheme } from 'electron';
 import log from 'electron-log/main';
 import type { AppInitConfig } from './AppInitConfig';
 import { SILENT_CHECK_DELAY_MS } from './constants/updater';
@@ -11,7 +11,6 @@ import { createConfigModule, getAppConfigStore } from './modules/config.module';
 import { createDatabaseModule } from './modules/db.module';
 import { createIPCModule } from './modules/ipc.module';
 import { createLogModule } from './modules/log.module';
-import { createNativeThemeModule } from './modules/native-theme.module';
 import { allowInternalOrigins } from './modules/security/block-origins';
 import { createContentSecurityPolicyModule } from './modules/security/csp';
 import { allowExternalUrls } from './modules/security/external-urls';
@@ -29,6 +28,9 @@ import { getTracer } from './telemetry/tracer';
 initMainSentry();
 
 export async function initApp(initConfig: AppInitConfig) {
+  // 浅色单主题锁定（ADR-0010）：启动即钉死原生层为浅色，避免系统暗色主题污染原生控件与标题栏
+  nativeTheme.themeSource = 'light';
+
   // 冷启动仪表盘：span 覆盖「模块装配开始 → 全部同步/异步模块完成」，
   // initMs 属性保留以进程启动为锚的总耗时（performance.now() 原点即进程启动）。
   // 注意 ModuleRunner.init() 是同步调用 enable()，所以 span 必须建在 init 链之前。
@@ -39,7 +41,6 @@ export async function initApp(initConfig: AppInitConfig) {
     .init(createSentryModule())
     .init(createConfigModule())
     .init(createDatabaseModule())
-    .init(createNativeThemeModule())
     .init(createIPCModule())
     .init(createHomeWindowModule({ initConfig }))
     .init(createUpdaterWindowModule({ initConfig }))

@@ -1,60 +1,49 @@
-import { nativeTheme } from 'electron';
+import { HOME_HEADER_HEIGHT } from '@app/shared/constants/window-geometry';
+import { WINDOW_IDS, type WindowId } from '@app/shared/constants/windows';
 
 /**
- * Window Controls Overlay（WCO）配置的单一事实源，
- * 供 HomeWindowModule（窗口创建时）与 NativeThemeModule（主题切换时）共享。
+ * 浅色单主题窗口首帧底色与 Window Controls Overlay（WCO）配色真源（ADR-0010 / DESIGN.md §1.5 & §3.1）。
  *
- * 平台契约（Electron 41 electron.d.ts）：
+ * 与 packages/renderer/src/styles/design-tokens.ts 的 PALETTE 严格同值（原生层读不到 CSS 变量，由单测双向守护）：
+ * - home（主窗口）：统一外壳暖灰 `#F7F7F4`（`PALETTE.bgShell`），与顶栏、侧栏、底栏及 WCO 覆盖区无缝同色；
+ * - card（翻译卡片）/ updater（更新与关于窗口）：内浮纸面 `#FCFCFA`（`PALETTE.bgCanvas`），消除启动白闪；
+ * - WCO symbolColor：一级主墨 `#141413`（`PALETTE.textPrimary`）。
+ *
+ * 平台契约（Electron electron.d.ts）：
  * - 构造项 titleBarOverlay 的 color/symbolColor 标注 @platform win32,linux；
- *   macOS 传 boolean true，仅用于启用 WCO JS API 与 CSS env(titlebar-area-*)，
- *   红绿灯外观由系统管理（参照 VS Code defaultBrowserWindowOptions 的平台分支）。
- * - BrowserWindow.setTitleBarOverlay 标注 @platform win32,linux，且要求窗口创建时
- *   已启用 overlay，否则抛 "Titlebar overlay is not enabled"。
- * - height 缺省为系统标题栏高度；本应用头部高度由内容决定，故不钉死该值。
+ *   macOS 传 boolean true，仅用于启用 WCO JS API 与 CSS env(titlebar-area-*)。
  */
 
-// 私有常量
-const IS_WIN = process.platform === 'win32';
+const HOME_SHELL_BG = '#F7F7F4';
+const PAPER_CANVAS_BG = '#FCFCFA';
+const TITLEBAR_SYMBOL_COLOR = '#141413';
+
+export const WINDOW_BACKGROUND_COLORS: Readonly<Record<WindowId, string>> = Object.freeze({
+  [WINDOW_IDS.HOME]: HOME_SHELL_BG,
+  [WINDOW_IDS.CARD]: PAPER_CANVAS_BG,
+  [WINDOW_IDS.UPDATER]: PAPER_CANVAS_BG,
+});
 
 /**
- * paseo 主题 token（与 packages/renderer 的 Claude Light / Paseo Dark 同源）：
- * - window  = colorBgLayout（窗口画布 / 首帧底色，与 tokens.css 的 --window-bg 一致）
- * - overlay = colorBgContainer（Header 底色，原生控制按钮叠在其上，必须与其同色）
- * - symbol  = colorText（控制按钮与图标色）
- * 换主题槽位或升级 paseo 版本时必须同步这里（原生层读不到 CSS 变量）。
+ * 各窗口首帧底色（BrowserWindow.backgroundColor）：
+ * - 主窗口对齐统一外壳暖灰 `#F7F7F4`
+ * - 翻译卡片与更新/关于窗口对齐内浮纸面 `#FCFCFA`
  */
-interface PaseoColors {
-  window: string;
-  overlay: string;
-  symbol: string;
-}
-
-const PASEO_COLORS: Record<'light' | 'dark', PaseoColors> = {
-  light: { window: '#F0EDE2', overlay: '#F5F4EC', symbol: '#3C3C2C' },
-  dark: { window: '#181B1A', overlay: '#1E2120', symbol: '#FAFAFA' },
-};
-
-function currentPaseoColors(): PaseoColors {
-  return nativeTheme.shouldUseDarkColors ? PASEO_COLORS.dark : PASEO_COLORS.light;
-}
-
-// 可抽离的逻辑处理函数/组件
-
-/** 仅 win32 在窗口创建时启用了对象形态的 overlay，运行时更新（setTitleBarOverlay）也仅对其有意义 */
-export function canUpdateTitleBarOverlay(): boolean {
-  return IS_WIN;
+export function getWindowBackgroundColor(windowId: WindowId = WINDOW_IDS.HOME): string {
+  return WINDOW_BACKGROUND_COLORS[windowId];
 }
 
 /**
- * 窗口底色（BrowserWindow backgroundColor）：paseo 的 colorBgLayout。
- * 首帧先于渲染进程，与启动壳叠放后保证深浅主题均无白闪。严禁在别处硬编码色值。
+ * Windows 原生标题栏覆盖区配色与高度：与主窗口 `46px` 统一外壳顶栏（`#F7F7F4`）及 `#141413` 一级主墨同值对齐。
  */
-export function getWindowBackgroundColor(): string {
-  return currentPaseoColors().window;
-}
-
-/** overlay 颜色与 antd colorBgContainer / colorText 同值，保证原生按钮与 Header 无缝 */
-export function getTitleBarOverlayOptions(): { color: string; symbolColor: string } {
-  const colors = currentPaseoColors();
-  return { color: colors.overlay, symbolColor: colors.symbol };
+export function getTitleBarOverlayOptions(): {
+  color: string;
+  symbolColor: string;
+  height: number;
+} {
+  return {
+    color: HOME_SHELL_BG,
+    symbolColor: TITLEBAR_SYMBOL_COLOR,
+    height: HOME_HEADER_HEIGHT,
+  };
 }

@@ -1,228 +1,114 @@
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
+import { t } from '@lingui/core/macro';
+import { useDebounceFn } from 'ahooks';
 import { App } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { subscribeIpc } from '@/lib/ipc';
+import { useEffect, useRef, useState } from 'react';
+import { useIpc } from '@/hooks/useIpc';
+import { callIpc, subscribeIpc } from '@/lib/ipc';
+import {
+  computeTagStats,
+  filterVocabularyWords,
+  readAndClearVocabFocus,
+  type VocabFocusPayload,
+  type VocabSortMode,
+  type VocabTagFilter,
+} from '../lib/vocabularyHelpers';
+import type { StartUndoParams } from './useUndoBar';
 
-export interface UndoDeleteState {
-  batchId: string;
-  affectedCount: number;
-  wordNorms: string[];
-  remainingSeconds: number;
+export interface UseVocabularyOptions {
+  onUndoStarted: (params: StartUndoParams) => void;
+  onWordResaved: (word: string) => void;
 }
 
-export function useVocabulary() {
+function findMatchedWordId(
+  items: readonly VocabularyRecordDto[],
+  target: VocabFocusPayload,
+): number | null {
+  const matched = items.find((item) => {
+    if (target.id !== undefined && item.id === target.id) return true;
+    if (target.word) {
+      return item.wordNorm === target.word.trim().normalize('NFC').toLowerCase();
+    }
+    return false;
+  });
+  return matched ? matched.id : null;
+}
+
+export function useVocabulary(options: UseVocabularyOptions) {
   const { message } = App.useApp();
+  const { onUndoStarted, onWordResaved } = options;
 
   const [words, setWords] = useState<VocabularyRecordDto[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [selectedTag, setSelectedTag] = useState<string | undefined>(undefined);
-  const [availableTags, setAvailableTags] = useState<string[]>([]);
-  const [sort, setSort] = useState<'time' | 'alpha'>('time');
+  const [tagFilter, setTagFilter] = useState<VocabTagFilter>('all');
+  const [sort, setSort] = useState<VocabSortMode>('time');
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [batchMode, setBatchMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [flashingId, setFlashingId] = useState<number | null>(null);
 
-  // 5 秒软删除撤销状态机 (IA-37/38/39/40)
-  const [undoState, setUndoState] = useState<UndoDeleteState | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const undoStateRef = useRef<UndoDeleteState | null>(null);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingFocusRef = useRef<VocabFocusPayload | null>(readAndClearVocabFocus());
+  const onWordResavedRef = useRef(onWordResaved);
 
   useEffect(() => {
-    undoStateRef.current = undoState;
-  }, [undoState]);
+    onWordResavedRef.current = onWordResaved;
+  }, [onWordResaved]);
 
-  // 搜索防抖 (250ms)
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedSearch(search.trim());
-    }, 250);
-    return () => clearTimeout(handler);
-  }, [search]);
-
-  const clearUndoTimer = useCallback(() => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
+  const triggerFlash = (id: number) => {
+    if (flashTimerRef.current) {
+      clearTimeout(flashTimerRef.current);
     }
-  }, []);
+    setFlashingId(id);
+    flashTimerRef.current = setTimeout(() => {
+      setFlashingId(null);
+      flashTimerRef.current = null;
+    }, 1100);
+  };
 
-  const loadWords = useCallback(async () => {
-    if (!window.api?.vocabulary?.list) return;
-    setLoading(true);
-    try {
-      const res = await window.api.vocabulary.list({
-        search: debouncedSearch || undefined,
-        tag: selectedTag || undefined,
-        sort,
-        limit: 200,
-      });
-      if (res?.success && res.data) {
-        setWords(res.data.items);
-        setTotal(res.data.total);
-
-        // 收集所有现有标签
-        const tagSet = new Set<string>();
-        for (const item of res.data.items) {
-          for (const t of item.tags) {
-            tagSet.add(t);
-          }
+  const { loading, runAsync: fetchWordsAsync } = useIpc('vocabulary.list', {
+    onSuccess: (res) => {
+      setWords(res.items);
+      if (pendingFocusRef.current) {
+        const matchedId = findMatchedWordId(res.items, pendingFocusRef.current);
+        pendingFocusRef.current = null;
+        if (matchedId !== null) {
+          setTagFilter('all');
+          setSearch('');
+          setDebouncedSearch('');
+          setSelectedId(matchedId);
+          triggerFlash(matchedId);
         }
-        setAvailableTags(Array.from(tagSet));
-      }
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : '加载生词本失败');
-    } finally {
-      setLoading(false);
-    }
-  }, [debouncedSearch, selectedTag, sort, message]);
-
-  useEffect(() => {
-    let mounted = true;
-    window.api?.vocabulary
-      ?.list({
-        search: debouncedSearch || undefined,
-        tag: selectedTag || undefined,
-        sort,
-        limit: 200,
-      })
-      .then((res) => {
-        if (mounted && res?.success && res.data) {
-          setWords(res.data.items);
-          setTotal(res.data.total);
-
-          const tagSet = new Set<string>();
-          for (const item of res.data.items) {
-            for (const t of item.tags) {
-              tagSet.add(t);
-            }
-          }
-          setAvailableTags(Array.from(tagSet));
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [debouncedSearch, selectedTag, sort]);
-
-  // 启动 5 秒撤销倒计时
-  const startUndoCountdown = useCallback(
-    (batchId: string, affectedCount: number, wordNorms: string[]) => {
-      clearUndoTimer();
-      setUndoState({
-        batchId,
-        affectedCount,
-        wordNorms,
-        remainingSeconds: 5,
-      });
-
-      timerRef.current = setInterval(() => {
-        setUndoState((prev) => {
-          if (!prev) return null;
-          if (prev.remainingSeconds <= 1) {
-            clearUndoTimer();
-            return null; // 超时 5 秒撤销条自动消失 (IA-38)
-          }
-          return {
-            ...prev,
-            remainingSeconds: prev.remainingSeconds - 1,
-          };
-        });
-      }, 1000);
-    },
-    [clearUndoTimer],
-  );
-
-  // 删除单个词条
-  const handleDeleteWord = useCallback(
-    async (record: VocabularyRecordDto) => {
-      if (!window.api?.vocabulary?.deleteWord) return;
-      try {
-        const res = await window.api.vocabulary.deleteWord({ id: record.id });
-        if (res.success && res.data) {
-          // 立即从当前列表隐藏该词，总数减 1
-          setWords((prev) => prev.filter((w) => w.id !== record.id));
-          setTotal((prev) => Math.max(0, prev - 1));
-
-          // 浮现 5 秒倒计时 Undo Bar
-          startUndoCountdown(res.data.batchId, res.data.affectedCount, [record.wordNorm]);
-        }
-      } catch (err) {
-        message.error(err instanceof Error ? err.message : '删除失败');
       }
     },
-    [startUndoCountdown, message],
+    onError: (err) => {
+      const detail = err.message;
+      message.error(t`加载生词本失败: ${detail}`);
+    },
+  });
+
+  const { run: triggerSearchDebounce } = useDebounceFn(
+    (nextValue: string) => {
+      setDebouncedSearch(nextValue);
+    },
+    { wait: 180 },
   );
 
-  // 撤销删除 (IA-37/39)
-  const handleUndo = useCallback(async () => {
-    const current = undoStateRef.current;
-    if (!current || !window.api?.vocabulary?.undoDelete) return;
-
-    clearUndoTimer();
-    setUndoState(null);
-
+  const loadWords = async () => {
     try {
-      const res = await window.api.vocabulary.undoDelete({ batchId: current.batchId });
-      if (res.success) {
-        message.success('已恢复已删除的单词');
-        loadWords();
-      }
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : '撤销失败');
+      await fetchWordsAsync({ limit: 500, sort });
+    } catch {
+      // 错误提示已由 onError 处理
     }
-  }, [clearUndoTimer, loadWords, message]);
+  };
 
-  // 清空全部生词 (IA-39)
-  const handleClearAll = useCallback(async () => {
-    if (!window.api?.vocabulary?.clearAll) return;
-    try {
-      const res = await window.api.vocabulary.clearAll();
-      if (res.success && res.data) {
-        const allNorms = words.map((w) => w.wordNorm);
-        setWords([]);
-        setTotal(0);
-        // 仍提供 5 秒撤销 (IA-39)
-        startUndoCountdown(res.data.batchId, res.data.affectedCount, allNorms);
-      }
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : '清空生词本失败');
-    }
-  }, [words, startUndoCountdown, message]);
+  useEffect(() => {
+    void fetchWordsAsync({ limit: 500, sort }).catch(() => {});
+  }, [fetchWordsAsync, sort]);
 
-  // 导出 CSV (IA-28)
-  const handleExportCsv = useCallback(async () => {
-    if (!window.api?.vocabulary?.exportCsv) return;
-    try {
-      const res = await window.api.vocabulary.exportCsv();
-      if (res.success && res.data) {
-        const blob = new Blob([res.data.csv], {
-          type: 'text/csv;charset=utf-8;',
-        });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        const dateStr = new Date().toISOString().slice(0, 10);
-        a.href = url;
-        a.download = `snapword-vocabulary-${dateStr}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        message.success(`成功导出 ${res.data.count} 条生词记录`);
-      }
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : '导出 CSV 失败');
-    }
-  }, [message]);
-
-  // 监听跨窗口生词本变更广播
   useEffect(() => {
     const unbind = subscribeIpc('vocabulary.onChanged', (payload) => {
-      // 若在 5 秒内重新收藏同一词，撤销条自动收起 (IA-40)
       if (
         payload &&
         typeof payload === 'object' &&
@@ -230,40 +116,181 @@ export function useVocabulary() {
         (payload as { action: string }).action === 'save'
       ) {
         const savedWord = (payload as { word?: string }).word;
-        if (savedWord && undoStateRef.current) {
-          const norm = savedWord.trim().toLowerCase();
-          if (undoStateRef.current.wordNorms.includes(norm)) {
-            clearUndoTimer();
-            setUndoState(null);
-          }
+        if (savedWord) {
+          onWordResavedRef.current(savedWord);
         }
       }
-
-      loadWords();
+      void fetchWordsAsync({ limit: 500, sort }).catch(() => {});
     });
 
     return () => {
-      clearUndoTimer();
-      unbind?.();
+      unbind();
+      if (flashTimerRef.current) {
+        clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = null;
+      }
     };
-  }, [clearUndoTimer, loadWords]);
+  }, [fetchWordsAsync, sort]);
+
+  const tagStats = computeTagStats(words);
+  const filteredWords = filterVocabularyWords(words, {
+    tagFilter,
+    search: debouncedSearch,
+    sort,
+  });
+
+  const selectedWord = filteredWords.find((w) => w.id === selectedId) ?? filteredWords[0] ?? null;
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    triggerSearchDebounce(value);
+  };
+
+  const handleResetFilters = () => {
+    setSearch('');
+    setDebouncedSearch('');
+    setTagFilter('all');
+  };
+
+  const focusWord = (target: { id?: number; word?: string }) => {
+    setTagFilter('all');
+    setSearch('');
+    setDebouncedSearch('');
+
+    const matchedId = findMatchedWordId(words, target);
+    if (matchedId !== null) {
+      setSelectedId(matchedId);
+      triggerFlash(matchedId);
+    } else {
+      pendingFocusRef.current = target;
+    }
+  };
+
+  const toggleBatchSelect = (id: number) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const toggleSelectAllFiltered = () => {
+    const filteredIdList = filteredWords.map((w) => w.id);
+    const allSelected =
+      filteredIdList.length > 0 && filteredIdList.every((id) => selectedIds.includes(id));
+    if (allSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !filteredIdList.includes(id)));
+    } else {
+      setSelectedIds(Array.from(new Set([...selectedIds, ...filteredIdList])));
+    }
+  };
+
+  const handleToggleBatchMode = () => {
+    setBatchMode((prev) => {
+      if (prev) {
+        setSelectedIds([]);
+      }
+      return !prev;
+    });
+  };
+
+  const handleDeleteWord = async (record: VocabularyRecordDto) => {
+    try {
+      const res = await callIpc('vocabulary.deleteWord', { id: record.id });
+      setWords((prev) => prev.filter((w) => w.id !== record.id));
+      setSelectedIds((prev) => prev.filter((id) => id !== record.id));
+      onUndoStarted({
+        domain: 'vocabulary',
+        batchId: res.batchId,
+        affectedCount: res.affectedCount,
+        wordNorms: [record.wordNorm],
+        subjectLabel: record.word,
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      message.error(t`删除失败: ${detail}`);
+    }
+  };
+
+  const handleBatchDelete = async (ids: number[]) => {
+    if (ids.length === 0) return;
+    try {
+      const targetNorms = words.filter((w) => ids.includes(w.id)).map((w) => w.wordNorm);
+      const res = await callIpc('vocabulary.deleteWord', { id: ids });
+      setWords((prev) => prev.filter((w) => !ids.includes(w.id)));
+      setSelectedIds([]);
+      setBatchMode(false);
+      onUndoStarted({
+        domain: 'vocabulary',
+        batchId: res.batchId,
+        affectedCount: res.affectedCount,
+        wordNorms: targetNorms,
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      message.error(t`批量删除失败: ${detail}`);
+    }
+  };
+
+  const handleClearAll = async () => {
+    try {
+      const allNorms = words.map((w) => w.wordNorm);
+      const res = await callIpc('vocabulary.clearAll');
+      setWords([]);
+      setSelectedIds([]);
+      setBatchMode(false);
+      setSelectedId(null);
+      onUndoStarted({
+        domain: 'vocabulary',
+        batchId: res.batchId,
+        affectedCount: res.affectedCount,
+        wordNorms: allNorms,
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      message.error(t`清空生词本失败: ${detail}`);
+    }
+  };
+
+  const handleUpdateTags = async (
+    record: VocabularyRecordDto,
+    tags: string[],
+  ): Promise<boolean> => {
+    try {
+      const updated = await callIpc('vocabulary.updateTags', { id: record.id, tags });
+      setWords((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      return true;
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      message.error(t`更新标签失败: ${detail}`);
+      return false;
+    }
+  };
 
   return {
     words,
-    total,
+    filteredWords,
+    totalCount: words.length,
     loading,
     search,
-    setSearch,
-    selectedTag,
-    setSelectedTag,
-    availableTags,
+    handleSearchChange,
+    tagFilter,
+    setTagFilter,
+    tagStats,
     sort,
     setSort,
-    undoState,
+    selectedWord,
+    setSelectedId,
+    flashingId,
+    batchMode,
+    selectedIds,
+    handleToggleBatchMode,
+    toggleBatchSelect,
+    toggleSelectAllFiltered,
+    handleResetFilters,
     handleDeleteWord,
-    handleUndo,
+    handleBatchDelete,
     handleClearAll,
-    handleExportCsv,
+    handleUpdateTags,
+    focusWord,
     refresh: loadWords,
   };
 }

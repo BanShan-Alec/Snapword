@@ -47,7 +47,7 @@
 
 实现任何 UI 功能、布局、状态指示与交互反馈时，**必须优先选用已安装的 Ant Design (antd) 组件库，严禁手写原生 HTML 标签或滥用 Tailwind 原子类拼装模拟已有组件（严禁重复造轮子）**。
 
-包装组件（`AppCard` / `StatusTag` / `EllipsisText` 等）的具体用法细则另见 [docs/DESIGN.md](./docs/DESIGN.md) §5 recipes。
+包装组件（`AppCard` / `StatusTag` / `EllipsisText` 等）的具体用法细则另见 [docs/DESIGN.md](./docs/DESIGN.md) §7 recipes。
 
 ### 1. 规范矩阵与查对表
 
@@ -156,6 +156,6 @@ export const UserCard = memo(_UserCard);
 
 ## 9. 视觉真源与定版原型
 
-- **视觉唯一真源**：[docs/DESIGN.md](./docs/DESIGN.md)（燕子编辑部 · 纸感版 v3 浅色单主题，三层暖灰 `#E7E5DF/#F7F7F4/#FCFCFA` + 限用栗棕 `#7D553B` + 中性化派生面）；方向与 IA 决策见 [ADR-0010](../../docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md)（取代 [ADR-0009](../../docs/adr/0009-monochrome-editorial-and-three-tab-ia.md)），**当前代码仍处于旧 `paseo-antd-themes` 双主题态，令牌与界面重构待按 C-05 落地**（详见 `docs/progress-checklist.md`）。
+- **视觉唯一真源**：[docs/DESIGN.md](./docs/DESIGN.md)（燕子编辑部 · 纸感版 v3 浅色单主题，三层暖灰 `#E7E5DF/#F7F7F4/#FCFCFA` + 限用栗棕 `#7D553B` + 中性化派生面，已移除旧 `paseo-antd-themes` 双主题依赖，单一色板真源落地于 `src/styles/design-tokens.ts` → `src/styles/antd-theme.ts` → `src/styles/index.css`）；方向与 IA 决策见 [ADR-0010](../../docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md)（取代 [ADR-0009](../../docs/adr/0009-monochrome-editorial-and-three-tab-ia.md)），Impeccable 根级索引见 [DESIGN.md](./DESIGN.md) 与 [.impeccable/design.json](./.impeccable/design.json)。
 - **定版原型**：[docs/prototypes/Snapword-Prototype.html](./docs/prototypes/Snapword-Prototype.html) 已于 2026-12-05 定版、2026-12-06 完成辅助色清洗同步（已取代原 `01`–`06` 六张草案画布），**作为视觉与布局实现依据**；原型本身**不是运行时代码**：不参与构建与打包，不受 `pnpm typecheck` 与 Biome 检查约束（已在 `.config/biome.json` 排除），内部示例文案不进 `messages.po`。
-- **同步义务**：调整设计规范或原型时，同 PR 同步更新 `docs/DESIGN.md`、本文件与 `docs/README.md` 索引。
+- **同步义务**：调整设计规范或原型时，同 PR 同步更新 `docs/DESIGN.md`、`DESIGN.md` / `.impeccable/design.json`、本文件与 `docs/README.md` 索引。

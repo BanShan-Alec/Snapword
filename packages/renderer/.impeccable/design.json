@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T14:57:00.000Z",
+  "title": "Design System: Snapword Editorial Paper Shell v3",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Chestnut Accent",
+        "canonical": "#7D553B",
+        "tonalRamp": [
+          "#2A1B12",
+          "#422A1C",
+          "#583925",
+          "#66432D",
+          "#7D553B",
+          "#9A7257",
+          "#C5AA93",
+          "#F3F2EE"
+        ]
+      },
+      "bg-shell": {
+        "role": "neutral",
+        "displayName": "Editorial Shell Paper",
+        "canonical": "#F7F7F4",
+        "tonalRamp": [
+          "#141413",
+          "#2A2927",
+          "#57534E",
+          "#8A857E",
+          "#D6D3CD",
+          "#EDECE7",
+          "#F7F7F4",
+          "#FCFCFA"
+        ]
+      },
+      "bg-canvas": {
+        "role": "neutral",
+        "displayName": "Inset Canvas Paper",
+        "canonical": "#FCFCFA",
+        "tonalRamp": [
+          "#141413",
+          "#2A2927",
+          "#57534E",
+          "#8A857E",
+          "#E6E4DF",
+          "#F3F2EE",
+          "#F7F7F4",
+          "#FCFCFA"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Word Headword Display",
+        "purpose": "Main workbench dictionary headwords (28px / 700)."
+      },
+      "headline": {
+        "displayName": "Window & Card Headline",
+        "purpose": "Updater/About title and floating card headwords (22px / 700)."
+      },
+      "title": {
+        "displayName": "Section Title",
+        "purpose": "Settings group titles and modal headers (18px / 600)."
+      },
+      "body": {
+        "displayName": "Dictionary Body",
+        "purpose": "Definitions, sentences, and UI copy (14px / 400)."
+      },
+      "label": {
+        "displayName": "Mono Technical Label",
+        "purpose": "Code tokens, kbd caps, versions, and tabular timings (12px / 500)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "canvas",
+        "value": "0 2px 10px rgba(20, 20, 19, 0.045)",
+        "purpose": "Main window inset floating canvas elevation."
+      },
+      {
+        "name": "card",
+        "value": "0 14px 36px rgba(20, 20, 19, 0.14), 0 2px 8px rgba(20, 20, 19, 0.07)",
+        "purpose": "Floating translation card warm shadow."
+      },
+      {
+        "name": "popover",
+        "value": "0 10px 28px rgba(20, 20, 19, 0.15), 0 2px 6px rgba(20, 20, 19, 0.06)",
+        "purpose": "Retranslate popover, dropdowns, and tooltips."
+      },
+      {
+        "name": "modal",
+        "value": "0 22px 60px rgba(20, 20, 19, 0.13), 0 4px 16px rgba(20, 20, 19, 0.06)",
+        "purpose": "Centered Ctrl+P command palette and confirmation modals."
+      }
+    ],
+    "motion": [
+      {
+        "name": "dot-appear",
+        "value": "90ms ease-out",
+        "purpose": "Selection dot entrance without bounce."
+      },
+      {
+        "name": "card-appear",
+        "value": "150ms cubic-bezier(0.2, 0.85, 0.2, 1)",
+        "purpose": "Floating card entrance."
+      },
+      {
+        "name": "sidebar-collapse",
+        "value": "220ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "244px to 56px sidebar width/padding transition."
+      },
+      {
+        "name": "control-hover",
+        "value": "140ms ease",
+        "purpose": "Specific color/border transitions (no transition-all)."
+      }
+    ],
+    "breakpoints": [
+      { "name": "card-viewport", "value": "440px" },
+      { "name": "updater-viewport", "value": "700px" },
+      { "name": "home-min", "value": "960px" },
+      { "name": "home-default", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Single solid Chestnut CTA per screen or floating card.",
+      "html": "<button class=\"ds-btn-primary\">翻译</button>",
+      "css": ".ds-btn-primary { background: var(--color-primary, #7D553B); color: #FFFFFF; border: none; border-radius: 6px; padding: 6px 16px; font-weight: 600; transition: background-color 140ms ease; } .ds-btn-primary:hover { background: var(--color-primary-hover, #66432D); } .ds-btn-primary:focus-visible { outline: 2px solid #141413; outline-offset: 2px; }"
+    },
+    {
+      "name": "Editorial AppCard",
+      "kind": "card",
+      "refersTo": "app-card",
+      "description": "Flat 10px-radius paper card separated by 1px hairline border.",
+      "html": "<div class=\"ds-app-card\">词典释义区块</div>",
+      "css": ".ds-app-card { background: var(--color-bg-canvas, #FCFCFA); color: var(--color-text-primary, #141413); border: 1px solid rgba(20, 20, 19, 0.09); border-radius: 10px; padding: 16px; box-shadow: none; }"
+    },
+    {
+      "name": "Inline Code Token",
+      "kind": "chip",
+      "refersTo": "code-token",
+      "description": "Protected code/identifier monospace pill inside translated sentences.",
+      "html": "<code class=\"ds-code-token\">AbortController</code>",
+      "css": ".ds-code-token { display: inline-block; padding: 0 5px; border: 1px solid #E6E4DF; border-radius: 5px; background: #F3F2EE; color: #141413; font-family: \"JetBrains Mono\", monospace; font-size: 12px; line-height: 1.5; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Editorial Paper Dictionary",
+    "overview": "Snapword adopts the 燕子编辑部 · 纸感版 v3 (Editorial Paper Shell) single light-only aesthetic: three warm paper layers (#E7E5DF stage, #F7F7F4 unified shell, #FCFCFA inset floating canvas), 1px hairline borders, and neutralised active surfaces, paired with strictly scoped Chestnut (#7D553B) accents.",
+    "keyCharacteristics": [
+      "Light-only single theme with zero SVG paper noise layers and zero Bento shadows on static blocks.",
+      "Three warm paper surfaces (#E7E5DF / #F7F7F4 / #FCFCFA) plus neutralised #F3F2EE sunken/selected fill.",
+      "Three calibrated warm inks (#141413 / #57534E / #8A857E) enforcing tiered WCAG AA (>= 4.5:1) and muted meta (>= 3:1) contrast.",
+      "Bundled local Plus Jakarta Sans + JetBrains Mono .woff2 with system CJK fallback."
+    ],
+    "rules": [
+      {
+        "name": "The Neutral Selection Rule",
+        "body": "Never use pale brown (#F7F1EB) on large selected rows or context cards; always use neutral #F3F2EE with #66432D text where brand emphasis is needed.",
+        "section": "colors"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Content cards (AppCard) stay flat at rest (box-shadow: none) and never combine heavy borders, drop shadows, and tinted fills simultaneously.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do declare all business hex values exclusively in src/styles/design-tokens.ts and consume --color-* / Tailwind semantic utilities.",
+      "Do attach .no-drag to every interactive control and portal popup root inside frameless .drag-region topbars.",
+      "Do maintain WCAG AA (>= 4.5:1) for all body/label/semantic text and >= 3:1 for muted metadata (#8A857E) and focus rings (#141413)."
+    ],
+    "donts": [
+      "Don't use text-[Npx] arbitrary sizes, < 12px text, direct --ant-* references, or hex values outside design-tokens.ts.",
+      "Don't copy CSS classes or raw hex values from docs/prototypes/Snapword-Prototype.html or reintroduce paseo-antd-themes / dark-mode toggles.",
+      "Don't render skeleton shimmer animations, bounce easings, or transitions exceeding 300ms."
+    ]
+  }
+}

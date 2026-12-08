@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
   CAPTURE_PROTOCOL_VERSION,
@@ -7,6 +8,7 @@ import {
   type CaptureMessage,
   type CaptureServiceState,
   DEFAULT_CAPTURE_CONFIG,
+  type DiagnoseResultMessage,
   type DotHiddenMessage,
   type ForegroundChangedMessage,
   type SelectionPayload,
@@ -56,6 +58,12 @@ interface PendingRequest {
   timer: ReturnType<typeof setTimeout>;
 }
 
+interface PendingDiagnoseRequest {
+  resolve: (result: DiagnoseResultMessage) => void;
+  reject: (err: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 /**
  * CaptureSupervisorModule
  * 取词子进程高可用生命周期管理器与 IPC 守护进程 (Slice-01)
@@ -82,6 +90,7 @@ export class CaptureSupervisorModule implements AppModule {
   private stableTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly pendingRequests = new Map<string, PendingRequest>();
+  private readonly pendingDiagnoseRequests = new Map<string, PendingDiagnoseRequest>();
 
   constructor(options?: CaptureSupervisorOptions) {
     this.options = {
@@ -277,6 +286,33 @@ export class CaptureSupervisorModule implements AppModule {
   }
 
   /**
+   * 请求取词守护进程执行一次 UIA 与钩子自检诊断
+   */
+  public async diagnose(timeoutMs = 1500): Promise<DiagnoseResultMessage> {
+    if (!this.captureReady || !this.child) {
+      throw new Error('ServiceNotReady');
+    }
+
+    const requestId = crypto.randomUUID();
+    return new Promise<DiagnoseResultMessage>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pendingDiagnoseRequests.delete(requestId);
+        reject(new Error('Timeout'));
+      }, timeoutMs);
+
+      this.pendingDiagnoseRequests.set(requestId, { resolve, reject, timer });
+
+      this.postToChild({
+        type: 'diagnose',
+        protocolVersion: CAPTURE_PROTOCOL_VERSION,
+        sentAt: new Date().toISOString(),
+        requestId,
+        timeoutMs,
+      });
+    });
+  }
+
+  /**
    * 发送消息给取词子进程
    */
   public postToChild(message: unknown): void {
@@ -352,12 +388,29 @@ export class CaptureSupervisorModule implements AppModule {
       return this.options.servicePath;
     }
 
+    // 主进程 index.cjs 与 capture-service.cjs 同位于 dist/ 目录（无论开发态还是打包态 app.asar/node_modules/@app/main/dist）
+    const siblingPath = path.join(__dirname, 'capture-service.cjs');
+    if (existsSync(siblingPath)) {
+      return siblingPath;
+    }
+
     if (app?.isPackaged) {
+      const workspacePackagedPath = path.join(
+        process.resourcesPath,
+        'app.asar',
+        'node_modules',
+        '@app',
+        'main',
+        'dist',
+        'capture-service.cjs',
+      );
+      if (existsSync(workspacePackagedPath)) {
+        return workspacePackagedPath;
+      }
       return path.join(process.resourcesPath, 'app.asar', 'dist', 'capture-service.cjs');
     }
 
-    // 开发与测试阶段：指向 main/dist/capture-service.cjs 或相对于当前目录
-    return path.join(__dirname, 'capture-service.cjs');
+    return siblingPath;
   }
 
   /**
@@ -452,6 +505,16 @@ export class CaptureSupervisorModule implements AppModule {
             this.pendingRequests.delete(msg.requestId);
             pending.reject(new Error(msg.code || 'CaptureFailed'));
           }
+        }
+        break;
+      }
+
+      case 'diagnose_result': {
+        const pending = this.pendingDiagnoseRequests.get(msg.requestId);
+        if (pending) {
+          clearTimeout(pending.timer);
+          this.pendingDiagnoseRequests.delete(msg.requestId);
+          pending.resolve(msg);
         }
         break;
       }
@@ -642,6 +705,11 @@ export class CaptureSupervisorModule implements AppModule {
       clearTimeout(pending.timer);
       pending.reject(err);
       this.pendingRequests.delete(requestId);
+    }
+    for (const [requestId, pending] of this.pendingDiagnoseRequests.entries()) {
+      clearTimeout(pending.timer);
+      pending.reject(err);
+      this.pendingDiagnoseRequests.delete(requestId);
     }
   }
 }

@@ -1,32 +1,32 @@
-import { LoadingOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import type React from 'react';
+import { memo } from 'react';
 
-export interface CardSkeletonProps {
-  mode: 'word' | 'sentence';
-  isSlow?: boolean;
-}
-
-export const CardSkeleton: React.FC<CardSkeletonProps> = ({ mode, isSlow }) => {
+const _CardSkeleton = (props: CardSkeletonProps) => {
   useLingui();
+
+  // ① 变量声明、解构
+  const { mode, isSlow } = props;
+
+  // ⑦ 组件渲染（静态纸感骨架，严禁 shimmer / animate-pulse）
   return (
-    <div className="flex flex-col gap-3 px-3 py-3 select-none">
+    <div className="flex flex-col gap-3 px-3.5 py-3 select-none" aria-busy="true">
       {isSlow && (
-        <div className="flex items-center gap-1.5 rounded-chip bg-warning/10 px-2.5 py-1 text-xs text-foreground-secondary">
-          <LoadingOutlined className="animate-spin text-xs text-warning" />
+        <div className="flex items-center gap-1.5 rounded-control border border-warning-border bg-warning-soft px-2.5 py-1.5 text-xs text-warning-text">
+          <ClockCircleOutlined className="text-xs text-warning-icon" aria-hidden="true" />
           <span>{t`接口响应较慢，仍在请求中…`}</span>
         </div>
       )}
 
       {mode === 'word' ? (
-        // 单词骨架：4-6 行静态灰条 (词头、音标、语境义、2 条义项)
+        // 单词静态骨架：词头、2px 语境义块、2 条义项（无音标占位）
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-3">
-            <div className="h-7 w-32 rounded-chip bg-background-sunken" />
-            <div className="h-5 w-24 rounded-chip bg-background-sunken" />
+          <div className="flex items-baseline justify-between gap-2 border-b border-split pb-2.5">
+            <div className="h-6 w-32 rounded-chip bg-background-sunken" />
+            <div className="h-5 w-16 rounded-chip bg-background-sunken" />
           </div>
-          <div className="h-16 w-full rounded-control border-l-4 border-border bg-background-sunken p-2" />
+          <div className="h-16 w-full rounded-control border border-border-accent border-l-2 border-l-border bg-background-sunken p-2.5" />
           <div className="flex flex-col gap-2 pt-1">
             <div className="h-4 w-16 rounded-chip bg-background-sunken" />
             <div className="h-5 w-full rounded-chip bg-background-sunken" />
@@ -34,14 +34,21 @@ export const CardSkeleton: React.FC<CardSkeletonProps> = ({ mode, isSlow }) => {
           </div>
         </div>
       ) : (
-        // 句子骨架：2-3 行静态灰条
+        // 句子静态骨架：标题 + 3 行译文条
         <div className="flex flex-col gap-2.5">
           <div className="h-4 w-20 rounded-chip bg-background-sunken" />
-          <div className="h-6 w-full rounded-chip bg-background-sunken" />
-          <div className="h-6 w-11/12 rounded-chip bg-background-sunken" />
-          <div className="h-6 w-3/4 rounded-chip bg-background-sunken" />
+          <div className="h-5 w-full rounded-chip bg-background-sunken" />
+          <div className="h-5 w-11/12 rounded-chip bg-background-sunken" />
+          <div className="h-5 w-3/4 rounded-chip bg-background-sunken" />
         </div>
       )}
     </div>
   );
 };
+
+export interface CardSkeletonProps {
+  mode: 'word' | 'sentence';
+  isSlow?: boolean;
+}
+
+export const CardSkeleton = memo(_CardSkeleton);

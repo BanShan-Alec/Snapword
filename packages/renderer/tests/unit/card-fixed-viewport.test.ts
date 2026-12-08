@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { CARD_WINDOW_HEIGHT, CARD_WINDOW_WIDTH } from '@app/shared/constants/window-geometry';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +18,9 @@ vi.mock('@lingui/react', () => ({
   useLingui: () => ({}),
 }));
 
-const capturedButtons = vi.hoisted(() => [] as Array<{ children?: unknown; onClick?: () => void }>);
+const capturedButtons = vi.hoisted(
+  () => [] as Array<{ children?: unknown; ariaLabel?: string; onClick?: () => void }>,
+);
 
 const hookState = vi.hoisted(() => ({
   value: {
@@ -52,12 +55,45 @@ const hookState = vi.hoisted(() => ({
     isStopped: false,
     isPinned: false,
     isFavorite: false,
+    autoPinNotice: false,
+    personas: [
+      {
+        id: 'sys-default',
+        name: '通用技术',
+        prompt: '精通计算机科学与主流软硬件开发的技术专家',
+        isSystem: true,
+        isDefault: true,
+        sortOrder: 0,
+        createdAt: '',
+        updatedAt: '',
+        rev: 0,
+        deletedAt: null,
+        originDevice: 'local',
+      },
+      {
+        id: 'academic',
+        name: '学术论文',
+        prompt: '学术文献精读译者',
+        isSystem: false,
+        isDefault: false,
+        sortOrder: 1,
+        createdAt: '',
+        updatedAt: '',
+        rev: 0,
+        deletedAt: null,
+        originDevice: 'local',
+      },
+    ],
+    activePersonaId: 'sys-default',
+    activePersonaName: '通用技术',
     triggerTranslate: vi.fn(),
     stopTranslation: vi.fn(),
     retry: vi.fn(),
     togglePin: vi.fn(),
+    dismissAutoPinNotice: vi.fn(),
     hideCard: vi.fn(),
     openInHome: vi.fn(),
+    copyText: vi.fn(),
     toggleFavorite: vi.fn(),
     saveFavorite: vi.fn(),
   },
@@ -73,6 +109,7 @@ vi.mock('antd', async (importOriginal) => {
   const SpyButton = (props: Record<string, unknown>) => {
     capturedButtons.push({
       children: props.children,
+      ariaLabel: props['aria-label'] as string | undefined,
       onClick: props.onClick as (() => void) | undefined,
     });
     return createElement(OriginalButton, props);
@@ -84,8 +121,8 @@ vi.mock('antd', async (importOriginal) => {
 });
 
 import { CardFeature } from '@/features/card';
-import { CardBottomBar } from '@/features/card/components/CardBottomBar';
 import { CardHeader } from '@/features/card/components/CardHeader';
+import { splitInlineCodeTokens } from '@/features/card/components/CardSentenceResult';
 
 const cardEntryHtml = readFileSync(
   fileURLToPath(new URL('../../src/entries/card/index.html', import.meta.url)),
@@ -97,7 +134,7 @@ const cardFeatureSource = readFileSync(
   'utf8',
 );
 
-describe('Card Fixed Viewport UI Seam (400x280 / ADR-0006)', () => {
+describe('Card Fixed Viewport UI Seam (440x320 / ADR-0010)', () => {
   beforeEach(() => {
     capturedButtons.length = 0;
     hookState.value.action = 'translate';
@@ -107,16 +144,33 @@ describe('Card Fixed Viewport UI Seam (400x280 / ADR-0006)', () => {
     hookState.value.streamingText = '';
     hookState.value.sentenceResult = null;
     hookState.value.error = null;
+    hookState.value.activePersonaId = 'sys-default';
+    hookState.value.activePersonaName = '通用技术';
+    hookState.value.wordResult = {
+      word: 'ephemeral',
+      phonetic_us: 'ɪˈfɛmərəl',
+      phonetic_uk: 'ɪˈfɛmərəl',
+      context_sense: '短暂的；瞬息的',
+      context_snippet: 'Ephemeral state disappears after reload.',
+      senses: [
+        { pos: 'adj.', def: '短暂的，转瞬即逝的', example: 'Fame in the tech world is ephemeral.' },
+      ],
+    };
     hookState.value.openInHome.mockReset();
   });
 
-  it('根容器使用 w-screen h-screen 铺满原生窗口视口，无外层呼吸内边距或自绘阴影类', () => {
+  it('共享几何契约升级为 440×320，根容器铺满原生窗口视口且无旧尺寸与自绘阴影残留', () => {
+    expect(CARD_WINDOW_WIDTH).toBe(440);
+    expect(CARD_WINDOW_HEIGHT).toBe(320);
+
     const html = renderToStaticMarkup(createElement(CardFeature));
 
     expect(html).toContain('w-screen');
     expect(html).toContain('h-screen');
-    expect(html).toContain('h-8');
-    expect(html).toContain('h-9');
+    expect(html).toContain('bg-canvas');
+    expect(html).toContain('h-9.5');
+    expect(html).toContain('h-10');
+    expect(html).toContain('no-drag');
     expect(html).not.toContain('h-[32px]');
     expect(html).not.toContain('h-[34px]');
     expect(html).not.toContain('w-[452px]');
@@ -126,15 +180,26 @@ describe('Card Fixed Viewport UI Seam (400x280 / ADR-0006)', () => {
     expect(cardEntryHtml).not.toContain('bg-transparent');
     expect(cardFeatureSource).not.toContain('ResizeObserver(() =>');
     expect(cardFeatureSource).not.toContain('card.resize');
+    // 刻意不响应 ESC 关闭整卡
+    expect(cardFeatureSource).not.toContain('Escape');
   });
 
-  it('短单词模式下正常渲染音标、语境义与义项', () => {
+  it('短单词模式下呈现纸感排布、只读角色徽标、语境义与编号义项，且移除音标、朗读与底栏重复展开入口', () => {
     const html = renderToStaticMarkup(createElement(CardFeature));
 
     expect(html).toContain('ephemeral');
+    expect(html).toContain('data-testid="card-persona-badge"');
+    expect(html).toContain('通用技术');
+    expect(html).toContain('本句含义');
+    expect(html).toContain('border-l-primary');
     expect(html).toContain('短暂的；瞬息的');
     expect(html).toContain('短暂的，转瞬即逝的');
-    expect(html).toContain('在主窗口展开');
+    expect(html).toContain('重译');
+    // v1.0 Backlog 裁减项：不展示音标、朗读及底栏重复展开按钮
+    expect(html).not.toContain('ɪˈfɛmərəl');
+    expect(html).not.toContain('美式发音');
+    expect(html).not.toContain('英式发音');
+    expect(html).not.toContain('在主窗口展开');
   });
 
   it('未获取到选中文本提示态下支持在固定视口内垂直居中', () => {
@@ -151,59 +216,75 @@ describe('Card Fixed Viewport UI Seam (400x280 / ADR-0006)', () => {
     expect(html).toContain('justify-center');
   });
 
-  it('长句/流式翻译模式下挂载滚动容器与底部淡出遮罩', () => {
+  it('长句/流式翻译模式下挂载滚动容器、底部淡出遮罩与代码胶囊，移除朗读控件与底栏重复展开入口', () => {
     hookState.value.mode = 'sentence';
     hookState.value.wordResult = null;
-    hookState.value.text = 'Long paragraph input for scrolling test.';
-    hookState.value.streamingText = '第一段译文。\n'.repeat(12);
+    hookState.value.text = 'Use `useEffect` to sync external state in long paragraph test.';
+    hookState.value.streamingText = '使用 `useEffect` 同步外部状态。\n'.repeat(12);
 
     const html = renderToStaticMarkup(createElement(CardFeature));
 
     expect(html).toContain('overflow-y-auto');
     expect(html).toContain('usb-scroll-fade');
     expect(html).toContain('usb-scroll-fade-bottom');
-    expect(html).toContain('在主窗口展开');
+    expect(html).toContain('code-token');
+    expect(html).toContain('useEffect');
+    expect(html).not.toContain('朗读原文');
+    expect(html).not.toContain('在主窗口展开');
+    expect(splitInlineCodeTokens('调用 `foo()` 后返回')).toEqual([
+      { type: 'text', content: '调用 ' },
+      { type: 'code', content: 'foo()' },
+      { type: 'text', content: ' 后返回' },
+    ]);
   });
 
-  it('点击底部栏「在主窗口展开」按钮或双击头部非控件区时触发 openInHome', () => {
+  it('点击顶栏「在主窗口打开」图标按钮或双击头部非控件区时触发 openInHome', () => {
     const openInHomeSpy = vi.fn();
 
     renderToStaticMarkup(
-      createElement(CardBottomBar, {
-        mode: 'sentence',
-        contentToCopy: 'demo',
-        isLoading: false,
-        isStopped: false,
-        isFavorite: false,
-        isOverflowing: true,
-        onStop: vi.fn(),
-        onRetry: vi.fn(),
-        onToggleFavorite: vi.fn(),
+      createElement(CardHeader, {
+        mode: 'word',
+        personaName: '学术论文',
+        isPinned: false,
+        onTogglePin: vi.fn(),
+        onClose: vi.fn(),
         onOpenInHome: openInHomeSpy,
       }),
     );
 
-    const expandButton = capturedButtons.find((btn) => btn.children === '在主窗口展开');
+    const expandButton = capturedButtons.find((btn) => btn.ariaLabel === '在主窗口打开');
     expect(expandButton).toBeDefined();
     expandButton?.onClick?.();
     expect(openInHomeSpy).toHaveBeenCalledTimes(1);
 
     // 验证头部双击非按钮区域触发 openInHome
-    const headerEl = CardHeader({
+    const headerRendered = (
+      CardHeader as unknown as {
+        type: (props: {
+          mode: 'word' | 'sentence';
+          personaName?: string;
+          isPinned: boolean;
+          onTogglePin: () => void;
+          onClose: () => void;
+          onOpenInHome: () => void;
+        }) => React.ReactElement<{ onDoubleClick?: (e: unknown) => void }>;
+      }
+    ).type({
       mode: 'word',
+      personaName: '学术论文',
       isPinned: false,
       onTogglePin: vi.fn(),
       onClose: vi.fn(),
       onOpenInHome: openInHomeSpy,
-    }) as React.ReactElement<{ onDoubleClick?: (e: unknown) => void }>;
+    });
 
-    headerEl.props.onDoubleClick?.({
+    headerRendered.props.onDoubleClick?.({
       target: { closest: () => null },
     });
     expect(openInHomeSpy).toHaveBeenCalledTimes(2);
 
     // 双击按钮内部不应误触发 openInHome
-    headerEl.props.onDoubleClick?.({
+    headerRendered.props.onDoubleClick?.({
       target: { closest: () => ({}) },
     });
     expect(openInHomeSpy).toHaveBeenCalledTimes(2);

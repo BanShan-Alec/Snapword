@@ -13,8 +13,13 @@ import type {
   TestConnectionResult,
   UpdateConfigInput,
 } from '../schemas/config';
-import type { LogInput, PerformActionInput } from '../schemas/diagnostics';
-import type { DeleteHistoryInput, TranslationHistoryItem } from '../schemas/history';
+import type { LogInput, PerformActionInput, RunSelfCheckInput } from '../schemas/diagnostics';
+import type {
+  DeleteHistoryInput,
+  ListHistoryInput,
+  ListHistoryResult,
+  TranslationHistoryItem,
+} from '../schemas/history';
 import type {
   DeletePersonaInput,
   PersonaDto,
@@ -22,6 +27,14 @@ import type {
   SetDefaultPersonaInput,
 } from '../schemas/personas';
 import type { OpenExternalInput, ShowItemInFolderInput } from '../schemas/shell';
+import type {
+  DeleteTermInput,
+  SaveTermInput,
+  TermChangedEvent,
+  TermDto,
+  ToggleTermEnabledInput,
+  UndoDeleteTermInput,
+} from '../schemas/terms';
 import type { AbortTranslationInput, TranslationInput } from '../schemas/translate';
 import type { UpdaterCheckInput } from '../schemas/updater';
 import type {
@@ -31,10 +44,16 @@ import type {
   SaveWordInput,
   SaveWordResult,
   UndoDeleteInput,
+  UpdateWordTagsInput,
   VocabularyRecordDto,
 } from '../schemas/vocabulary';
 import type { CardActionPayload } from './card';
-import type { ActionResult, OpenLogFolderResult } from './diagnostics';
+import type {
+  ActionResult,
+  ClearLogsResult,
+  OpenLogFolderResult,
+  SelfCheckReport,
+} from './diagnostics';
 import type { Result } from './result';
 import type { AutoLaunchStatus, PingResult, SystemInfo } from './system';
 import type { IpcCallOptions } from './telemetry';
@@ -140,6 +159,11 @@ export interface ElectronApi {
       input: PerformActionInput,
       options?: IpcCallOptions,
     ) => Promise<Result<ActionResult>>;
+    runSelfCheck: (
+      input?: RunSelfCheckInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<SelfCheckReport>>;
+    clearLogs: (_payload?: void, options?: IpcCallOptions) => Promise<Result<ClearLogsResult>>;
   };
   shell: {
     showItemInFolder: (
@@ -218,10 +242,38 @@ export interface ElectronApi {
       _payload?: void,
       options?: IpcCallOptions,
     ) => Promise<Result<{ csv: string; count: number }>>;
+    updateTags: (
+      input: UpdateWordTagsInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<VocabularyRecordDto>>;
     onChanged: EventChannelSubscriber<unknown>;
   };
+  terms: {
+    list: (_payload?: void, options?: IpcCallOptions) => Promise<Result<TermDto[]>>;
+    save: (input: SaveTermInput, options?: IpcCallOptions) => Promise<Result<TermDto>>;
+    toggleEnabled: (
+      input: ToggleTermEnabledInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<TermDto>>;
+    deleteTerm: (
+      input: DeleteTermInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<{ batchId: string; affectedCount: number }>>;
+    undoDelete: (
+      input: UndoDeleteTermInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<{ restoredCount: number }>>;
+    onChanged: EventChannelSubscriber<TermChangedEvent>;
+  };
   history: {
-    get: (_payload?: void, options?: IpcCallOptions) => Promise<Result<TranslationHistoryItem[]>>;
+    get: (
+      input?: ListHistoryInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<TranslationHistoryItem[]>>;
+    list: (
+      input?: ListHistoryInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<ListHistoryResult>>;
     deleteItem: (
       input: DeleteHistoryInput,
       options?: IpcCallOptions,
