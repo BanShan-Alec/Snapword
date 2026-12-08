@@ -20,6 +20,7 @@
 1. **Schema 唯一真源**：入参校验逻辑与编译期类型完全由 Zod 统一派生，禁止手写重复的 TypeScript 类型。
 2. **纯返回接口隔离**：仅作为 IPC 返回结果的结构体归入 `types/`，避免将无校验需求的实体引入 Zod 运行时打包开销。
 3. **环境跨端序列化**：运行环境以 `MODE` 为单一事实源。`utils/env-packer.ts` 保持纯粹 Base64URL 序列化契约，主进程挂载启动参数，preload 解包并 `Object.freeze` 注入 `window.__APP_ENV__`。
+4. **模型服务商池（ADR-0011）**：协议 / 能力枚举与预设模板收敛在 `constants/model-presets.ts`（`MODEL_PROTOCOLS` / `MODEL_CAPABILITIES` / `MODEL_PROTOCOL_CAPABILITIES` / `MODEL_PROVIDER_PRESETS` / `CUSTOM_PROVIDER_PRESET`）；服务商池与场景指派契约收敛在 `schemas/model-providers.ts`（`ModelRef` / `ModelProvider` / `ModelProviderDto` 与 CRUD、密钥单向写入、指派更新、连通性测试、拉取模型入参 schema）。`config` 契约中 `providers / primaryModel / judgeModel` 为新结构真源，旧平铺字段已被 Zod 静默剥离；`schemas/config.ts` 上的 `LegacyFlatConfigView` / `LegacyFlatUpdateInputView` / `testConnectionInputSchema` 仅是 #63 / #64 消费方迁移期的临时类型垫片（全部标记 `@deprecated`，迁移完成即删）。密钥脱敏状态 `SecretKeyStatus` 自 v2 起真源在 `schemas/secret-key-status.ts`（`config.ts` 仅保留 re-export 垫片）。
 
 ## 3. 命名规范
 

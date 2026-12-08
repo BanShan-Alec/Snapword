@@ -17,6 +17,15 @@ import type {
   TranslationHistoryItem,
 } from '@app/shared/schemas/history';
 import type {
+  CreateProviderInput,
+  DeleteProviderInput,
+  FetchProviderModelsInput,
+  ProviderConnectivityTestInput,
+  SetProviderApiKeyInput,
+  UpdateModelAssignmentsInput,
+  UpdateProviderInput,
+} from '@app/shared/schemas/model-providers';
+import type {
   DeletePersonaInput,
   PersonaDto,
   SavePersonaInput,
@@ -90,9 +99,23 @@ export const apiBridge: ElectronApi = {
     update: (input: UpdateConfigInput, options) =>
       invokeTraced(IPC_CHANNELS.CONFIG_UPDATE, input, options),
     reset: (_payload, options) => invokeTraced(IPC_CHANNELS.CONFIG_RESET, undefined, options),
-    testConnection: (input: TestConnectionInput, options) =>
+    testConnection: (input: TestConnectionInput | ProviderConnectivityTestInput, options) =>
       invokeTraced(IPC_CHANNELS.CONFIG_TEST_CONNECTION, input, options),
     onChanged: createStickyChannel<AppConfig>(IPC_CHANNELS.CONFIG_EVENT_CHANGED),
+  },
+  modelProvider: {
+    create: (input: CreateProviderInput, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_PROVIDER_CREATE, input, options),
+    update: (input: UpdateProviderInput, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_PROVIDER_UPDATE, input, options),
+    delete: (input: DeleteProviderInput, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_PROVIDER_DELETE, input, options),
+    setApiKey: (input: SetProviderApiKeyInput, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_PROVIDER_SET_API_KEY, input, options),
+    updateModelAssignments: (input: UpdateModelAssignmentsInput, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_UPDATE_MODEL_ASSIGNMENTS, input, options),
+    fetchModels: (input: FetchProviderModelsInput, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_FETCH_MODELS, input, options),
   },
   personas: {
     list: (_payload, options) => invokeTraced(IPC_CHANNELS.PERSONAS_LIST, undefined, options),

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ErrorCode } from '@app/shared/constants/error-codes';
+import { DEFAULT_JUDGE_PROVIDER } from '@app/shared/constants/preferences';
 import type {
   AppConfig,
   TestConnectionInput,
@@ -303,7 +304,17 @@ export class DiagnosticsService {
     const shouldTestConnection = input?.testConnection !== false;
     const appVersion = this.deps.getAppVersion();
     const logDirectory = this.deps.getLogDirectory();
-    const cfg = this.deps.getConfig();
+    const cfgRaw = this.deps.getConfig();
+    // ⚠️ 过渡期运行时兑底（#62 契约迁移 → #63 主进程迁移）：configSchema.parse 产物
+    // 已不再携带旧平铺字段（类型仅由 AppConfig 兼容垫片保留），此处按「未配置」语义
+    // 归一，避免 undefined 塔塔；#63 迁移到 providers/primaryModel 后整段删除。
+    const cfg: AppConfig = {
+      ...cfgRaw,
+      apiBaseUrl: cfgRaw.apiBaseUrl ?? '',
+      apiModel: cfgRaw.apiModel ?? '',
+      judgeProvider: cfgRaw.judgeProvider ?? DEFAULT_JUDGE_PROVIDER,
+      apiKeyStatus: cfgRaw.apiKeyStatus ?? { configured: false, masked: '', source: 'unset' },
+    };
     const storage = this.deps.getStorageSnapshot();
     const hotkey = this.deps.getHotkeySnapshot();
     const recentErrors = collectRecentErrorLines(logDirectory, MAX_RECENT_ERROR_LINES);
