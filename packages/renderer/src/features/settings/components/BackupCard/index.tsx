@@ -3,28 +3,14 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type {
   BackupImportMode,
-  ExportBackupInput,
   ImportBackupInput,
   ImportBackupResult,
   SelectBackupResult,
 } from '@shared/schemas/backup';
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Descriptions,
-  Divider,
-  Flex,
-  Input,
-  Modal,
-  Radio,
-  Space,
-  Tag,
-} from 'antd';
+import { Alert, Button, Descriptions, Divider, Flex, Modal, Radio, Space } from 'antd';
 import { memo, useState } from 'react';
 import { AppCard } from '@/components/ui/AppCard';
 import { CardTitle } from '@/components/ui/CardTitle';
-import { StatusTag } from '@/components/ui/StatusTag';
 
 // 1. 私有常量
 const MODAL_CLASS_NAMES = { root: 'no-drag', wrapper: 'no-drag' } as const;
@@ -39,43 +25,18 @@ const _BackupCard = (props: BackupCardProps) => {
   const { isExporting, isSelecting, isImporting, onExport, onSelectBackup, onImport } = props;
 
   // ② 组件状态
-  const [includeCredentials, setIncludeCredentials] = useState(false);
-  const [exportPassphrase, setExportPassphrase] = useState('');
-  const [exportPassphraseConfirm, setExportPassphraseConfirm] = useState('');
-
   const [selectedBackup, setSelectedBackup] = useState<SelectBackupResult | null>(null);
   const [importMode, setImportMode] = useState<BackupImportMode>('merge');
-  const [importPassphrase, setImportPassphrase] = useState('');
-  const [skipCredentials, setSkipCredentials] = useState(false);
 
   // ③ 网络IO
 
   // ④ 数据转换 / 派生
-  const passphraseMismatch =
-    includeCredentials &&
-    exportPassphraseConfirm.length > 0 &&
-    exportPassphrase !== exportPassphraseConfirm;
-  const canExport =
-    !includeCredentials ||
-    (exportPassphrase.trim().length > 0 && exportPassphrase === exportPassphraseConfirm);
-
   const preview = selectedBackup?.preview;
-  const needImportPassphrase = Boolean(preview?.hasEncryptedCredentials && !skipCredentials);
-  const canConfirmImport =
-    Boolean(selectedBackup?.filePath) &&
-    (!needImportPassphrase || importPassphrase.trim().length > 0);
+  const canConfirmImport = Boolean(selectedBackup?.filePath);
 
   // ⑤ 逻辑处理函数
   const handleTriggerExport = async () => {
-    if (!canExport) return;
-    const ok = await onExport({
-      includeCredentials,
-      passphrase: includeCredentials ? exportPassphrase.trim() : undefined,
-    });
-    if (ok) {
-      setExportPassphrase('');
-      setExportPassphraseConfirm('');
-    }
+    await onExport();
   };
 
   const handleOpenImportDialog = async () => {
@@ -83,8 +44,6 @@ const _BackupCard = (props: BackupCardProps) => {
     if (!res || res.cancelled || !res.filePath || !res.preview) return;
     setSelectedBackup(res);
     setImportMode('merge');
-    setImportPassphrase('');
-    setSkipCredentials(false);
   };
 
   const handleConfirmImport = async () => {
@@ -92,12 +51,9 @@ const _BackupCard = (props: BackupCardProps) => {
     const res = await onImport({
       filePath: selectedBackup.filePath,
       mode: importMode,
-      passphrase: needImportPassphrase ? importPassphrase.trim() : undefined,
-      skipCredentials,
     });
     if (res) {
       setSelectedBackup(null);
-      setImportPassphrase('');
     }
   };
 
@@ -117,7 +73,7 @@ const _BackupCard = (props: BackupCardProps) => {
             <CardTitle
               icon={<SafetyOutlined />}
               title={t`备份与迁移`}
-              subtitle={t`单文件 JSON 快照导入导出（含生词本、术语表、翻译角色与可同步偏好；不含 500 条历史记录）`}
+              subtitle={t`单文件 JSON 快照导入导出（含生词本、术语表、翻译角色与可同步偏好；不含翻译历史与任何服务商密钥）`}
             />
           </div>
         }
@@ -131,52 +87,18 @@ const _BackupCard = (props: BackupCardProps) => {
                   {t`导出迁移备份包`}
                 </span>
                 <span className="block max-w-prose text-xs text-foreground-secondary">
-                  {t`生成单文件 JSON 快照，默认不含 API Key 与 Base URL，也不包含翻译历史`}
+                  {t`生成纯业务 JSON 快照，只含生词本、术语表、角色与通用偏好，绝不含模型服务商与 API Key`}
                 </span>
               </div>
               <Button
                 size="small"
                 icon={<CloudDownloadOutlined />}
-                disabled={!canExport}
                 loading={isExporting}
                 onClick={handleTriggerExport}
               >
                 {t`导出备份包`}
               </Button>
             </Flex>
-
-            <Checkbox
-              checked={includeCredentials}
-              onChange={(e) => setIncludeCredentials(e.target.checked)}
-            >
-              <span className="text-xs text-foreground">
-                {t`选择性包含 API Key 与 Base URL（使用迁移口令 AES-256-GCM 加密，绝不明文落盘）`}
-              </span>
-            </Checkbox>
-
-            {includeCredentials && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                <Input.Password
-                  size="small"
-                  className="font-mono"
-                  value={exportPassphrase}
-                  placeholder={t`设置迁移口令（换机导入时需输入）`}
-                  onChange={(e) => setExportPassphrase(e.target.value)}
-                />
-                <Input.Password
-                  size="small"
-                  className="font-mono"
-                  value={exportPassphraseConfirm}
-                  status={passphraseMismatch ? 'error' : undefined}
-                  placeholder={t`再次确认迁移口令`}
-                  onChange={(e) => setExportPassphraseConfirm(e.target.value)}
-                />
-              </div>
-            )}
-
-            {passphraseMismatch && (
-              <Alert type="error" showIcon title={t`两次输入的迁移口令不一致`} />
-            )}
           </div>
 
           {/* 导入迁移区块 */}
@@ -186,7 +108,7 @@ const _BackupCard = (props: BackupCardProps) => {
                 {t`导入备份迁移包`}
               </span>
               <span className="block max-w-prose text-xs text-foreground-secondary">
-                {t`导入前先展示统计预检，并自动备份当前数据库与配置；支持智能合并与完整覆盖`}
+                {t`导入前先展示统计预检，并自动备份当前数据库与配置；支持智能合并与完整覆盖，全程无需口令`}
               </span>
             </div>
             <Button
@@ -226,13 +148,6 @@ const _BackupCard = (props: BackupCardProps) => {
                 <Descriptions.Item label={t`术语表`}>{preview.termCount}</Descriptions.Item>
                 <Descriptions.Item label={t`翻译角色`}>{preview.personaCount}</Descriptions.Item>
                 <Descriptions.Item label={t`偏好设置`}>{preview.settingCount}</Descriptions.Item>
-                <Descriptions.Item label={t`加密凭据`} span={2}>
-                  {preview.hasEncryptedCredentials ? (
-                    <StatusTag tone="success">{t`包含加密 API Key / Base URL`}</StatusTag>
-                  ) : (
-                    <Tag>{t`不含敏感凭据`}</Tag>
-                  )}
-                </Descriptions.Item>
               </Descriptions>
 
               <Divider className="my-1" />
@@ -265,26 +180,6 @@ const _BackupCard = (props: BackupCardProps) => {
                   title={t`完整覆盖将清空本机现有的生词本、术语表与自定义角色（导入前会自动保留一份自动回滚备份）`}
                 />
               )}
-
-              {preview.hasEncryptedCredentials && (
-                <div className="flex flex-col gap-2 bg-background-sunken p-2.5 rounded-control">
-                  <Checkbox
-                    checked={skipCredentials}
-                    onChange={(e) => setSkipCredentials(e.target.checked)}
-                  >
-                    <span className="text-xs">{t`跳过凭据解密，仅导入生词/角色/普通偏好`}</span>
-                  </Checkbox>
-                  {!skipCredentials && (
-                    <Input.Password
-                      size="small"
-                      className="font-mono"
-                      value={importPassphrase}
-                      placeholder={t`请输入导出时设置的迁移口令`}
-                      onChange={(e) => setImportPassphrase(e.target.value)}
-                    />
-                  )}
-                </div>
-              )}
             </div>
           )}
         </Modal>
@@ -298,7 +193,7 @@ export interface BackupCardProps {
   isExporting: boolean;
   isSelecting: boolean;
   isImporting: boolean;
-  onExport: (input: ExportBackupInput) => Promise<boolean>;
+  onExport: () => Promise<boolean>;
   onSelectBackup: () => Promise<SelectBackupResult | null>;
   onImport: (input: ImportBackupInput) => Promise<ImportBackupResult | null>;
 }
