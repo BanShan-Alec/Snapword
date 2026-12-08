@@ -260,6 +260,9 @@ importers:
 
   packages/main:
     dependencies:
+      '@app/native':
+        specifier: workspace:*
+        version: link:../native
       drizzle-orm:
         specifier: 1.0.0-rc.5
         version: 1.0.0-rc.5(@opentelemetry/api@1.9.1)(zod@4.6.7)
@@ -306,6 +309,27 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
+
+  packages/native:
+    devDependencies:
+      '@app/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@app/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite:
+        specifier: 'catalog:'
+        version: 8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/pr-review:
     devDependencies:

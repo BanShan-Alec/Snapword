@@ -1,4 +1,12 @@
 import {
+  type INativeAddon,
+  loadNativeAddon,
+  MockSelectionEmitter,
+  type NativeDotEvent,
+  type NativeForegroundInfo,
+  type NativeProbeResult,
+} from '@app/native';
+import {
   CAPTURE_PROTOCOL_VERSION,
   type CaptureConfig,
   type CaptureErrorCode,
@@ -9,14 +17,6 @@ import {
   type DotHiddenReason,
   type SelectionPayload,
 } from '@app/shared/schemas/capture';
-import { MockSelectionEmitter } from './mock-selection-emitter';
-import {
-  type INativeAddon,
-  loadNativeAddon,
-  type NativeDotEvent,
-  type NativeForegroundInfo,
-  type NativeProbeResult,
-} from './native-addon';
 
 export interface MessagePortLike {
   postMessage(message: unknown): void;

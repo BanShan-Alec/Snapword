@@ -1,10 +1,10 @@
 import { EventEmitter } from 'node:events';
 import { CaptureService, type MessagePortLike } from '@app/main/capture/capture-service';
-import { MockSelectionEmitter } from '@app/main/capture/mock-selection-emitter';
 import {
   CaptureSupervisorModule,
   type UtilityProcessLike,
 } from '@app/main/modules/capture-supervisor.module';
+import { MockSelectionEmitter } from '@app/native';
 import {
   CAPTURE_PROTOCOL_VERSION,
   DEFAULT_CAPTURE_CONFIG,

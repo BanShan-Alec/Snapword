@@ -13,7 +13,7 @@
 | 主进程 `.ts` 源码单步断点调试                                                       | IDE Node Debugger               | 取消 `.env` 中 `DEV_MAIN_INSPECT_PORT=9229` 注释               | 上述三类工具均无法直接断点主进程源码                      |
 
 > **Snapword 特有运行态边界**：
-> 1. **Win32 原生透明圆点窗口（`native/dot-window`）无 Chromium WebContents**：无法通过 `:9222`、`chrome-devtools-mcp` 或 Playwright `Page` 探测/定位，可视化与点击验收必须路由至 `cua-driver-mcp`。
+> 1. **Win32 原生透明圆点窗口（`packages/native/native/dot-window`）无 Chromium WebContents**：无法通过 `:9222`、`chrome-devtools-mcp` 或 Playwright `Page` 探测/定位，可视化与点击验收必须路由至 `cua-driver-mcp`。
 > 2. **`capture` 取词守护进程（`utilityProcess`）独立于渲染层**：不在 `:9222` 调试端口触达范围内；排障以主进程/取词服务落盘日志、Mock/真实集成单测及独立 Node Inspector 为准。
 
 ## 2. 启动前与连接前强制核验

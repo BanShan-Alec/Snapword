@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import electronPath from 'electron';
 import { build, createServer, type Plugin, type ViteDevServer } from 'vite';
 import { ensureRepoEnv } from '../build/lib/env.ts';
-import { copyNativeAddon } from './copy-native.ts';
+import { copyNativeAddon } from '../packages/native/scripts/copy-native.ts';
 import { ensureNoAppInstanceRunning } from './instance-guard.ts';
 import { ensurePortsAvailable, killProcessTree } from './port-guard.ts';
 
@@ -124,7 +124,7 @@ function createElectronLauncherPlugin(): Plugin {
   return {
     name: '[dev]main-electron-launcher',
     async writeBundle() {
-      // 保证构建产物目录中存在原生 Addon (uia-probe.node)
+      // 保证 @app/native 构建产物目录中存在原生 Addon (uia-probe.node)
       copyNativeAddon();
 
       /** Kill electron if a process already exists */
@@ -198,7 +198,11 @@ async function startDevServer(): Promise<void> {
   const preloadReloaderPlugin = createPreloadReloaderPlugin(rendererWatchServer);
   const electronLauncherPlugin = createElectronLauncherPlugin();
 
-  // 4. Watch and build packages with their respective plugins
+  // 4. 先构建 @app/native（主进程的运行时依赖，需先产出 dist 才能被解析），再 watch 构建 preload/main
+  await build({
+    mode: config.mode,
+    root: path.join(ROOT_DIR, 'packages', 'native'),
+  });
   await build({
     mode: config.mode,
     root: path.join(ROOT_DIR, 'packages', 'preload'),

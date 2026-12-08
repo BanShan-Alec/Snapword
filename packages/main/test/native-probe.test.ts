@@ -1,7 +1,4 @@
 import fs from 'node:fs';
-import { CAPTURE_PROTOCOL_VERSION } from '@app/shared/schemas/capture';
-import { describe, expect, it } from 'vitest';
-import { CaptureService, type MessagePortLike } from '../src/capture/capture-service';
 import {
   calculateDotPosition,
   DOT_APPEAR_BUDGET_MS,
@@ -9,15 +6,16 @@ import {
   DOT_HIT_SIZE,
   DOT_OFFSET,
   DOT_VISUAL_SIZE,
-} from '../src/capture/dot-geometry';
-import {
   type INativeAddon,
   loadNativeAddon,
   MockNativeAdapter,
   type NativeDotEvent,
   RealNativeAdapter,
   resolveNativeAddonCandidates,
-} from '../src/capture/native-addon';
+} from '@app/native';
+import { CAPTURE_PROTOCOL_VERSION } from '@app/shared/schemas/capture';
+import { describe, expect, it } from 'vitest';
+import { CaptureService, type MessagePortLike } from '../src/capture/capture-service';
 
 class TestPort implements MessagePortLike {
   public readonly postedMessages: unknown[] = [];

@@ -1,0 +1,32 @@
+{
+  "name": "@app/native",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Snapword 原生取词插件包：Rust N-API 工作区（uia-probe / dot-window）+ TypeScript 契约、真实适配器与 Mock 降级加载层",
+  "main": "./dist/index.cjs",
+  "files": [
+    "dist/**",
+    "package.json"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.cjs"
+    }
+  },
+  "scripts": {
+    "build": "vite build && tsx scripts/copy-native.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "native:build": "cargo build --release --manifest-path native/Cargo.toml && tsx scripts/copy-native.ts",
+    "native:test": "cargo test --manifest-path native/Cargo.toml"
+  },
+  "devDependencies": {
+    "@app/shared": "workspace:*",
+    "@app/tsconfig": "workspace:*",
+    "tsx": "^4.23.15",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

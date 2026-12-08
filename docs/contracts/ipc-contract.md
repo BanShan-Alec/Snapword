@@ -111,10 +111,10 @@
 sequenceDiagram
   participant M as Electron main
   participant U as utilityProcess
-  participant A as uia-probe.node
+  participant A as @app/native (uia-probe.node)
 
   M->>M: utilityProcess.fork('capture-service.js')
-  U->>A: require uia-probe.node
+  U->>A: require @app/native/dist/uia-probe.node
   A->>A: 初始化 COM MTA / 钩子 / 隐藏圆点
   U->>M: hello
   M->>U: hello_ack（configRevision + config）
