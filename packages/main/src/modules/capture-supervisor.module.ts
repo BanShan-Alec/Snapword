@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
   CAPTURE_PROTOCOL_VERSION,
@@ -387,12 +388,29 @@ export class CaptureSupervisorModule implements AppModule {
       return this.options.servicePath;
     }
 
+    // 主进程 index.cjs 与 capture-service.cjs 同位于 dist/ 目录（无论开发态还是打包态 app.asar/node_modules/@app/main/dist）
+    const siblingPath = path.join(__dirname, 'capture-service.cjs');
+    if (existsSync(siblingPath)) {
+      return siblingPath;
+    }
+
     if (app?.isPackaged) {
+      const workspacePackagedPath = path.join(
+        process.resourcesPath,
+        'app.asar',
+        'node_modules',
+        '@app',
+        'main',
+        'dist',
+        'capture-service.cjs',
+      );
+      if (existsSync(workspacePackagedPath)) {
+        return workspacePackagedPath;
+      }
       return path.join(process.resourcesPath, 'app.asar', 'dist', 'capture-service.cjs');
     }
 
-    // 开发与测试阶段：指向 main/dist/capture-service.cjs 或相对于当前目录
-    return path.join(__dirname, 'capture-service.cjs');
+    return siblingPath;
   }
 
   /**
