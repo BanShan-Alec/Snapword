@@ -4,6 +4,7 @@ import type { WordLookupMode } from '@app/shared/constants/preferences';
 import type { TestConnectionResult } from '@app/shared/schemas/config';
 import type {
   FetchProviderModelsInput,
+  ModelRef,
   ProviderConnectivityTestInput,
 } from '@app/shared/schemas/model-providers';
 import type {
@@ -18,35 +19,53 @@ import type { TranslationResult } from '@app/shared/types/translate';
 import { net } from 'electron';
 import { AppError } from '../errors/AppError';
 import {
+  type ConfigService,
   configService,
   type EffectiveModelRuntimeConfig,
   isLocalEndpoint,
   type ModelRuntimeEndpoint,
 } from './config.service';
 import { type DictService, dictService } from './dict.service';
+import {
+  type AdapterCallContext,
+  assertProtocolCapability,
+  type ChatMessage,
+  type FetchLike,
+  getProtocolAdapter,
+  type JsonSchemaConstraint,
+} from './protocol-adapter.service';
 
-export type FetchLike = (input: string | Request | URL, init?: RequestInit) => Promise<Response>;
+export type { FetchLike } from './protocol-adapter.service';
 
 export type JudgeProvider = 'typesafe' | 'openai';
 
 /**
- * 构造参数 modelOverride（ADR-0011 零调参：温度/超时不再是用户配置项，
- * 仅保留主进程内部常量）。
+ * 主进程配置网关接缝（ADR-0011）：服务商池 / 密钥 / 运行时目标解析统一走
+ * ConfigService；测试可注入临时目录隔离的实例，生产缺省 configService 单例。
+ */
+export type ModelConfigGateway = Pick<
+  ConfigService,
+  'getConfig' | 'getProviderApiKey' | 'getEffectiveModelRuntimeConfig'
+>;
+
+/**
+ * 构造注入（ADR-0011 零调参：温度/超时/思考链不再是用户配置项，
+ * 全部由协议适配器层常量锁定）。
  */
 export interface TranslationServiceOptions {
   fetchFn?: FetchLike;
   apiKey?: string;
   baseURL?: string;
   model?: string;
-  temperature?: number;
-  timeoutMs?: number;
-  disableThinking?: boolean;
   judgeProvider?: JudgeProvider;
   judgeApiKey?: string;
   judgeBaseURL?: string;
   judgeModel?: string;
   dictService?: Pick<DictService, 'lookup'>;
-  runtimeConfigProvider?: () => EffectiveModelRuntimeConfig;
+  /** 运行时配置直供接缝（隔离测试）：入参为本次请求的 modelOverride */
+  runtimeConfigProvider?: (modelOverride?: ModelRef) => EffectiveModelRuntimeConfig;
+  /** 配置网关：注入后服务商池/密钥/运行时解析全部经此网关（缺省 configService 单例） */
+  configGateway?: ModelConfigGateway;
 }
 
 export interface LocalReadyPayload {
@@ -71,41 +90,14 @@ export interface StreamCallbacks {
 }
 
 const DEFAULT_PERSONA = '精通计算机科学与主流软硬件开发的技术专家';
-const DEFAULT_TIMEOUT_MS = 30000;
-const JUDGE_TIMEOUT_MS = 10000;
 
 /**
- * 测试桩（仅注入 fetchFn 且未提供 modelOverride 时生效）：
+ * 测试桩（仅注入 fetchFn 且未注入配置网关时生效）：
  * 本地回环端点形态，永不发起真实请求；生产路径绝不回落到此（ADR-0011 §3）。
  */
 const TEST_STUB_BASE_URL = 'http://127.0.0.1:9/v1';
 const TEST_STUB_MODEL = 'mock-test-model';
 const TEST_STUB_API_KEY = 'mock-test-key';
-
-export function normalizeBaseUrl(rawUrl: string): string {
-  const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
-  if (!trimmed) {
-    throw new AppError('主翻译模型 Base URL 未配置', ErrorCode.MODEL_NOT_CONFIGURED);
-  }
-  if (trimmed.endsWith('/chat/completions')) {
-    return trimmed;
-  }
-  return `${trimmed}/chat/completions`;
-}
-
-export function normalizeTypeSafeUrl(rawUrl: string): string {
-  const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
-  if (!trimmed) {
-    throw new AppError('语境决策模型 Base URL 未配置', ErrorCode.MODEL_NOT_CONFIGURED);
-  }
-  if (trimmed.endsWith('/v1/systemone')) {
-    return trimmed;
-  }
-  if (trimmed.endsWith('/v1')) {
-    return `${trimmed}/systemone`;
-  }
-  return `${trimmed}/v1/systemone`;
-}
 
 export function extractContextSnippet(context: string, word: string, maxLen = 50): string | null {
   const normalized = context.replace(/\s+/g, ' ').trim();
@@ -403,16 +395,23 @@ function estimateTokens(text: string): number {
   return Math.ceil(asciiCount / 4) + Math.ceil((cjkCount * 1.5) / 4);
 }
 
+/**
+ * 单次翻译运行的运行时上下文：按次解析的目标端点 + 端点维度 400 兼容记忆
+ *（本次运行内有效，不跨请求复用）
+ */
+interface TranslationRun {
+  runtime: EffectiveModelRuntimeConfig;
+  ctx: AdapterCallContext;
+}
+
 export class TranslationService {
   private readonly fetchFn: FetchLike;
   private readonly staticOptions: TranslationServiceOptions;
-  private readonly temperature: number;
-  private readonly timeoutMs: number;
-  private readonly disableThinking: boolean;
   private readonly dict: Pick<DictService, 'lookup'>;
-  private readonly runtimeConfigProvider?: () => EffectiveModelRuntimeConfig;
-  private supportsJsonSchema = true;
-  private supportsThinking = true;
+  private readonly runtimeConfigProvider?: (
+    modelOverride?: ModelRef,
+  ) => EffectiveModelRuntimeConfig;
+  private readonly configGateway?: ModelConfigGateway;
 
   constructor(options: TranslationServiceOptions = {}) {
     this.staticOptions = options;
@@ -424,36 +423,60 @@ export class TranslationService {
     } else {
       this.fetchFn = (input, init) => globalThis.fetch(input, init);
     }
-
-    // 零调参（ADR-0011）：温度/超时仅存主进程内部常量，不再是用户配置
-    this.temperature = options.temperature ?? 0;
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    this.disableThinking = options.disableThinking ?? true;
     this.dict = options.dictService ?? dictService;
     this.runtimeConfigProvider = options.runtimeConfigProvider;
+    this.configGateway = options.configGateway;
+  }
+
+  /** 每次翻译/测试运行新建端点兼容记忆（ADR-0011：本次运行内有效） */
+  private beginRun(signal?: AbortSignal): AdapterCallContext {
+    return { fetchFn: this.fetchFn, quirks: new Map(), signal };
+  }
+
+  /** 服务商池操作统一走配置网关（缺省 configService 单例） */
+  private requireGateway(): ModelConfigGateway {
+    return this.configGateway ?? configService;
   }
 
   /**
-   * 获取本次请求的最新有效模型配置（ADR-0011 §3 / ADR-0007）：
+   * 获取本次请求的最新有效运行时目标（ADR-0011 §3 / ADR-0007）：
    * - 注入 runtimeConfigProvider 时直接采用（集成测试隔离）；
-   * - 单测注入 fetchFn 时用构造参数 modelOverride 快照（未经 env/配置解析，
-   *   保证确定性隔离；未提供时用测试桩，永不真实请求）；
-   * - 生产运行态通过 configService 动态解析（env > 场景指派 > 未配置）。
+   * - 注入 configGateway 时经 ConfigService 仲裁（env > modelOverride > 场景指派），
+   *   AppError（校验类）一律向上透传；
+   * - 单测注入 fetchFn 时用构造参数快照（未经 env/配置解析，保证确定性隔离；
+   *   modelOverride 直接映射为测试端点）；
+   * - 生产运行态通过 configService 单例动态解析（无 store 时返回未配置态）。
    */
-  private resolveRuntimeConfig(): EffectiveModelRuntimeConfig {
+  private resolveRuntimeConfig(modelOverride?: ModelRef): EffectiveModelRuntimeConfig {
     if (this.runtimeConfigProvider) {
-      return this.runtimeConfigProvider();
+      return this.runtimeConfigProvider(modelOverride);
+    }
+    if (this.configGateway) {
+      try {
+        return this.configGateway.getEffectiveModelRuntimeConfig(modelOverride);
+      } catch (err) {
+        if (err instanceof AppError) throw err;
+        return { primary: null, judge: null, wordLookupMode: 'two-phase' };
+      }
     }
     if (this.staticOptions.fetchFn) {
+      const primary = this.buildOverridePrimary();
       return {
-        primary: this.buildOverridePrimary(),
+        primary: modelOverride
+          ? {
+              ...primary,
+              providerId: modelOverride.providerId,
+              modelId: modelOverride.modelId,
+            }
+          : primary,
         judge: this.buildOverrideJudge(),
         wordLookupMode: 'two-phase',
       };
     }
     try {
-      return configService.getEffectiveModelRuntimeConfig();
-    } catch {
+      return configService.getEffectiveModelRuntimeConfig(modelOverride);
+    } catch (err) {
+      if (err instanceof AppError) throw err;
       // 无 ConfigStore 环境（极早期启动）返回未配置态，由调用方给出「未配置」错误
       return { primary: null, judge: null, wordLookupMode: 'two-phase' };
     }
@@ -486,15 +509,13 @@ export class TranslationService {
   }
 
   /**
-   * 设置页「测试连接」（ADR-0011）：
+   * 设置页「测试连接」（ADR-0011，经协议适配器分发）：
    * - 传 providerId：用已保存服务商（含解密后的密钥）与可选 modelId 测；
    * - 传草稿（protocol / baseUrl / apiKey / modelId）：测后再决定是否保存。
-   * typesafe-systemone 走 GET /v1/models；openai-compatible 走 chat/completions ping
-   * （max_tokens=1、stream=false、10s 超时）；本地回环端点无 Key 时跳过鉴权。
+   * openai-compatible 走 chat/completions ping（max_tokens=1、stream=false、10s）；
+   * typesafe-systemone 走 GET /v1/models（10s）；本地回环端点无 Key 时跳过鉴权。
    */
   async testConnection(input: ProviderConnectivityTestInput): Promise<TestConnectionResult> {
-    const t0 = performance.now();
-
     // 解析目标端点：providerId → 服务商池；否则草稿直测
     let protocol: ModelProtocol;
     let baseUrl: string;
@@ -502,8 +523,8 @@ export class TranslationService {
     let modelId: string;
 
     if (input.providerId) {
-      const cfg = configService.getConfig();
-      const provider = cfg.providers.find((p) => p.id === input.providerId);
+      const gateway = this.requireGateway();
+      const provider = gateway.getConfig().providers.find((p) => p.id === input.providerId);
       if (!provider) {
         return {
           ok: false,
@@ -514,7 +535,7 @@ export class TranslationService {
       protocol = provider.protocol;
       baseUrl = provider.baseUrl;
       // 主进程内部解密已保存密钥（configService 单一归口，明文不出主进程）
-      apiKey = input.apiKey?.trim() || configService.getProviderApiKey(provider.id);
+      apiKey = input.apiKey?.trim() || gateway.getProviderApiKey(provider.id);
       modelId = input.modelId?.trim() || provider.models[0] || '';
     } else {
       protocol = input.protocol ?? 'openai-compatible';
@@ -523,159 +544,58 @@ export class TranslationService {
       modelId = input.modelId?.trim() || '';
     }
 
-    const latencyNow = () => Math.round(performance.now() - t0);
     if (!baseUrl) {
-      return {
-        ok: false,
-        latencyMs: latencyNow(),
-        message: '还没有配置 Base URL',
-      };
+      return { ok: false, latencyMs: 0, message: '还没有配置 Base URL' };
     }
     if (!apiKey && !isLocalEndpoint(baseUrl)) {
-      return {
-        ok: false,
-        latencyMs: latencyNow(),
-        message: '还没有配置 API Key',
-      };
+      return { ok: false, latencyMs: 0, message: '还没有配置 API Key' };
     }
-
-    if (protocol === 'typesafe-systemone') {
-      if (!modelId) {
-        return {
-          ok: false,
-          latencyMs: latencyNow(),
-          message: '还没有选择决策模型',
-        };
-      }
-      const trimmedBase = baseUrl
-        .replace(/\/+$/, '')
-        .replace(/\/v1\/systemone$/, '')
-        .replace(/\/v1$/, '');
-      const modelsUrl = `${trimmedBase}/v1/models`;
-
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(new Error('TIMEOUT')), 10000);
-      try {
-        const res = await this.fetchFn(modelsUrl, {
-          method: 'GET',
-          headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-          signal: controller.signal,
-        });
-        const latencyMs = latencyNow();
-        if (res.status === 401 || res.status === 403) {
-          return { ok: false, latencyMs, message: '认证失败 · Key 可能已失效' };
-        }
-        if (!res.ok) {
-          return {
-            ok: false,
-            latencyMs,
-            message: `接口返回 HTTP ${res.status}`,
-          };
-        }
-        return {
-          ok: true,
-          latencyMs,
-          message: `连接成功（${latencyMs}ms）`,
-          resolvedModel: modelId,
-        };
-      } catch (err) {
-        return {
-          ok: false,
-          latencyMs: latencyNow(),
-          message: this.describeNetworkError(err, controller),
-        };
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-
-    // openai-compatible ping
     if (!modelId) {
-      return { ok: false, latencyMs: latencyNow(), message: '还没有选择模型' };
-    }
-    const url = normalizeBaseUrl(baseUrl);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new Error('TIMEOUT')), 10000);
-    try {
-      const res = await this.fetchFn(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-        },
-        body: JSON.stringify({
-          model: modelId,
-          messages: [{ role: 'user', content: 'ping' }],
-          temperature: 0,
-          max_tokens: 1,
-          stream: false,
-        }),
-        signal: controller.signal,
-      });
-      const latencyMs = latencyNow();
-      if (res.status === 401 || res.status === 403) {
-        return { ok: false, latencyMs, message: '认证失败 · Key 可能已失效' };
-      }
-      if (!res.ok) {
-        return { ok: false, latencyMs, message: `接口返回 HTTP ${res.status}` };
-      }
-      const data = (await res.json().catch(() => null)) as {
-        choices?: unknown[];
-        model?: string;
-      } | null;
-      if (!data || !Array.isArray(data.choices) || data.choices.length === 0) {
-        return {
-          ok: false,
-          latencyMs,
-          message: '接口响应格式异常（缺少 choices）',
-        };
-      }
-      return {
-        ok: true,
-        latencyMs,
-        message: `连接成功（${latencyMs}ms）`,
-        resolvedModel: data.model || modelId,
-      };
-    } catch (err) {
       return {
         ok: false,
-        latencyMs: latencyNow(),
-        message: this.describeNetworkError(err, controller),
+        latencyMs: 0,
+        message: protocol === 'typesafe-systemone' ? '还没有选择决策模型' : '还没有选择模型',
       };
-    } finally {
-      clearTimeout(timer);
     }
-  }
 
-  private describeNetworkError(err: unknown, controller: AbortController): string {
-    if (controller.signal.aborted && controller.signal.reason?.message === 'TIMEOUT') {
-      return '请求超时（10s）· 接口未响应';
-    }
-    return `无法连接接口 · ${(err instanceof Error ? err.message : String(err)).slice(0, 80)}`;
+    return getProtocolAdapter(protocol).testConnection(
+      {
+        endpoint: {
+          providerId: input.providerId ?? null,
+          protocol,
+          baseUrl,
+          modelId,
+          apiKey,
+        },
+      },
+      { fetchFn: this.fetchFn, quirks: new Map() },
+    );
   }
 
   /**
-   * 拉取上游服务商模型列表（ADR-0011 §5）：
+   * 拉取上游服务商模型列表（ADR-0011 §5，经协议适配器分发）：
    * 传 providerId 用已保存服务商（含解密密钥），或传草稿（protocol/baseUrl/apiKey）。
-   * openai-compatible 与 typesafe-systemone 均走 GET {base}/v1/models，
+   * openai-compatible 走 GET {baseUrl}/models，typesafe-systemone 走 GET {base}/v1/models；
    * 解析 data[].id 返回模型 ID 列表（去重、保序、最多 100 条，对齐 schema 上限）。
-   *
-   * TODO(#64)：协议适配器抽象归口后，本方法应委托适配器（移除手写协议分支）。
+   * 上游不支持 /models 时抛出友好错误，由设置页降级提示手动输入模型 ID。
    */
   async fetchProviderModels(input: FetchProviderModelsInput): Promise<string[]> {
+    let protocol: ModelProtocol;
     let baseUrl: string;
     let apiKey: string;
 
     if (input.providerId) {
-      const cfg = configService.getConfig();
-      const provider = cfg.providers.find((p) => p.id === input.providerId);
+      const gateway = this.requireGateway();
+      const provider = gateway.getConfig().providers.find((p) => p.id === input.providerId);
       if (!provider) {
         throw new AppError(`服务商不存在：${input.providerId}`, ErrorCode.NOT_FOUND);
       }
+      protocol = provider.protocol;
       baseUrl = provider.baseUrl;
       // 主进程内部解密已保存密钥（明文不出主进程）
-      apiKey = input.apiKey?.trim() || configService.getProviderApiKey(provider.id);
+      apiKey = input.apiKey?.trim() || gateway.getProviderApiKey(provider.id);
     } else {
+      protocol = input.protocol ?? 'openai-compatible';
       baseUrl = input.baseUrl?.trim() || '';
       apiKey = input.apiKey?.trim() || '';
     }
@@ -687,63 +607,38 @@ export class TranslationService {
       throw new AppError('还没有配置 API Key', ErrorCode.INVALID_ARGUMENT);
     }
 
-    const trimmedBase = baseUrl
-      .replace(/\/+$/, '')
-      .replace(/\/v1\/systemone$/, '')
-      .replace(/\/v1$/, '');
-    const modelsUrl = `${trimmedBase}/v1/models`;
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new Error('TIMEOUT')), 10000);
-    try {
-      const res = await this.fetchFn(modelsUrl, {
-        method: 'GET',
-        headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-        signal: controller.signal,
-      });
-      if (res.status === 401 || res.status === 403) {
-        throw new AppError('认证失败 · Key 可能已失效', ErrorCode.INVALID_ARGUMENT);
-      }
-      if (!res.ok) {
-        throw new AppError(`接口返回 HTTP ${res.status}，未提供模型列表`, ErrorCode.INTERNAL_ERROR);
-      }
-      const data = (await res.json().catch(() => null)) as {
-        data?: Array<{ id?: unknown }>;
-      } | null;
-      if (!data || !Array.isArray(data.data)) {
-        throw new AppError('接口响应格式异常（缺少 data 数组）', ErrorCode.INTERNAL_ERROR);
-      }
-      const seen = new Set<string>();
-      const models: string[] = [];
-      for (const item of data.data) {
-        const id = typeof item?.id === 'string' ? item.id.trim() : '';
-        if (id && !seen.has(id) && models.length < 100) {
-          seen.add(id);
-          models.push(id);
-        }
-      }
-      return models;
-    } catch (err) {
-      if (err instanceof AppError) throw err;
-      throw new AppError(this.describeNetworkError(err, controller), ErrorCode.INTERNAL_ERROR);
-    } finally {
-      clearTimeout(timer);
-    }
+    return getProtocolAdapter(protocol).fetchModels(
+      {
+        endpoint: {
+          providerId: input.providerId ?? null,
+          protocol,
+          baseUrl,
+          modelId: '',
+          apiKey,
+        },
+      },
+      { fetchFn: this.fetchFn, quirks: new Map() },
+    );
   }
 
   async translate(
     input: TranslationInput,
     callbacks: StreamCallbacks = {},
   ): Promise<TranslationResult> {
+    // 按次解析运行目标（env > modelOverride > 场景指派）并开启本次运行的端点兼容记忆
+    const run: TranslationRun = {
+      runtime: this.resolveRuntimeConfig(input.modelOverride),
+      ctx: this.beginRun(callbacks.signal),
+    };
     if (input.mode === 'word') {
       const lookupMode: WordLookupMode = callbacks.lookupMode ?? input.lookupMode ?? 'two-phase';
       const data =
         lookupMode === 'two-phase'
-          ? await this.translateWordTwoPhase(input, callbacks)
-          : await this.translateWordLegacy(input, callbacks);
+          ? await this.translateWordTwoPhase(input, callbacks, run)
+          : await this.translateWordLegacy(input, callbacks, run);
       return { mode: 'word', data };
     }
-    const data = await this.translateSentence(input, callbacks);
+    const data = await this.translateSentence(input, callbacks, run);
     return { mode: 'sentence', data };
   }
 
@@ -755,6 +650,7 @@ export class TranslationService {
   private async translateWordTwoPhase(
     input: TranslationInput,
     callbacks: StreamCallbacks,
+    run: TranslationRun,
   ): Promise<WordTranslationResult> {
     const rawWord = input.text.trim();
     const context = input.context?.trim() || '';
@@ -763,7 +659,7 @@ export class TranslationService {
     const entry = this.dict.lookup(rawWord);
     if (!entry) {
       // 未命中本地词典：无缝切换为传统 word-v1 端到端链路
-      return this.translateWordLegacy(input, callbacks);
+      return this.translateWordLegacy(input, callbacks, run);
     }
 
     const contextSnippet = extractContextSnippet(context, rawWord);
@@ -775,13 +671,7 @@ export class TranslationService {
     let offline = false;
 
     try {
-      const decision = await this.judgeWordSense(
-        rawWord,
-        context,
-        entry.senses,
-        persona,
-        callbacks.signal,
-      );
+      const decision = await this.judgeWordSense(rawWord, context, entry.senses, persona, run);
       contextSense = decision.contextSense;
       matchedIndex = decision.matchedIndex;
       confidence = decision.confidence;
@@ -824,32 +714,35 @@ export class TranslationService {
     context: string,
     senses: DictSense[],
     persona: string,
-    signal?: AbortSignal,
+    run: TranslationRun,
   ): Promise<{
     contextSense: string | null;
     matchedIndex: number | null;
     confidence?: number;
     offline?: boolean;
   }> {
-    const runtime = this.resolveRuntimeConfig();
+    const runtime = run.runtime;
     const judge = runtime.judge;
     if (judge?.protocol === 'typesafe-systemone' && judge.apiKey) {
-      const tsResult = await this.judgeWithTypeSafe(word, context, senses, persona, signal);
+      const tsResult = await getProtocolAdapter('typesafe-systemone').systemOneChoice(
+        { endpoint: judge, word, context, senses, persona },
+        run.ctx,
+      );
       // 若 TypeSafe 判定所有候选义项均不贴切且主 LLM（OpenAI 兼容）可用，
       // 尝试补齐定制语境义，同时保持不高亮错误义项
       const fallbackEndpoint = this.resolveOpenAiEndpoint(runtime, false);
       if (tsResult.matchedIndex === null && fallbackEndpoint) {
         try {
-          const openAiFallback = await this.judgeWithOpenAi(
+          const complement = await this.judgeWordWithOpenAi(
+            run,
+            fallbackEndpoint,
             word,
             context,
             senses,
             persona,
-            signal,
-            fallbackEndpoint,
           );
           return {
-            contextSense: openAiFallback.contextSense,
+            contextSense: complement.contextSense,
             matchedIndex: null,
             confidence: tsResult.confidence,
           };
@@ -864,7 +757,7 @@ export class TranslationService {
 
     const judgeOpenAi = this.resolveOpenAiEndpoint(runtime, true);
     if (judgeOpenAi) {
-      return this.judgeWithOpenAi(word, context, senses, persona, signal, judgeOpenAi);
+      return this.judgeWordWithOpenAi(run, judgeOpenAi, word, context, senses, persona);
     }
 
     return { contextSense: null, matchedIndex: null, offline: true };
@@ -887,140 +780,16 @@ export class TranslationService {
   }
 
   /**
-   * TypeSafe AI System One 原生决策调用（POST /v1/systemone，choice 原语）
+   * OpenAI 兼容极简决策契约（word-judge-v1）：经 openai-compatible 适配器
+   * 非流式补全（10s、temperature 0、JSON Schema 约束）后解析判定结果。
    */
-  private async judgeWithTypeSafe(
+  private async judgeWordWithOpenAi(
+    run: TranslationRun,
+    endpoint: ModelRuntimeEndpoint,
     word: string,
     context: string,
     senses: DictSense[],
     persona: string,
-    externalSignal?: AbortSignal,
-  ): Promise<{
-    contextSense: string | null;
-    matchedIndex: number | null;
-    confidence?: number;
-  }> {
-    const judge = this.resolveRuntimeConfig().judge;
-    // 调用方已保证 typesafe-systemone + 有 Key；此处防御性回退
-    if (judge?.protocol !== 'typesafe-systemone' || !judge.apiKey) {
-      return { contextSense: null, matchedIndex: null };
-    }
-    const url = normalizeTypeSafeUrl(judge.baseUrl);
-    const criteria: Record<string, string> = {};
-    senses.forEach((sense, idx) => {
-      criteria[String(idx)] = `${sense.pos} ${sense.def}`;
-    });
-    criteria.none =
-      'None of the candidate dictionary senses match the word meaning in this specific context.';
-
-    const payload = {
-      model: judge.modelId,
-      state: {
-        word,
-        context: context || '(No sentence context provided; infer based on reader persona.)',
-        persona,
-      },
-      questions: {
-        matched_sense: {
-          type: 'choice',
-          instructions:
-            "Given the selected English word, sentence context, and reader persona, select the candidate dictionary sense that best matches the word's meaning here. Pick 'none' only if none of the candidate senses fit.",
-          criteria,
-        },
-      },
-    };
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      controller.abort(new Error('TIMEOUT'));
-    }, JUDGE_TIMEOUT_MS);
-
-    if (externalSignal) {
-      if (externalSignal.aborted) {
-        clearTimeout(timer);
-        throw new AppError('翻译已取消', ErrorCode.TRANSLATION_ABORTED);
-      }
-      externalSignal.addEventListener(
-        'abort',
-        () => {
-          controller.abort(new Error('ABORTED'));
-        },
-        { once: true },
-      );
-    }
-
-    try {
-      const response = await this.fetchFn(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${judge.apiKey}`,
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        throw new AppError(
-          `决策模型返回 HTTP ${response.status}`,
-          ErrorCode.TRANSLATION_UPSTREAM_ERROR,
-        );
-      }
-
-      const data = (await response.json()) as {
-        answers?: {
-          matched_sense?: {
-            choice?: string;
-            confidence?: number;
-          };
-        };
-      };
-
-      const answer = data.answers?.matched_sense;
-      const confidence = typeof answer?.confidence === 'number' ? answer.confidence : undefined;
-      const choice = answer?.choice;
-
-      if (!choice || choice === 'none') {
-        return { contextSense: null, matchedIndex: null, confidence };
-      }
-
-      const idx = Number.parseInt(choice, 10);
-      if (!Number.isInteger(idx) || idx < 0 || idx >= senses.length) {
-        return { contextSense: null, matchedIndex: null, confidence };
-      }
-
-      const matched = senses[idx];
-      return {
-        contextSense: matched.def,
-        matchedIndex: idx,
-        confidence,
-      };
-    } catch (err: unknown) {
-      if (err instanceof AppError) {
-        throw err;
-      }
-      if (
-        externalSignal?.aborted ||
-        (controller.signal.aborted && controller.signal.reason?.message === 'ABORTED')
-      ) {
-        throw new AppError('翻译已取消', ErrorCode.TRANSLATION_ABORTED);
-      }
-      throw new AppError('决策模型请求失败', ErrorCode.TRANSLATION_NETWORK_ERROR);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  /**
-   * OpenAI 兼容极简决策契约（word-judge-v1）
-   */
-  private async judgeWithOpenAi(
-    word: string,
-    context: string,
-    senses: DictSense[],
-    persona: string,
-    signal?: AbortSignal,
-    endpoint?: ModelRuntimeEndpoint,
   ): Promise<{
     contextSense: string | null;
     matchedIndex: number | null;
@@ -1029,19 +798,22 @@ export class TranslationService {
     const numberedSenses = senses.map((s, idx) => `${idx}: ${s.pos} ${s.def}`).join('\n');
     const userPrompt = `Word: ${delim.textStart}${word}${delim.textEnd}\nContext: ${delim.contextStart}${context}${delim.contextEnd}\nCandidate senses:\n${numberedSenses}\nPersona: ${persona}`;
 
-    const messages = [
+    const messages: ChatMessage[] = [
       { role: 'system', content: WORD_JUDGE_SYSTEM_PROMPT },
       { role: 'user', content: userPrompt },
     ];
 
-    const rawContent = await this.requestCompletions(messages, {
-      useSchema: this.supportsJsonSchema,
-      schemaName: 'snapword_word_judge',
-      schema: WORD_JUDGE_JSON_SCHEMA,
-      temperature: 0,
-      signal,
-      endpoint,
-    });
+    const rawContent = await getProtocolAdapter('openai-compatible').completion(
+      {
+        endpoint,
+        messages,
+        jsonSchema: {
+          name: 'snapword_word_judge',
+          schema: WORD_JUDGE_JSON_SCHEMA,
+        },
+      },
+      run.ctx,
+    );
 
     const cleaned = stripCodeFence(rawContent);
     const parsed = JSON.parse(cleaned) as Record<string, unknown>;
@@ -1069,6 +841,7 @@ export class TranslationService {
   private async translateWordLegacy(
     input: TranslationInput,
     callbacks: StreamCallbacks,
+    run: TranslationRun,
   ): Promise<WordTranslationResult> {
     const rawWord = input.text.trim();
     const context = input.context?.trim() || '';
@@ -1099,16 +872,12 @@ export class TranslationService {
 
     while (retryCount <= 1) {
       try {
-        const rawContent = await this.requestCompletions(
-          messages,
-          {
-            useSchema: this.supportsJsonSchema,
-            signal: callbacks.signal,
-          },
-          (delta) => {
+        const rawContent = await this.translateViaAdapter(run, messages, {
+          jsonSchema: { name: 'snapword_word', schema: WORD_JSON_SCHEMA },
+          onDelta: (delta) => {
             callbacks.onChunk?.(delta);
           },
-        );
+        });
 
         const parsed = this.parseWordJson(rawContent, rawWord, context);
         return parsed;
@@ -1230,6 +999,7 @@ export class TranslationService {
   private async translateSentence(
     input: TranslationInput,
     callbacks: StreamCallbacks,
+    run: TranslationRun,
   ): Promise<SentenceTranslationResult> {
     const rawText = input.text.trim();
     const context = input.context?.trim() || '';
@@ -1265,20 +1035,15 @@ export class TranslationService {
       let fullRawOutput = '';
 
       try {
-        await this.requestCompletions(
-          messages,
-          {
-            useSchema: false,
-            signal: callbacks.signal,
-          },
-          (delta) => {
+        await this.translateViaAdapter(run, messages, {
+          onDelta: (delta) => {
             fullRawOutput += delta;
             const chunk = tailBuffer.feed(delta);
             if (chunk) {
               callbacks.onChunk?.(chunk);
             }
           },
-        );
+        });
 
         const flushed = tailBuffer.flush();
         if (flushed) {
@@ -1369,192 +1134,35 @@ export class TranslationService {
   }
 
   /**
-   * SSE 流式请求与 400 降级处理
+   * 主翻译统一出口（经协议适配器分发，ADR-0011 / 工单 #64）：
+   * - 未配置主模型 → 明确未配置错误（MODEL_NOT_CONFIGURED）；
+   * - 协议无 translate 能力（如 typesafe-systemone 被误指派为主翻译）→ 校验错误拒绝。
    */
-  private async requestCompletions(
-    messages: Array<{ role: string; content: string }>,
-    options: {
-      useSchema?: boolean;
-      schemaName?: string;
-      schema?: Record<string, unknown>;
-      temperature?: number;
-      signal?: AbortSignal;
-      /** 指定请求端点（如决策模型）；缺省用主翻译模型（OpenAI 兼容）端点 */
-      endpoint?: ModelRuntimeEndpoint;
-    },
-    onDelta?: (delta: string) => void,
+  private async translateViaAdapter(
+    run: TranslationRun,
+    messages: ChatMessage[],
+    opts: {
+      jsonSchema?: JsonSchemaConstraint;
+      onDelta?: (delta: string) => void;
+    } = {},
   ): Promise<string> {
-    const runtime = this.resolveRuntimeConfig();
-    const endpoint =
-      options.endpoint ??
-      (runtime.primary?.protocol === 'openai-compatible' ? runtime.primary : null);
+    const endpoint = run.runtime.primary;
     if (!endpoint) {
-      throw new AppError('还没有配置翻译接口', ErrorCode.TRANSLATION_AUTH_FAILED);
-    }
-
-    const url = normalizeBaseUrl(endpoint.baseUrl);
-
-    const payload: Record<string, unknown> = {
-      model: endpoint.modelId,
-      messages,
-      temperature: options.temperature ?? this.temperature,
-      stream: true,
-    };
-
-    // 翻译场景默认关闭思考链参数，压缩首包响应时间
-    if (this.supportsThinking && this.disableThinking) {
-      payload.thinking = { type: 'disabled' };
-    }
-
-    if (options.useSchema && this.supportsJsonSchema) {
-      payload.response_format = {
-        type: 'json_schema',
-        json_schema: {
-          name: options.schemaName ?? 'snapword_word',
-          strict: true,
-          schema: options.schema ?? WORD_JSON_SCHEMA,
-        },
-      };
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      controller.abort(new Error('TIMEOUT'));
-    }, this.timeoutMs);
-
-    const externalSignal = options.signal;
-    if (externalSignal) {
-      if (externalSignal.aborted) {
-        clearTimeout(timer);
-        throw new AppError('翻译已取消', ErrorCode.TRANSLATION_ABORTED);
-      }
-      externalSignal.addEventListener(
-        'abort',
-        () => {
-          controller.abort(new Error('ABORTED'));
-        },
-        { once: true },
+      throw new AppError(
+        '还没有配置主翻译模型 · 请前往设置页的「模型与接口」添加服务商并完成场景指派',
+        ErrorCode.MODEL_NOT_CONFIGURED,
       );
     }
-
-    try {
-      const response = await this.fetchFn(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(endpoint.apiKey ? { Authorization: `Bearer ${endpoint.apiKey}` } : {}),
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => '');
-
-        // 400 且不支持 thinking 或 json_schema 自动降级重试一次
-        if (
-          response.status === 400 &&
-          /unsupported|unknown (parameter|field)|not supported|unrecognized/i.test(errorText)
-        ) {
-          if (/thinking/i.test(errorText) && payload.thinking && this.supportsThinking) {
-            this.supportsThinking = false;
-            return this.requestCompletions(messages, options, onDelta);
-          }
-          if (options.useSchema && this.supportsJsonSchema) {
-            this.supportsJsonSchema = false;
-            return this.requestCompletions(messages, { ...options, useSchema: false }, onDelta);
-          }
-        }
-
-        if (response.status === 401 || response.status === 403) {
-          throw new AppError('认证失败 · Key 可能已失效', ErrorCode.TRANSLATION_AUTH_FAILED);
-        }
-        if (response.status === 429) {
-          throw new AppError('接口额度不足或被限流', ErrorCode.TRANSLATION_RATE_LIMITED);
-        }
-        if (response.status >= 500) {
-          throw new AppError('接口返回错误 · 稍后重试', ErrorCode.TRANSLATION_UPSTREAM_ERROR);
-        }
-        throw new AppError(
-          `接口返回错误 HTTP ${response.status}`,
-          ErrorCode.TRANSLATION_UPSTREAM_ERROR,
-        );
-      }
-
-      if (!response.body) {
-        throw new AppError('接口响应流为空', ErrorCode.TRANSLATION_UPSTREAM_ERROR);
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let buffer = '';
-      let accumulatedContent = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || trimmed.startsWith(':')) continue;
-          if (trimmed.startsWith('data:')) {
-            const dataStr = trimmed.slice(5).trim();
-            if (dataStr === '[DONE]') {
-              break;
-            }
-            try {
-              const json = JSON.parse(dataStr);
-              const delta = json.choices?.[0]?.delta?.content;
-              if (delta) {
-                accumulatedContent += delta;
-                onDelta?.(delta);
-              }
-            } catch {
-              // 忽略非 JSON 数据行
-            }
-          }
-        }
-      }
-
-      // 处理最后未完成的一行可能包含的数据
-      if (buffer.trim().startsWith('data:')) {
-        const dataStr = buffer.trim().slice(5).trim();
-        if (dataStr && dataStr !== '[DONE]') {
-          try {
-            const json = JSON.parse(dataStr);
-            const delta = json.choices?.[0]?.delta?.content;
-            if (delta) {
-              accumulatedContent += delta;
-              onDelta?.(delta);
-            }
-          } catch {
-            // 忽略
-          }
-        }
-      }
-
-      return accumulatedContent;
-    } catch (err: unknown) {
-      if (err instanceof AppError) {
-        throw err;
-      }
-      if (controller.signal.aborted && controller.signal.reason?.message === 'TIMEOUT') {
-        throw new AppError('请求超时（30s）· 接口未响应', ErrorCode.TRANSLATION_TIMEOUT);
-      }
-      if (
-        externalSignal?.aborted ||
-        (controller.signal.aborted && controller.signal.reason?.message === 'ABORTED')
-      ) {
-        throw new AppError('翻译已取消', ErrorCode.TRANSLATION_ABORTED);
-      }
-      throw new AppError('无法连接接口 · 检查网络或 Base URL', ErrorCode.TRANSLATION_NETWORK_ERROR);
-    } finally {
-      clearTimeout(timer);
-    }
+    assertProtocolCapability(endpoint.protocol, 'translate', '主翻译模型');
+    return getProtocolAdapter(endpoint.protocol).translateStream(
+      {
+        endpoint,
+        messages,
+        jsonSchema: opts.jsonSchema,
+        onDelta: opts.onDelta,
+      },
+      run.ctx,
+    );
   }
 }
 
