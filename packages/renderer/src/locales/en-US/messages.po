@@ -33,16 +33,6 @@ msgstr "{0}h ago"
 msgid "{0} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装"
 msgstr "{0} License · Local-first, no account required · Check for updates & install"
 
-#. placeholder {0}: primaryTestResult.message
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "{0}。请检查 Base URL、模型名与 API Key 权限或本地代理后重试"
-msgstr "{0}. Please verify Base URL, model name, API Key permissions, or local proxy and retry."
-
-#. placeholder {0}: judgeTestResult.message
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "{0}。请检查决策接口地址、模型名与密钥配置后重试"
-msgstr "{0}. Please verify the judge endpoint URL, model name, and credentials, then retry."
-
 #: src/features/updater/components/AppInfoHeader/index.tsx
 msgid "{license} 许可证"
 msgstr "{license} License"
@@ -71,10 +61,6 @@ msgstr "API Keys are encrypted via Windows DPAPI (env vars override) and never e
 #: src/features/card/components/CardEditBubble/index.tsx
 msgid "Enter 提交 · Esc 收起"
 msgstr "Enter to submit · Esc to close"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "TypeSafe AI（独立极速决策模型）"
-msgstr "TypeSafe AI (Dedicated Fast Decision Model)"
 
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "UIA 取词与钩子"
@@ -152,13 +138,17 @@ msgstr "Primary navigation"
 msgid "主导航与语境侧栏"
 msgstr "Primary navigation and contextual sidebar"
 
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "主模型"
+msgstr "Primary model"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "主翻译模型"
+msgstr "Primary translation model"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "主翻译模型、API Key 与语境决策模型"
 msgstr "Primary translation model, API key, and context judge"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "主翻译模型（OpenAI 兼容）"
-msgstr "Primary Translation Model (OpenAI-Compatible)"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "也可在浏览器中划词后点击圆点或按 Alt+W，或从左侧最近翻译点击回看"
@@ -228,14 +218,6 @@ msgstr "e.g. Senior frontend engineer specializing in React, TypeScript, and Web
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "保存"
 msgstr "Save"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "保存主模型配置"
-msgstr "Save Primary Model"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "保存决策模型配置"
-msgstr "Save Decision Model"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "保存热键"
@@ -386,12 +368,8 @@ msgid "冲突处理模式"
 msgstr "Conflict Resolution Mode"
 
 #: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "决策引擎模式"
-msgstr "Decision Engine Mode"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "决策模型名"
-msgstr "Decision Model"
+msgid "决策"
+msgstr "Judge"
 
 #: src/features/updater/status-mapping.ts
 msgid "准备好后可以重新开始下载。"
@@ -408,6 +386,14 @@ msgstr "Switch"
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "切换主窗口与翻译卡片的界面语言，保存后即时生效"
 msgstr "Switch the UI language for the main window and floating card; takes effect immediately"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "切换主翻译模型"
+msgstr "Switch primary translation model"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "切换主翻译模型失败，请稍后重试"
+msgstr "Failed to switch the primary translation model, please try again later"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "切换作用域"
@@ -608,7 +594,6 @@ msgstr "Version v{version} is available"
 #: src/features/history/index.tsx
 #: src/features/settings/components/BackupCard/index.tsx
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
-#: src/features/settings/components/ModelConfigCard/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 #: src/features/vocabulary/components/ClearVocabularyModal/index.tsx
@@ -740,6 +725,10 @@ msgstr "Toggle between 244px sidebar and 56px icon rail"
 msgid "在 GitHub 查看完整日志"
 msgstr "View full changelog on GitHub"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "在「模型与接口」中添加服务商并勾选模型"
+msgstr "Add a provider and pick models under "Models & API""
+
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "在上方添加词条，即可让模型保持专有名词原文或采用固定中文译法"
 msgstr "Add terms above to keep proper nouns untranslated or enforce fixed Chinese translations."
@@ -833,10 +822,6 @@ msgstr "Copy translation"
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "复制释义"
 msgstr "Copy definition"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "复用主翻译模型（word-judge-v1）"
-msgstr "Reuse Primary Translation Model (word-judge-v1)"
 
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "多选"
@@ -946,6 +931,10 @@ msgstr "Resets general preferences, dot appearance, hotkey, and model endpoints 
 msgid "尚未运行本次自检。点击右上角「运行诊断」即可一次性检测以下 8 项："
 msgstr "Self-check has not been run yet. Click \"Run Diagnostics\" to inspect all 8 items:"
 
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "尚未配置任何模型服务商，离线词典不受影响；运行时优先读取 SNAPWORD_API_* / OPENAI_API_KEY 环境变量。"
+msgstr "No model provider configured yet; the offline dictionary keeps working. At runtime, SNAPWORD_API_* / OPENAI_API_KEY environment variables take precedence."
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "尚未配置翻译接口"
 msgstr "Translation API not configured"
@@ -1048,6 +1037,10 @@ msgid "已复制脱敏诊断信息到剪贴板"
 msgstr "Sanitized diagnostic report copied to clipboard"
 
 #: src/components/layout/CommandPalette/index.tsx
+msgid "已将主翻译模型切换为「{providerName} · {modelId}」"
+msgstr "Primary translation model switched to "{providerName} · {modelId}""
+
+#: src/components/layout/CommandPalette/index.tsx
 msgid "已将默认翻译角色切换为「{personaName}」"
 msgstr "Default persona switched to \"{personaName}\""
 
@@ -1117,12 +1110,6 @@ msgstr "Removed \"{subjectLabel}\""
 msgid "已移除该生词"
 msgstr "Removed word"
 
-#. placeholder {0}: appConfig.apiKeyStatus.masked
-#. placeholder {0}: appConfig.judgeKeyStatus.masked
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "已脱敏保护（{0}）；留空保持不变"
-msgstr "Protected ({0}); leave blank to keep current key"
-
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "已识别为单词"
 msgstr "Detected: Word"
@@ -1144,11 +1131,9 @@ msgstr "{0} chars · ~{1} segments, est. ~{2} tokens"
 msgid "已输入 {0} 字，超过 {1} 字上限。请精简内容或分段粘贴后再翻译。"
 msgstr "{0} chars exceeds the {1}-char limit. Shorten or split the text before translating."
 
-#. placeholder {0}: judgeTestResult.latencyMs
-#. placeholder {0}: primaryTestResult.latencyMs
 #: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "已连接 · {0} ms"
-msgstr "Connected · {0} ms"
+msgid "已配置服务商"
+msgstr "Configured providers"
 
 #: src/features/history/index.tsx
 msgid "带回翻译页编辑"
@@ -1206,6 +1191,10 @@ msgstr "Active: full LLM lookup"
 #: src/features/updater/components/DistributionBoundaryBar/index.tsx
 msgid "当前为免安装副本：不支持开机自启与应用内自动更新；如需升级，请手动下载新版替换。"
 msgstr "Running as portable copy: startup launch and in-app updates are disabled; download releases manually."
+
+#: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
+msgid "当前使用"
+msgstr "In use"
 
 #: src/features/updater/status-mapping.ts
 msgid "当前安装的应用已包含全部最新功能。"
@@ -1512,6 +1501,10 @@ msgstr "Smart Merge (Recommended): keeps newer records by timestamp & revision w
 msgid "暂无最近翻译"
 msgstr "No recent translations"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "暂无已配置的翻译模型，前往设置页添加"
+msgstr "No translation models configured yet, add one in Settings"
+
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 msgid "暂无翻译历史"
 msgstr "No translation history yet"
@@ -1577,6 +1570,10 @@ msgstr "Something went wrong during the update. Try again."
 msgid "有新版本时，这里会显示更新内容。"
 msgstr "New releases show up here, ready to download."
 
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "服务商与模型指派的编辑界面将在设置页改版中提供（#67）；当前可通过导入 config.json 完成迁移。"
+msgstr "The editing UI for providers and model assignments arrives with the settings redesign (#67); for now migrate by importing config.json."
+
 #: src/features/history/index.tsx
 msgid "朗读原文"
 msgstr "Pronounce source"
@@ -1592,6 +1589,10 @@ msgstr "No matching commands or settings"
 #: src/components/layout/CommandPalette/components/VocabScopeList/index.tsx
 msgid "未找到匹配的生词"
 msgstr "No matching vocabulary words"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "未指派"
+msgstr "Not assigned"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "未检测到可用的主翻译模型 API Key，AI 语境分析与句子翻译暂不可用。"
@@ -1758,10 +1759,6 @@ msgstr "Search history… (> commands, # vocabulary)"
 msgid "模型与接口"
 msgstr "Models & API"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "模型名"
-msgstr "Model Name"
-
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "模型接口连通性"
 msgstr "Model API Connectivity"
@@ -1847,10 +1844,6 @@ msgstr "Streaming…"
 msgid "浅色文档背景"
 msgstr "Light Document Surface"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "测试连接"
-msgstr "Test Connection"
-
 #: src/features/settings/hooks/useAppConfig.ts
 msgid "测试连接失败: {detail}"
 msgstr "Connection test failed: {detail}"
@@ -1904,18 +1897,6 @@ msgstr "Clear vocabulary"
 #: src/features/vocabulary/hooks/useVocabulary.ts
 msgid "清空生词本失败: {detail}"
 msgstr "Failed to clear vocabulary: {detail}"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "清除后将无法发起远端翻译，除非系统环境变量已配置或重新输入新密钥。"
-msgstr "Remote translation will pause unless an environment variable is set or a new API Key is entered."
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "清除后阶段 2 独立通道将无法调用，除非环境变量已配置或切换为复用主翻译模型。"
-msgstr "The standalone stage-2 endpoint will pause unless an env var is set or you switch to reusing the primary model."
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "清除已存密钥"
-msgstr "Clear saved key"
 
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 #: src/features/vocabulary/components/VocabularyList/index.tsx
@@ -2129,18 +2110,6 @@ msgstr "Clear translation history?"
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "确认清空诊断日志文件？"
 msgstr "Clear all diagnostic log files?"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "确认清除"
-msgstr "Clear Key"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "确认清除主翻译模型已存 API Key？"
-msgstr "Clear saved primary model API Key?"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "确认清除决策模型已存 API Key？"
-msgstr "Clear saved stage-2 model API Key?"
 
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "确认覆盖导入"
@@ -2370,6 +2339,10 @@ msgid "解析备份文件失败: {detail}"
 msgstr "Failed to inspect backup file: {detail}"
 
 #: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
+msgid "设为当前"
+msgstr "Set current"
+
+#: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
 msgid "设为默认"
 msgstr "Set default"
 
@@ -2542,10 +2515,6 @@ msgstr "Skip credential decryption and import only vocabulary, personas, and set
 msgid "软件更新与自检诊断"
 msgstr "Updates & Diagnostics"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "输入 API Key（加密保存于本机）"
-msgstr "Enter API Key (encrypted locally)"
-
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "输入内容与系统内部提示词分隔符冲突，为防指令注入已拦截本次请求。"
 msgstr "The input conflicts with internal prompt delimiters and was blocked to prevent prompt injection."
@@ -2561,10 +2530,6 @@ msgstr "Look up single English words offline right away with the built-in dictio
 #: src/components/layout/CommandPalette/index.tsx
 msgid "输入命令、偏好开关、翻译角色或设置分组…"
 msgstr "Filter commands, live toggles, personas, or settings…"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "输入新密钥覆盖保存"
-msgstr "Enter new key to overwrite"
 
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "输入标签后回车"
@@ -2589,10 +2554,6 @@ msgstr "No glossary rules yet"
 #: src/features/history/index.tsx
 msgid "还没有翻译记录"
 msgstr "No translation history yet"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "连接失败"
-msgstr "Connection Failed"
 
 #: src/components/close-behavior/CloseBehaviorDialog/index.tsx
 msgid "退出应用"
@@ -2656,10 +2617,6 @@ msgstr "Configure preserve-original and fixed-translation terms"
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "配置界面显示语言、系统托盘常驻与开机自启（v1.0 采用浅色单主题）"
 msgstr "Configure UI language, tray persistence, and startup behavior (v1.0 light-only theme)"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "采样温度 (Temperature)"
-msgstr "Temperature"
 
 #: src/features/updater/status-mapping.ts
 msgid "重启并安装"
