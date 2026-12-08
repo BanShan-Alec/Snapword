@@ -7,13 +7,13 @@ import type {
   ImportBackupResult,
   SelectBackupResult,
 } from '@shared/schemas/backup';
-import { Alert, Button, Descriptions, Divider, Flex, Modal, Radio, Space } from 'antd';
+import { Button, Flex } from 'antd';
 import { memo, useState } from 'react';
 import { AppCard } from '@/components/ui/AppCard';
 import { CardTitle } from '@/components/ui/CardTitle';
+import { BackupImportModal } from '../BackupImportModal';
 
 // 1. 私有常量
-const MODAL_CLASS_NAMES = { root: 'no-drag', wrapper: 'no-drag' } as const;
 
 // 2. 可抽离的纯逻辑/子渲染函数
 
@@ -31,8 +31,6 @@ const _BackupCard = (props: BackupCardProps) => {
   // ③ 网络IO
 
   // ④ 数据转换 / 派生
-  const preview = selectedBackup?.preview;
-  const canConfirmImport = Boolean(selectedBackup?.filePath);
 
   // ⑤ 逻辑处理函数
   const handleTriggerExport = async () => {
@@ -46,15 +44,15 @@ const _BackupCard = (props: BackupCardProps) => {
     setImportMode('merge');
   };
 
-  const handleConfirmImport = async () => {
-    if (!selectedBackup?.filePath || !canConfirmImport) return;
-    const res = await onImport({
-      filePath: selectedBackup.filePath,
-      mode: importMode,
-    });
+  const handleConfirmImport = async (input: ImportBackupInput) => {
+    const res = await onImport(input);
     if (res) {
       setSelectedBackup(null);
     }
+  };
+
+  const handleCancelImport = () => {
+    setSelectedBackup(null);
   };
 
   // ⑥ 组件 Effect
@@ -87,7 +85,7 @@ const _BackupCard = (props: BackupCardProps) => {
                   {t`导出迁移备份包`}
                 </span>
                 <span className="block max-w-prose text-xs text-foreground-secondary">
-                  {t`生成纯业务 JSON 快照，只含生词本、术语表、角色与通用偏好，绝不含模型服务商与 API Key`}
+                  {t`生成纯业务 JSON 快照，只含生词本、术语表、角色与通用偏好，绝不含模型服务商与 API Key，换机后重填即可`}
                 </span>
               </div>
               <Button
@@ -123,66 +121,14 @@ const _BackupCard = (props: BackupCardProps) => {
         </div>
 
         {/* 导入确认与预览弹窗 */}
-        <Modal
-          open={Boolean(selectedBackup && preview)}
-          width={480}
-          classNames={MODAL_CLASS_NAMES}
-          title={t`确认导入备份迁移包`}
-          okText={importMode === 'overwrite' ? t`确认覆盖导入` : t`开始导入`}
-          cancelText={t`取消`}
-          okButtonProps={{
-            size: 'small',
-            danger: importMode === 'overwrite',
-            disabled: !canConfirmImport,
-            loading: isImporting,
-          }}
-          cancelButtonProps={{ size: 'small' }}
-          onOk={handleConfirmImport}
-          onCancel={() => setSelectedBackup(null)}
-          destroyOnHidden
-        >
-          {preview && (
-            <div className="flex flex-col gap-3 pt-2 text-xs">
-              <Descriptions size="small" column={2} bordered>
-                <Descriptions.Item label={t`生词本`}>{preview.vocabularyCount}</Descriptions.Item>
-                <Descriptions.Item label={t`术语表`}>{preview.termCount}</Descriptions.Item>
-                <Descriptions.Item label={t`翻译角色`}>{preview.personaCount}</Descriptions.Item>
-                <Descriptions.Item label={t`偏好设置`}>{preview.settingCount}</Descriptions.Item>
-              </Descriptions>
-
-              <Divider className="my-1" />
-
-              <div className="flex flex-col gap-1.5">
-                <span className="font-medium text-foreground">{t`冲突处理模式`}</span>
-                <Radio.Group
-                  value={importMode}
-                  onChange={(e) => setImportMode(e.target.value as BackupImportMode)}
-                >
-                  <Space direction="vertical" size="small">
-                    <Radio value="merge">
-                      <span className="text-xs">
-                        {t`智能合并（推荐）：按时间戳与版本保留最新记录，不误删本机独有数据`}
-                      </span>
-                    </Radio>
-                    <Radio value="overwrite">
-                      <span className="text-xs">
-                        {t`完整覆盖：清空本机现有生词本、术语表与自定义角色并替换为备份包内容`}
-                      </span>
-                    </Radio>
-                  </Space>
-                </Radio.Group>
-              </div>
-
-              {importMode === 'overwrite' && (
-                <Alert
-                  type="warning"
-                  showIcon
-                  title={t`完整覆盖将清空本机现有的生词本、术语表与自定义角色（导入前会自动保留一份自动回滚备份）`}
-                />
-              )}
-            </div>
-          )}
-        </Modal>
+        <BackupImportModal
+          selectedBackup={selectedBackup}
+          importMode={importMode}
+          isImporting={isImporting}
+          onConfirm={handleConfirmImport}
+          onModeChange={setImportMode}
+          onCancel={handleCancelImport}
+        />
       </AppCard>
     </section>
   );

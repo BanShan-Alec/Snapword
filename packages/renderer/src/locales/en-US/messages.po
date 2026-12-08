@@ -236,7 +236,7 @@ msgstr "Stay up to date"
 msgid "保留原文"
 msgstr "Kept source text"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "偏好设置"
 msgstr "Preferences"
 
@@ -351,7 +351,7 @@ msgstr "Recent"
 msgid "最近错误日志（已脱敏，最多 50 条）"
 msgstr "Recent Error Logs (Sanitized, up to 50)"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "冲突处理模式"
 msgstr "Conflict Resolution Mode"
 
@@ -572,7 +572,7 @@ msgstr "Version v{version} is available"
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/card/components/CardBottomBar/index.tsx
 #: src/features/history/index.tsx
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
@@ -840,11 +840,11 @@ msgstr "Done"
 msgid "完成翻译或划词后将在此展示"
 msgstr "Translations and captures will appear here"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "完整覆盖：清空本机现有生词本、术语表与自定义角色并替换为备份包内容"
 msgstr "Overwrite: Replace all local vocabulary, glossary, and custom personas with the backup snapshot"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "完整覆盖将清空本机现有的生词本、术语表与自定义角色（导入前会自动保留一份自动回滚备份）"
 msgstr "Overwrite will clear existing local vocabulary, glossary, and custom personas (an automatic rollback backup is saved first)"
 
@@ -1143,7 +1143,7 @@ msgstr "Dev preview"
 msgid "开启后展示精简飞燕微标；关闭后切换为极简纯色圆点"
 msgstr "Show the compact swallow mark when enabled; switch to a minimal solid dot when disabled"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "开始导入"
 msgstr "Start Import"
 
@@ -1473,7 +1473,7 @@ msgstr "Update this entry with the current context?"
 msgid "显示 {0} 个生词"
 msgstr "{0} words"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "智能合并（推荐）：按时间戳与版本保留最新记录，不误删本机独有数据"
 msgstr "Smart Merge (Recommended): keeps newer records by timestamp & revision without removing local-only data"
 
@@ -1633,7 +1633,7 @@ msgstr "Once"
 msgid "本次请求在完成前被手动停止或由划词卡片切回中断。"
 msgstr "This request was stopped manually or interrupted when handing off from the floating card."
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 #: src/features/settings/components/GlossaryEntryCard/index.tsx
 #: src/features/settings/components/SettingsSidebarNav/index.tsx
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
@@ -1948,8 +1948,8 @@ msgid "现在下载，并在准备好时自行选择重启安装。"
 msgstr "Download it now and choose when to restart and install."
 
 #: src/features/settings/components/BackupCard/index.tsx
-msgid "生成纯业务 JSON 快照，只含生词本、术语表、角色与通用偏好，绝不含模型服务商与 API Key"
-msgstr "Generates a pure business JSON snapshot containing only vocabulary, glossary, personas and general preferences — never model providers or API keys"
+msgid "生成纯业务 JSON 快照，只含生词本、术语表、角色与通用偏好，绝不含模型服务商与 API Key，换机后重填即可"
+msgstr "Generates a pure-business JSON snapshot with only your vocabulary, glossary, personas and general preferences — never model providers or API Keys; simply re-enter your API Keys on the new machine"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "生词"
@@ -1965,7 +1965,7 @@ msgstr "Sort vocabulary"
 
 #: src/components/layout/CommandPalette/index.tsx
 #: src/components/layout/Sidebar/index.tsx
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "生词本"
 msgstr "Vocabulary"
@@ -2043,7 +2043,7 @@ msgstr "Delete this word?"
 msgid "确认删除该角色？"
 msgstr "Delete this persona?"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "确认导入备份迁移包"
 msgstr "Confirm Backup Import"
 
@@ -2091,7 +2091,7 @@ msgstr "Clear translation history?"
 msgid "确认清空诊断日志文件？"
 msgstr "Clear all diagnostic log files?"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "确认覆盖导入"
 msgstr "Confirm Overwrite Import"
 
@@ -2248,7 +2248,7 @@ msgstr "Translation could not be completed"
 msgid "翻译模式"
 msgstr "Translation mode"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
 #: src/features/settings/components/SettingsSidebarNav/index.tsx
 msgid "翻译角色"
