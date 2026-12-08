@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
+import type { ModelProviderDto } from '@app/shared/schemas/model-providers';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { describe, expect, it } from 'vitest';
 import {
+  buildPrimaryModelOptions,
+  buildPrimaryModelUpdateInput,
   buildQueryForScope,
   clampActiveIndex,
   cyclePaletteScope,
@@ -188,6 +191,97 @@ function createVocabRecord(
     originDevice: 'win-dev',
   };
 }
+
+function createModelProvider(
+  id: string,
+  name: string,
+  protocol: 'openai-compatible' | 'typesafe-systemone',
+  models: string[],
+): ModelProviderDto {
+  return {
+    id,
+    name,
+    protocol,
+    baseUrl: 'https://example.invalid/v1',
+    models,
+    apiKeyStatus: { configured: false, masked: '', source: 'unset' },
+  };
+}
+
+describe('命令面板切换主翻译模型（Issue #69 / ADR-0011）', () => {
+  it('仅展开协议具备 translate 能力的服务商模型，并生成稳定条目键', () => {
+    const providers = [
+      createModelProvider('p-openai', 'OpenAI', 'openai-compatible', ['gpt-4.1-mini', 'gpt-4.1']),
+      createModelProvider('p-so', 'TypeSafe', 'typesafe-systemone', ['word-judge-v1']),
+      createModelProvider('p-empty', 'DeepSeek', 'openai-compatible', []),
+    ];
+
+    const options = buildPrimaryModelOptions(providers, null);
+
+    expect(options.map((o) => o.modelId)).toEqual(['gpt-4.1-mini', 'gpt-4.1']);
+    expect(options[0]).toMatchObject({
+      key: 'model-p-openai-gpt-4.1-mini',
+      providerId: 'p-openai',
+      providerName: 'OpenAI',
+      modelId: 'gpt-4.1-mini',
+      isCurrent: false,
+    });
+  });
+
+  it('标注当前 primaryModel；空 providers / 仅决策能力 / 指派已失联时均无当前项', () => {
+    const providers = [
+      createModelProvider('p-openai', 'OpenAI', 'openai-compatible', ['gpt-4.1-mini', 'gpt-4.1']),
+      createModelProvider('p-so', 'TypeSafe', 'typesafe-systemone', ['word-judge-v1']),
+    ];
+
+    expect(
+      buildPrimaryModelOptions(providers, {
+        providerId: 'p-openai',
+        modelId: 'gpt-4.1',
+      }).map((o) => o.isCurrent),
+    ).toEqual([false, true]);
+
+    expect(buildPrimaryModelOptions([], null)).toEqual([]);
+    expect(
+      buildPrimaryModelOptions(
+        [createModelProvider('p-so', 'TypeSafe', 'typesafe-systemone', ['j'])],
+        null,
+      ),
+    ).toEqual([]);
+    expect(
+      buildPrimaryModelOptions(providers, { providerId: 'p-gone', modelId: 'gone' }).every(
+        (o) => !o.isCurrent,
+      ),
+    ).toBe(true);
+    expect(buildPrimaryModelOptions(providers, undefined)).toEqual(
+      buildPrimaryModelOptions(providers, null),
+    );
+  });
+
+  it('指派更新入参仅含 primaryModel，不触碰 judgeModel', () => {
+    const input = buildPrimaryModelUpdateInput('p-openai', 'gpt-4.1-mini');
+
+    expect(input).toStrictEqual({
+      primaryModel: { providerId: 'p-openai', modelId: 'gpt-4.1-mini' },
+    });
+    expect(input).not.toHaveProperty('judgeModel');
+  });
+
+  it('源码契约：走 modelProvider.updateModelAssignments 通道、渲染切换分组与空态文案', () => {
+    // Hook 经 buildPrimaryModelUpdateInput 调用新指派通道，严禁退回 config.update 平铺旧通道
+    expect(hookSource).toContain('modelProvider.updateModelAssignments');
+    expect(hookSource).toContain('buildPrimaryModelUpdateInput');
+
+    // 面板侧动态生成分组并接入 setPrimaryModel 动作
+    expect(paletteSource).toContain('buildPrimaryModelOptions');
+    expect(paletteSource).toContain('setPrimaryModel');
+    expect(paletteSource).toContain('暂无已配置的翻译模型');
+
+    // 列表侧新增 model 条目形态与「当前使用」徽标
+    expect(commandScopeSource).toContain("kind === 'model'");
+    expect(commandScopeSource).toContain('palette-model-current-badge');
+  });
+});
 
 describe('Ctrl+P 统一历史检索与命令面板（Issue #52 / ADR-0010）', () => {
   it('面板几何尺寸与作用域、深链常量严格对齐规范', () => {

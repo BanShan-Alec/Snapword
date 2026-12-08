@@ -165,6 +165,25 @@ const _CommandScopeList = (props: CommandScopeListProps) => {
                                 {t`设为默认`}
                               </span>
                             )
+                          ) : entry.kind === 'model' ? (
+                            entry.activeDefault ? (
+                              <span
+                                data-testid="palette-model-current-badge"
+                                className="inline-flex items-center gap-1 rounded-chip border border-border-accent bg-canvas px-1.5 py-0.5 text-xs font-semibold text-primary-text"
+                              >
+                                <CheckOutlined className="text-xs" />
+                                <span>{t`当前使用`}</span>
+                              </span>
+                            ) : (
+                              <span
+                                className={clsx(
+                                  'text-xs text-foreground-muted transition-opacity duration-150',
+                                  isActive ? 'opacity-100' : 'opacity-0',
+                                )}
+                              >
+                                {t`设为当前`}
+                              </span>
+                            )
                           ) : entry.shortcut ? (
                             <kbd className="kbd">{entry.shortcut}</kbd>
                           ) : (
