@@ -300,11 +300,13 @@ describe('ConfigService with AutoLaunch', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // #63：getConfig 从 store.getAll 重建脱敏 apiKeyStatus，mock 必须返回完整 AppConfig
+    mockStore.getAll.mockReturnValue({ ...DEFAULT_CONFIG });
     configService = new ConfigService();
   });
 
   it('calls setLoginItemSettings when updating autoLaunch', () => {
-    mockStore.set.mockReturnValue({ autoLaunch: true });
+    mockStore.set.mockReturnValue({ ...DEFAULT_CONFIG, autoLaunch: true });
 
     configService.updateConfig({ autoLaunch: true });
 
@@ -317,6 +319,7 @@ describe('ConfigService with AutoLaunch', () => {
 
   it('calls setLoginItemSettings to disable auto launch on resetConfig', () => {
     mockStore.reset.mockReturnValue({
+      ...DEFAULT_CONFIG,
       theme: 'system',
       language: 'system',
       autoLaunch: false,
@@ -336,6 +339,7 @@ describe('ConfigService with AutoLaunch', () => {
       throw new Error('Access denied by OS policy');
     });
     mockStore.reset.mockReturnValue({
+      ...DEFAULT_CONFIG,
       theme: 'system',
       language: 'system',
       autoLaunch: false,
@@ -490,7 +494,7 @@ describe('HomeWindowModule startup visibility', () => {
   });
 });
 
-describe('ConfigService model precedence (ADR-0007)', () => {
+describe('ConfigService model precedence (ADR-0011 / ADR-0007)', () => {
   const envKeys = [
     'SNAPWORD_API_KEY',
     'OPENAI_API_KEY',
@@ -503,6 +507,14 @@ describe('ConfigService model precedence (ADR-0007)', () => {
   ] as const;
   const savedEnv: Record<string, string | undefined> = {};
 
+  const PROVIDER_A = '11111111-1111-1111-1111-111111111111';
+  const PROVIDER_B = '22222222-2222-2222-2222-222222222222';
+  const neutralStatus = {
+    configured: false,
+    masked: '',
+    source: 'unset',
+  } as const;
+
   beforeEach(() => {
     for (const k of envKeys) {
       savedEnv[k] = process.env[k];
@@ -510,11 +522,26 @@ describe('ConfigService model precedence (ADR-0007)', () => {
     }
     mockStore.getAll.mockReturnValue({
       ...DEFAULT_CONFIG,
-      apiBaseUrl: 'https://saved.example.com/v1',
-      apiModel: 'saved-model',
-      judgeProvider: 'openai',
-      judgeBaseUrl: 'https://saved-judge.example.com',
-      judgeModel: 'saved-judge-model',
+      providers: [
+        {
+          id: PROVIDER_A,
+          name: '主服务商',
+          protocol: 'openai-compatible',
+          baseUrl: 'https://saved.example.com/v1',
+          models: ['saved-model'],
+          apiKeyStatus: { ...neutralStatus },
+        },
+        {
+          id: PROVIDER_B,
+          name: '决策服务商',
+          protocol: 'typesafe-systemone',
+          baseUrl: 'https://saved-judge.example.com',
+          models: ['saved-judge-model'],
+          apiKeyStatus: { ...neutralStatus },
+        },
+      ],
+      primaryModel: { providerId: PROVIDER_A, modelId: 'saved-model' },
+      judgeModel: { providerId: PROVIDER_B, modelId: 'saved-judge-model' },
     });
   });
 
@@ -529,9 +556,9 @@ describe('ConfigService model precedence (ADR-0007)', () => {
     }
   });
 
-  it('prefers process.env over saved config and secretStorage (env > saved > default)', () => {
-    vi.spyOn(secretStorageService, 'getSecret').mockImplementation((slot) =>
-      slot === 'api' ? 'sk-saved-123456' : 'apikey_saved_654321',
+  it('prefers env vars over saved provider assignments and secrets (env > 场景指派)', () => {
+    vi.spyOn(secretStorageService, 'getProviderKey').mockImplementation((providerId: string) =>
+      providerId === PROVIDER_A ? 'sk-saved-123456' : 'apikey_saved_654321',
     );
     process.env.SNAPWORD_API_KEY = 'sk-env-override';
     process.env.SNAPWORD_API_BASE_URL = 'https://env.example.com/v1';
@@ -542,29 +569,45 @@ describe('ConfigService model precedence (ADR-0007)', () => {
     const runtime = service.getEffectiveModelRuntimeConfig();
     const config = service.getConfig();
 
-    expect(runtime.apiKey).toBe('sk-env-override');
-    expect(runtime.apiBaseUrl).toBe('https://env.example.com/v1');
-    expect(runtime.apiModel).toBe('env-model');
-    expect(runtime.judgeApiKey).toBe('apikey_env_judge');
-    expect(config.apiKeyStatus.source).toBe('env');
-    expect(config.judgeKeyStatus.source).toBe('env');
+    expect(runtime.primary).toMatchObject({
+      apiKey: 'sk-env-override',
+      baseUrl: 'https://env.example.com/v1',
+      modelId: 'env-model',
+    });
+    // 决策密钥被 env 覆盖，端点/模型回退场景指派
+    expect(runtime.judge).toMatchObject({
+      apiKey: 'apikey_env_judge',
+      baseUrl: 'https://saved-judge.example.com',
+      modelId: 'saved-judge-model',
+    });
+    expect(config.providers.find((p) => p.id === PROVIDER_A)?.apiKeyStatus.source).toBe('env');
+    expect(config.providers.find((p) => p.id === PROVIDER_B)?.apiKeyStatus.source).toBe('env');
   });
 
-  it('falls back to saved config and secretStorage when env vars are unset', () => {
-    vi.spyOn(secretStorageService, 'getSecret').mockImplementation((slot) =>
-      slot === 'api' ? 'sk-saved-123456' : 'apikey_saved_654321',
+  it('falls back to provider assignments + secretStorage when env vars are unset', () => {
+    vi.spyOn(secretStorageService, 'getProviderKey').mockImplementation((providerId: string) =>
+      providerId === PROVIDER_A ? 'sk-saved-123456' : 'apikey_saved_654321',
     );
 
     const service = new ConfigService();
     const runtime = service.getEffectiveModelRuntimeConfig();
     const config = service.getConfig();
 
-    expect(runtime.apiKey).toBe('sk-saved-123456');
-    expect(runtime.apiBaseUrl).toBe('https://saved.example.com/v1');
-    expect(runtime.apiModel).toBe('saved-model');
-    expect(runtime.judgeProvider).toBe('openai');
-    expect(runtime.judgeApiKey).toBe('apikey_saved_654321');
-    expect(config.apiKeyStatus.source).toBe('saved');
-    expect(config.judgeKeyStatus.source).toBe('saved');
+    expect(runtime.primary).toMatchObject({
+      providerId: PROVIDER_A,
+      protocol: 'openai-compatible',
+      apiKey: 'sk-saved-123456',
+      baseUrl: 'https://saved.example.com/v1',
+      modelId: 'saved-model',
+    });
+    expect(runtime.judge).toMatchObject({
+      providerId: PROVIDER_B,
+      protocol: 'typesafe-systemone',
+      apiKey: 'apikey_saved_654321',
+      baseUrl: 'https://saved-judge.example.com',
+      modelId: 'saved-judge-model',
+    });
+    expect(config.providers.find((p) => p.id === PROVIDER_A)?.apiKeyStatus.source).toBe('saved');
+    expect(config.providers.find((p) => p.id === PROVIDER_B)?.apiKeyStatus.source).toBe('saved');
   });
 });

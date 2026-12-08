@@ -1,10 +1,6 @@
 import { t } from '@lingui/core/macro';
-import type {
-  AppConfig,
-  TestConnectionInput,
-  TestConnectionResult,
-  UpdateConfigInput,
-} from '@shared/schemas/config';
+import type { AppConfig, TestConnectionResult, UpdateConfigInput } from '@shared/schemas/config';
+import type { ProviderConnectivityTestInput } from '@shared/schemas/model-providers';
 import type { AutoLaunchStatus } from '@shared/types/system';
 import { App } from 'antd';
 import { useEffect } from 'react';
@@ -23,7 +19,9 @@ export interface UseAppConfigResult {
   fetchConfig: () => void;
   handleUpdateConfig: (partial: UpdateConfigInput) => Promise<void>;
   handleResetConfig: () => Promise<void>;
-  handleTestConnection: (input: TestConnectionInput) => Promise<TestConnectionResult | null>;
+  handleTestConnection: (
+    input: ProviderConnectivityTestInput,
+  ) => Promise<TestConnectionResult | null>;
 }
 
 export function useAppConfig(): UseAppConfigResult {
@@ -127,7 +125,7 @@ export function useAppConfig(): UseAppConfigResult {
   };
 
   const handleTestConnection = async (
-    input: TestConnectionInput,
+    input: ProviderConnectivityTestInput,
   ): Promise<TestConnectionResult | null> => {
     try {
       return await testConnectionAsync(input);

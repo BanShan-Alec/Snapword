@@ -7,12 +7,7 @@ import type {
 } from '../schemas/backup';
 import type { CardOpenInHomeInput } from '../schemas/card';
 import type { CloseBehaviorChoice } from '../schemas/close-behavior';
-import type {
-  AppConfig,
-  TestConnectionInput,
-  TestConnectionResult,
-  UpdateConfigInput,
-} from '../schemas/config';
+import type { AppConfig, TestConnectionResult, UpdateConfigInput } from '../schemas/config';
 import type { LogInput, PerformActionInput, RunSelfCheckInput } from '../schemas/diagnostics';
 import type {
   DeleteHistoryInput,
@@ -126,7 +121,7 @@ export interface ElectronApi {
     update: (input: UpdateConfigInput, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
     reset: (_payload?: void, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
     testConnection: (
-      input: TestConnectionInput | ProviderConnectivityTestInput,
+      input: ProviderConnectivityTestInput,
       options?: IpcCallOptions,
     ) => Promise<Result<TestConnectionResult>>;
     onChanged: StickyEventSubscriber<AppConfig>;

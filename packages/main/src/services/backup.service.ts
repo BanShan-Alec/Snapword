@@ -28,10 +28,8 @@ import { secretStorageService } from './secret-storage.service';
 export const BACKUP_SCHEMA_VERSION = 1;
 
 export interface CredentialsPlaintextPayload {
-  apiBaseUrl: string;
-  apiKey: string;
-  judgeBaseUrl: string;
-  judgeApiKey: string;
+  /** providerId → 明文 API Key（仅含被场景指派引用的服务商；导入侧按 id 回写） */
+  providerKeys: Record<string, string>;
 }
 
 export interface EncryptedCredentialsBlock {
@@ -201,12 +199,16 @@ export function decryptCredentialsBlock(
       'utf8',
     );
     const parsed = JSON.parse(decrypted) as Partial<CredentialsPlaintextPayload>;
-    return {
-      apiBaseUrl: typeof parsed.apiBaseUrl === 'string' ? parsed.apiBaseUrl : '',
-      apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey : '',
-      judgeBaseUrl: typeof parsed.judgeBaseUrl === 'string' ? parsed.judgeBaseUrl : '',
-      judgeApiKey: typeof parsed.judgeApiKey === 'string' ? parsed.judgeApiKey : '',
-    };
+    const providerKeys: Record<string, string> = {};
+    if (parsed.providerKeys && typeof parsed.providerKeys === 'object') {
+      for (const [providerId, apiKey] of Object.entries(parsed.providerKeys)) {
+        if (typeof apiKey === 'string' && apiKey) {
+          providerKeys[providerId] = apiKey;
+        }
+      }
+    }
+    // 旧版平铺凭据（apiBaseUrl/apiKey/judge*）已随双槽密钥存储废弃，导入时静默忽略
+    return { providerKeys };
   } catch {
     throw new AppError('迁移口令错误或凭据区块已损坏', ErrorCode.BACKUP_WRONG_PASSPHRASE);
   }
@@ -246,23 +248,28 @@ export class BackupService {
     this.getCredentialsForExport =
       deps.getCredentialsForExport ??
       (() => {
+        // 导出「被场景指派引用」的服务商明文密钥（主/决策；决策 null 跟随主模型）
         const cfg = configService.getConfig();
-        return {
-          apiBaseUrl: cfg.apiBaseUrl,
-          apiKey: secretStorageService.getSecret('api'),
-          judgeBaseUrl: cfg.judgeBaseUrl,
-          judgeApiKey: secretStorageService.getSecret('judge'),
-        };
+        const referenced = new Set<string>();
+        if (cfg.primaryModel) referenced.add(cfg.primaryModel.providerId);
+        const judgeRef = cfg.judgeModel ?? cfg.primaryModel;
+        if (judgeRef) referenced.add(judgeRef.providerId);
+        const providerKeys: Record<string, string> = {};
+        for (const providerId of referenced) {
+          const key = secretStorageService.getProviderKey(providerId);
+          if (key) providerKeys[providerId] = key;
+        }
+        return { providerKeys };
       });
     this.applyImportedCredentials =
       deps.applyImportedCredentials ??
       ((creds) => {
-        configService.updateConfig({
-          apiBaseUrl: creds.apiBaseUrl,
-          judgeBaseUrl: creds.judgeBaseUrl,
-          ...(creds.apiKey ? { apiKey: creds.apiKey } : {}),
-          ...(creds.judgeApiKey ? { judgeApiKey: creds.judgeApiKey } : {}),
-        });
+        // 按 providerId 回写明文密钥（DPAPI 重新加密）；服务商本体与指派随 config.json 导入
+        for (const [providerId, apiKey] of Object.entries(creds.providerKeys)) {
+          if (providerId && apiKey) {
+            secretStorageService.setProviderKey(providerId, apiKey);
+          }
+        }
       });
     this.createPreImportBackups =
       deps.createPreImportBackups ?? (() => this.defaultCreatePreImportBackups());

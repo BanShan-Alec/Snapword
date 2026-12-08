@@ -92,14 +92,23 @@ export function useTranslation() {
     void callIpc('config.get')
       .then((cfg) => {
         if (mounted) {
-          setApiKeyConfigured(Boolean(cfg.apiKeyStatus?.configured));
+          // #67 前的最小适配：主模型已指派且其服务商密钥就绪（或本地端点免鉴权）即视为已配置
+          const primaryProvider = cfg.primaryModel
+            ? cfg.providers.find((p) => p.id === cfg.primaryModel?.providerId)
+            : undefined;
+          setApiKeyConfigured(
+            Boolean(cfg.primaryModel && primaryProvider?.apiKeyStatus.configured),
+          );
         }
       })
       .catch(() => {});
 
     const unbindConfig = subscribeIpc('config.onChanged', (cfg) => {
       if (mounted) {
-        setApiKeyConfigured(Boolean(cfg.apiKeyStatus?.configured));
+        const primaryProvider = cfg.primaryModel
+          ? cfg.providers.find((p) => p.id === cfg.primaryModel?.providerId)
+          : undefined;
+        setApiKeyConfigured(Boolean(cfg.primaryModel && primaryProvider?.apiKeyStatus.configured));
       }
     });
 
@@ -220,9 +229,9 @@ export function useTranslation() {
       unbindFinish();
       unbindError();
       if (activeRequestIdRef.current) {
-        void callIpc('translation.abort', { requestId: activeRequestIdRef.current }).catch(
-          () => {},
-        );
+        void callIpc('translation.abort', {
+          requestId: activeRequestIdRef.current,
+        }).catch(() => {});
       }
     };
   }, []);
@@ -298,7 +307,9 @@ export function useTranslation() {
 
     if (activeRequestIdRef.current) {
       try {
-        await callIpc('translation.abort', { requestId: activeRequestIdRef.current });
+        await callIpc('translation.abort', {
+          requestId: activeRequestIdRef.current,
+        });
       } catch {
         // 忽略中止旧请求的瞬态异常
       }

@@ -1,6 +1,11 @@
 import { ErrorCode } from '@app/shared/constants/error-codes';
+import type { ModelProtocol } from '@app/shared/constants/model-presets';
 import type { WordLookupMode } from '@app/shared/constants/preferences';
-import type { TestConnectionInput, TestConnectionResult } from '@app/shared/schemas/config';
+import type { TestConnectionResult } from '@app/shared/schemas/config';
+import type {
+  FetchProviderModelsInput,
+  ProviderConnectivityTestInput,
+} from '@app/shared/schemas/model-providers';
 import type {
   DictEntry,
   DictSense,
@@ -12,13 +17,22 @@ import type {
 import type { TranslationResult } from '@app/shared/types/translate';
 import { net } from 'electron';
 import { AppError } from '../errors/AppError';
-import { configService, type EffectiveModelRuntimeConfig } from './config.service';
+import {
+  configService,
+  type EffectiveModelRuntimeConfig,
+  isLocalEndpoint,
+  type ModelRuntimeEndpoint,
+} from './config.service';
 import { type DictService, dictService } from './dict.service';
 
 export type FetchLike = (input: string | Request | URL, init?: RequestInit) => Promise<Response>;
 
 export type JudgeProvider = 'typesafe' | 'openai';
 
+/**
+ * 构造参数 modelOverride（ADR-0011 零调参：温度/超时不再是用户配置项，
+ * 仅保留主进程内部常量）。
+ */
 export interface TranslationServiceOptions {
   fetchFn?: FetchLike;
   apiKey?: string;
@@ -56,21 +70,22 @@ export interface StreamCallbacks {
   signal?: AbortSignal;
 }
 
-const DEFAULT_BASE_URL = process.env.SNAPWORD_API_BASE_URL || 'https://token.sensenova.cn/v1';
-const DEFAULT_API_KEY = process.env.SNAPWORD_API_KEY || process.env.OPENAI_API_KEY || '';
-const DEFAULT_MODEL = process.env.SNAPWORD_API_MODEL || 'sensenova-6.8-flash-lite';
-const DEFAULT_JUDGE_PROVIDER_RAW = process.env.SNAPWORD_JUDGE_PROVIDER || '';
-const DEFAULT_JUDGE_API_KEY = process.env.SNAPWORD_JUDGE_API_KEY || '';
-const DEFAULT_JUDGE_BASE_URL = process.env.SNAPWORD_JUDGE_BASE_URL || 'https://api.typesafe.ai';
-const DEFAULT_JUDGE_MODEL = process.env.SNAPWORD_JUDGE_MODEL || 'jev-latest';
 const DEFAULT_PERSONA = '精通计算机科学与主流软硬件开发的技术专家';
 const DEFAULT_TIMEOUT_MS = 30000;
 const JUDGE_TIMEOUT_MS = 10000;
 
+/**
+ * 测试桩（仅注入 fetchFn 且未提供 modelOverride 时生效）：
+ * 本地回环端点形态，永不发起真实请求；生产路径绝不回落到此（ADR-0011 §3）。
+ */
+const TEST_STUB_BASE_URL = 'http://127.0.0.1:9/v1';
+const TEST_STUB_MODEL = 'mock-test-model';
+const TEST_STUB_API_KEY = 'mock-test-key';
+
 export function normalizeBaseUrl(rawUrl: string): string {
   const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
   if (!trimmed) {
-    return 'https://token.sensenova.cn/v1/chat/completions';
+    throw new AppError('主翻译模型 Base URL 未配置', ErrorCode.MODEL_NOT_CONFIGURED);
   }
   if (trimmed.endsWith('/chat/completions')) {
     return trimmed;
@@ -81,7 +96,7 @@ export function normalizeBaseUrl(rawUrl: string): string {
 export function normalizeTypeSafeUrl(rawUrl: string): string {
   const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
   if (!trimmed) {
-    return 'https://api.typesafe.ai/v1/systemone';
+    throw new AppError('语境决策模型 Base URL 未配置', ErrorCode.MODEL_NOT_CONFIGURED);
   }
   if (trimmed.endsWith('/v1/systemone')) {
     return trimmed;
@@ -391,16 +406,9 @@ function estimateTokens(text: string): number {
 export class TranslationService {
   private readonly fetchFn: FetchLike;
   private readonly staticOptions: TranslationServiceOptions;
-  private readonly apiKey: string;
-  private readonly baseURL: string;
-  private readonly model: string;
   private readonly temperature: number;
   private readonly timeoutMs: number;
   private readonly disableThinking: boolean;
-  private readonly judgeProvider: JudgeProvider;
-  private readonly judgeApiKey: string;
-  private readonly judgeBaseURL: string;
-  private readonly judgeModel: string;
   private readonly dict: Pick<DictService, 'lookup'>;
   private readonly runtimeConfigProvider?: () => EffectiveModelRuntimeConfig;
   private supportsJsonSchema = true;
@@ -417,141 +425,175 @@ export class TranslationService {
       this.fetchFn = (input, init) => globalThis.fetch(input, init);
     }
 
-    this.apiKey = options.apiKey ?? (DEFAULT_API_KEY || (options.fetchFn ? 'mock-test-key' : ''));
-    this.baseURL = options.baseURL || DEFAULT_BASE_URL;
-    this.model = options.model || DEFAULT_MODEL;
+    // 零调参（ADR-0011）：温度/超时仅存主进程内部常量，不再是用户配置
     this.temperature = options.temperature ?? 0;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.disableThinking = options.disableThinking ?? true;
-
-    const resolvedJudgeKey = options.judgeApiKey ?? (options.fetchFn ? '' : DEFAULT_JUDGE_API_KEY);
-    this.judgeApiKey = resolvedJudgeKey;
-    if (options.judgeProvider) {
-      this.judgeProvider = options.judgeProvider;
-    } else if (options.fetchFn) {
-      this.judgeProvider = resolvedJudgeKey ? 'typesafe' : 'openai';
-    } else if (
-      DEFAULT_JUDGE_PROVIDER_RAW === 'openai' ||
-      DEFAULT_JUDGE_PROVIDER_RAW === 'typesafe'
-    ) {
-      this.judgeProvider = DEFAULT_JUDGE_PROVIDER_RAW;
-    } else {
-      this.judgeProvider = resolvedJudgeKey ? 'typesafe' : 'openai';
-    }
-
-    this.judgeBaseURL = options.judgeBaseURL || DEFAULT_JUDGE_BASE_URL;
-    this.judgeModel = options.judgeModel || DEFAULT_JUDGE_MODEL;
     this.dict = options.dictService ?? dictService;
     this.runtimeConfigProvider = options.runtimeConfigProvider;
   }
 
   /**
-   * 获取本次请求的最新有效模型配置：
-   * - 单测注入 fetchFn 时优先使用构造参数，保证确定性隔离
-   * - 生产运行态通过 runtimeConfigProvider（默认 configService）动态读取设置页最新值，无需重启生效
+   * 获取本次请求的最新有效模型配置（ADR-0011 §3 / ADR-0007）：
+   * - 注入 runtimeConfigProvider 时直接采用（集成测试隔离）；
+   * - 单测注入 fetchFn 时用构造参数 modelOverride 快照（未经 env/配置解析，
+   *   保证确定性隔离；未提供时用测试桩，永不真实请求）；
+   * - 生产运行态通过 configService 动态解析（env > 场景指派 > 未配置）。
    */
   private resolveRuntimeConfig(): EffectiveModelRuntimeConfig {
     if (this.runtimeConfigProvider) {
       return this.runtimeConfigProvider();
     }
-    if (!this.staticOptions.fetchFn) {
-      try {
-        return configService.getEffectiveModelRuntimeConfig();
-      } catch {
-        // 无 ConfigStore 环境兜底走构造快照
-      }
+    if (this.staticOptions.fetchFn) {
+      return {
+        primary: this.buildOverridePrimary(),
+        judge: this.buildOverrideJudge(),
+        wordLookupMode: 'two-phase',
+      };
     }
+    try {
+      return configService.getEffectiveModelRuntimeConfig();
+    } catch {
+      // 无 ConfigStore 环境（极早期启动）返回未配置态，由调用方给出「未配置」错误
+      return { primary: null, judge: null, wordLookupMode: 'two-phase' };
+    }
+  }
+
+  private buildOverridePrimary(): ModelRuntimeEndpoint {
+    const o = this.staticOptions;
     return {
-      apiBaseUrl: this.baseURL,
-      apiKey: this.apiKey,
-      apiModel: this.model,
-      apiTemperature: this.temperature,
-      apiTimeoutMs: this.timeoutMs,
-      judgeProvider: this.judgeProvider,
-      judgeBaseUrl: this.judgeBaseURL,
-      judgeApiKey: this.judgeApiKey,
-      judgeModel: this.judgeModel,
-      wordLookupMode: 'two-phase',
+      providerId: null,
+      protocol: 'openai-compatible',
+      baseUrl: o.baseURL || TEST_STUB_BASE_URL,
+      modelId: o.model || TEST_STUB_MODEL,
+      apiKey: o.apiKey || TEST_STUB_API_KEY,
+    };
+  }
+
+  private buildOverrideJudge(): ModelRuntimeEndpoint | null {
+    const o = this.staticOptions;
+    const judgeTyped =
+      o.judgeBaseURL || o.judgeModel || o.judgeApiKey || o.judgeProvider !== undefined;
+    if (!judgeTyped) return null; // 未注入 judge override：跟随主模型
+    const isTypesafe = o.judgeProvider !== 'openai';
+    return {
+      providerId: null,
+      protocol: isTypesafe ? 'typesafe-systemone' : 'openai-compatible',
+      baseUrl: o.judgeBaseURL || TEST_STUB_BASE_URL,
+      modelId: o.judgeModel || TEST_STUB_MODEL,
+      apiKey: o.judgeApiKey || '',
     };
   }
 
   /**
-   * 设置页「测试连接」：
-   * - primary：按 prompt-contract.md §10 发送 ping（max_tokens=1, stream=false, 10s 超时）
-   * - judge：TypeSafe AI 请求 GET /v1/models 校验凭据与连通性；openai 则复用主模型检测
+   * 设置页「测试连接」（ADR-0011）：
+   * - 传 providerId：用已保存服务商（含解密后的密钥）与可选 modelId 测；
+   * - 传草稿（protocol / baseUrl / apiKey / modelId）：测后再决定是否保存。
+   * typesafe-systemone 走 GET /v1/models；openai-compatible 走 chat/completions ping
+   * （max_tokens=1、stream=false、10s 超时）；本地回环端点无 Key 时跳过鉴权。
    */
-  async testConnection(input: TestConnectionInput): Promise<TestConnectionResult> {
-    const runtime = this.resolveRuntimeConfig();
+  async testConnection(input: ProviderConnectivityTestInput): Promise<TestConnectionResult> {
     const t0 = performance.now();
 
-    const isJudgeTypeSafe =
-      input.target === 'judge' && (input.judgeProvider ?? runtime.judgeProvider) === 'typesafe';
+    // 解析目标端点：providerId → 服务商池；否则草稿直测
+    let protocol: ModelProtocol;
+    let baseUrl: string;
+    let apiKey: string;
+    let modelId: string;
 
-    if (isJudgeTypeSafe) {
-      const key = (input.apiKey !== undefined ? input.apiKey.trim() : '') || runtime.judgeApiKey;
-      const rawBase = input.baseUrl?.trim() || runtime.judgeBaseUrl;
-      const model = input.model?.trim() || runtime.judgeModel;
-
-      if (!key) {
+    if (input.providerId) {
+      const cfg = configService.getConfig();
+      const provider = cfg.providers.find((p) => p.id === input.providerId);
+      if (!provider) {
         return {
           ok: false,
-          latencyMs: Math.round(performance.now() - t0),
-          message: '还没有配置决策模型 API Key',
+          latencyMs: 0,
+          message: `服务商不存在：${input.providerId}`,
         };
       }
+      protocol = provider.protocol;
+      baseUrl = provider.baseUrl;
+      // 主进程内部解密已保存密钥（configService 单一归口，明文不出主进程）
+      apiKey = input.apiKey?.trim() || configService.getProviderApiKey(provider.id);
+      modelId = input.modelId?.trim() || provider.models[0] || '';
+    } else {
+      protocol = input.protocol ?? 'openai-compatible';
+      baseUrl = input.baseUrl?.trim() || '';
+      apiKey = input.apiKey?.trim() || '';
+      modelId = input.modelId?.trim() || '';
+    }
 
-      const trimmedBase = rawBase
+    const latencyNow = () => Math.round(performance.now() - t0);
+    if (!baseUrl) {
+      return {
+        ok: false,
+        latencyMs: latencyNow(),
+        message: '还没有配置 Base URL',
+      };
+    }
+    if (!apiKey && !isLocalEndpoint(baseUrl)) {
+      return {
+        ok: false,
+        latencyMs: latencyNow(),
+        message: '还没有配置 API Key',
+      };
+    }
+
+    if (protocol === 'typesafe-systemone') {
+      if (!modelId) {
+        return {
+          ok: false,
+          latencyMs: latencyNow(),
+          message: '还没有选择决策模型',
+        };
+      }
+      const trimmedBase = baseUrl
         .replace(/\/+$/, '')
         .replace(/\/v1\/systemone$/, '')
         .replace(/\/v1$/, '');
-      const modelsUrl = `${trimmedBase || 'https://api.typesafe.ai'}/v1/models`;
+      const modelsUrl = `${trimmedBase}/v1/models`;
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(new Error('TIMEOUT')), 10000);
       try {
         const res = await this.fetchFn(modelsUrl, {
           method: 'GET',
-          headers: { Authorization: `Bearer ${key}` },
+          headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
           signal: controller.signal,
         });
-        const latencyMs = Math.round(performance.now() - t0);
+        const latencyMs = latencyNow();
         if (res.status === 401 || res.status === 403) {
           return { ok: false, latencyMs, message: '认证失败 · Key 可能已失效' };
         }
         if (!res.ok) {
-          return { ok: false, latencyMs, message: `接口返回 HTTP ${res.status}` };
+          return {
+            ok: false,
+            latencyMs,
+            message: `接口返回 HTTP ${res.status}`,
+          };
         }
         return {
           ok: true,
           latencyMs,
           message: `连接成功（${latencyMs}ms）`,
-          resolvedModel: model,
+          resolvedModel: modelId,
         };
       } catch (err) {
-        const latencyMs = Math.round(performance.now() - t0);
-        const msg =
-          controller.signal.aborted && controller.signal.reason?.message === 'TIMEOUT'
-            ? '请求超时（10s）· 接口未响应'
-            : `无法连接接口 · ${(err instanceof Error ? err.message : String(err)).slice(0, 80)}`;
-        return { ok: false, latencyMs, message: msg };
+        return {
+          ok: false,
+          latencyMs: latencyNow(),
+          message: this.describeNetworkError(err, controller),
+        };
       } finally {
         clearTimeout(timer);
       }
     }
 
-    // 主翻译模型（OpenAI 兼容 ping）
-    const key = (input.apiKey !== undefined ? input.apiKey.trim() : '') || runtime.apiKey;
-    const url = normalizeBaseUrl(input.baseUrl?.trim() || runtime.apiBaseUrl);
-    const model = input.model?.trim() || runtime.apiModel;
-
-    if (!key) {
-      return {
-        ok: false,
-        latencyMs: Math.round(performance.now() - t0),
-        message: '还没有配置主翻译模型 API Key',
-      };
+    // openai-compatible ping
+    if (!modelId) {
+      return { ok: false, latencyMs: latencyNow(), message: '还没有选择模型' };
     }
-
+    const url = normalizeBaseUrl(baseUrl);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error('TIMEOUT')), 10000);
     try {
@@ -559,10 +601,10 @@ export class TranslationService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${key}`,
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
         },
         body: JSON.stringify({
-          model,
+          model: modelId,
           messages: [{ role: 'user', content: 'ping' }],
           temperature: 0,
           max_tokens: 1,
@@ -570,7 +612,7 @@ export class TranslationService {
         }),
         signal: controller.signal,
       });
-      const latencyMs = Math.round(performance.now() - t0);
+      const latencyMs = latencyNow();
       if (res.status === 401 || res.status === 403) {
         return { ok: false, latencyMs, message: '认证失败 · Key 可能已失效' };
       }
@@ -582,21 +624,108 @@ export class TranslationService {
         model?: string;
       } | null;
       if (!data || !Array.isArray(data.choices) || data.choices.length === 0) {
-        return { ok: false, latencyMs, message: '接口响应格式异常（缺少 choices）' };
+        return {
+          ok: false,
+          latencyMs,
+          message: '接口响应格式异常（缺少 choices）',
+        };
       }
       return {
         ok: true,
         latencyMs,
         message: `连接成功（${latencyMs}ms）`,
-        resolvedModel: data.model || model,
+        resolvedModel: data.model || modelId,
       };
     } catch (err) {
-      const latencyMs = Math.round(performance.now() - t0);
-      const msg =
-        controller.signal.aborted && controller.signal.reason?.message === 'TIMEOUT'
-          ? '请求超时（10s）· 接口未响应'
-          : `无法连接接口 · ${(err instanceof Error ? err.message : String(err)).slice(0, 80)}`;
-      return { ok: false, latencyMs, message: msg };
+      return {
+        ok: false,
+        latencyMs: latencyNow(),
+        message: this.describeNetworkError(err, controller),
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private describeNetworkError(err: unknown, controller: AbortController): string {
+    if (controller.signal.aborted && controller.signal.reason?.message === 'TIMEOUT') {
+      return '请求超时（10s）· 接口未响应';
+    }
+    return `无法连接接口 · ${(err instanceof Error ? err.message : String(err)).slice(0, 80)}`;
+  }
+
+  /**
+   * 拉取上游服务商模型列表（ADR-0011 §5）：
+   * 传 providerId 用已保存服务商（含解密密钥），或传草稿（protocol/baseUrl/apiKey）。
+   * openai-compatible 与 typesafe-systemone 均走 GET {base}/v1/models，
+   * 解析 data[].id 返回模型 ID 列表（去重、保序、最多 100 条，对齐 schema 上限）。
+   *
+   * TODO(#64)：协议适配器抽象归口后，本方法应委托适配器（移除手写协议分支）。
+   */
+  async fetchProviderModels(input: FetchProviderModelsInput): Promise<string[]> {
+    let baseUrl: string;
+    let apiKey: string;
+
+    if (input.providerId) {
+      const cfg = configService.getConfig();
+      const provider = cfg.providers.find((p) => p.id === input.providerId);
+      if (!provider) {
+        throw new AppError(`服务商不存在：${input.providerId}`, ErrorCode.NOT_FOUND);
+      }
+      baseUrl = provider.baseUrl;
+      // 主进程内部解密已保存密钥（明文不出主进程）
+      apiKey = input.apiKey?.trim() || configService.getProviderApiKey(provider.id);
+    } else {
+      baseUrl = input.baseUrl?.trim() || '';
+      apiKey = input.apiKey?.trim() || '';
+    }
+
+    if (!baseUrl) {
+      throw new AppError('还没有配置 Base URL', ErrorCode.INVALID_ARGUMENT);
+    }
+    if (!apiKey && !isLocalEndpoint(baseUrl)) {
+      throw new AppError('还没有配置 API Key', ErrorCode.INVALID_ARGUMENT);
+    }
+
+    const trimmedBase = baseUrl
+      .replace(/\/+$/, '')
+      .replace(/\/v1\/systemone$/, '')
+      .replace(/\/v1$/, '');
+    const modelsUrl = `${trimmedBase}/v1/models`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error('TIMEOUT')), 10000);
+    try {
+      const res = await this.fetchFn(modelsUrl, {
+        method: 'GET',
+        headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+        signal: controller.signal,
+      });
+      if (res.status === 401 || res.status === 403) {
+        throw new AppError('认证失败 · Key 可能已失效', ErrorCode.INVALID_ARGUMENT);
+      }
+      if (!res.ok) {
+        throw new AppError(`接口返回 HTTP ${res.status}，未提供模型列表`, ErrorCode.INTERNAL_ERROR);
+      }
+      const data = (await res.json().catch(() => null)) as {
+        data?: Array<{ id?: unknown }>;
+      } | null;
+      if (!data || !Array.isArray(data.data)) {
+        throw new AppError('接口响应格式异常（缺少 data 数组）', ErrorCode.INTERNAL_ERROR);
+      }
+      const seen = new Set<string>();
+      const models: string[] = [];
+      for (const item of data.data) {
+        const id = typeof item?.id === 'string' ? item.id.trim() : '';
+        if (id && !seen.has(id) && models.length < 100) {
+          seen.add(id);
+          models.push(id);
+        }
+      }
+      return models;
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      throw new AppError(this.describeNetworkError(err, controller), ErrorCode.INTERNAL_ERROR);
     } finally {
       clearTimeout(timer);
     }
@@ -703,12 +832,22 @@ export class TranslationService {
     offline?: boolean;
   }> {
     const runtime = this.resolveRuntimeConfig();
-    if (runtime.judgeProvider === 'typesafe' && runtime.judgeApiKey) {
+    const judge = runtime.judge;
+    if (judge?.protocol === 'typesafe-systemone' && judge.apiKey) {
       const tsResult = await this.judgeWithTypeSafe(word, context, senses, persona, signal);
-      // 若 TypeSafe 判定所有候选义项均不贴切且主 LLM 可用，尝试补齐定制语境义，同时保持不高亮错误义项
-      if (tsResult.matchedIndex === null && runtime.apiKey) {
+      // 若 TypeSafe 判定所有候选义项均不贴切且主 LLM（OpenAI 兼容）可用，
+      // 尝试补齐定制语境义，同时保持不高亮错误义项
+      const fallbackEndpoint = this.resolveOpenAiEndpoint(runtime, false);
+      if (tsResult.matchedIndex === null && fallbackEndpoint) {
         try {
-          const openAiFallback = await this.judgeWithOpenAi(word, context, senses, persona, signal);
+          const openAiFallback = await this.judgeWithOpenAi(
+            word,
+            context,
+            senses,
+            persona,
+            signal,
+            fallbackEndpoint,
+          );
           return {
             contextSense: openAiFallback.contextSense,
             matchedIndex: null,
@@ -723,11 +862,28 @@ export class TranslationService {
       return tsResult;
     }
 
-    if (runtime.apiKey) {
-      return this.judgeWithOpenAi(word, context, senses, persona, signal);
+    const judgeOpenAi = this.resolveOpenAiEndpoint(runtime, true);
+    if (judgeOpenAi) {
+      return this.judgeWithOpenAi(word, context, senses, persona, signal, judgeOpenAi);
     }
 
     return { contextSense: null, matchedIndex: null, offline: true };
+  }
+
+  /**
+   * 解析可用的 OpenAI 兼容决策端点：
+   * forJudge=true 优先 judge 指派（null = 跟随主模型），否则回退主模型；
+   * forJudge=false 只用主模型（TypeSafe 判定后的补齐回退路径）。
+   */
+  private resolveOpenAiEndpoint(
+    runtime: EffectiveModelRuntimeConfig,
+    forJudge: boolean,
+  ): ModelRuntimeEndpoint | null {
+    if (forJudge && runtime.judge?.protocol === 'openai-compatible') {
+      return runtime.judge;
+    }
+    const primary = runtime.primary;
+    return primary?.protocol === 'openai-compatible' ? primary : null;
   }
 
   /**
@@ -744,8 +900,12 @@ export class TranslationService {
     matchedIndex: number | null;
     confidence?: number;
   }> {
-    const runtime = this.resolveRuntimeConfig();
-    const url = normalizeTypeSafeUrl(runtime.judgeBaseUrl);
+    const judge = this.resolveRuntimeConfig().judge;
+    // 调用方已保证 typesafe-systemone + 有 Key；此处防御性回退
+    if (judge?.protocol !== 'typesafe-systemone' || !judge.apiKey) {
+      return { contextSense: null, matchedIndex: null };
+    }
+    const url = normalizeTypeSafeUrl(judge.baseUrl);
     const criteria: Record<string, string> = {};
     senses.forEach((sense, idx) => {
       criteria[String(idx)] = `${sense.pos} ${sense.def}`;
@@ -754,7 +914,7 @@ export class TranslationService {
       'None of the candidate dictionary senses match the word meaning in this specific context.';
 
     const payload = {
-      model: runtime.judgeModel,
+      model: judge.modelId,
       state: {
         word,
         context: context || '(No sentence context provided; infer based on reader persona.)',
@@ -771,12 +931,9 @@ export class TranslationService {
     };
 
     const controller = new AbortController();
-    const timer = setTimeout(
-      () => {
-        controller.abort(new Error('TIMEOUT'));
-      },
-      Math.min(runtime.apiTimeoutMs, JUDGE_TIMEOUT_MS),
-    );
+    const timer = setTimeout(() => {
+      controller.abort(new Error('TIMEOUT'));
+    }, JUDGE_TIMEOUT_MS);
 
     if (externalSignal) {
       if (externalSignal.aborted) {
@@ -797,7 +954,7 @@ export class TranslationService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${runtime.judgeApiKey}`,
+          Authorization: `Bearer ${judge.apiKey}`,
         },
         body: JSON.stringify(payload),
         signal: controller.signal,
@@ -863,6 +1020,7 @@ export class TranslationService {
     senses: DictSense[],
     persona: string,
     signal?: AbortSignal,
+    endpoint?: ModelRuntimeEndpoint,
   ): Promise<{
     contextSense: string | null;
     matchedIndex: number | null;
@@ -882,6 +1040,7 @@ export class TranslationService {
       schema: WORD_JUDGE_JSON_SCHEMA,
       temperature: 0,
       signal,
+      endpoint,
     });
 
     const cleaned = stripCodeFence(rawContent);
@@ -1220,20 +1379,25 @@ export class TranslationService {
       schema?: Record<string, unknown>;
       temperature?: number;
       signal?: AbortSignal;
+      /** 指定请求端点（如决策模型）；缺省用主翻译模型（OpenAI 兼容）端点 */
+      endpoint?: ModelRuntimeEndpoint;
     },
     onDelta?: (delta: string) => void,
   ): Promise<string> {
     const runtime = this.resolveRuntimeConfig();
-    if (!runtime.apiKey) {
+    const endpoint =
+      options.endpoint ??
+      (runtime.primary?.protocol === 'openai-compatible' ? runtime.primary : null);
+    if (!endpoint) {
       throw new AppError('还没有配置翻译接口', ErrorCode.TRANSLATION_AUTH_FAILED);
     }
 
-    const url = normalizeBaseUrl(runtime.apiBaseUrl);
+    const url = normalizeBaseUrl(endpoint.baseUrl);
 
     const payload: Record<string, unknown> = {
-      model: runtime.apiModel,
+      model: endpoint.modelId,
       messages,
-      temperature: options.temperature ?? runtime.apiTemperature,
+      temperature: options.temperature ?? this.temperature,
       stream: true,
     };
 
@@ -1256,7 +1420,7 @@ export class TranslationService {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       controller.abort(new Error('TIMEOUT'));
-    }, runtime.apiTimeoutMs);
+    }, this.timeoutMs);
 
     const externalSignal = options.signal;
     if (externalSignal) {
@@ -1278,7 +1442,7 @@ export class TranslationService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${runtime.apiKey}`,
+          ...(endpoint.apiKey ? { Authorization: `Bearer ${endpoint.apiKey}` } : {}),
         },
         body: JSON.stringify(payload),
         signal: controller.signal,

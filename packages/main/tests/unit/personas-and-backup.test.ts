@@ -38,7 +38,7 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
   });
 
   describe('SecretStorageService (safeStorage 边界)', () => {
-    it('支持加密持久化与脱敏预览，不暴露明文', () => {
+    it('支持按 providerId 加密持久化与脱敏预览，不暴露明文', () => {
       const mockAdapter: SafeStorageAdapter = {
         isEncryptionAvailable: () => true,
         encryptString: (text) => Buffer.from(`enc:${text}`, 'utf8'),
@@ -46,22 +46,25 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
       };
 
       const svc = new SecretStorageService({ adapter: mockAdapter, customDir: tmpDir });
-      svc.setSecret('api', 'sk-live-secret-9876');
-      svc.setSecret('judge', 'apikey_abcdef1234567890');
+      svc.setProviderKey('provider-a', 'sk-live-secret-9876');
+      svc.setProviderKey('provider-b', 'apikey_abcdef1234567890');
 
-      expect(svc.getSecret('api')).toBe('sk-live-secret-9876');
-      expect(svc.getSecret('judge')).toBe('apikey_abcdef1234567890');
+      expect(svc.getProviderKey('provider-a')).toBe('sk-live-secret-9876');
+      expect(svc.getProviderKey('provider-b')).toBe('apikey_abcdef1234567890');
+      expect(svc.getProviderKey('provider-missing')).toBe('');
       expect(maskSecretValue('sk-live-secret-9876')).toBe('sk-••••9876');
       expect(maskSecretValue('apikey_abcdef1234567890')).toBe('apikey_••••7890');
 
-      // 磁盘 secrets.json 不得出现明文 Key
+      // 磁盘 secrets.json 不得出现明文 Key，密文以 providerId 索引落盘
       const rawFile = fs.readFileSync(path.join(tmpDir, 'secrets.json'), 'utf8');
       expect(rawFile).not.toContain('sk-live-secret-9876');
       expect(rawFile).not.toContain('apikey_abcdef1234567890');
+      expect(rawFile).toContain('providerKeysEncrypted');
 
-      // 清空密钥
-      svc.setSecret('api', '');
-      expect(svc.getSecret('api')).toBe('');
+      // 清除单个服务商密钥（null 语义）
+      svc.setProviderKey('provider-a', null);
+      expect(svc.getProviderKey('provider-a')).toBe('');
+      expect(svc.getProviderKey('provider-b')).toBe('apikey_abcdef1234567890');
     });
 
     it('safeStorage 不可用时严格拒绝保存密钥，绝不明文落盘', () => {
@@ -72,13 +75,33 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
       };
 
       const svc = new SecretStorageService({ adapter: unavailableAdapter, customDir: tmpDir });
-      expect(() => svc.setSecret('api', 'sk-should-not-write')).toThrowError();
+      expect(() => svc.setProviderKey('provider-a', 'sk-should-not-write')).toThrowError();
       try {
-        svc.setSecret('api', 'sk-should-not-write');
+        svc.setProviderKey('provider-a', 'sk-should-not-write');
       } catch (err) {
         expect(err).toMatchObject({ code: ErrorCode.SECURE_STORAGE_UNAVAILABLE });
       }
-      expect(svc.getSecret('api')).toBe('');
+      expect(svc.getProviderKey('provider-a')).toBe('');
+    });
+
+    it('clearAllSecrets 清空全部密文但保留 deviceId（恢复默认设置语义）', () => {
+      const mockAdapter: SafeStorageAdapter = {
+        isEncryptionAvailable: () => true,
+        encryptString: (text) => Buffer.from(`enc:${text}`, 'utf8'),
+        decryptString: (buf) => buf.toString('utf8').replace(/^enc:/, ''),
+      };
+
+      const svc = new SecretStorageService({ adapter: mockAdapter, customDir: tmpDir });
+      const deviceId = svc.getDeviceId();
+      svc.setProviderKey('provider-a', 'sk-live-secret-9876');
+      svc.clearAllSecrets();
+
+      expect(svc.getProviderKey('provider-a')).toBe('');
+      expect(svc.getDeviceId()).toBe(deviceId);
+
+      const rawFile = fs.readFileSync(path.join(tmpDir, 'secrets.json'), 'utf8');
+      expect(rawFile).not.toContain('sk-live-secret-9876');
+      expect(rawFile).toContain(deviceId);
     });
   });
 
@@ -139,10 +162,10 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
   describe('BackupService 加密导出与 LWW 合并/覆盖导入', () => {
     it('凭据区块支持 scrypt + AES-256-GCM 往返加解密，错误口令抛出 BACKUP_WRONG_PASSPHRASE', () => {
       const payload = {
-        apiBaseUrl: 'https://api.openai.com/v1',
-        apiKey: 'sk-test-secret-1234',
-        judgeBaseUrl: 'https://api.typesafe.ai',
-        judgeApiKey: 'apikey_test_5678',
+        providerKeys: {
+          '11111111-1111-1111-1111-111111111111': 'sk-test-secret-1234',
+          '22222222-2222-2222-2222-222222222222': 'apikey_test_5678',
+        },
       };
 
       const encrypted = encryptCredentialsBlock(payload, 'my-strong-pass');
@@ -224,10 +247,10 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
         database: db,
         getDeviceId: () => 'device-a',
         getCredentialsForExport: () => ({
-          apiBaseUrl: 'https://api.example.com/v1',
-          apiKey: 'sk-exported-key',
-          judgeBaseUrl: 'https://api.typesafe.ai',
-          judgeApiKey: 'apikey_exported_judge',
+          providerKeys: {
+            '11111111-1111-1111-1111-111111111111': 'sk-exported-key',
+            '22222222-2222-2222-2222-222222222222': 'apikey_exported_judge',
+          },
         }),
         applyImportedCredentials: restoredCreds,
         createPreImportBackups: preBackupHook,
@@ -312,10 +335,10 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
       expect(preBackupHook).toHaveBeenCalledOnce();
       expect(importRes.applied.credentialsRestored).toBe(true);
       expect(restoredCreds).toHaveBeenCalledWith({
-        apiBaseUrl: 'https://api.example.com/v1',
-        apiKey: 'sk-exported-key',
-        judgeBaseUrl: 'https://api.typesafe.ai',
-        judgeApiKey: 'apikey_exported_judge',
+        providerKeys: {
+          '11111111-1111-1111-1111-111111111111': 'sk-exported-key',
+          '22222222-2222-2222-2222-222222222222': 'apikey_exported_judge',
+        },
       });
 
       // thread 已被远端更新版本覆盖，closure 已新增，localonly 保持存活未被误删
