@@ -30,7 +30,8 @@
 - **反向依赖 Renderer 源码** — 主进程代码仅消费 `@app/shared`，严禁 import 渲染层源码（唯一例外：`index.ts` 装配时经 `require.resolve` 动态定位编译产物 HTML 物理路径）。
 - **为单测生硬抽离微型纯函数** — 严禁为了所谓的“测试方便”破坏面向对象/深模块封装，将类的私有分类、状态映射或策略逻辑生硬剥离成外部微型文件（如原 `updater-classify.ts`、`csp-policy.ts`）；应当通过构造函数可选注入底层依赖测试接缝（Dependency Injection），由公开 API（如 `service.check()`）驱动端到端单元测试。
 - **窗口模块间越权操纵** — 窗口模块（如 `HomeWindowModule`、`UpdaterWindowModule`）自治管理自身生命周期，严禁在一个窗口关闭时跨模块显式销毁其他窗口；所有原生窗口的创建与销毁收敛至 `window-registry` 集中感知与清理。
-- **漏配 external 导致打包污染** — 主进程生产依赖必须 100% 在 `packages/main/vite.config.ts` 的 `rolldownOptions.external` 中排除（门禁：CI `pnpm verify:prebuild` 拦截；`@sentry/electron` 经 `ssr.noExternal` 主动内联除外）。
+- **漏配 external 导致打包污染** — 主进程生产依赖必须 100% 排除在 bundle 之外：`packages/main/vite.shared.config.ts` 的 `createMainViteConfig` 工厂从 `package.json` 的 `dependencies` 自动生成 `rolldownOptions.external`（外加固有 `electron`），两份构建配置共用该清单（门禁：CI `pnpm verify:prebuild`；`@sentry/electron`/`electron-log`/`zod` 经 `ssr.noExternal` 主动内联除外）。新增运行时依赖进 `dependencies`，纯 JS 内联依赖进 `devDependencies`。
+- **把取词子进程改回多入口同构建** — `index`（Electron 主进程）与 `capture-service`（utilityProcess）必须分别用 `vite.config.ts` 与 `vite.capture.config.ts` 单入口构建（共用 `vite.shared.config.ts` 工厂）。统一「先 `cleanMainDist()` 清空 `dist`，再逐入口追加」：`build` 脚本先清 dist、再 `vite build --config vite.capture.config.ts`、再 `vite build`；dev 亦同（见 `scripts/dev.ts`）。若合并为多入口，rolldown 会把共享的 `zod`/`@app/shared` 与运行时 helper 折进第一个入口 `index` chunk，使 `capture-service.cjs` 反向 `require('./index.cjs')`，把整段主进程 bootstrap（`app.whenReady`、`UpdaterService` 等）拖进 utilityProcess 而崩溃。门禁：`scripts/build.ts` 的 `assertCaptureBundleSelfContained()` 断言 `dist/capture-service.cjs` 不得出现 `require('./index.cjs')` 或 `require('electron')`。
 
 ## 4. 新增业务领域流程路由
 

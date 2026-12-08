@@ -69,8 +69,8 @@ function verifyDesignSystem(rootDir: string): string[] {
  * 2. 根目录 package.json dependencies 边界校验（仅限 @app/main，防止 node_modules 卷入 asar 体积膨胀）
  * 3. renderer 样式门禁：禁止 text-[Npx] 离阶字号、--ant-* 越界与种子之外的 hex 颜色
  *
- * 主进程 external 为 packages/main/vite.config.ts 中的显式清单（electron / usb / electron-updater），
- * 新增运行时依赖需人工确认是否外置；原「dependencies 与 external 双向对齐」门禁已删除。
+ * 主进程 external 为由 package.json dependencies 自动生成 + 固定 electron（见 packages/main/vite.shared.config.ts
+ * 的 createMainViteConfig）；新增运行时依赖需进 dependencies 自动外置，纯 JS 内联依赖进 devDependencies。
  */
 export async function verifyPrebuild(): Promise<VerificationResult> {
   const rootDir = findRepoRoot(__dirname);

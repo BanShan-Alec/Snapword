@@ -10,6 +10,39 @@ const ROOT_DIR = ensureRepoEnv(__dirname, 'production');
 
 const DEFAULT_ELECTRON_BUILDER_CONFIG = join(ROOT_DIR, 'build', 'electron-builder.ts');
 
+/**
+ * 回归守卫：校验取词子进程 bundle 自包含。
+ *
+ * `capture-service.cjs` 在 Electron utilityProcess（Node）中运行，只能 require `@app/native`
+ * 与 Node 内置模块，绝不得 require `./index.cjs`（主进程 bootstrap）或 `electron`。
+ * 一旦多入口构建把共享模块 / 主进程 bootstrap 折进来，此守卫即拦截。
+ *
+ * @see packages/main/vite.shared.config.ts 的 createMainViteConfig
+ */
+function assertCaptureBundleSelfContained(): void {
+  const bundlePath = join(ROOT_DIR, 'packages', 'main', 'dist', 'capture-service.cjs');
+  if (!fs.existsSync(bundlePath)) {
+    console.error(`❌ 缺少取词子进程产物: ${bundlePath}`);
+    process.exit(1);
+  }
+  const code = fs.readFileSync(bundlePath, 'utf8');
+  const forbidden = [
+    'require("./index.cjs")',
+    "require('./index.cjs')",
+    'require("electron")',
+    "require('electron')",
+  ];
+  const hit = forbidden.find((token) => code.includes(token));
+  if (hit) {
+    console.error(
+      `❌ 取词子进程 bundle 不够自包含：捕获到 ${hit}\n` +
+        '   原因: 多入口构建把共享模块 / 主进程 bootstrap 折进了 capture-service。\n' +
+        '   修复: 保持 index 与 capture-service 各自独立单入口构建（见 packages/main/vite.shared.config.ts）。',
+    );
+    process.exit(1);
+  }
+}
+
 import { build, type CliOptions } from 'electron-builder';
 import { verifyPostbuild } from './verify-postbuild.ts';
 import { verifyPrebuild } from './verify-prebuild.ts';
@@ -43,6 +76,7 @@ async function runBuild() {
     // --skip-build 语义：只打包现有产物。缺失即失败，绝不在配置层隐式补构建。
     const requiredArtifacts = [
       'packages/main/dist/index.cjs',
+      'packages/main/dist/capture-service.cjs',
       'packages/preload/dist/index.cjs',
       'packages/renderer/dist/src/entries/home/index.html',
       'packages/renderer/dist/src/entries/updater/index.html',
@@ -57,6 +91,11 @@ async function runBuild() {
       process.exit(1);
     }
   }
+
+  // 回归守卫：capture-service 是 utilityProcess 子进程，必须自包含，只 require('@app/native')；
+  // 若出现 require('./index.cjs') 或 require('electron')，说明多入口构建把主进程 bootstrap
+  // （app.whenReady / UpdaterService 等）折进了子进程 bundle，会在 utilityProcess 内崩溃。
+  assertCaptureBundleSelfContained();
 
   // 2. Assemble electron-builder packaging options
   const buildOptions: CliOptions = {

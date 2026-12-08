@@ -4,5 +4,11 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["src/**/*", "tests/**/*", "vite.config.ts"]
+  "include": [
+    "src/**/*",
+    "tests/**/*",
+    "vite.config.ts",
+    "vite.capture.config.ts",
+    "vite.shared.config.ts"
+  ]
 }

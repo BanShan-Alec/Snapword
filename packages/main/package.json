@@ -1,7 +1,7 @@
 {
   "name": "@app/main",
   "scripts": {
-    "build": "vite build",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && vite build --config vite.capture.config.ts && vite build",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate"
   },
