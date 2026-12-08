@@ -90,6 +90,18 @@ async function preparePageForVisualCheck(page: Page, width: number, height: numb
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
+    // 等待 CSS 过渡（如 disabled → enabled 的 transition-colors）落定后再审计对比度与截图
+    await Promise.all(document.getAnimations().map((anim) => anim.finished.catch(() => undefined)));
+  });
+}
+
+async function expectVisualBaseline(page: Page, snapshotName: string): Promise<void> {
+  // 视觉回归基线为 Windows 固定环境产物（*-win32.png）；Linux CI 跳过像素比对，仍完整执行对比度与焦点环审计
+  if (process.platform !== 'win32') return;
+  await expect(page).toHaveScreenshot(snapshotName, {
+    animations: 'disabled',
+    caret: 'hide',
+    maxDiffPixelRatio: 0.01,
   });
 }
 
@@ -313,11 +325,7 @@ test.describe
       await auditRenderedContrast(page, '主窗口-翻译工作台');
       await auditFocusVisibleRing(page, '[data-testid="nav-translation"]', '主导航翻译按钮');
       await preparePageForVisualCheck(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
-      await expect(page).toHaveScreenshot('home-translate-1280x800.png', {
-        animations: 'disabled',
-        caret: 'hide',
-        maxDiffPixelRatio: 0.01,
-      });
+      await expectVisualBaseline(page, 'home-translate-1280x800.png');
 
       // 2. 主窗口 · 生词本 (1280×800)，注入确定性词条并遮罩本地时区时间
       seedVocabularyRow(tempUserDataDir, {
@@ -347,11 +355,7 @@ test.describe
       await expect(page.getByText('ephemeral').first()).toBeVisible();
       await preparePageForVisualCheck(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
       await auditRenderedContrast(page, '主窗口-生词本');
-      await expect(page).toHaveScreenshot('home-vocabulary-1280x800.png', {
-        animations: 'disabled',
-        caret: 'hide',
-        maxDiffPixelRatio: 0.01,
-      });
+      await expectVisualBaseline(page, 'home-vocabulary-1280x800.png');
 
       // 3. 主窗口 · 设置中心 (1280×800)
       await page.locator('[data-testid="nav-settings"]').click();
@@ -362,11 +366,7 @@ test.describe
       await expect(page.locator('[data-settings-section="general"]')).toBeVisible();
       await preparePageForVisualCheck(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
       await auditRenderedContrast(page, '主窗口-设置中心');
-      await expect(page).toHaveScreenshot('home-settings-1280x800.png', {
-        animations: 'disabled',
-        caret: 'hide',
-        maxDiffPixelRatio: 0.01,
-      });
+      await expectVisualBaseline(page, 'home-settings-1280x800.png');
 
       // 4. 主窗口 · Ctrl+P 统一命令面板 (`>` 命令与设置作用域，1280×800)
       await page.locator('[data-testid="nav-translation"]').click();
@@ -376,22 +376,14 @@ test.describe
       await expect(paletteDialog).toHaveAttribute('data-scope', 'commands');
       await preparePageForVisualCheck(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
       await auditRenderedContrast(page, 'Ctrl+P 命令面板');
-      await expect(page).toHaveScreenshot('home-command-palette-1280x800.png', {
-        animations: 'disabled',
-        caret: 'hide',
-        maxDiffPixelRatio: 0.01,
-      });
+      await expectVisualBaseline(page, 'home-command-palette-1280x800.png');
       await page.keyboard.press('Escape');
       await expect(paletteDialog).toHaveCount(0);
 
       // 5. 主窗口 · 最小尺寸 960×640
       await preparePageForVisualCheck(page, MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT);
       await auditRenderedContrast(page, '主窗口-最小尺寸 960×640');
-      await expect(page).toHaveScreenshot('home-min-960x640.png', {
-        animations: 'disabled',
-        caret: 'hide',
-        maxDiffPixelRatio: 0.01,
-      });
+      await expectVisualBaseline(page, 'home-min-960x640.png');
 
       // 清理测试注入的生词，恢复默认 1280×800 视口
       await page.evaluate(async () => {
@@ -479,11 +471,7 @@ test.describe
 
       await preparePageForVisualCheck(cardPage, CARD_WINDOW_WIDTH, CARD_WINDOW_HEIGHT);
       await auditRenderedContrast(cardPage, '翻译卡片 440×320');
-      await expect(cardPage).toHaveScreenshot('card-word-440x320.png', {
-        animations: 'disabled',
-        caret: 'hide',
-        maxDiffPixelRatio: 0.01,
-      });
+      await expectVisualBaseline(cardPage, 'card-word-440x320.png');
 
       await cardPage.close();
     });
@@ -529,11 +517,7 @@ test.describe
 
       await preparePageForVisualCheck(updaterPage, UPDATER_WINDOW_WIDTH, UPDATER_WINDOW_HEIGHT);
       await auditRenderedContrast(updaterPage, '更新与关于窗口 700×460');
-      await expect(updaterPage).toHaveScreenshot('updater-available-700x460.png', {
-        animations: 'disabled',
-        caret: 'hide',
-        maxDiffPixelRatio: 0.01,
-      });
+      await expectVisualBaseline(updaterPage, 'updater-available-700x460.png');
 
       await updaterPage.close();
     });
