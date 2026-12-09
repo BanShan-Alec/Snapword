@@ -1,8 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CaptureService, type MessagePortLike } from '@app/main/capture/capture-service';
-import { MockNativeAdapter } from '@app/main/capture/native-addon';
+import { CaptureService, type MessagePortLike, MockNativeAdapter } from '@app/capture-service';
 import { ConfigStore } from '@app/main/modules/config.module';
 import { CAPTURE_PROTOCOL_VERSION } from '@app/shared/schemas/capture';
 import { configSchema, DEFAULT_CONFIG, updateConfigInputSchema } from '@app/shared/schemas/config';

@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { existsSync } from 'node:fs';
-import path from 'node:path';
+import { createRequire } from 'node:module';
 import {
   CAPTURE_PROTOCOL_VERSION,
   type CaptureConfig,
@@ -165,7 +164,15 @@ export class CaptureSupervisorModule implements AppModule {
       return;
     }
 
-    const servicePath = this.resolveServicePath();
+    let servicePath: string;
+    try {
+      servicePath = this.resolveServicePath();
+    } catch (err) {
+      // 产物缺失 / 包未构建属于部署问题，不让主进程整体崩溃：按 fork 失败降级
+      this.logger.error('Capture service entry not resolvable:', err);
+      this.handleProcessCrash(-1, 'ForkFailed');
+      return;
+    }
     this.logger.info(`Starting capture utilityProcess from: ${servicePath}`);
 
     try {
@@ -381,36 +388,25 @@ export class CaptureSupervisorModule implements AppModule {
   }
 
   /**
-   * 解析 capture-service.cjs 路径
+   * 解析取词服务子进程入口路径。
+   *
+   * `@app/capture-service` 是独立包，取词子进程的入口就是它自己的唯一产物，因此按包名
+   * require.resolve 即可（开发态经 workspace 链接、打包态经 app.asar/node_modules），
+   * 不再假设产物与主进程 index.cjs 同目录。
    */
   private resolveServicePath(): string {
     if (this.options.servicePath) {
       return this.options.servicePath;
     }
 
-    // 主进程 index.cjs 与 capture-service.cjs 同位于 dist/ 目录（无论开发态还是打包态 app.asar/node_modules/@app/main/dist）
-    const siblingPath = path.join(__dirname, 'capture-service.cjs');
-    if (existsSync(siblingPath)) {
-      return siblingPath;
-    }
-
-    if (app?.isPackaged) {
-      const workspacePackagedPath = path.join(
-        process.resourcesPath,
-        'app.asar',
-        'node_modules',
-        '@app',
-        'main',
-        'dist',
-        'capture-service.cjs',
+    try {
+      return createRequire(__filename).resolve('@app/capture-service');
+    } catch (err) {
+      throw new Error(
+        `无法解析取词服务入口 @app/capture-service：${(err as Error).message}。` +
+          ' 请确认 packages/capture-service 已构建（pnpm --filter @app/capture-service build）。',
       );
-      if (existsSync(workspacePackagedPath)) {
-        return workspacePackagedPath;
-      }
-      return path.join(process.resourcesPath, 'app.asar', 'dist', 'capture-service.cjs');
     }
-
-    return siblingPath;
   }
 
   /**

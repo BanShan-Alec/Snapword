@@ -1,6 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { CaptureService, type MessagePortLike } from '@app/main/capture/capture-service';
-import { MockSelectionEmitter } from '@app/main/capture/mock-selection-emitter';
+import { CaptureService, type MessagePortLike, MockSelectionEmitter } from '@app/capture-service';
 import {
   CaptureSupervisorModule,
   type UtilityProcessLike,
@@ -248,6 +247,7 @@ describe('Capture Subsystem (Slice-01)', () => {
 
     it('completes 3-step handshake and becomes ready', () => {
       const supervisor = new CaptureSupervisorModule({
+        servicePath: '/mock/capture-service.cjs',
         forkFn: () => mockChild,
       });
 
@@ -295,6 +295,7 @@ describe('Capture Subsystem (Slice-01)', () => {
     it('triggers handshake timeout after 5000ms if no hello received and initiates restart', () => {
       let forkCount = 0;
       const supervisor = new CaptureSupervisorModule({
+        servicePath: '/mock/capture-service.cjs',
         forkFn: () => {
           forkCount += 1;
           return mockChild;
@@ -319,6 +320,7 @@ describe('Capture Subsystem (Slice-01)', () => {
     it('detects missing heartbeat after 12s and restarts service', () => {
       let forkCount = 0;
       const supervisor = new CaptureSupervisorModule({
+        servicePath: '/mock/capture-service.cjs',
         forkFn: () => {
           forkCount += 1;
           mockChild = new MockUtilityProcess();
@@ -373,6 +375,7 @@ describe('Capture Subsystem (Slice-01)', () => {
       const degradedEvents: Array<{ restartCount: number; reason: string }> = [];
 
       const supervisor = new CaptureSupervisorModule({
+        servicePath: '/mock/capture-service.cjs',
         forkFn: () => {
           forkCount += 1;
           mockChild = new MockUtilityProcess();
@@ -426,6 +429,7 @@ describe('Capture Subsystem (Slice-01)', () => {
 
     it('performs graceful shutdown within 1s, sending shutdown and awaiting shutdown_ack', async () => {
       const supervisor = new CaptureSupervisorModule({
+        servicePath: '/mock/capture-service.cjs',
         forkFn: () => mockChild,
         shutdownTimeoutMs: 1000,
       });
@@ -479,6 +483,7 @@ describe('Capture Subsystem (Slice-01)', () => {
 
     it('force kills child process if shutdown_ack times out after 1s', async () => {
       const supervisor = new CaptureSupervisorModule({
+        servicePath: '/mock/capture-service.cjs',
         forkFn: () => mockChild,
         shutdownTimeoutMs: 1000,
       });
@@ -496,6 +501,7 @@ describe('Capture Subsystem (Slice-01)', () => {
 
     it('delegates captureCurrent request and returns SelectionPayload', async () => {
       const supervisor = new CaptureSupervisorModule({
+        servicePath: '/mock/capture-service.cjs',
         forkFn: () => mockChild,
       });
 
@@ -551,6 +557,7 @@ describe('Capture Subsystem (Slice-01)', () => {
 
     it('emits dot_clicked and immediately replies hide_dot command', () => {
       const supervisor = new CaptureSupervisorModule({
+        servicePath: '/mock/capture-service.cjs',
         forkFn: () => mockChild,
       });
 
@@ -600,6 +607,7 @@ describe('Capture Subsystem (Slice-01)', () => {
       });
 
       const supervisor = new CaptureSupervisorModule({
+        servicePath: '/mock/capture-service.cjs',
         forkFn: () => supervisorPort,
       });
 

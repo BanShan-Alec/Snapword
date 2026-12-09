@@ -43,6 +43,7 @@ async function runBuild() {
     // --skip-build 语义：只打包现有产物。缺失即失败，绝不在配置层隐式补构建。
     const requiredArtifacts = [
       'packages/main/dist/index.cjs',
+      'packages/capture-service/dist/index.cjs',
       'packages/preload/dist/index.cjs',
       'packages/renderer/dist/src/entries/home/index.html',
       'packages/renderer/dist/src/entries/updater/index.html',

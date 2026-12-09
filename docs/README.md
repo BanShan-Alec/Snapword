@@ -153,7 +153,9 @@ docs/
 │   ├── 0007-translation-credentials-storage.md     # 凭据存 secrets.json (safeStorage)
 │   ├── 0008-doc-authority-chain.md                 # 文档权威链：规格改契约必须回写
 │   ├── 0009-monochrome-editorial-and-three-tab-ia.md # [已取代] 旧版浅色单主题与 3 Tab / 420px 抽屉 IA
-│   └── 0010-editorial-paper-shell-and-command-palette-ia.md # 燕子编辑部纸感视觉、统一外壳侧栏与 Ctrl+P 命令面板 IA
+│   ├── 0010-editorial-paper-shell-and-command-palette-ia.md # 燕子编辑部纸感视觉、统一外壳侧栏与 Ctrl+P 命令面板 IA
+│   ├── 0011-native-addon-workspace-package.md # [部分取代] 原生取词插件升级为独立 workspace 包（包边界见 0012）
+│   └── 0012-capture-service-package.md # 取词守护进程下沉，收敛为 @app/capture-service 一包一产物
 │
 ├── tasks/                             # [交接任务卡] 原型 → 代码的六道门与完成判据
 │   └── 0010-visual-ia-handoff.md # 视觉与 IA 交接任务卡（门 0–5）

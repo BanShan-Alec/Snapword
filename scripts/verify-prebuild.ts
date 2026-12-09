@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { findRepoRoot } from '../build/lib/repo-paths.ts';
 
 interface VerificationResult {
@@ -61,6 +61,64 @@ function verifyDesignSystem(rootDir: string): string[] {
   return problems;
 }
 
+const CAPTURE_SERVICE_SRC_DIR = 'packages/capture-service/src';
+const FORBIDDEN_DEPENDENCY = '@app/main';
+
+/**
+ * 取词服务依赖方向门禁：`@app/capture-service` 是 utilityProcess 里独立运行的包，
+ * 一旦它（直接或间接）引到主进程模块，打包器就会把主进程 bootstrap 内联进子进程产物，
+ * 运行时会把整段 `app.whenReady` 在 utilityProcess 里再执行一遍而崩溃（见 ADR-0012）。
+ *
+ * 抓两类入口：① package.json 声明 `@app/main`（pnpm 严格解析会放行已声明依赖）；
+ * ② 源码 import 裸包名或相对路径越界（相对路径 import 不需要声明依赖，靠 tsconfig 拦不住）。
+ */
+function verifyCaptureServiceBoundary(rootDir: string): string[] {
+  const problems: string[] = [];
+  const pkgPath = join(rootDir, 'packages/capture-service/package.json');
+  if (fs.existsSync(pkgPath)) {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    for (const field of ['dependencies', 'devDependencies', 'peerDependencies']) {
+      if (pkg[field]?.[FORBIDDEN_DEPENDENCY]) {
+        problems.push(
+          `[取词服务依赖方向违规] packages/capture-service/package.json 的 ${field} 声明了 ${FORBIDDEN_DEPENDENCY}。\n` +
+            `  -> 规范要求: 依赖方向只能是 @app/main → @app/capture-service。反向依赖会把主进程 bootstrap 拖进 utilityProcess 产物（ADR-0012）。`,
+        );
+      }
+    }
+  }
+
+  const packageDir = resolve(rootDir, 'packages/capture-service');
+  for (const file of listSourceFiles(join(rootDir, CAPTURE_SERVICE_SRC_DIR))) {
+    const content = fs.readFileSync(file, 'utf8');
+    const relativePath = relative(rootDir, file).replace(/\\/g, '/');
+
+    for (const match of content.matchAll(/(?:from|import|require)\s*\(?\s*['"]([^'"]+)['"]/g)) {
+      const specifier = match[1];
+      const line = lineOf(content, match.index);
+
+      if (specifier === FORBIDDEN_DEPENDENCY || specifier.startsWith(`${FORBIDDEN_DEPENDENCY}/`)) {
+        problems.push(
+          `[取词服务依赖方向违规] ${relativePath}:${line} import "${specifier}"，` +
+            `取词服务不得引用主进程（ADR-0012）`,
+        );
+        continue;
+      }
+
+      if (specifier.startsWith('.')) {
+        const target = resolve(file, '..', specifier);
+        if (target !== packageDir && !target.startsWith(`${packageDir}${sep}`)) {
+          problems.push(
+            `[取词服务依赖方向违规] ${relativePath}:${line} 相对路径越过本包边界: "${specifier}"，` +
+              `取词服务只能引用包内模块（ADR-0012）`,
+          );
+        }
+      }
+    }
+  }
+
+  return problems;
+}
+
 /**
  * 打包构建前置门禁（Pre-build Verification）
  *
@@ -68,9 +126,10 @@ function verifyDesignSystem(rootDir: string): string[] {
  * 1. 根目录 package.json name 规范校验（全小写无空格，杜绝 OTA 404 隐患）
  * 2. 根目录 package.json dependencies 边界校验（仅限 @app/main，防止 node_modules 卷入 asar 体积膨胀）
  * 3. renderer 样式门禁：禁止 text-[Npx] 离阶字号、--ant-* 越界与种子之外的 hex 颜色
+ * 4. 取词服务依赖方向门禁：@app/capture-service 不得声明/引用 @app/main（ADR-0012）
  *
- * 主进程 external 为 packages/main/vite.config.ts 中的显式清单（electron / usb / electron-updater），
- * 新增运行时依赖需人工确认是否外置；原「dependencies 与 external 双向对齐」门禁已删除。
+ * 主进程 external 由 package.json dependencies 自动提取 + 固定 electron（见 packages/main/vite.config.ts
+ * 的 rolldownOptions.external）；新增运行时依赖需进 dependencies 自动外置，纯 JS 内联依赖进 devDependencies。
  */
 export async function verifyPrebuild(): Promise<VerificationResult> {
   const rootDir = findRepoRoot(__dirname);
@@ -118,6 +177,14 @@ export async function verifyPrebuild(): Promise<VerificationResult> {
     errors.push(...designProblems);
   } else {
     console.log('  ✅ renderer 样式规范校验通过 (字号阶 / 颜色令牌)');
+  }
+
+  // 4. 取词服务依赖方向门禁（ADR-0012：一包一产物，禁止反向依赖主进程）
+  const captureBoundaryProblems = verifyCaptureServiceBoundary(rootDir);
+  if (captureBoundaryProblems.length > 0) {
+    errors.push(...captureBoundaryProblems);
+  } else {
+    console.log('  ✅ 取词服务依赖方向校验通过 (不引用 @app/main)');
   }
 
   // en-US 词条门禁不在此处：缺译/空译由 CI 的 `pnpm i18n:check`（lingui check missing）负责
