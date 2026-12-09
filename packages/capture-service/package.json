@@ -1,8 +1,8 @@
 {
-  "name": "@app/native",
+  "name": "@app/capture-service",
   "private": true,
   "version": "0.0.0",
-  "description": "Snapword 原生取词插件包：Rust N-API 工作区（uia-probe / dot-window）+ TypeScript 契约、真实适配器与 Mock 降级加载层",
+  "description": "Snapword 取词服务包：Rust N-API 取词插件（uia-probe / dot-window）与取词守护进程（Electron utilityProcess 入口）同属一包，单一产物 dist/index.cjs",
   "main": "./dist/index.cjs",
   "files": [
     "dist/**",

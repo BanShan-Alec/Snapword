@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import electronPath from 'electron';
 import { build, createServer, type Plugin, type ViteDevServer } from 'vite';
 import { ensureRepoEnv } from '../build/lib/env.ts';
-import { copyNativeAddon } from '../packages/native/scripts/copy-native.ts';
+import { copyNativeAddon } from '../packages/capture-service/scripts/copy-native.ts';
 import { ensureNoAppInstanceRunning } from './instance-guard.ts';
 import { ensurePortsAvailable, killProcessTree } from './port-guard.ts';
 
@@ -124,7 +124,7 @@ function createElectronLauncherPlugin(): Plugin {
   return {
     name: '[dev]main-electron-launcher',
     async writeBundle() {
-      // 保证 @app/native 构建产物目录中存在原生 Addon (uia-probe.node)
+      // 保证 @app/capture-service 构建产物目录中存在原生 Addon (uia-probe.node)
       copyNativeAddon();
 
       /** Kill electron if a process already exists */
@@ -198,10 +198,11 @@ async function startDevServer(): Promise<void> {
   const preloadReloaderPlugin = createPreloadReloaderPlugin(rendererWatchServer);
   const electronLauncherPlugin = createElectronLauncherPlugin();
 
-  // 4. 先构建 @app/native（主进程的运行时依赖，需先产出 dist 才能被解析），再 watch 构建 preload/main
+  // 4. 先构建 @app/capture-service（取词子进程入口 + 原生插件，主进程运行时按包名解析它），
+  //    再 watch 构建 preload/main；顺序是硬约束，main 启动时就要 fork 该包产物
   await build({
     mode: config.mode,
-    root: path.join(ROOT_DIR, 'packages', 'native'),
+    root: path.join(ROOT_DIR, 'packages', 'capture-service'),
   });
   await build({
     mode: config.mode,
@@ -211,19 +212,8 @@ async function startDevServer(): Promise<void> {
       watch: {},
     },
   });
-  // 5. 主进程两份产物（index / capture-service）分两次单入口构建（见 vite.shared.config.ts）。
-  //    统一「先清空 dist，再逐入口 watch 构建追加」：避免多入口把共享模块折进 index chunk、
-  //    令 capture-service.cjs 反向 require('./index.cjs') 把主进程 bootstrap 拖进 utilityProcess。
-  //    先 watch 构建 capture-service（确保 electronLauncherPlugin 启动 Electron 前已就位），
-  //    再 watch 构建 index 并触发启动。两次均为追加（emptyOutDir 默认 false），互不删除产物。
-  const mainDist = path.join(ROOT_DIR, 'packages', 'main', 'dist');
-  fs.rmSync(mainDist, { recursive: true, force: true });
-  await build({
-    mode: config.mode,
-    root: path.join(ROOT_DIR, 'packages', 'main'),
-    configFile: path.join(ROOT_DIR, 'packages', 'main', 'vite.capture.config.ts'),
-    build: { watch: {} },
-  });
+  // 5. 主进程单入口 watch 构建（index.cjs）；取词子进程已由步骤 4 独立构建。
+  //    两份构建互不共享构建图，不存在把主进程 bootstrap 折进子进程入口的风险。
   await build({
     mode: config.mode,
     root: path.join(ROOT_DIR, 'packages', 'main'),
@@ -260,15 +250,15 @@ async function runPreview(): Promise<void> {
 
   if (!skipBuild) {
     console.log(`${LOG_PREFIX} 📦 Building workspace packages (main / preload / renderer)...`);
-    // 只构建应用运行所需的三包:pnpm build 会遍历全部工作区包,预览用不到
-    execSync('pnpm -r --filter @app/main --filter @app/preload --filter @app/renderer run build', {
-      stdio: 'inherit',
-      cwd: ROOT_DIR,
-    });
+    // 只构建应用运行所需的四包:pnpm build 会遍历全部工作区包,预览用不到
+    execSync(
+      'pnpm -r --filter @app/capture-service --filter @app/main --filter @app/preload --filter @app/renderer run build',
+      { stdio: 'inherit', cwd: ROOT_DIR },
+    );
   } else {
     // 检查核心产物完整性，缺失直接退出并输出清晰指引，杜绝启动僵尸进程
     const mainArtifact = path.join(ROOT_DIR, 'packages', 'main', 'dist', 'index.cjs');
-    const captureArtifact = path.join(ROOT_DIR, 'packages', 'main', 'dist', 'capture-service.cjs');
+    const captureArtifact = path.join(ROOT_DIR, 'packages', 'capture-service', 'dist', 'index.cjs');
     const rendererArtifact = path.join(
       ROOT_DIR,
       'packages',

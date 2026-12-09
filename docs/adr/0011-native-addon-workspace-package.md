@@ -1,6 +1,6 @@
 # ADR-0011：将 Windows 原生取词插件升级为独立 `@app/native` workspace 包
 
-- 状态：已接受
+- 状态：部分被取代（包边界部分由 [ADR-0012](0012-capture-service-package.md) 取代；「消除跨目录拷贝」「主进程只消费公开契约」的理由继续成立）
 - 日期：2026-12-08
 - 相关：`packages/native/`（`native/` Rust 工作区 + `src/index.ts` 深模块）、`packages/main/src/capture/capture-service.ts`、`packages/main/package.json`、`build/electron-builder.ts`、根 `package.json`、`packages/native/AGENTS.md`、[Issue #58](https://github.com/BanShan-Alec/Snapword/issues/58)
 

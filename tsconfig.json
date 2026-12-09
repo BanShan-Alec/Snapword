@@ -4,7 +4,7 @@
   "files": [],
   "references": [
     { "path": "./packages/main" },
-    { "path": "./packages/native" },
+    { "path": "./packages/capture-service" },
     { "path": "./packages/preload" },
     { "path": "./packages/renderer" },
     { "path": "./packages/shared" },

@@ -1,12 +1,4 @@
 import {
-  type INativeAddon,
-  loadNativeAddon,
-  MockSelectionEmitter,
-  type NativeDotEvent,
-  type NativeForegroundInfo,
-  type NativeProbeResult,
-} from '@app/native';
-import {
   CAPTURE_PROTOCOL_VERSION,
   type CaptureConfig,
   type CaptureErrorCode,
@@ -17,6 +9,14 @@ import {
   type DotHiddenReason,
   type SelectionPayload,
 } from '@app/shared/schemas/capture';
+import {
+  type INativeAddon,
+  loadNativeAddon,
+  MockSelectionEmitter,
+  type NativeDotEvent,
+  type NativeForegroundInfo,
+  type NativeProbeResult,
+} from './native.ts';
 
 export interface MessagePortLike {
   postMessage(message: unknown): void;
@@ -26,6 +26,17 @@ export interface MessagePortLike {
   off?(event: 'message', listener: (event: any) => void): this | void;
   // biome-ignore lint/suspicious/noExplicitAny: Support cleanup
   removeListener?(event: string, listener: (...args: any[]) => void): this | void;
+}
+
+/**
+ * 读取 utilityProcess 注入的 parentPort。
+ *
+ * 不直接引用 `process.parentPort`：本包不依赖 electron 类型包，结构化读取可避免把
+ * electron 类型（及其运行时暗示）拖进依赖图。
+ */
+export function getParentPort(): MessagePortLike | null {
+  const parentPort = (process as unknown as { parentPort?: unknown }).parentPort;
+  return parentPort ? (parentPort as MessagePortLike) : null;
 }
 
 export interface CaptureServiceOptions {
@@ -62,11 +73,7 @@ export class CaptureService {
   private messageListener: ((event: any) => void) | null = null;
 
   constructor(options?: CaptureServiceOptions) {
-    this.port =
-      options?.port ??
-      (typeof process !== 'undefined' && process.parentPort
-        ? (process.parentPort as unknown as MessagePortLike)
-        : null);
+    this.port = options?.port ?? getParentPort();
     this.mockEmitter = new MockSelectionEmitter();
     this.addon = options?.addon ?? loadNativeAddon({ forceMock: options?.forceMock });
     this.exitOnShutdown = options?.exitOnShutdown ?? true;
@@ -536,10 +543,4 @@ export class CaptureService {
       lastErrorCode: null,
     });
   }
-}
-
-// utilityProcess 独立启动入口
-if (typeof process !== 'undefined' && process.parentPort) {
-  const service = new CaptureService();
-  service.start();
 }

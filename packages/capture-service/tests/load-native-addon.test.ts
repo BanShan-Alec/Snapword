@@ -11,7 +11,7 @@ import {
   resolveNativeAddonCandidates,
 } from '../src/index.ts';
 
-describe('@app/native · loadNativeAddon contract', () => {
+describe('@app/capture-service · loadNativeAddon contract', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
@@ -54,7 +54,7 @@ describe('@app/native · loadNativeAddon contract', () => {
   });
 });
 
-describe('@app/native · MockNativeAdapter dot lifecycle', () => {
+describe('@app/capture-service · MockNativeAdapter dot lifecycle', () => {
   it('emits a clicked event carrying a dot-sourced probe payload', () => {
     const addon = new MockNativeAdapter();
     const events: NativeDotEvent[] = [];
@@ -77,7 +77,7 @@ describe('@app/native · MockNativeAdapter dot lifecycle', () => {
   });
 });
 
-describe('@app/native · RealNativeAdapter delegation', () => {
+describe('@app/capture-service · RealNativeAdapter delegation', () => {
   it('forwards every method to the underlying N-API binding', () => {
     const calls: string[] = [];
     const raw = {
@@ -140,7 +140,7 @@ describe('@app/native · RealNativeAdapter delegation', () => {
   });
 });
 
-describe('@app/native · MockSelectionEmitter', () => {
+describe('@app/capture-service · MockSelectionEmitter', () => {
   it('increments seq and produces a well-formed DIP payload', () => {
     const emitter = new MockSelectionEmitter();
     const a = emitter.createMockSelection();
@@ -151,7 +151,7 @@ describe('@app/native · MockSelectionEmitter', () => {
   });
 });
 
-describe('@app/native · calculateDotPosition', () => {
+describe('@app/capture-service · calculateDotPosition', () => {
   it('prefers the selection bottom-right when it fits on screen', () => {
     const pos = calculateDotPosition(
       { x: 100, y: 100, width: 60, height: 20 },

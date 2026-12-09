@@ -1,7 +1,7 @@
 {
   "name": "@app/main",
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && vite build --config vite.capture.config.ts && vite build",
+    "build": "vite build",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate"
   },
@@ -18,7 +18,7 @@
     }
   },
   "dependencies": {
-    "@app/native": "workspace:*",
+    "@app/capture-service": "workspace:*",
     "drizzle-orm": "1.0.0-rc.5",
     "electron-updater": "^6.8.11"
   },

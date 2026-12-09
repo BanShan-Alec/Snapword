@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * @app/native 自有原生产物落位脚本。
+ * @app/capture-service 自有原生产物落位脚本。
  * 将包内 Cargo 编译产物（native/target/{release,debug}/uia_probe_addon.dll）复制为
  * 本包 dist 目录下的 `uia-probe.node`，供开发态与打包态（electron-builder **\/*.node 解包）统一消费。
  *
@@ -21,7 +21,7 @@ export function copyNativeAddon(): boolean {
   const srcFile = SOURCES.find((src) => fs.existsSync(src));
   if (!srcFile) {
     console.warn(
-      '⚠️ [@app/native] 未找到 cargo 编译产物（native/target/**/uia_probe_addon.dll），跳过落位，运行时将回落 MockNativeAdapter。',
+      '⚠️ [@app/capture-service] 未找到 cargo 编译产物（native/target/**/uia_probe_addon.dll），跳过落位，运行时将回落 MockNativeAdapter。',
     );
     return false;
   }
@@ -40,7 +40,7 @@ export function copyNativeAddon(): boolean {
   }
 
   fs.copyFileSync(srcFile, DEST_FILE);
-  console.log(`✅ [@app/native] ${srcFile} -> ${DEST_FILE}`);
+  console.log(`✅ [@app/capture-service] ${srcFile} -> ${DEST_FILE}`);
   return true;
 }
 

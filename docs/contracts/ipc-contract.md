@@ -111,7 +111,7 @@
 sequenceDiagram
   participant M as Electron main
   participant U as utilityProcess
-  participant A as @app/native (uia-probe.node)
+  participant A as @app/capture-service (uia-probe.node)
 
   M->>M: utilityProcess.fork('capture-service.js')
   U->>A: require @app/native/dist/uia-probe.node

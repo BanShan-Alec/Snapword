@@ -1,9 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CaptureService, type MessagePortLike } from '@app/main/capture/capture-service';
+import { CaptureService, type MessagePortLike, MockNativeAdapter } from '@app/capture-service';
 import { ConfigStore } from '@app/main/modules/config.module';
-import { MockNativeAdapter } from '@app/native';
 import { CAPTURE_PROTOCOL_VERSION } from '@app/shared/schemas/capture';
 import { configSchema, DEFAULT_CONFIG, updateConfigInputSchema } from '@app/shared/schemas/config';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
