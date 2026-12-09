@@ -150,6 +150,10 @@ msgstr "主翻译模型、API Key 与语境决策模型"
 msgid "主翻译模型与阶段 2 语境决策模型在此即时切换，改选即持久化，无需保存按钮"
 msgstr "主翻译模型与阶段 2 语境决策模型在此即时切换，改选即持久化，无需保存按钮"
 
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "主翻译模型指派保存失败，请重试"
+msgstr "主翻译模型指派保存失败，请重试"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "也可在浏览器中划词后点击圆点或按 Alt+W，或从左侧最近翻译点击回看"
 msgstr "也可在浏览器中划词后点击圆点或按 Alt+W，或从左侧最近翻译点击回看"
@@ -223,6 +227,10 @@ msgstr "例如：精通 React、TypeScript 与浏览器底层标准的资深前�
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "保存"
 msgstr "保存"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "保存服务商失败，请重试"
+msgstr "保存服务商失败，请重试"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "保存热键"
@@ -466,6 +474,10 @@ msgstr "删除所选 ({0})"
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "删除服务商"
 msgstr "删除服务商"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "删除服务商失败，请重试"
+msgstr "删除服务商失败，请重试"
 
 #: src/features/vocabulary/hooks/useGlossary.ts
 msgid "删除术语规则失败: {detail}"
@@ -1158,6 +1170,10 @@ msgstr "应用"
 msgid "应用更新"
 msgstr "应用更新"
 
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "应用模型列表失败，请重试"
+msgstr "应用模型列表失败，请重试"
+
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "开发或预览模式不管理系统开机自启"
 msgstr "开发或预览模式不管理系统开机自启"
@@ -1362,6 +1378,10 @@ msgstr "折叠或展开左侧边栏"
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "拉取模型"
 msgstr "拉取模型"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "拉取模型失败，请检查 Base URL 或网络"
+msgstr "拉取模型失败，请检查 Base URL 或网络"
 
 #: src/components/layout/Sidebar/index.tsx
 msgid "按 Ctrl+P 检索历史与快捷命令"
@@ -1910,6 +1930,10 @@ msgstr "添加"
 msgid "添加服务商"
 msgstr "添加服务商"
 
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "添加服务商失败，请重试"
+msgstr "添加服务商失败，请重试"
+
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "添加标签"
 msgstr "添加标签"
@@ -1951,6 +1975,10 @@ msgstr "清空生词本失败: {detail}"
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "清除密钥"
 msgstr "清除密钥"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "清除密钥失败，请重试"
+msgstr "清除密钥失败，请重试"
 
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 #: src/features/vocabulary/components/VocabularyList/index.tsx
@@ -2193,6 +2221,10 @@ msgstr "移除文本中的特殊尖括号标记（如 <<<END>>>）或分段改�
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "移除模型 {modelId}"
 msgstr "移除模型 {modelId}"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "移除模型失败，请重试"
+msgstr "移除模型失败，请重试"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "稍后点击重试，或在「设置 → 模型与接口」测试连接确认接口状态。"
@@ -2503,6 +2535,10 @@ msgstr "语境"
 #: src/features/history/index.tsx
 msgid "语境义"
 msgstr "语境义"
+
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "语境决策模型指派保存失败，请重试"
+msgstr "语境决策模型指派保存失败，请重试"
 
 #: src/features/card/components/CardWordResult/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx

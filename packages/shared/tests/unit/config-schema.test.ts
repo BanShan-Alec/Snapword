@@ -68,6 +68,20 @@ describe('应用配置 Schema · 服务商池与场景指派（ADR-0011）', () 
     expect(parsed.primaryModel).toBe(null);
   });
 
+  it('旧配置异常形态（数组）不触发整配置重置：降级为 null 而非 safeParse 失败', () => {
+    // 手动编辑或异常同步产生的数组形态旧值，preprocess 应一并降级为 null
+    const parsed = configSchema.safeParse({
+      ...legacyFlatFields,
+      primaryModel: ['prov-1', 'gpt-4.1'],
+      judgeModel: ['prov-2', 'jev-latest'],
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.primaryModel).toBe(null);
+      expect(parsed.data.judgeModel).toBe(null);
+    }
+  });
+
   it('judgeModel 可显式指派独立小模型，也可回退 null（跟随主翻译模型）', () => {
     const withJudge = configSchema.parse({
       ...newShape,

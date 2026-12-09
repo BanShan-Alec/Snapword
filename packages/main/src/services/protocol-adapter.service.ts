@@ -287,18 +287,16 @@ async function openAiChatRequest(args: OpenAiChatArgs): Promise<string> {
   }, timeoutMs);
 
   const externalSignal = ctx.signal;
+  let onAbort: (() => void) | undefined;
   if (externalSignal) {
     if (externalSignal.aborted) {
       clearTimeout(timer);
       throw new AppError('翻译已取消', ErrorCode.TRANSLATION_ABORTED);
     }
-    externalSignal.addEventListener(
-      'abort',
-      () => {
-        controller.abort(new Error('ABORTED'));
-      },
-      { once: true },
-    );
+    onAbort = () => {
+      controller.abort(new Error('ABORTED'));
+    };
+    externalSignal.addEventListener('abort', onAbort, { once: true });
   }
 
   try {
@@ -318,7 +316,11 @@ async function openAiChatRequest(args: OpenAiChatArgs): Promise<string> {
           rememberQuirk(ctx.quirks, quirkKey, 'thinking');
           return openAiChatRequest(args);
         }
-        if (!omitSchema && args.jsonSchema) {
+        if (
+          !omitSchema &&
+          args.jsonSchema &&
+          /response_format|json_schema|json schema/i.test(errorText)
+        ) {
           rememberQuirk(ctx.quirks, quirkKey, 'jsonSchema');
           return openAiChatRequest(args);
         }
@@ -370,6 +372,11 @@ async function openAiChatRequest(args: OpenAiChatArgs): Promise<string> {
     throw new AppError('无法连接接口 · 检查网络或 Base URL', ErrorCode.TRANSLATION_NETWORK_ERROR);
   } finally {
     clearTimeout(timer);
+    // 显式移除 abort 监听器：递归降级重试会为同一 signal 叠加监听器，
+    // once:true 仅在触发后自动移除，成功路径必须手动清理避免累积
+    if (onAbort && externalSignal) {
+      externalSignal.removeEventListener('abort', onAbort);
+    }
   }
 }
 

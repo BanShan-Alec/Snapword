@@ -150,6 +150,10 @@ msgstr "Primary translation model, API key, and context judge"
 msgid "主翻译模型与阶段 2 语境决策模型在此即时切换，改选即持久化，无需保存按钮"
 msgstr "Switch the primary translation model and the Stage 2 context-decision model here; changes are persisted immediately — no save button"
 
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "主翻译模型指派保存失败，请重试"
+msgstr "Failed to save the primary translation model assignment. Please try again."
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "也可在浏览器中划词后点击圆点或按 Alt+W，或从左侧最近翻译点击回看"
 msgstr "You can also select English text in your browser and click the dot or press Alt+W, or pick a recent item on the left."
@@ -223,6 +227,10 @@ msgstr "e.g. Senior frontend engineer specializing in React, TypeScript, and Web
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "保存"
 msgstr "Save"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "保存服务商失败，请重试"
+msgstr "Failed to save the provider. Please try again."
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "保存热键"
@@ -466,6 +474,10 @@ msgstr "Delete selected ({0})"
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "删除服务商"
 msgstr "Delete provider"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "删除服务商失败，请重试"
+msgstr "Failed to delete the provider. Please try again."
 
 #: src/features/vocabulary/hooks/useGlossary.ts
 msgid "删除术语规则失败: {detail}"
@@ -1158,6 +1170,10 @@ msgstr "Apply"
 msgid "应用更新"
 msgstr "App updates"
 
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "应用模型列表失败，请重试"
+msgstr "Failed to apply the model list. Please try again."
+
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "开发或预览模式不管理系统开机自启"
 msgstr "Startup launch is not managed in dev or preview mode"
@@ -1362,6 +1378,10 @@ msgstr "Collapse or Expand Sidebar"
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "拉取模型"
 msgstr "Fetch models"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "拉取模型失败，请检查 Base URL 或网络"
+msgstr "Failed to fetch models. Please check the Base URL or network."
 
 #: src/components/layout/Sidebar/index.tsx
 msgid "按 Ctrl+P 检索历史与快捷命令"
@@ -1910,6 +1930,10 @@ msgstr "Add"
 msgid "添加服务商"
 msgstr "Add provider"
 
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "添加服务商失败，请重试"
+msgstr "Failed to add the provider. Please try again."
+
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "添加标签"
 msgstr "Add tag"
@@ -1951,6 +1975,10 @@ msgstr "Failed to clear vocabulary: {detail}"
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "清除密钥"
 msgstr "Clear API key"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "清除密钥失败，请重试"
+msgstr "Failed to clear the API key. Please try again."
 
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 #: src/features/vocabulary/components/VocabularyList/index.tsx
@@ -2193,6 +2221,10 @@ msgstr "Remove special angle-bracket markers (such as <<<END>>>) or split the te
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "移除模型 {modelId}"
 msgstr "Remove model {modelId}"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "移除模型失败，请重试"
+msgstr "Failed to remove the model. Please try again."
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "稍后点击重试，或在「设置 → 模型与接口」测试连接确认接口状态。"
@@ -2503,6 +2535,10 @@ msgstr "Context"
 #: src/features/history/index.tsx
 msgid "语境义"
 msgstr "Contextual meaning"
+
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "语境决策模型指派保存失败，请重试"
+msgstr "Failed to save the context decision model assignment. Please try again."
 
 #: src/features/card/components/CardWordResult/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx

@@ -14,7 +14,7 @@ import type {
   SetProviderApiKeyInput,
   UpdateProviderInput,
 } from '@shared/schemas/model-providers';
-import { Button, Checkbox, Empty, Input, Modal, Popconfirm, Select, Tag } from 'antd';
+import { App, Button, Checkbox, Empty, Input, Modal, Popconfirm, Select, Tag } from 'antd';
 import { memo, useState } from 'react';
 import { classifyTestConnectionResult } from '../../lib/model-options';
 
@@ -97,6 +97,7 @@ function renderModelCapsules(provider: ModelProviderDto, onRemoveModel: (modelId
  */
 const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
   useLingui();
+  const { message } = App.useApp();
 
   // ① 变量声明、解构
   const {
@@ -115,14 +116,17 @@ const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
   const [fetchState, setFetchState] = useState<FetchState | null>(null);
   const [testResults, setTestResults] = useState<Record<string, TestConnectionResult | null>>({});
 
-  // ⑤ 逻辑处理函数
+  // ⑤ 逻辑处理函数（IPC 回调均为 Promise：统一捕获错误并提示，避免 unhandled rejection
+  // 与「界面已变更、配置未生效」的静默不一致；Promise.resolve 包裹兼容非 Promise 返回）
   const handlePresetCreate = (preset: (typeof MODEL_PROVIDER_PRESETS)[number]) => {
-    onCreateProvider({
-      name: preset.name,
-      protocol: preset.protocol,
-      baseUrl: preset.baseUrl,
-      models: [...preset.models],
-    });
+    void Promise.resolve(
+      onCreateProvider({
+        name: preset.name,
+        protocol: preset.protocol,
+        baseUrl: preset.baseUrl,
+        models: [...preset.models],
+      }),
+    ).catch(() => message.error(t`添加服务商失败，请重试`));
   };
 
   const handleCustomPreset = () => {
@@ -139,13 +143,16 @@ const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
     const name = draft.name.trim();
     const baseUrl = draft.baseUrl.trim();
     if (!name || !baseUrl) return;
-    onCreateProvider({
-      name,
-      protocol: draft.protocol,
-      baseUrl,
-      models: draft.models,
-    });
-    setDraft(null);
+    void Promise.resolve(
+      onCreateProvider({
+        name,
+        protocol: draft.protocol,
+        baseUrl,
+        models: draft.models,
+      }),
+    )
+      .then(() => setDraft(null))
+      .catch(() => message.error(t`添加服务商失败，请重试`));
   };
 
   const handleEdit = (provider: ModelProviderDto) => {
@@ -163,46 +170,64 @@ const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
     const name = draft.name.trim();
     const baseUrl = draft.baseUrl.trim();
     if (!name || !baseUrl) return;
-    onUpdateProvider({
-      id: draft.id,
-      name,
-      protocol: draft.protocol,
-      baseUrl,
-      models: draft.models,
-    });
-    setDraft(null);
+    void Promise.resolve(
+      onUpdateProvider({
+        id: draft.id,
+        name,
+        protocol: draft.protocol,
+        baseUrl,
+        models: draft.models,
+      }),
+    )
+      .then(() => setDraft(null))
+      .catch(() => message.error(t`保存服务商失败，请重试`));
   };
 
   const handleRemoveModel = (provider: ModelProviderDto, modelId: string) => {
-    onUpdateProvider({
-      id: provider.id,
-      name: provider.name,
-      protocol: provider.protocol,
-      baseUrl: provider.baseUrl,
-      models: provider.models.filter((model) => model !== modelId),
-    });
+    void Promise.resolve(
+      onUpdateProvider({
+        id: provider.id,
+        name: provider.name,
+        protocol: provider.protocol,
+        baseUrl: provider.baseUrl,
+        models: provider.models.filter((model) => model !== modelId),
+      }),
+    ).catch(() => message.error(t`移除模型失败，请重试`));
   };
 
   const handleClearKey = (providerId: string) => {
-    onSetProviderApiKey({ providerId, apiKey: null });
+    void Promise.resolve(onSetProviderApiKey({ providerId, apiKey: null })).catch(() =>
+      message.error(t`清除密钥失败，请重试`),
+    );
   };
 
   const handleDeleteProvider = (providerId: string) => {
-    onDeleteProvider({ providerId } satisfies DeleteProviderInput);
+    void Promise.resolve(onDeleteProvider({ providerId })).catch(() =>
+      message.error(t`删除服务商失败，请重试`),
+    );
   };
 
   const handleFetch = async (provider: ModelProviderDto) => {
-    const models = await onFetchModels({
+    // 先置 loading 态：按钮 loading 属性与弹窗打开态均由 fetchState 驱动
+    setFetchState({
       providerId: provider.id,
-    } satisfies FetchProviderModelsInput);
-    if (models) {
-      setFetchState({
+      loading: true,
+      remote: [],
+      selected: [...provider.models],
+      manual: '',
+    });
+    try {
+      const models = await onFetchModels({
         providerId: provider.id,
-        loading: false,
-        remote: models,
-        selected: [...provider.models],
-        manual: '',
-      });
+      } satisfies FetchProviderModelsInput);
+      setFetchState((prev) =>
+        prev && prev.providerId === provider.id
+          ? { ...prev, loading: false, remote: models ?? [] }
+          : prev,
+      );
+    } catch {
+      setFetchState(null);
+      message.error(t`拉取模型失败，请检查 Base URL 或网络`);
     }
   };
 
@@ -220,14 +245,17 @@ const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
       setFetchState(null);
       return;
     }
-    onUpdateProvider({
-      id: provider.id,
-      name: provider.name,
-      protocol: provider.protocol,
-      baseUrl: provider.baseUrl,
-      models: fetchState.selected,
-    });
-    setFetchState(null);
+    void Promise.resolve(
+      onUpdateProvider({
+        id: provider.id,
+        name: provider.name,
+        protocol: provider.protocol,
+        baseUrl: provider.baseUrl,
+        models: fetchState.selected,
+      }),
+    )
+      .then(() => setFetchState(null))
+      .catch(() => message.error(t`应用模型列表失败，请重试`));
   };
 
   const handleTest = async (provider: ModelProviderDto) => {
@@ -384,7 +412,19 @@ const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
                         }}
                       />
                     </div>
-                    {draft ? renderModelCapsules(provider, () => undefined) : null}
+                    {draft
+                      ? renderModelCapsules(
+                          // 编辑态胶囊基于 draft.models 渲染：手动新增即时可见、移除即时生效，
+                          // 保存前不污染已持久化的 provider 列表
+                          { ...provider, models: draft.models },
+                          (modelId) =>
+                            setDraft((prev) =>
+                              prev
+                                ? { ...prev, models: prev.models.filter((m) => m !== modelId) }
+                                : prev,
+                            ),
+                        )
+                      : null}
                     <div className="flex items-center justify-between">
                       <Button onClick={() => void handleSaveEdit()}>{t`保存`}</Button>
                       <Button type="link" onClick={() => setDraft(null)}>

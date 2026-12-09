@@ -181,6 +181,10 @@ describe('设置页「模型与接口」上下两段式（Issue #67 / ADR-0011�
     expect(ref).toEqual({ providerId: 'prov-openai', modelId: 'gpt-4.1' });
     expect(parseAssignmentValue(FOLLOW_PRIMARY_VALUE)).toBeNull();
     expect(parseAssignmentValue('broken')).toBeNull();
+    // 显式无分隔符（indexOf 返回 -1）与前导分隔符均视为非法
+    expect(parseAssignmentValue('provider-without-separator')).toBeNull();
+    expect(parseAssignmentValue('::model-only')).toBeNull();
+    expect(parseAssignmentValue('provider-only::')).toBeNull();
   });
 
   it('测试连接结果三分类：成功毫秒数 / 401-403 认证失败 / 网络不可达', () => {

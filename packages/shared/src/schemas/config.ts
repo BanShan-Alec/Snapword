@@ -16,7 +16,10 @@ import { modelProviderDtoSchema, modelRefSchema } from './model-providers';
  * 不写迁移分支」，非对象旧形态统一降级为 null（未指派），合法对象形态仍走严格校验。
  */
 const legacyTolerantModelRef = z.preprocess(
-  (val) => (val !== null && typeof val !== 'object' ? null : val),
+  (val) =>
+    // 旧配置合法值仅为字符串；数组等异常对象形态（手动编辑或异常同步）也降级为 null，
+    // 避免 safeParse 失败触发整配置重置
+    val !== null && (typeof val !== 'object' || Array.isArray(val)) ? null : val,
   modelRefSchema.nullable(),
 );
 

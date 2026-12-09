@@ -31,7 +31,7 @@ const _BackupImportModal = (props: BackupImportModalProps) => {
 
   // ⑤ 逻辑处理函数
   const handleConfirmImport = async () => {
-    if (!filePath || !canConfirmImport) return;
+    if (!filePath) return;
     await onConfirm({ filePath, mode: importMode });
   };
 

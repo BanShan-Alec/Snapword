@@ -32,7 +32,8 @@ export const encodeModelRef = (ref: ModelRef): string =>
 export function parseAssignmentValue(value: string): ModelRef | null {
   if (!value) return null;
   const sep = value.indexOf(MODEL_REF_SEPARATOR);
-  if (sep <= 0 || sep === value.length - MODEL_REF_SEPARATOR.length) return null;
+  // 显式处理无分隔符（indexOf 返回 -1）与前导/尾随分隔符的非法形态
+  if (sep === -1 || sep === 0 || sep === value.length - MODEL_REF_SEPARATOR.length) return null;
   return {
     providerId: value.slice(0, sep),
     modelId: value.slice(sep + MODEL_REF_SEPARATOR.length),
@@ -55,12 +56,16 @@ export function buildAssignmentGroups(
     }));
 }
 
-/** 语境决策下拉选项：首项固定「跟随主翻译模型（默认）」，其后按服务商分组全量列出 */
+/**
+ * 语境决策下拉选项：首项固定「跟随主翻译模型（默认）」，其后按服务商分组全量列出。
+ * @param followLabel 首项文案，由调用方以 lingui `t` 传入已翻译文案（纯 lib 不直接依赖 i18n）
+ */
 export function buildJudgeOptions(
   providers: readonly ModelProviderDto[],
+  followLabel = '跟随主翻译模型（默认）',
 ): Array<AssignmentOption | AssignmentOptionGroup> {
   const followPrimary: AssignmentOption = {
-    label: '跟随主翻译模型（默认）',
+    label: followLabel,
     value: FOLLOW_PRIMARY_VALUE,
   };
   return [followPrimary, ...buildAssignmentGroups(providers, 'judge')];

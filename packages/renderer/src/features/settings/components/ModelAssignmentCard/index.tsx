@@ -2,7 +2,7 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { AppConfig } from '@shared/schemas/config';
 import type { UpdateModelAssignmentsInput } from '@shared/schemas/model-providers';
-import { Select } from 'antd';
+import { App, Select } from 'antd';
 import type { ReactNode } from 'react';
 import { memo } from 'react';
 import {
@@ -69,6 +69,7 @@ function AssignmentRow({
  */
 const _ModelAssignmentCard = (props: ModelAssignmentCardProps) => {
   useLingui();
+  const { message } = App.useApp();
 
   // ① 变量声明、解构
   const { appConfig, onUpdateAssignments } = props;
@@ -79,12 +80,17 @@ const _ModelAssignmentCard = (props: ModelAssignmentCardProps) => {
     ? encodeModelRef(appConfig.judgeModel)
     : FOLLOW_PRIMARY_VALUE;
 
-  // ⑤ 逻辑处理函数（改选即持久化）
+  // ⑤ 逻辑处理函数（改选即持久化）：保存失败时提示，避免 unhandled rejection
+  // 与「界面已改、配置未变」的静默不一致（受控下拉的值随 appConfig 重渲染自动回滚）
   const handlePrimaryChange = (value: string) => {
-    onUpdateAssignments({ primaryModel: parseAssignmentValue(value) });
+    void onUpdateAssignments({ primaryModel: parseAssignmentValue(value) }).catch(() => {
+      message.error(t`主翻译模型指派保存失败，请重试`);
+    });
   };
   const handleJudgeChange = (value: string) => {
-    onUpdateAssignments({ judgeModel: parseAssignmentValue(value) });
+    void onUpdateAssignments({ judgeModel: parseAssignmentValue(value) }).catch(() => {
+      message.error(t`语境决策模型指派保存失败，请重试`);
+    });
   };
 
   const primaryProvider = appConfig?.primaryModel
@@ -135,7 +141,7 @@ const _ModelAssignmentCard = (props: ModelAssignmentCardProps) => {
             select={{
               ariaLabel: t`阶段 2 语境决策模型`,
               value: judgeValue,
-              options: buildJudgeOptions(appConfig.providers),
+              options: buildJudgeOptions(appConfig.providers, t`跟随主翻译模型（默认）`),
               placeholder: t`跟随主翻译模型（默认）`,
               onChange: handleJudgeChange,
             }}

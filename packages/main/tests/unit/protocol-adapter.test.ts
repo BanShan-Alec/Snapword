@@ -194,6 +194,38 @@ describe('协议适配器与零调参请求路由（ADR-0011 / #64）', () => {
       expect(mockFetch).toHaveBeenCalledTimes(3);
     });
 
+    it('JSON Schema 400 降级仅限错误明确指向 response_format：无关 400（如 temperature）不降级直接抛错', async () => {
+      const calls: number[] = [];
+      const mockFetch = vi.fn().mockImplementation((_url, init) => {
+        calls.push(1);
+        const body = JSON.parse(init.body as string) as Record<string, unknown>;
+        // 首次请求携带 JSON Schema 约束；上游报的是无关字段错误
+        expect(body.response_format).toBeDefined();
+        return Promise.resolve({
+          ok: false,
+          status: 400,
+          text: async () => 'Unrecognized request argument: temperature',
+        });
+      });
+
+      const service = new TranslationService({
+        fetchFn: mockFetch,
+        dictService: { lookup: vi.fn().mockReturnValue(sampleEntry) },
+      });
+      const onDecided = vi.fn();
+      const result = await service.translate(
+        { mode: 'word', text: 'thread', context: 'The runtime spawns a thread.' },
+        { onDecided },
+      );
+      // 无关 400 不触发静默降级重试：仅一次请求即放弃远端，优雅降级为离线词典兜底；
+      // JSON Schema 约束不被误丢（上游错误与 response_format 无关时不应降级）
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(result.mode).toBe('word');
+      if (result.mode === 'word') {
+        expect(result.data).toBeDefined();
+      }
+    });
+
     it('word-judge-v1 语境决策载荷：非流式 stream=false、temperature=0、JSON Schema 约束、无 max_tokens', async () => {
       const mockDict = { lookup: vi.fn().mockReturnValue(sampleEntry) };
       const mockFetch = vi.fn().mockImplementation((_url, init) => {
