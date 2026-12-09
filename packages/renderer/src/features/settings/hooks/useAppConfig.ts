@@ -30,12 +30,12 @@ export interface UseAppConfigResult {
   handleTestConnection: (
     input: ProviderConnectivityTestInput,
   ) => Promise<TestConnectionResult | null>;
-  handleUpdateAssignments: (input: UpdateModelAssignmentsInput) => Promise<void>;
-  handleCreateProvider: (input: CreateProviderInput) => Promise<void>;
-  handleUpdateProvider: (input: UpdateProviderInput) => Promise<void>;
-  handleDeleteProvider: (input: DeleteProviderInput) => Promise<void>;
-  handleSetProviderApiKey: (input: SetProviderApiKeyInput) => Promise<void>;
-  handleFetchProviderModels: (input: FetchProviderModelsInput) => Promise<string[] | null>;
+  handleUpdateAssignments: (input: UpdateModelAssignmentsInput) => Promise<AppConfig>;
+  handleCreateProvider: (input: CreateProviderInput) => Promise<AppConfig>;
+  handleUpdateProvider: (input: UpdateProviderInput) => Promise<AppConfig>;
+  handleDeleteProvider: (input: DeleteProviderInput) => Promise<AppConfig>;
+  handleSetProviderApiKey: (input: SetProviderApiKeyInput) => Promise<AppConfig>;
+  handleFetchProviderModels: (input: FetchProviderModelsInput) => Promise<string[]>;
 }
 
 export function useAppConfig(): UseAppConfigResult {
@@ -157,53 +157,29 @@ export function useAppConfig(): UseAppConfigResult {
   };
 
   // 服务商管理：写操作均回填配置缓存（CONFIG_EVENT_CHANGED 广播已携带完整 AppConfig，
-  // onChanged 订阅触发 fetchConfigRun 回填，展示层无需手动 refreshAll）
+  // onChanged 订阅触发 fetchConfigRun 回填；将返回值与异常透传给调用方以支撑分步弹窗准确流转）
   const handleUpdateAssignments = async (input: UpdateModelAssignmentsInput) => {
-    try {
-      await updateAssignmentsAsync(input);
-    } catch {
-      // 过期响应 CancelledError 与业务异常均已丢弃/提示，此处防止未处理拒绝
-    }
+    return await updateAssignmentsAsync(input);
   };
 
   const handleCreateProvider = async (input: CreateProviderInput) => {
-    try {
-      await createProviderAsync(input);
-    } catch {
-      // 同上
-    }
+    return await createProviderAsync(input);
   };
 
   const handleUpdateProvider = async (input: UpdateProviderInput) => {
-    try {
-      await updateProviderAsync(input);
-    } catch {
-      // 同上
-    }
+    return await updateProviderAsync(input);
   };
 
   const handleDeleteProvider = async (input: DeleteProviderInput) => {
-    try {
-      await deleteProviderAsync(input);
-    } catch {
-      // 同上
-    }
+    return await deleteProviderAsync(input);
   };
 
   const handleSetProviderApiKey = async (input: SetProviderApiKeyInput) => {
-    try {
-      await setProviderApiKeyAsync(input);
-    } catch {
-      // 同上
-    }
+    return await setProviderApiKeyAsync(input);
   };
 
   const handleFetchProviderModels = async (input: FetchProviderModelsInput) => {
-    try {
-      return await fetchProviderModelsAsync(input);
-    } catch {
-      return null;
-    }
+    return await fetchProviderModelsAsync(input);
   };
 
   return {

@@ -23,37 +23,19 @@ describe('模型服务商池共享契约', () => {
     expect(MODEL_PROTOCOL_CAPABILITIES['typesafe-systemone']).toEqual(['judge']);
   });
 
-  it('内置 6 个主流预设模板 + 1 个自定义兼容模板', () => {
-    expect(MODEL_PROVIDER_PRESETS).toHaveLength(6);
+  it('内置服务商预设收敛为 TypeSafe System One 决策模型 + 自定义（OpenAI 兼容）模板', () => {
+    expect(MODEL_PROVIDER_PRESETS).toHaveLength(1);
     const presetIds = MODEL_PROVIDER_PRESETS.map((preset) => preset.id);
-    expect(presetIds).toEqual([
-      'openai',
-      'openrouter',
-      'google-gemini',
-      'deepseek',
-      'ollama',
-      'typesafe-systemone',
-    ]);
+    expect(presetIds).toEqual(['typesafe-systemone']);
 
-    // 每个预设都携带可直接带入的 Base URL、协议与初始模型列表
-    for (const preset of MODEL_PROVIDER_PRESETS) {
-      expect(preset.protocol === 'typesafe-systemone' || preset.baseUrl.length > 0).toBe(true);
-      expect(preset.models.length).toBeGreaterThan(0);
-    }
+    // TypeSafe System One 仅具备 judge 能力，预设自带默认端点与模型
+    const typeSafe = MODEL_PROVIDER_PRESETS[0];
+    expect(typeSafe.protocol).toBe('typesafe-systemone');
+    expect(typeSafe.baseUrl).toBe('https://api.typesafe.ai');
+    expect(typeSafe.models).toEqual(['jev-latest']);
+    expect(typeSafe.apiKeyRequired).toBe(true);
 
-    // Google Gemini 走官方 OpenAI 兼容端点（ADR-0011 §2 表格）
-    const gemini = MODEL_PROVIDER_PRESETS.find((preset) => preset.id === 'google-gemini');
-    expect(gemini?.baseUrl).toBe('https://generativelanguage.googleapis.com/v1beta/openai');
-
-    // Ollama 本地免密钥
-    const ollama = MODEL_PROVIDER_PRESETS.find((preset) => preset.id === 'ollama');
-    expect(ollama?.apiKeyRequired).toBe(false);
-
-    // TypeSafe System One 仅具备 judge 能力，因此预设协议为 typesafe-systemone
-    const typeSafe = MODEL_PROVIDER_PRESETS.find((preset) => preset.id === 'typesafe-systemone');
-    expect(typeSafe?.protocol).toBe('typesafe-systemone');
-
-    // 自定义模板为 OpenAI 兼容空白草稿
+    // 自定义模板为 OpenAI 兼容空白草稿（覆盖通用云端 / 中转站 / 本地 Ollama）
     expect(CUSTOM_PROVIDER_PRESET.protocol).toBe('openai-compatible');
     expect(CUSTOM_PROVIDER_PRESET.baseUrl).toBe('');
     expect(CUSTOM_PROVIDER_PRESET.models).toEqual([]);

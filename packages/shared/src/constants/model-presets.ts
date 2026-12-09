@@ -40,49 +40,8 @@ export interface ModelProviderPreset {
   readonly apiKeyRequired: boolean;
 }
 
-/** 6 个主流预设模板（ADR-0011 §1） */
+/** 内置模型服务商预设模板（仅保留专用语境决策模型；其余统一走自定义 OpenAI 兼容入口） */
 export const MODEL_PROVIDER_PRESETS: readonly ModelProviderPreset[] = [
-  {
-    id: 'openai',
-    name: 'OpenAI',
-    protocol: 'openai-compatible',
-    baseUrl: 'https://api.openai.com/v1',
-    models: ['gpt-4.1-mini', 'gpt-4.1'],
-    apiKeyRequired: true,
-  },
-  {
-    id: 'openrouter',
-    name: 'OpenRouter',
-    protocol: 'openai-compatible',
-    baseUrl: 'https://openrouter.ai/api/v1',
-    models: ['openai/gpt-4.1-mini', 'google/gemini-2.5-flash'],
-    apiKeyRequired: true,
-  },
-  {
-    id: 'google-gemini',
-    name: 'Google Gemini',
-    protocol: 'openai-compatible',
-    // 官方 OpenAI 兼容端点（ADR-0011 §2 协议表）
-    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite'],
-    apiKeyRequired: true,
-  },
-  {
-    id: 'deepseek',
-    name: 'DeepSeek',
-    protocol: 'openai-compatible',
-    baseUrl: 'https://api.deepseek.com/v1',
-    models: ['deepseek-chat'],
-    apiKeyRequired: true,
-  },
-  {
-    id: 'ollama',
-    name: 'Ollama',
-    protocol: 'openai-compatible',
-    baseUrl: 'http://localhost:11434/v1',
-    models: ['qwen2.5:7b', 'qwen2.5:3b'],
-    apiKeyRequired: false,
-  },
   {
     id: 'typesafe-systemone',
     name: 'TypeSafe AI (System One)',
@@ -93,10 +52,10 @@ export const MODEL_PROVIDER_PRESETS: readonly ModelProviderPreset[] = [
   },
 ];
 
-/** 自定义（OpenAI 兼容）空白模板：任意中转站 / 私有代理起点 */
+/** 自定义（OpenAI 兼容）模板：覆盖 DeepSeek / OpenAI / OpenRouter / Gemini / Ollama / 任意中转站 */
 export const CUSTOM_PROVIDER_PRESET: ModelProviderPreset = {
   id: 'custom',
-  name: 'Custom (OpenAI Compatible)',
+  name: '自定义（OpenAI 兼容）',
   protocol: 'openai-compatible',
   baseUrl: '',
   models: [],

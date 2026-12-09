@@ -1,4 +1,4 @@
-import type { ModelCapability } from '@shared/constants/model-presets';
+import type { ModelCapability, ModelProtocol } from '@shared/constants/model-presets';
 import type { ModelProviderDto, ModelRef } from '@shared/schemas/model-providers';
 import { protocolSupportsCapability } from '@/lib/model-capability';
 
@@ -97,4 +97,65 @@ export function classifyTestConnectionResult(result: {
     return { tone: 'warning', text: '网络不可达 · 请检查 Base URL' };
   }
   return { tone: 'warning', text: result.message };
+}
+
+/** 判断端点是否为本机环回地址（如 Ollama / 本地网关，允许免 API Key 直连） */
+export function isLocalEndpointUrl(baseUrl: string): boolean {
+  const trimmed = baseUrl.trim();
+  if (!trimmed) return false;
+  try {
+    const { hostname } = new URL(trimmed);
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+  } catch {
+    return false;
+  }
+}
+
+/** 判断服务商当前凭据是否就绪（已配置密钥或本机免密钥端点） */
+export function isProviderCredentialReady(provider: ModelProviderDto): boolean {
+  return provider.apiKeyStatus.configured || isLocalEndpointUrl(provider.baseUrl);
+}
+
+/**
+ * 预览实际请求端点（与主进程 protocol-adapter.service 拼装口径完全一致），
+ * 减少配置中转站时误填/漏填 `/v1` 或尾部斜杠的试错。
+ */
+export function previewProviderEndpoint(baseUrl: string, protocol: ModelProtocol): string {
+  const trimmed = baseUrl.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (protocol === 'typesafe-systemone') {
+    if (trimmed.endsWith('/v1/systemone')) return `POST ${trimmed}`;
+    if (trimmed.endsWith('/v1')) return `POST ${trimmed}/systemone`;
+    return `POST ${trimmed}/v1/systemone`;
+  }
+  if (trimmed.endsWith('/chat/completions')) return `POST ${trimmed}`;
+  return `POST ${trimmed}/chat/completions`;
+}
+
+/** 提取服务商 2 字短徽标文本（用于列表微标） */
+export function getProviderMonogram(name: string): string {
+  const cleaned = name.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '');
+  if (!cleaned) return 'AI';
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
+/** 对比创建前后的服务商列表，定位刚新建的服务商 ID */
+export function resolveCreatedProviderId(
+  beforeIds: readonly string[],
+  afterProviders: readonly ModelProviderDto[],
+): string | null {
+  const beforeSet = new Set(beforeIds);
+  const created = afterProviders.find((provider) => !beforeSet.has(provider.id));
+  return created?.id ?? afterProviders.at(-1)?.id ?? null;
+}
+
+/** 分步配置弹窗每一步的前进校验（Step 0: 名称与 Base URL 必填；Step 1/2 可直接下一步或保存） */
+export function canProceedProviderWizardStep(
+  step: number,
+  draft: { name: string; baseUrl: string },
+): boolean {
+  if (step === 0) {
+    return draft.name.trim().length > 0 && draft.baseUrl.trim().length > 0;
+  }
+  return true;
 }
