@@ -43,9 +43,14 @@ export interface ElectronTestContext {
 }
 
 /**
- * 强力终止 Electron 进程及其所有子孙进程（snapword 仅支持 Windows，固定走 taskkill /T /F）
+ * 强力终止 Electron 进程及其所有子孙进程。
+ *
+ * 仅 Windows 有效：snapword 只发布 Windows，E2E 固定跑在 windows-latest，因此这里直接用
+ * taskkill /T /F。非 win32 平台 taskkill 不存在（execSync 会抛 ENOENT 并被下面的 catch 吞掉），
+ * 调用方不要把它当作跨平台清理方案。
  */
 function killProcessTree(pid: number): void {
+  if (process.platform !== 'win32') return;
   try {
     execSync(`taskkill /pid ${pid} /T /F`, { stdio: 'ignore' });
   } catch {
@@ -138,8 +143,8 @@ export async function launchElectronApp(
     // 4. 注入主进程 shell 安全桩
     // 【为什么必须全局 Mock 掉 shell 模块？】
     // - 在 GitHub Actions 等无头 CI 环境中，缺少标准桌面文件管理器与默认浏览器关联，
-    //   Electron 的 shell.showItemInFolder / openPath 会降级调用系统外壳（Windows 为 ShellExecute、
-    //   Linux 为 xdg-open），导致系统在后台误唤起外部程序作为孤儿进程常驻。
+    //   Electron 的 shell.showItemInFolder / openPath 会降级调用系统外壳（Windows 为 ShellExecute），
+    //   导致系统在后台误唤起外部程序作为孤儿进程常驻。
     // - 这些外部孤儿进程会持有主进程的 stdout/stderr 管道写端，导致测试套件全部通过后，
     //   Playwright Worker 因 stdio 管道无法到达 EOF 而发生严重挂死，触发 45000ms Worker teardown 超时。
     // - 同时亦可防止在本地开发者机器上运行 E2E 测试时频繁弹出真实的外部浏览器或资源管理器窗口。
