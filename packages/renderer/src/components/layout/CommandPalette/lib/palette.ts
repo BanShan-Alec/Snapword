@@ -127,7 +127,8 @@ export function buildPrimaryModelOptions(
     providerName: provider.name,
     modelId,
     isCurrent:
-      primaryModel != null &&
+      primaryModel !== null &&
+      primaryModel !== undefined &&
       primaryModel.providerId === provider.id &&
       primaryModel.modelId === modelId,
   }));

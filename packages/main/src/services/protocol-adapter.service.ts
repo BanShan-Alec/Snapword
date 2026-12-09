@@ -435,6 +435,12 @@ const openAiCompatibleAdapter: ModelProtocolAdapter = {
       if (res.status === 401 || res.status === 403) {
         return { ok: false, latencyMs, message: '认证失败 · Key 可能已失效' };
       }
+      if (res.status === 429) {
+        return { ok: false, latencyMs, message: '接口额度不足或被限流' };
+      }
+      if (res.status >= 500) {
+        return { ok: false, latencyMs, message: '接口返回错误 · 稍后重试' };
+      }
       if (!res.ok) {
         return { ok: false, latencyMs, message: `接口返回 HTTP ${res.status}` };
       }
@@ -594,6 +600,16 @@ const typeSafeSystemOneAdapter: ModelProtocolAdapter = {
       });
 
       if (!response.ok) {
+        // 与 openAiChatRequest 错误码口径一致：鉴权失败 / 限流 / 上游错误分类呈现
+        if (response.status === 401 || response.status === 403) {
+          throw new AppError('认证失败 · Key 可能已失效', ErrorCode.TRANSLATION_AUTH_FAILED);
+        }
+        if (response.status === 429) {
+          throw new AppError('接口额度不足或被限流', ErrorCode.TRANSLATION_RATE_LIMITED);
+        }
+        if (response.status >= 500) {
+          throw new AppError('接口返回错误 · 稍后重试', ErrorCode.TRANSLATION_UPSTREAM_ERROR);
+        }
         throw new AppError(
           `决策模型返回 HTTP ${response.status}`,
           ErrorCode.TRANSLATION_UPSTREAM_ERROR,
@@ -667,6 +683,12 @@ const typeSafeSystemOneAdapter: ModelProtocolAdapter = {
       const latencyMs = Math.round(performance.now() - t0);
       if (res.status === 401 || res.status === 403) {
         return { ok: false, latencyMs, message: '认证失败 · Key 可能已失效' };
+      }
+      if (res.status === 429) {
+        return { ok: false, latencyMs, message: '接口额度不足或被限流' };
+      }
+      if (res.status >= 500) {
+        return { ok: false, latencyMs, message: '接口返回错误 · 稍后重试' };
       }
       if (!res.ok) {
         return { ok: false, latencyMs, message: `接口返回 HTTP ${res.status}` };

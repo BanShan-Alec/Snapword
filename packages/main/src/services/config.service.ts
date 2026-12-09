@@ -57,7 +57,11 @@ export interface EffectiveModelRuntimeConfig {
   wordLookupMode: WordLookupMode;
 }
 
-/** 本地回环端点（Ollama 等）：无 Key 时跳过鉴权（ADR-0013 §1） */
+/**
+ * 本机回环端点（Ollama 等）：无 Key 时跳过鉴权（ADR-0013 §1）。
+ * 仅限回环地址，刻意不包含局域网私有网段（192.168/10/172.16-31）：
+ * 免鉴权直连意味着明文请求无凭据，限定回环可避免把任意内网主机误判为可信本地服务。
+ */
 export function isLocalEndpoint(baseUrl: string): boolean {
   return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/i.test(baseUrl.trim());
 }
@@ -412,10 +416,8 @@ export class ConfigService {
   createProvider(input: CreateProviderInput): AppConfig {
     const store = this.store;
     const cfg = store.getAll();
+    // 信任 crypto.randomUUID() 唯一性：不做不可达的冲突检查（碰撞概率工程上可忽略）
     const id = crypto.randomUUID();
-    if (cfg.providers.some((p) => p.id === id)) {
-      throw new AppError('服务商 ID 冲突，请重试', ErrorCode.INTERNAL_ERROR);
-    }
     // 落盘仅存服务商本体（apiKeyStatus 恒为中性默认，读取时由 getConfig 重建脱敏状态）
     store.set({
       providers: [...cfg.providers, { ...input, id, apiKeyStatus: NEUTRAL_KEY_STATUS }],

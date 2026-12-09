@@ -10,13 +10,13 @@ import { App, Button, Divider, Select } from 'antd';
 import type { ReactElement, ReactNode } from 'react';
 import { memo } from 'react';
 import { StatusTag } from '@/components/ui/StatusTag';
+import { isProviderCredentialReady } from '@/lib/model-capability';
 import {
   buildAssignmentGroups,
   buildJudgeOptions,
   classifyTestConnectionResult,
   encodeModelRef,
   FOLLOW_PRIMARY_VALUE,
-  isProviderCredentialReady,
   parseAssignmentValue,
 } from '../../lib/model-options';
 

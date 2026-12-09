@@ -68,17 +68,28 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
     resolveInitialPersonaId(personaChoices, initialPersonaId),
   );
   const [personaMenuOpen, setPersonaMenuOpen] = useState(false);
-  const [selectedModelRef, setSelectedModelRef] = useState<ModelRef | undefined>(undefined);
+  const [selectedModelRef, setSelectedModelRef] = useState<ModelRef | undefined>(() =>
+    resolveInitialModelRef(buildModelChoices(modelProviders), initialModelRef),
+  );
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<InputRef>(null);
 
   // ④ 数据转换 / 派生
   const modelChoices = useMemo(() => buildModelChoices(modelProviders), [modelProviders]);
-  if (selectedModelRef === undefined) {
-    const initial = resolveInitialModelRef(modelChoices, initialModelRef);
-    if (initial) setSelectedModelRef(initial);
-  }
+  // 候选在气泡存活期间可能变化（配置异步加载 / 服务商被移除）：
+  // 重新对齐选中项，避免展示已失效的初始模型
+  useEffect(() => {
+    setSelectedModelRef((prev) => {
+      if (
+        prev &&
+        modelChoices.some((c) => c.providerId === prev.providerId && c.modelId === prev.modelId)
+      ) {
+        return prev;
+      }
+      return resolveInitialModelRef(modelChoices, initialModelRef);
+    });
+  }, [modelChoices, initialModelRef]);
   const selectedPersona =
     personaChoices.find((item) => item.id === selectedPersonaId) ?? personaChoices[0];
   const canSubmit = value.trim().length > 0;

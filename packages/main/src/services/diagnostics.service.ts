@@ -323,7 +323,10 @@ export class DiagnosticsService {
       primaryProvider
         ? this.deps.resolveProxy(primaryProvider.baseUrl.trim())
         : Promise.resolve(null),
-      shouldTestConnection && primaryProvider?.apiKeyStatus.configured
+      // 免鉴权（本地回环）端点同样需要真实探测，否则端点不可达时会误报 pass
+      shouldTestConnection &&
+      primaryProvider &&
+      (primaryProvider.apiKeyStatus.configured || isLocalEndpoint(primaryProvider.baseUrl))
         ? this.deps.testConnection({ providerId: primaryProvider.id }).catch((err: unknown) => ({
             ok: false,
             latencyMs: 0,

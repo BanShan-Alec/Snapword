@@ -214,6 +214,19 @@ describe('Card 重译气泡模型下拉与 modelOverride 临时重译 (#70 / ADR
     expect(html).not.toContain('TypeSafe');
   });
 
+  it('初始模型以惰性初始化解析，渲染期间不得调用 setState（避免额外渲染与过期选中项）', () => {
+    const bubbleSource = readFileSync(
+      'packages/renderer/src/features/card/components/CardEditBubble/index.tsx',
+      'utf-8',
+    );
+    // 渲染期间 setState 违反 React 规范；改为 useState 惰性初始化 + 依赖变化时同步
+    expect(bubbleSource).not.toMatch(
+      /if \(selectedModelRef === undefined\)[\s\S]{0,200}?setSelectedModelRef/,
+    );
+    expect(bubbleSource).toContain('resolveInitialModelRef');
+    expect(bubbleSource).toContain('useEffect');
+  });
+
   it('气泡内以内联区呈现 INVALID_ARGUMENT / MODEL_NOT_CONFIGURED 文案并支持消隐', () => {
     const html = renderToStaticMarkup(
       createElement(CardEditBubble, {

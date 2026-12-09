@@ -320,6 +320,13 @@ describe('主窗口翻译工作台组件渲染与规范门禁（Issue #53）', (
     expect(useTranslationSource).not.toContain('window.api');
   });
 
+  it('useTranslation 的「已配置」判定含本地免鉴权口径（与诊断自检一致，不误报未配置）', () => {
+    // 本机回环端点（如 Ollama）无 Key 也可直接调用；仅看 apiKeyStatus.configured
+    // 会把这类已可用配置误判为「尚未配置翻译接口」。
+    expect(useTranslationSource).toContain('isLocalEndpointUrl');
+    expect(useTranslationSource).not.toMatch(/primaryProvider\?\.apiKeyStatus\.configured/);
+  });
+
   it('TranslationResult 单词态：3px 栗棕左刻线中性语境块、仅划词来源展示只读原句、无音标/朗读/浮卡预览', () => {
     const fromCardHtml = renderToStaticMarkup(
       createElement(TranslationResult, {

@@ -258,6 +258,18 @@ describe('命令面板切换主翻译模型（Issue #69 / ADR-0013）', () => {
     );
   });
 
+  it('源码不使用宽松不等号（!= / ==），空值判定一律显式 null/undefined', () => {
+    const paletteLibSource = readFileSync(
+      fileURLToPath(
+        new URL('../../src/components/layout/CommandPalette/lib/palette.ts', import.meta.url),
+      ),
+      'utf8',
+    );
+    // 项目规范禁止宽松相等：!= null 会同时命中 null 与 undefined，应显式写两者
+    expect(paletteLibSource).not.toMatch(/[^!=<>]==[^=]/);
+    expect(paletteLibSource).not.toMatch(/[^!]!=[^=]/);
+  });
+
   it('指派更新入参仅含 primaryModel，不触碰 judgeModel', () => {
     const input = buildPrimaryModelUpdateInput('p-openai', 'gpt-4.1-mini');
 

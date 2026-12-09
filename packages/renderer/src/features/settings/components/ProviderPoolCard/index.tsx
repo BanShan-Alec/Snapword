@@ -7,11 +7,8 @@ import { Button, Empty, Tag } from 'antd';
 import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
 import { StatusTag } from '@/components/ui/StatusTag';
-import {
-  classifyTestConnectionResult,
-  getProviderMonogram,
-  isLocalEndpointUrl,
-} from '../../lib/model-options';
+import { isLocalEndpointUrl } from '@/lib/model-capability';
+import { classifyTestConnectionResult, getProviderMonogram } from '../../lib/model-options';
 
 // 1. 私有常量
 

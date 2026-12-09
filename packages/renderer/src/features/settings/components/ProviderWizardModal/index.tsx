@@ -30,11 +30,10 @@ import type {
 import { App, Button, Checkbox, Input, Modal, Popconfirm, Steps, Tag } from 'antd';
 import { memo, useState } from 'react';
 import { StatusTag } from '@/components/ui/StatusTag';
-import { protocolSupportsCapability } from '@/lib/model-capability';
+import { isLocalEndpointUrl, protocolSupportsCapability } from '@/lib/model-capability';
 import {
   canProceedProviderWizardStep,
   classifyTestConnectionResult,
-  isLocalEndpointUrl,
   previewProviderEndpoint,
   resolveCreatedProviderId,
 } from '../../lib/model-options';

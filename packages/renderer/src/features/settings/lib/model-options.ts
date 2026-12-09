@@ -99,22 +99,10 @@ export function classifyTestConnectionResult(result: {
   return { tone: 'warning', text: result.message };
 }
 
-/** 判断端点是否为本机环回地址（如 Ollama / 本地网关，允许免 API Key 直连） */
-export function isLocalEndpointUrl(baseUrl: string): boolean {
-  const trimmed = baseUrl.trim();
-  if (!trimmed) return false;
-  try {
-    const { hostname } = new URL(trimmed);
-    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
-  } catch {
-    return false;
-  }
-}
-
-/** 判断服务商当前凭据是否就绪（已配置密钥或本机免密钥端点） */
-export function isProviderCredentialReady(provider: ModelProviderDto): boolean {
-  return provider.apiKeyStatus.configured || isLocalEndpointUrl(provider.baseUrl);
-}
+/**
+ * 本机环回端点与凭据就绪判据已收敛到 `@/lib/model-capability`（与翻译工作台空态、
+ * 诊断自检共用同一口径）；设置页请直接从该模块导入，此处不再转出口。
+ */
 
 /**
  * 预览实际请求端点（与主进程 protocol-adapter.service 拼装口径完全一致），

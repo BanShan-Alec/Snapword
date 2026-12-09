@@ -88,12 +88,11 @@ import {
   FOLLOW_PRIMARY_VALUE,
   flattenJudgeOptions,
   getProviderMonogram,
-  isLocalEndpointUrl,
-  isProviderCredentialReady,
   parseAssignmentValue,
   previewProviderEndpoint,
   resolveCreatedProviderId,
 } from '@/features/settings/lib/model-options';
+import { isLocalEndpointUrl, isProviderCredentialReady } from '@/lib/model-capability';
 
 const modelCardSource = readFileSync(
   fileURLToPath(

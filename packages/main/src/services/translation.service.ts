@@ -18,6 +18,7 @@ import type {
 import type { TranslationResult } from '@app/shared/types/translate';
 import { net } from 'electron';
 import { AppError } from '../errors/AppError';
+import { getLogManager } from '../modules/log.module';
 import {
   type ConfigService,
   configService,
@@ -456,6 +457,7 @@ export class TranslationService {
         return this.configGateway.getEffectiveModelRuntimeConfig(modelOverride);
       } catch (err) {
         if (err instanceof AppError) throw err;
+        this.logRuntimeConfigFailure(err);
         return { primary: null, judge: null, wordLookupMode: 'two-phase' };
       }
     }
@@ -478,7 +480,21 @@ export class TranslationService {
     } catch (err) {
       if (err instanceof AppError) throw err;
       // 无 ConfigStore 环境（极早期启动）返回未配置态，由调用方给出「未配置」错误
+      this.logRuntimeConfigFailure(err);
       return { primary: null, judge: null, wordLookupMode: 'two-phase' };
+    }
+  }
+
+  /**
+   * 运行时配置解析失败（非 AppError）降级前记录可追溯日志：
+   * 不得静默吞没——否则用户只会看到「还没有配置主翻译模型」，掩盖真实的配置损坏原因。
+   * 日志设施自身不可用（极早期启动 / 测试环境）时不得影响降级返回。
+   */
+  private logRuntimeConfigFailure(err: unknown): void {
+    try {
+      getLogManager().scoped(this).error('运行时模型配置解析失败，降级为未配置态：', err);
+    } catch {
+      // 忽略：日志不可用不影响降级语义
     }
   }
 

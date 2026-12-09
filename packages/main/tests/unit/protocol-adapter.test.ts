@@ -644,6 +644,35 @@ describe('协议适配器与零调参请求路由（ADR-0013 / #64）', () => {
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
+    it('配置网关抛出非 AppError 异常：降级为未配置态但必须记录错误日志（不静默吞没）', async () => {
+      const warn = vi.fn();
+      const error = vi.fn();
+      vi.spyOn(logModule, 'getLogManager').mockReturnValue({
+        scoped: () => ({ warn, info: vi.fn(), error, debug: vi.fn() }),
+      } as unknown as logModule.LogManager);
+
+      const brokenGateway = {
+        getConfig: () => gateway.getConfig(),
+        getProviderApiKey: (id: string) => gateway.getProviderApiKey(id),
+        getEffectiveModelRuntimeConfig: () => {
+          throw new TypeError('配置损坏：providers 字段类型错误');
+        },
+      } as unknown as ConfigService;
+      const mockFetch = vi.fn();
+      const service = new TranslationService({
+        fetchFn: mockFetch,
+        configGateway: brokenGateway,
+      });
+
+      await expect(
+        service.translate({ mode: 'sentence', text: 'Hello world' }),
+      ).rejects.toMatchObject({ code: ErrorCode.MODEL_NOT_CONFIGURED });
+      expect(mockFetch).not.toHaveBeenCalled();
+      // 非 AppError 不得静默吞没：必须落一条可追溯的错误日志
+      const logged = [...error.mock.calls, ...warn.mock.calls].flat().join(' ');
+      expect(logged).toContain('配置损坏');
+    });
+
     it('judgeModel 未指派：语境决策跟随主翻译模型（A 端点、word-judge-v1 载荷）', async () => {
       const mockDict = { lookup: vi.fn().mockReturnValue(sampleEntry) };
       const mockFetch = vi.fn().mockImplementation((url, init) => {
@@ -987,6 +1016,34 @@ describe('协议适配器与零调参请求路由（ADR-0013 / #64）', () => {
           apiKey: 'bad-key',
         }),
       ).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+    });
+
+    it('决策模型（System One）401：认证失败（与 OpenAI 适配器错误码口径一致）', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({ ok: false, status: 401 });
+      const service = new TranslationService({ fetchFn: mockFetch });
+
+      const res = await service.testConnection({
+        protocol: 'typesafe-systemone',
+        baseUrl: 'https://api.typesafe.ai',
+        apiKey: 'bad-key',
+        modelId: 'jev-latest',
+      });
+      expect(res.ok).toBe(false);
+      expect(res.message).toContain('认证失败');
+    });
+
+    it('决策模型（System One）429：限流（与 OpenAI 适配器错误码口径一致）', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({ ok: false, status: 429 });
+      const service = new TranslationService({ fetchFn: mockFetch });
+
+      const res = await service.testConnection({
+        protocol: 'typesafe-systemone',
+        baseUrl: 'https://api.typesafe.ai',
+        apiKey: 'ok-key',
+        modelId: 'jev-latest',
+      });
+      expect(res.ok).toBe(false);
+      expect(res.message).toContain('限流');
     });
 
     it('本地回环端点（Ollama）无 Key：拉取模型免鉴权直连', async () => {

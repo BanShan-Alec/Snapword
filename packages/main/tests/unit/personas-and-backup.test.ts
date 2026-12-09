@@ -56,6 +56,12 @@ describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试'
       expect(maskSecretValue('sk-live-secret-9876')).toBe('sk-••••9876');
       expect(maskSecretValue('apikey_abcdef1234567890')).toBe('apikey_••••7890');
 
+      // 短密钥不得因首尾切片重叠而回显完整明文（5 位密钥：首 2 + 尾 2 已重叠全部）
+      expect(maskSecretValue('abcde')).toBe('ab••••');
+      expect(maskSecretValue('abcde')).not.toContain('abcde');
+      expect(maskSecretValue('12345678')).toBe('12••••');
+      expect(maskSecretValue('12345678')).not.toContain('12345678');
+
       // 磁盘 secrets.json 不得出现明文 Key，密文以 providerId 索引落盘
       const rawFile = fs.readFileSync(path.join(tmpDir, 'secrets.json'), 'utf8');
       expect(rawFile).not.toContain('sk-live-secret-9876');
