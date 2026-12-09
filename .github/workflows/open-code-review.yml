@@ -51,7 +51,9 @@ jobs:
             }
 
       - name: OpenCodeReview PR Review
-        uses: alibaba/open-code-review@main
+        # 锁定完整 SHA（v1.14.10）：第三方 Action 跟 @main 可被上游重写，而本 job 持有
+        # contents/pull-requests/issues write 权限，属于供应链高危面。升级时手动改 SHA 并跑一轮验证。
+        uses: alibaba/open-code-review@30b060606ce57d6e4bf83348f18cf165ea5b2847 # v1.14.10
         with:
           # ===== PR 元信息适配（兼容 comment 触发与 PR 触发）=====
           pr_number: ${{ steps.pr_info.outputs.pr_number }}
