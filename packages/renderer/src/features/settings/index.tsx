@@ -40,6 +40,12 @@ function SettingsFeature() {
     handleUpdateConfig,
     handleResetConfig,
     handleTestConnection,
+    handleUpdateAssignments,
+    handleCreateProvider,
+    handleUpdateProvider,
+    handleDeleteProvider,
+    handleSetProviderApiKey,
+    handleFetchProviderModels,
   } = useAppConfig();
 
   const {
@@ -162,9 +168,13 @@ function SettingsFeature() {
 
         <ModelConfigCard
           appConfig={appConfig}
-          isLoading={isLoading}
           isTestingConnection={isTestingConnection}
-          onUpdate={handleUpdateConfig}
+          onUpdateAssignments={handleUpdateAssignments}
+          onCreateProvider={handleCreateProvider}
+          onUpdateProvider={handleUpdateProvider}
+          onDeleteProvider={handleDeleteProvider}
+          onSetProviderApiKey={handleSetProviderApiKey}
+          onFetchModels={handleFetchProviderModels}
           onTestConnection={handleTestConnection}
         />
 

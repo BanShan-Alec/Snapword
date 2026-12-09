@@ -1,0 +1,96 @@
+import {
+  MODEL_PROTOCOL_CAPABILITIES,
+  type ModelCapability,
+} from '@app/shared/constants/model-presets';
+import type { ModelProviderDto, ModelRef } from '@shared/schemas/model-providers';
+
+/**
+ * 场景指派下拉选项构建（ADR-0011 / 工单 #67）：
+ * - 按服务商分组（optgroup），仅保留具备目标能力（translate / judge）的服务商；
+ * - typesafe-systemone 仅具备 judge 能力，在主翻译与重译下拉中被自动过滤；
+ * - 值编码 `providerId::modelId`，语境决策「跟随主翻译模型」用空串哨兵承载 null 语义。
+ */
+
+/** 语境决策「跟随主翻译模型（默认）」哨兵值（对应 judgeModel = null） */
+export const FOLLOW_PRIMARY_VALUE = '';
+
+export interface AssignmentOption {
+  label: string;
+  value: string;
+}
+
+export interface AssignmentOptionGroup {
+  label: string;
+  options: AssignmentOption[];
+}
+
+const MODEL_REF_SEPARATOR = '::';
+
+const encodeModelRef = (ref: ModelRef): string =>
+  `${ref.providerId}${MODEL_REF_SEPARATOR}${ref.modelId}`;
+
+/** 解码下拉值；空串（跟随主翻译）或非法形态返回 null */
+export function parseAssignmentValue(value: string): ModelRef | null {
+  if (!value) return null;
+  const sep = value.indexOf(MODEL_REF_SEPARATOR);
+  if (sep <= 0 || sep === value.length - MODEL_REF_SEPARATOR.length) return null;
+  return {
+    providerId: value.slice(0, sep),
+    modelId: value.slice(sep + MODEL_REF_SEPARATOR.length),
+  };
+}
+
+/** 场景指派下拉选项：按服务商分组，仅保留具备目标能力的服务商与模型 */
+export function buildAssignmentGroups(
+  providers: readonly ModelProviderDto[],
+  capability: ModelCapability,
+): AssignmentOptionGroup[] {
+  return providers
+    .filter((provider) => MODEL_PROTOCOL_CAPABILITIES[provider.protocol].includes(capability))
+    .map((provider) => ({
+      label: provider.name,
+      options: provider.models.map((modelId) => ({
+        label: modelId,
+        value: encodeModelRef({ providerId: provider.id, modelId }),
+      })),
+    }));
+}
+
+/** 语境决策下拉选项：首项固定「跟随主翻译模型（默认）」，其后按服务商分组全量列出 */
+export function buildJudgeOptions(
+  providers: readonly ModelProviderDto[],
+): Array<AssignmentOption | AssignmentOptionGroup> {
+  const followPrimary: AssignmentOption = {
+    label: '跟随主翻译模型（默认）',
+    value: FOLLOW_PRIMARY_VALUE,
+  };
+  return [followPrimary, ...buildAssignmentGroups(providers, 'judge')];
+}
+
+/** 展平语境决策选项（测试与赋值回显用） */
+export function flattenJudgeOptions(
+  options: Array<AssignmentOption | AssignmentOptionGroup>,
+): AssignmentOption[] {
+  return options.flatMap((option) => ('options' in option ? option.options : [option]));
+}
+
+/** 连通性测试结果三分类（成功毫秒数 / 401-403 认证失败 / 网络不可达） */
+export function classifyTestConnectionResult(result: {
+  ok: boolean;
+  latencyMs: number;
+  message: string;
+}): { tone: 'success' | 'error' | 'warning'; text: string } {
+  if (result.ok) {
+    return { tone: 'success', text: `连接成功 · ${result.latencyMs} ms` };
+  }
+  if (/认证失败|401|403/i.test(result.message)) {
+    return {
+      tone: 'error',
+      text: `认证失败（401/403）· ${result.message.replace(/^认证失败\s*[·]?\s*/, '')}`,
+    };
+  }
+  if (/无法连接接口|请求超时|ENOTFOUND|ECONNREFUSED/i.test(result.message)) {
+    return { tone: 'warning', text: '网络不可达 · 请检查 Base URL' };
+  }
+  return { tone: 'warning', text: result.message };
+}
