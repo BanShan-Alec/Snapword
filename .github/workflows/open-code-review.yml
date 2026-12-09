@@ -62,9 +62,10 @@ jobs:
           llm_url: ${{ secrets.OCR_LLM_URL }}
           llm_auth_token: ${{ secrets.OCR_LLM_TOKEN }}
           llm_model: ${{ secrets.OCR_LLM_MODEL }}
-          # step_plan 端点走 anthropic messages 协议（/v1/messages），显式声明避免留空被歧义解析
-          llm_use_anthropic: "true"
-          # Step Fun 按 key 限并发（limit 5），OCR 多分组并行会 429 partial，压到 4 留余量
+          # 端点协议由 provider 决定：Anthropic Messages(/v1/messages) 置 true，OpenAI 兼容(/v1/chat/completions) 置 false。
+          # 置错会在首个请求即 400 {"message":"Unsupported Messages request"}，3 个文件组全挂导致 OCR_EXIT_CODE=1。
+          llm_use_anthropic: "false"
+          # 按 key 限并发（原 StepFun 限 5），OCR 多分组并行会 429 partial，压到 4 留余量
           review_concurrency: "4"
           # 大 diff 评审单任务默认 15min 上限不够（PR #41 曾在 20min job timeout 整点被硬杀、
           # artifact 被 skip），放宽到 40，job 级 45min 兜底
