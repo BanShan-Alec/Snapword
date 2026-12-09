@@ -40,7 +40,7 @@ export type { FetchLike } from './protocol-adapter.service';
 export type JudgeProvider = 'typesafe' | 'openai';
 
 /**
- * 主进程配置网关接缝（ADR-0011）：服务商池 / 密钥 / 运行时目标解析统一走
+ * 主进程配置网关接缝（ADR-0013）：服务商池 / 密钥 / 运行时目标解析统一走
  * ConfigService；测试可注入临时目录隔离的实例，生产缺省 configService 单例。
  */
 export type ModelConfigGateway = Pick<
@@ -49,7 +49,7 @@ export type ModelConfigGateway = Pick<
 >;
 
 /**
- * 构造注入（ADR-0011 零调参：温度/超时/思考链不再是用户配置项，
+ * 构造注入（ADR-0013 零调参：温度/超时/思考链不再是用户配置项，
  * 全部由协议适配器层常量锁定）。
  */
 export interface TranslationServiceOptions {
@@ -93,7 +93,7 @@ const DEFAULT_PERSONA = '精通计算机科学与主流软硬件开发的技术�
 
 /**
  * 测试桩（仅注入 fetchFn 且未注入配置网关时生效）：
- * 本地回环端点形态，永不发起真实请求；生产路径绝不回落到此（ADR-0011 §3）。
+ * 本地回环端点形态，永不发起真实请求；生产路径绝不回落到此（ADR-0013 §3）。
  */
 const TEST_STUB_BASE_URL = 'http://127.0.0.1:9/v1';
 const TEST_STUB_MODEL = 'mock-test-model';
@@ -428,7 +428,7 @@ export class TranslationService {
     this.configGateway = options.configGateway;
   }
 
-  /** 每次翻译/测试运行新建端点兼容记忆（ADR-0011：本次运行内有效） */
+  /** 每次翻译/测试运行新建端点兼容记忆（ADR-0013：本次运行内有效） */
   private beginRun(signal?: AbortSignal): AdapterCallContext {
     return { fetchFn: this.fetchFn, quirks: new Map(), signal };
   }
@@ -439,7 +439,7 @@ export class TranslationService {
   }
 
   /**
-   * 获取本次请求的最新有效运行时目标（ADR-0011 §3 / ADR-0007）：
+   * 获取本次请求的最新有效运行时目标（ADR-0013 §3 / ADR-0007）：
    * - 注入 runtimeConfigProvider 时直接采用（集成测试隔离）；
    * - 注入 configGateway 时经 ConfigService 仲裁（env > modelOverride > 场景指派），
    *   AppError（校验类）一律向上透传；
@@ -509,7 +509,7 @@ export class TranslationService {
   }
 
   /**
-   * 设置页「测试连接」（ADR-0011，经协议适配器分发）：
+   * 设置页「测试连接」（ADR-0013，经协议适配器分发）：
    * - 传 providerId：用已保存服务商（含解密后的密钥）与可选 modelId 测；
    * - 传草稿（protocol / baseUrl / apiKey / modelId）：测后再决定是否保存。
    * openai-compatible 走 chat/completions ping（max_tokens=1、stream=false、10s）；
@@ -573,7 +573,7 @@ export class TranslationService {
   }
 
   /**
-   * 拉取上游服务商模型列表（ADR-0011 §5，经协议适配器分发）：
+   * 拉取上游服务商模型列表（ADR-0013 §5，经协议适配器分发）：
    * 传 providerId 用已保存服务商（含解密密钥），或传草稿（protocol/baseUrl/apiKey）。
    * openai-compatible 走 GET {baseUrl}/models，typesafe-systemone 走 GET {base}/v1/models；
    * 解析 data[].id 返回模型 ID 列表（去重、保序、最多 100 条，对齐 schema 上限）。
@@ -1134,7 +1134,7 @@ export class TranslationService {
   }
 
   /**
-   * 主翻译统一出口（经协议适配器分发，ADR-0011 / 工单 #64）：
+   * 主翻译统一出口（经协议适配器分发，ADR-0013 / 工单 #64）：
    * - 未配置主模型 → 明确未配置错误（MODEL_NOT_CONFIGURED）；
    * - 协议无 translate 能力（如 typesafe-systemone 被误指派为主翻译）→ 校验错误拒绝。
    */

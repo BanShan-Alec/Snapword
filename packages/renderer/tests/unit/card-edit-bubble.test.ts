@@ -126,7 +126,7 @@ const ollamaProvider: ModelProviderDto = {
 
 const openEndedProviders: ModelProviderDto[] = [openaiProvider, typesafeProvider, ollamaProvider];
 
-describe('Card 重译气泡模型下拉与 modelOverride 临时重译 (#70 / ADR-0011)', () => {
+describe('Card 重译气泡模型下拉与 modelOverride 临时重译 (#70 / ADR-0013)', () => {
   it('模型下拉仅列出具备 translate 能力的模型：typesafe-systemone（仅 judge 能力）被过滤', () => {
     const choices = buildModelChoices(openEndedProviders);
 

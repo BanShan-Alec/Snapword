@@ -160,7 +160,7 @@ export const UserCard = memo(_UserCard);
 - **定版原型**：[docs/prototypes/Snapword-Prototype.html](./docs/prototypes/Snapword-Prototype.html) 已于 2026-12-05 定版、2026-12-06 完成辅助色清洗同步（已取代原 `01`–`06` 六张草案画布），**作为视觉与布局实现依据**；原型本身**不是运行时代码**：不参与构建与打包，不受 `pnpm typecheck` 与 Biome 检查约束（已在 `.config/biome.json` 排除），内部示例文案不进 `messages.po`。
 - **同步义务**：调整设计规范或原型时，同 PR 同步更新 `docs/DESIGN.md`、`DESIGN.md` / `.impeccable/design.json`、本文件与 `docs/README.md` 索引。
 
-## 10. 模型服务商池与场景指派的渲染层落位（ADR-0011）
+## 10. 模型服务商池与场景指派的渲染层落位（ADR-0013）
 
 - **设置页「模型与接口」路由表 + 分步 Modal 向导**（`features/settings`）：外层统一使用 `AppCard` + `CardTitle`（右上唯一主按钮「添加服务商」）；上半区 `ModelAssignmentCard` 紧凑双行「场景路由」——「主翻译模型」与「阶段 2 语境决策模型」可搜索下拉（按服务商分组、按能力过滤，语境决策首项固定「跟随主翻译模型」空串哨兵，附单槽测速与缺密钥快捷跳转），改选即经 `config.modelProvider.updateModelAssignments` 持久化并生效；下半区 `ProviderPoolCard` 为发丝线单行服务商清单（脱敏 `apiKeyStatus` / 本机免密钥、模型计数、测速与「配置」入口）；新增与编辑收敛至三步 `ProviderWizardModal`（连接信息 → 密钥与验证 → 模型列表），服务商模板仅保留「自定义（OpenAI 兼容）」与「System One 决策模型」，支持草稿直测连接、端点路径实时预览与 `/models` 搜索勾选。零调参生效后温度滑块等高级调参控件已整体移除。
 - **能力过滤共享纯函数**：`src/lib/model-capability.ts`（跨域层）导出 `protocolSupportsCapability` / `filterProvidersByCapability`，三处「服务商×模型按 MODEL_PROTOCOL_CAPABILITIES 过滤并展平」统一复用（`features/settings/lib/model-options.ts` 的 `buildAssignmentGroups` / `buildJudgeOptions`、`features/card/lib/retranslate.ts` 的 `buildModelChoices`、`CommandPalette/lib/palette.ts` 的 `buildPrimaryModelOptions`）；`lib/` 内纯函数零 IPC、零 React，供组件与无头测试直接复用。

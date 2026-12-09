@@ -112,7 +112,7 @@ export interface PrimaryModelOption {
 }
 
 /**
- * 生成「切换主翻译模型」候选清单（Issue #69 / ADR-0011）：
+ * 生成「切换主翻译模型」候选清单（Issue #69 / ADR-0013）：
  * 展开协议具备 translate 能力的服务商 × 其勾选模型（`typesafe-systemone` 仅 judge，不得出现），
  * 并标注当前全局 primaryModel；providers 为空或无具备 translate 能力的模型时返回空数组。
  * 能力过滤收敛在 `@/lib/model-capability`，与重译气泡 / 设置页指派下拉共用同一判据。

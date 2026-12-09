@@ -2,7 +2,7 @@ import { MODEL_PROTOCOL_CAPABILITIES, type ModelCapability } from '@shared/const
 import type { ModelProviderDto } from '@shared/schemas/model-providers';
 
 /**
- * 服务商 × 模型按协议能力过滤的共享纯逻辑（ADR-0011）：
+ * 服务商 × 模型按协议能力过滤的共享纯逻辑（ADR-0013）：
  * 重译气泡（features/card/lib/retranslate.ts）、命令面板（components/layout/CommandPalette/lib/palette.ts）
  * 与设置页指派下拉（features/settings/lib/model-options.ts）三处消费，
  * 统一「协议不在能力表 → 视为无该能力」的空值兜底语义（不再各自 ?? [] / 直接索引）。

@@ -2,10 +2,10 @@
 
 > 文档状态：**已定稿，可直接据此实现请求层**
 > 适用范围：单词模式（词典 JSON + 两阶段语境决策）与句子模式（流式纯译文）
-> 上游依据：`docs/specs/PRD.md` FR-11/12/13/14/17~23、7.9 AI 能力专项；`docs/specs/interaction-spec-v2.md` 13.3 RC-06/RC-07/RC-09/RC-11；`docs/adr/0011-provider-pool-and-zero-tuning-model-config.md`
+> 上游依据：`docs/specs/PRD.md` FR-11/12/13/14/17~23、7.9 AI 能力专项；`docs/specs/interaction-spec-v2.md` 13.3 RC-06/RC-07/RC-09/RC-11；`docs/adr/0013-provider-pool-and-zero-tuning-model-config.md`
 > 本版变更：句子提示词极简化、固定分隔符、`temperature=0`、默认不发 `max_tokens`、可选 JSON schema、术语表映射、句子上下文、单词模式流式、`same_text`/长度比例校验、占位符仅句子模式、义项例句必填
 > v1.2（2026-12-02）：收录两阶段查词的语境决策提示词 `word-judge-v1`（§4.3）；说明两阶段时序归 `docs/specs/two-phase-word-lookup-spec.md`
-> v1.3（2026-12-08，ADR-0011）：① 全部模式 `temperature` 锁定为 `0`、超时锁定（主翻译 30s / 决策与测试 10s），移除用户侧所有高级模型调参（含采样温度与推理强度）；② 请求层新增思考链自动抑制与 HTTP 400 静默降级策略；③ 明确内置协议适配器边界（`openai-compatible` 覆盖翻译与通用小模型决策，`typesafe-systemone` 仅限语境决策槽位）
+> v1.3（2026-12-08，ADR-0013）：① 全部模式 `temperature` 锁定为 `0`、超时锁定（主翻译 30s / 决策与测试 10s），移除用户侧所有高级模型调参（含采样温度与推理强度）；② 请求层新增思考链自动抑制与 HTTP 400 静默降级策略；③ 明确内置协议适配器边界（`openai-compatible` 覆盖翻译与通用小模型决策，`typesafe-systemone` 仅限语境决策槽位）
 > 明确不做：术语自动抽取、术语 domain、用量记录（v1.1）、marker 批处理、多服务回退
 
 ---
@@ -14,7 +14,7 @@
 
 | 项           | 决定                                                                                                                                                                                                                |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 协议适配器   | 内置 2 个协议适配器（ADR-0011）：`openai-compatible`（`POST {baseUrl}/chat/completions`，能力 `translate + judge`）与 `typesafe-systemone`（`POST {baseUrl}/v1/systemone`，能力仅 `judge`）；预留 `protocol` 扩展位 |
+| 协议适配器   | 内置 2 个协议适配器（ADR-0013）：`openai-compatible`（`POST {baseUrl}/chat/completions`，能力 `translate + judge`）与 `typesafe-systemone`（`POST {baseUrl}/v1/systemone`，能力仅 `judge`）；预留 `protocol` 扩展位 |
 | 依赖         | `messages` + `temperature`（锁定 `0`）+ `stream`；`max_tokens` 默认不发送；**不依赖** function calling                                                                                                              |
 | JSON 约束    | 纯提示词约束 + 应用层校验；可选 `response_format: json_schema`，不支持时自动降级                                                                                                                                    |
 | 思考链抑制   | 请求层默认尝试压低/关闭思考链（如 `thinking: { type: "disabled" }` / `reasoning_effort`）压缩首包延迟；HTTP 400 报不支持参数时本次运行记住并静默降级，不暴露给用户                                                  |
@@ -90,7 +90,7 @@
 | 句子 `sentence-v1`                     | `true`                     | `0`（锁定）   |   默认不发送 |          30s | 纯译文；按请求分段发起                                            |
 | 测试连接                               | `false`                    | `0`（锁定）   |            1 |          10s | 只发 `ping`（或 `systemone` 测 `GET /v1/models`），不发用户文本   |
 
-- **零用户侧高级调参（ADR-0011）**：`temperature`、超时、思考链开关/推理强度均由请求层内置锁定，设置页与用户配置**不暴露**任何采样或推理调参控件。
+- **零用户侧高级调参（ADR-0013）**：`temperature`、超时、思考链开关/推理强度均由请求层内置锁定，设置页与用户配置**不暴露**任何采样或推理调参控件。
 - `top_p`、`presence_penalty`、`frequency_penalty` 不发送，使用服务端默认。
 - 思考链抑制参数（如 `thinking: { type: "disabled" }` / `reasoning_effort`）在遇到 HTTP 400 `unsupported|unknown (parameter|field)|not supported|unrecognized` 时，自动去掉对应字段重试一次，并在本次运行记住该服务商端点不支持，避免重复失败。
 - 输入长度由分段控制（≤1500 字符/段）；输出长度由应用层 20,000 字符截断兜底。
@@ -543,7 +543,7 @@ Persona: {persona}
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 句子提示词               | 改为 IT 极简版 + 固定分隔符                                                                                                                       |
 | 单词提示词               | 压到 5 条规则；覆盖常见义；JSON 结构不变                                                                                                          |
-| `temperature`            | 默认 0（v1.3 / ADR-0011 收紧为恒定锁定 0，不可配置）                                                                                              |
+| `temperature`            | 默认 0（v1.3 / ADR-0013 收紧为恒定锁定 0，不可配置）                                                                                              |
 | `max_tokens`             | 默认不发送；仅测试连接等内部需要时发送，字段名按 host/model 选择                                                                                  |
 | JSON 约束                | 提示词基线 + 可选 `response_format: json_schema`，失败降级                                                                                        |
 | 术语表                   | `'term': 'translation'` 映射；无 domain；无自动抽取                                                                                               |
@@ -556,4 +556,4 @@ Persona: {persona}
 | 长文本                   | 保持按请求分段独立请求，不做 marker 批处理                                                                                                        |
 | 用量记录                 | 延后 v1.1                                                                                                                                         |
 | 两阶段语境决策（v1.2）   | `word-judge-v1` 单次非流式请求，`temperature` 锁定 0，超时 10s；失败保留本地词典结果                                                              |
-| 协议适配与零调参（v1.3） | 内置 `openai-compatible` + `typesafe-systemone` 协议适配器；彻底移除采样温度/推理强度/超时用户配置，思考链参数自动抑制并 400 静默降级（ADR-0011） |
+| 协议适配与零调参（v1.3） | 内置 `openai-compatible` + `typesafe-systemone` 协议适配器；彻底移除采样温度/推理强度/超时用户配置，思考链参数自动抑制并 400 静默降级（ADR-0013） |

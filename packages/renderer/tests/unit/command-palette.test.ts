@@ -208,7 +208,7 @@ function createModelProvider(
   };
 }
 
-describe('命令面板切换主翻译模型（Issue #69 / ADR-0011）', () => {
+describe('命令面板切换主翻译模型（Issue #69 / ADR-0013）', () => {
   it('仅展开协议具备 translate 能力的服务商模型，并生成稳定条目键', () => {
     const providers = [
       createModelProvider('p-openai', 'OpenAI', 'openai-compatible', ['gpt-4.1-mini', 'gpt-4.1']),

@@ -1,9 +1,9 @@
 # Snapword 规格说明书：设置页模型配置（服务商池 + 场景指派）、翻译角色与业务备份
 
-> **文档状态**：已定稿（已通过多轮设计访谈逐条确认，见 `ADR-0011`）  
-> **状态**：现行（2026-12-08 修订，对齐 `ADR-0011`）  
+> **文档状态**：已定稿（已通过多轮设计访谈逐条确认，见 `ADR-0013`）  
+> **状态**：现行（2026-12-08 修订，对齐 `ADR-0013`）  
 > **适用范围**：主进程极简本地配置存储、`safeStorage` 多服务商凭据映射、内置协议适配器、主窗口「设置」页（模型与接口 / 翻译角色 / 业务备份）与 `Ctrl+P` 快捷切模型  
-> **上游依据**：`docs/adr/0011-provider-pool-and-zero-tuning-model-config.md`、`docs/contracts/data-model.md`（v2.3）、`docs/contracts/prompt-contract.md`（v1.3）、`docs/specs/personas-spec.md`、`docs/specs/two-phase-word-lookup-spec.md`
+> **上游依据**：`docs/adr/0013-provider-pool-and-zero-tuning-model-config.md`、`docs/contracts/data-model.md`（v2.3）、`docs/contracts/prompt-contract.md`（v1.3）、`docs/specs/personas-spec.md`、`docs/specs/two-phase-word-lookup-spec.md`
 
 ---
 

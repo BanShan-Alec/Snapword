@@ -9,14 +9,15 @@ import {
   type DotHiddenReason,
   type SelectionPayload,
 } from '@app/shared/schemas/capture';
-import { MockSelectionEmitter } from './mock-selection-emitter';
 import {
   type INativeAddon,
   loadNativeAddon,
+  MockSelectionEmitter,
+  type NativeDiagnoseResult,
   type NativeDotEvent,
   type NativeForegroundInfo,
   type NativeProbeResult,
-} from './native-addon';
+} from './native.ts';
 
 export interface MessagePortLike {
   postMessage(message: unknown): void;
@@ -26,6 +27,17 @@ export interface MessagePortLike {
   off?(event: 'message', listener: (event: any) => void): this | void;
   // biome-ignore lint/suspicious/noExplicitAny: Support cleanup
   removeListener?(event: string, listener: (...args: any[]) => void): this | void;
+}
+
+/**
+ * 读取 utilityProcess 注入的 parentPort。
+ *
+ * 不直接引用 `process.parentPort`：本包不依赖 electron 类型包，结构化读取可避免把
+ * electron 类型（及其运行时暗示）拖进依赖图。
+ */
+export function getParentPort(): MessagePortLike | null {
+  const parentPort = (process as unknown as { parentPort?: unknown }).parentPort;
+  return parentPort ? (parentPort as MessagePortLike) : null;
 }
 
 export interface CaptureServiceOptions {
@@ -42,6 +54,11 @@ export interface CaptureServiceOptions {
  * 运行在独立的 Electron utilityProcess 中，通过 parentPort 与主进程通信
  * 集成 Rust UIA 原生选区探针与 Win32 原生免激活分层圆点窗口 (Slice-06)
  */
+/**
+ * 心跳诊断降频间隔：diagnose() 跨进程探测昂贵，心跳仅存活证明，诊断结果 30s 缓存。
+ */
+const HEARTBEAT_DIAGNOSE_TTL_MS = 30_000;
+
 export class CaptureService {
   private readonly port: MessagePortLike | null;
   private readonly mockEmitter: MockSelectionEmitter;
@@ -58,15 +75,14 @@ export class CaptureService {
 
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private handshakeTimer: ReturnType<typeof setTimeout> | null = null;
+  // 心跳诊断缓存：diagnose() 是跨进程昂贵探测，按 TTL 降频（消息形状不变，协议版本不动）
+  private diagnoseCache: NativeDiagnoseResult | null = null;
+  private diagnoseCacheAt = -Infinity;
   // biome-ignore lint/suspicious/noExplicitAny: Listener type varies by runtime
   private messageListener: ((event: any) => void) | null = null;
 
   constructor(options?: CaptureServiceOptions) {
-    this.port =
-      options?.port ??
-      (typeof process !== 'undefined' && process.parentPort
-        ? (process.parentPort as unknown as MessagePortLike)
-        : null);
+    this.port = options?.port ?? getParentPort();
     this.mockEmitter = new MockSelectionEmitter();
     this.addon = options?.addon ?? loadNativeAddon({ forceMock: options?.forceMock });
     this.exitOnShutdown = options?.exitOnShutdown ?? true;
@@ -520,7 +536,12 @@ export class CaptureService {
       return;
     }
 
-    const diag = this.addon.diagnose();
+    const now = performance.now();
+    if (!this.diagnoseCache || now - this.diagnoseCacheAt >= HEARTBEAT_DIAGNOSE_TTL_MS) {
+      this.diagnoseCache = this.addon.diagnose();
+      this.diagnoseCacheAt = now;
+    }
+    const diag = this.diagnoseCache;
 
     this.postMessage({
       type: 'service_status',
@@ -536,10 +557,4 @@ export class CaptureService {
       lastErrorCode: null,
     });
   }
-}
-
-// utilityProcess 独立启动入口
-if (typeof process !== 'undefined' && process.parentPort) {
-  const service = new CaptureService();
-  service.start();
 }

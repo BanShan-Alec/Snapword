@@ -4,12 +4,12 @@
 > 数据库：SQLite（Node 内置 `node:sqlite` / `DatabaseSync`；JSON1）
 > 文件：`%APPDATA%/Snapword/vocab.db`
 > ORM：`drizzle-orm@1.0.0-rc.5` + `drizzle-kit@1.0.0-rc.5`（精确锁版本）
-> 上游依据：`docs/specs/PRD.md` FR-33~FR-38、10.1 数据实体、A-03/A-04/A-05/A-08；`docs/specs/interaction-spec-v2.md` 13.4 RM-05/RM-06/RM-07、13.5 RX-10；`docs/adr/0003-use-drizzle-orm.md`；`docs/adr/0011-provider-pool-and-zero-tuning-model-config.md`
+> 上游依据：`docs/specs/PRD.md` FR-33~FR-38、10.1 数据实体、A-03/A-04/A-05/A-08；`docs/specs/interaction-spec-v2.md` 13.4 RM-05/RM-06/RM-07、13.5 RX-10；`docs/adr/0003-use-drizzle-orm.md`；`docs/adr/0013-provider-pool-and-zero-tuning-model-config.md`
 > 本契约解决：schema 事实源、表结构、唯一键、索引、搜索、软删除与撤销、同步（v1.1 预留）、导出映射、迁移、备份/损坏恢复、并发与隐私边界。
 > 本版变更（v2.0，2026-11-04）：数据库访问改为 Drizzle ORM；驱动改为 `node:sqlite`；删除改为软删除 + 墓碑；新增 `setting` 表与同步预留字段；删除 `schema_version` / `user_version`。
 > 本版变更（v2.1，2026-12-02）：补 `personas` 表（翻译角色）字段字典与索引，回写 P5 已实装但未入契约的表。
 > 本版变更（v2.2，2026-12-02）：① 新增 `translation_history` 持久化历史表契约（本地上限 500 条、按创建时间 FIFO 自动淘汰最旧记录，不进备份包与云同步）；② 登记 CSV/JSON 导出与音标（IPA）/TTS 展示已转入待规划 Backlog（`vocabulary.phonetic_us` / `phonetic_uk` 列为保持兼容迁移保留）。
-> 本版变更（v2.3，2026-12-08，ADR-0011）：① 从 `setting` 表可同步白名单移出所有模型与高级参数键（`api.model`、`api.temperature`、`api.timeoutMs`、`judge.provider`、`judge.model`），服务商池与场景模型指派单归口本地 `config.json`；② 明确本机 `secrets.json` 演进为按 `providerId` 索引的 DPAPI 密文映射，且备份快照绝不包含 API Key 或加密凭据区块。
+> 本版变更（v2.3，2026-12-08，ADR-0013）：① 从 `setting` 表可同步白名单移出所有模型与高级参数键（`api.model`、`api.temperature`、`api.timeoutMs`、`judge.provider`、`judge.model`），服务商池与场景模型指派单归口本地 `config.json`；② 明确本机 `secrets.json` 演进为按 `providerId` 索引的 DPAPI 密文映射，且备份快照绝不包含 API Key 或加密凭据区块。
 
 ---
 
@@ -18,7 +18,7 @@
 - 持久化**用户主动收藏的生词**、**用户维护的术语表**、**翻译角色（`personas`）**、**可同步的设置项**以及**翻译历史（`translation_history`，本地保留上限 500 条 FIFO）**。
 - 收藏**仅适用于单词模式**；`translation_history` 仅用于本地回溯与复查（单词与句子模式），**不参与数据备份导出/导入与 v1.1 云同步**。
 - 卡片与翻译页工作台的当前展示结果由历史前 5 条与当前请求状态提供支撑；超出 500 条的旧历史记录在写入时同事务 FIFO 自动清理。
-- 模型服务商配置（`providers`、`primaryModel`、`judgeModel`）单归口设备本地 `config.json`，**不进数据库**；各服务商 API Key 由主进程以 `safeStorage` 密文存于独立 `secrets.json`（按 `providerId` 索引，ADR-0007 / ADR-0011），**绝不进数据库、绝不进备份导出与云同步**。
+- 模型服务商配置（`providers`、`primaryModel`、`judgeModel`）单归口设备本地 `config.json`，**不进数据库**；各服务商 API Key 由主进程以 `safeStorage` 密文存于独立 `secrets.json`（按 `providerId` 索引，ADR-0007 / ADR-0013），**绝不进数据库、绝不进备份导出与云同步**。
 - 数据库为明文 SQLite（本地个人数据）；README 明示路径；`vocabulary` 仅保存 ≤300 字符的语境片段。
 - 单写者：只有 Electron 主进程写；导出/批量操作在 worker 线程执行，但写事务仍串行。
 - `src/main/db/schema.ts` 是**唯一事实源**；DDL 由 `drizzle-kit generate` 生成；禁止手改生成的迁移 SQL。

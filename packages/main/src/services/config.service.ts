@@ -53,7 +53,7 @@ export interface EffectiveModelRuntimeConfig {
   wordLookupMode: WordLookupMode;
 }
 
-/** 本地回环端点（Ollama 等）：无 Key 时跳过鉴权（ADR-0011 §1） */
+/** 本地回环端点（Ollama 等）：无 Key 时跳过鉴权（ADR-0013 §1） */
 export function isLocalEndpoint(baseUrl: string): boolean {
   return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/i.test(baseUrl.trim());
 }
@@ -66,7 +66,7 @@ const NEUTRAL_KEY_STATUS: SecretKeyStatus = {
 };
 
 /**
- * judgeModel null = 跟随主翻译模型（ADR-0011 §1）：解析语境决策模型引用。
+ * judgeModel null = 跟随主翻译模型（ADR-0013 §1）：解析语境决策模型引用。
  * 主进程运行时端点解析与诊断自检共用（消除两处 `judgeModel ?? primaryModel` 重复）。
  */
 export function resolveJudgeRef(
@@ -75,7 +75,7 @@ export function resolveJudgeRef(
   return cfg.judgeModel ?? cfg.primaryModel ?? null;
 }
 
-/** 可同步字段（SQLite setting 表白名单，ADR-0011：模型域已全部移出） */
+/** 可同步字段（SQLite setting 表白名单，ADR-0013：模型域已全部移出） */
 type SyncableField = 'theme' | 'language' | 'wordLookupMode' | 'defaultPersonaId';
 const SYNCABLE_FIELD_MAP: ReadonlyArray<{
   field: SyncableField;
@@ -133,7 +133,7 @@ export interface ConfigServiceDeps {
 }
 
 /**
- * 运行时解析优先级（ADR-0011 §3 / ADR-0007）：
+ * 运行时解析优先级（ADR-0013 §3 / ADR-0007）：
  * 环境变量 > modelOverride（测试注入） > 场景指派（judgeModel null 回退 primary）> 未配置。
  */
 export class ConfigService {
@@ -264,7 +264,7 @@ export class ConfigService {
    * 严禁通过 IPC 返回给渲染进程。
    * 解析失败（无指派 / 指向不存在的服务商）返回 null，由调用方给出「未配置」错误。
    *
-   * translateOverride（modelOverride，ADR-0011 §3 / 工单 #64）：仅本次主翻译请求，
+   * translateOverride（modelOverride，ADR-0013 §3 / 工单 #64）：仅本次主翻译请求，
    * 优先级 env（Base URL / 模型目标）> override > 场景指派；不写回持久化指派。
    * 指向不存在的服务商/模型或协议无 translate 能力时抛校验错误（INVALID_ARGUMENT）。
    */
@@ -385,7 +385,7 @@ export class ConfigService {
     return this.secrets.getProviderKey(providerId);
   }
 
-  // ---------- 服务商池（ADR-0011 §5）：本机 config.json 单一归口 ----------
+  // ---------- 服务商池（ADR-0013 §5）：本机 config.json 单一归口 ----------
 
   /**
    * 新增服务商：id 由主进程生成；密钥随后经 set-api-key 通道单独写入。
@@ -523,7 +523,7 @@ export class ConfigService {
         ErrorCode.INVALID_ARGUMENT,
       );
     }
-    // 协议能力表校验（ADR-0011 / 工单 #64）：如 typesafe-systemone 不可被指派为主翻译模型
+    // 协议能力表校验（ADR-0013 / 工单 #64）：如 typesafe-systemone 不可被指派为主翻译模型
     assertProtocolCapability(provider.protocol, requiredCapability, label);
   }
 

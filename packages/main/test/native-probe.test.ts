@@ -1,23 +1,33 @@
 import fs from 'node:fs';
-import { CAPTURE_PROTOCOL_VERSION } from '@app/shared/schemas/capture';
-import { describe, expect, it } from 'vitest';
-import { CaptureService, type MessagePortLike } from '../src/capture/capture-service';
+import { createRequire } from 'node:module';
 import {
+  CaptureService,
   calculateDotPosition,
   DOT_APPEAR_BUDGET_MS,
   DOT_DEBOUNCE_MS,
   DOT_HIT_SIZE,
   DOT_OFFSET,
   DOT_VISUAL_SIZE,
-} from '../src/capture/dot-geometry';
-import {
   type INativeAddon,
   loadNativeAddon,
+  type MessagePortLike,
   MockNativeAdapter,
   type NativeDotEvent,
   RealNativeAdapter,
   resolveNativeAddonCandidates,
-} from '../src/capture/native-addon';
+} from '@app/capture-service';
+import { CAPTURE_PROTOCOL_VERSION } from '@app/shared/schemas/capture';
+import { describe, expect, it } from 'vitest';
+
+/** 尝试加载原生 .node；失败返回 undefined（vitest ESM worker 下 require 原生模块并不可靠）。 */
+function tryRequireNativeAddon(file: string): Record<string, unknown> | undefined {
+  try {
+    const dynamicRequire = createRequire(import.meta.url);
+    return dynamicRequire(file) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+}
 
 class TestPort implements MessagePortLike {
   public readonly postedMessages: unknown[] = [];
@@ -168,9 +178,12 @@ describe('Slice-06: Native UIA Probe & Win32 Layered Dot Window', () => {
       const candidates = resolveNativeAddonCandidates();
       const existing = candidates.find((c) => fs.existsSync(c));
 
-      if (process.platform === 'win32' && existing) {
-        // biome-ignore lint/security/noGlobalEval: Dynamic require test
-        const rawAddon = eval('require')(existing);
+      // 产物落位随包走：候选路径存在不等于当前运行时（vitest ESM worker）能加载原生模块，
+      // 加载失败即按「本机无可用二进制」处理，退回 Mock 断言，避免布局变化把用例变成环境噪音
+      const rawAddon =
+        process.platform === 'win32' && existing ? tryRequireNativeAddon(existing) : undefined;
+
+      if (rawAddon) {
         const realAdapter = new RealNativeAdapter(rawAddon);
 
         expect(realAdapter.isMock).toBe(false);

@@ -11,7 +11,7 @@ export const IPC_CHANNELS = {
   CONFIG_RESET: 'config:reset',
   CONFIG_TEST_CONNECTION: 'config:test-connection',
 
-  // 模型服务商池与场景指派（ADR-0011）：CRUD、密钥单向写入与指派更新走专用通道，
+  // 模型服务商池与场景指派（ADR-0013）：CRUD、密钥单向写入与指派更新走专用通道，
   // 与 config:update（普通偏好字段）隔离；连通性测试复用既有通道。
   CONFIG_PROVIDER_CREATE: 'config:provider:create',
   CONFIG_PROVIDER_UPDATE: 'config:provider:update',

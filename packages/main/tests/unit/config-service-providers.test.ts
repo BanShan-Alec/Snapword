@@ -22,7 +22,7 @@ vi.mock('@app/main/services/auto-launch.service', () => ({
 }));
 
 /**
- * ADR-0011（工单 #63）服务商池 + 多服务商 DPAPI 密钥存储集成测试：
+ * ADR-0013（工单 #63）服务商池 + 多服务商 DPAPI 密钥存储集成测试：
  * 临时目录隔离（ConfigStore + SecretStorageService 均注入 customDir），
  * fake SafeStorageAdapter 模拟 Windows DPAPI（XOR 可逆变换，可断言密文形态）。
  */
@@ -34,7 +34,7 @@ const fakeAdapter = {
     Buffer.from(encrypted.map((b) => b ^ 0x5a)).toString('utf8'),
 };
 
-describe('ConfigService 服务商池与密钥存储（ADR-0011 / #63）', () => {
+describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => {
   let dataDir: string;
   let store: ConfigStore;
   let secrets: SecretStorageService;

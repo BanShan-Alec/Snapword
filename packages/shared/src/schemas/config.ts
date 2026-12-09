@@ -12,7 +12,7 @@ import { modelProviderDtoSchema, modelRefSchema } from './model-providers';
 
 /**
  * 场景指派容错解析：旧版平铺配置中 `judgeModel` / `primaryModel` 位曾存放字符串（如
- * 'jev-latest'），与新结构（ModelRef 对象）同名不同型。为满足 ADR-0011「旧字段静默忽略、
+ * 'jev-latest'），与新结构（ModelRef 对象）同名不同型。为满足 ADR-0013「旧字段静默忽略、
  * 不写迁移分支」，非对象旧形态统一降级为 null（未指派），合法对象形态仍走严格校验。
  */
 const legacyTolerantModelRef = z.preprocess(
@@ -24,13 +24,13 @@ const legacyTolerantModelRef = z.preprocess(
 );
 
 /**
- * 应用配置（ADR-0011 服务商池 + 场景指派结构）：
+ * 应用配置（ADR-0013 服务商池 + 场景指派结构）：
  * - `providers`：模型服务商池（每条附带脱敏 apiKeyStatus，永不含明文/密文）；
  * - `primaryModel`：主翻译模型指派（null = 未选择，触发远端翻译时引导配置）；
  * - `judgeModel`：阶段 2 语境决策模型指派（null = 跟随主翻译模型，默认）。
  * 旧版平铺字段（apiBaseUrl / apiModel / apiTemperature / apiTimeoutMs / judgeProvider /
  * judgeBaseUrl / judgeModel / apiKeyStatus / judgeKeyStatus）已彻底移除：
- * 旧配置文件残留的平铺字段由 Zod 默认 strip 静默忽略，不写历史迁移（ADR-0011 §4）。
+ * 旧配置文件残留的平铺字段由 Zod 默认 strip 静默忽略，不写历史迁移（ADR-0013 §4）。
  */
 export const configBaseSchema = z.object({
   theme: z.enum(THEME_MODES),

@@ -302,7 +302,7 @@ export class DiagnosticsService {
     const logDirectory = this.deps.getLogDirectory();
     const cfg = this.deps.getConfig();
 
-    // 场景指派解析（ADR-0011：judge null = 跟随主模型）
+    // 场景指派解析（ADR-0013：judge null = 跟随主模型）
     const primaryRef = cfg.primaryModel ?? null;
     const primaryProvider = primaryRef
       ? (cfg.providers.find((p) => p.id === primaryRef.providerId) ?? null)
@@ -318,7 +318,7 @@ export class DiagnosticsService {
 
     const [capture, proxyRule, primaryTest] = await Promise.all([
       this.deps.getCaptureSnapshot(),
-      // 无服务商时不兜底硬编码厂商 URL（ADR-0011 §1 彻底移除厂商兜底）：
+      // 无服务商时不兜底硬编码厂商 URL（ADR-0013 §1 彻底移除厂商兜底）：
       // 无主翻译端点即跳过代理解析，代理项按「未能读取」呈现
       primaryProvider
         ? this.deps.resolveProxy(primaryProvider.baseUrl.trim())

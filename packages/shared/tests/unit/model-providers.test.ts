@@ -13,7 +13,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 describe('模型服务商池共享契约', () => {
-  it('协议与能力枚举覆盖 ADR-0011 的两个内置协议', () => {
+  it('协议与能力枚举覆盖 ADR-0013 的两个内置协议', () => {
     expect(MODEL_PROTOCOLS).toEqual(['openai-compatible', 'typesafe-systemone']);
     expect(MODEL_CAPABILITIES).toEqual(['translate', 'judge']);
   });

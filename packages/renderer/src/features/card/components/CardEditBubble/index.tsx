@@ -41,7 +41,7 @@ function resolveInitialPersonaId(
  * - 点击底栏「重译」向上弹出，预填当前文本；
  * - 原文输入框与「重译」主按钮同行；
  * - 附带向上弹出的「角色：X ▾」可滚动下拉菜单，支持开放翻译角色集合；
- * - 「模型：服务商 · 模型 ▾」下拉仅列出具备 translate 能力的模型（ADR-0011），
+ * - 「模型：服务商 · 模型 ▾」下拉仅列出具备 translate 能力的模型（ADR-0013），
  *   选中模型重译仅本次生效（modelOverride），全局默认指派不变；
  * - INVALID_ARGUMENT / MODEL_NOT_CONFIGURED 等重译错误以内联区呈现于气泡内；
  * - 回车提交并收起；Esc 先收起角色/模型菜单、再收起气泡（绝不关闭整张卡片）。
@@ -351,7 +351,7 @@ export interface CardEditBubbleProps {
   initialValue: string;
   initialPersonaId?: string;
   personas?: readonly PersonaDto[];
-  /** 服务商池（ADR-0011）：模型下拉据此过滤出 translate 能力模型 */
+  /** 服务商池（ADR-0013）：模型下拉据此过滤出 translate 能力模型 */
   modelProviders?: readonly ModelProviderDto[];
   /** 气泡初始模型指派（全局 primaryModel）；无效或缺失时回退首个可用模型 */
   initialModelRef?: ModelRef | null;

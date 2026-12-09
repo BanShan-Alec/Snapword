@@ -42,7 +42,7 @@ export function registerConfigControllers(): void {
     return reset;
   });
 
-  // ---------- 服务商池（ADR-0011 §5）----------
+  // ---------- 服务商池（ADR-0013 §5）----------
 
   handleTraced(
     IPC_CHANNELS.CONFIG_PROVIDER_CREATE,

@@ -126,7 +126,7 @@ export interface ElectronApi {
     onChanged: StickyEventSubscriber<AppConfig>;
   };
   /**
-   * 模型服务商池与场景指派（ADR-0011）：密钥单向写入（永无回读），
+   * 模型服务商池与场景指派（ADR-0013）：密钥单向写入（永无回读），
    * CRUD / 指派变更后统一返回最新 AppConfig 并经 CONFIG_EVENT_CHANGED 广播。
    */
   modelProvider: {

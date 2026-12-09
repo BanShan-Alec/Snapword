@@ -77,7 +77,7 @@ export function useCardTranslation() {
   const [autoPinNotice, setAutoPinNotice] = useState(false);
   const [personas, setPersonas] = useState<PersonaDto[]>([FALLBACK_DEFAULT_PERSONA]);
   const [activePersonaId, setActivePersonaId] = useState<string>(DEFAULT_PERSONA_ID);
-  // 服务商池与全局主翻译指派（ADR-0011）：供重译气泡模型下拉与初始选中
+  // 服务商池与全局主翻译指派（ADR-0013）：供重译气泡模型下拉与初始选中
   const [modelProviders, setModelProviders] = useState<ModelProviderDto[]>([]);
   const [primaryModelRef, setPrimaryModelRef] = useState<ModelRef | null>(null);
   // 重译气泡错误（INVALID_ARGUMENT / MODEL_NOT_CONFIGURED）：仅呈现于气泡内，原结果保留
@@ -201,7 +201,7 @@ export function useCardTranslation() {
   };
 
   /**
-   * 重译气泡发起的重译（ADR-0011 / 工单 #70）：
+   * 重译气泡发起的重译（ADR-0013 / 工单 #70）：
    * modelOverride 仅本次请求生效（主进程逐次解析 env > override > 场景指派，不写回持久化），
    * 错误码 INVALID_ARGUMENT / MODEL_NOT_CONFIGURED 路由进气泡内联区而非整卡错误。
    */
@@ -372,7 +372,7 @@ export function useCardTranslation() {
     };
   }, []);
 
-  // 拉取服务商池与全局主翻译指派（ADR-0011），供重译气泡模型下拉与初始选中；订阅配置变更广播
+  // 拉取服务商池与全局主翻译指派（ADR-0013），供重译气泡模型下拉与初始选中；订阅配置变更广播
   useEffect(() => {
     let mounted = true;
     const applyConfig = (config: AppConfig) => {

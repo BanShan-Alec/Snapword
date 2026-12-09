@@ -27,7 +27,7 @@ vi.mock('@app/main/services/auto-launch.service', () => ({
 }));
 
 /**
- * ADR-0011（工单 #64）协议适配器与零调参请求路由测试：
+ * ADR-0013（工单 #64）协议适配器与零调参请求路由测试：
  * 只断言公开契约可见行为 —— 发出的 URL / Payload / Header 与返回值。
  * fake SafeStorageAdapter 模拟 Windows DPAPI（XOR 可逆变换）。
  */
@@ -76,7 +76,7 @@ const sampleEntry: DictEntry = {
 
 // ---------- 协议能力表与适配器分发 ----------
 
-describe('协议适配器与零调参请求路由（ADR-0011 / #64）', () => {
+describe('协议适配器与零调参请求路由（ADR-0013 / #64）', () => {
   describe('协议能力表分发', () => {
     it('MODEL_PROTOCOL_CAPABILITIES：openai-compatible 具备 translate+judge，typesafe-systemone 仅 judge', () => {
       expect(protocolSupportsCapability('openai-compatible', 'translate')).toBe(true);

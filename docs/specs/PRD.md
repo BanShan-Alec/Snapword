@@ -490,7 +490,7 @@
 
 ### 7.3 翻译引擎（FR-17 ~ FR-23）
 
-**FR-17 引擎配置（服务商池 + 场景指派，见 ADR-0011）**
+**FR-17 引擎配置（服务商池 + 场景指派，见 ADR-0013）**
 应用**必须**采用「模型服务商池 + 场景模型指派」两层配置，通过内置协议适配器支持 `openai-compatible`（覆盖 OpenAI、OpenRouter、Google Gemini 官方兼容端点、DeepSeek、Ollama 及自定义兼容接口）与 `typesafe-systemone`（仅限语境决策槽位）：
 - 单个服务商仅暴露：**名称、Base URL、API Key（Ollama 等本地服务可空）、模型列表（支持拉取 `/models` 或手动输入模型 ID）**；
 - 场景指派仅包含两项：**主翻译模型** 与 **语境决策模型（默认跟随主翻译模型，也可指派任意通用轻量模型或 TypeSafe System One）**；

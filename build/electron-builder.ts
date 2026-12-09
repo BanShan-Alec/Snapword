@@ -103,7 +103,7 @@ const config: Configuration = {
   files: [
     'LICENSE*',
     '!node_modules/@app/**',
-    ...getListOfFilesFromEachWorkspace(['main', 'preload', 'renderer']),
+    ...getListOfFilesFromEachWorkspace(['main', 'preload', 'renderer', 'capture-service']),
     '!**/*.map', // 严禁将 SourceMap 源码映射文件打包进 asar，彻底防止源码泄露
     '!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,changelog.md}',
     '!**/node_modules/*/{test,__tests__,tests,docs,example,examples}/**',

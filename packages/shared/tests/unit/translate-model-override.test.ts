@@ -1,7 +1,7 @@
 import { translationInputSchema } from '@app/shared/schemas/translate';
 import { describe, expect, it } from 'vitest';
 
-describe('翻译入参 · 场景级模型覆写（ADR-0011）', () => {
+describe('翻译入参 · 场景级模型覆写（ADR-0013）', () => {
   const base = { mode: 'word' as const, text: 'hello' };
 
   it('缺省不携带 modelOverride，沿用全局场景指派链路', () => {

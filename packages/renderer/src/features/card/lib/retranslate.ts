@@ -3,7 +3,7 @@ import type { TranslationInput } from '@shared/schemas/translate';
 import { filterModelsByCapability } from '@/lib/model-capability';
 
 /**
- * 重译气泡的模型下拉与 modelOverride 临时重译纯逻辑（ADR-0011 / 工单 #70）：
+ * 重译气泡的模型下拉与 modelOverride 临时重译纯逻辑（ADR-0013 / 工单 #70）：
  * - 下拉只列出具备 translate 能力的模型（typesafe-systemone 仅 judge 能力，被过滤）；
  * - 重译请求在既有翻译入参里追加 modelOverride，仅本次生效，不写回全局指派。
  */
@@ -57,7 +57,7 @@ export interface BuildTranslationPayloadInput {
   personaId: string;
   personaName: string;
   persona: string;
-  /** 仅本次请求生效的模型覆写（ADR-0011）；缺省走全局场景指派 */
+  /** 仅本次请求生效的模型覆写（ADR-0013）；缺省走全局场景指派 */
   modelOverride?: ModelRef;
 }
 

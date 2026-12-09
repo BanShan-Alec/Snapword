@@ -494,7 +494,7 @@ describe('HomeWindowModule startup visibility', () => {
   });
 });
 
-describe('ConfigService model precedence (ADR-0011 / ADR-0007)', () => {
+describe('ConfigService model precedence (ADR-0013 / ADR-0007)', () => {
   const envKeys = [
     'SNAPWORD_API_KEY',
     'OPENAI_API_KEY',

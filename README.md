@@ -42,6 +42,7 @@ snapword/
 │   ├── preload/       # 安全桥：apiBridge 封闭暴露面 + invokeTraced 链路追踪
 │   ├── renderer/      # 渲染进程：React 19 + Feature 驱动 + 浅色纸感单主题 + LinguiJS
 │   ├── shared/        # 跨进程契约层：IPC_CHANNELS / Result<T> / zod schemas
+│   ├── capture-service/ # 取词服务 + 原生插件：Rust N-API 工作区（uia-probe / dot-window）+ TS 深模块
 │   ├── pr-review/     # PR 生命周期与 AI 审查看板 CLI
 │   └── tsconfig/      # base / node / react 编译配置继承包
 ├── .agents/           # AI 横切规则与 pr-review skill
@@ -50,7 +51,6 @@ snapword/
 ├── build/             # electron-builder + Sentry 构建配置
 ├── docs/              # PRD / 交互规格 / 功能规格 / 技术契约 / ADR / 研究
 ├── e2e/               # Playwright 桌面端 E2E
-├── native/            # Rust N-API addon：uia-probe（UIA 取词）/ dot-window（圆点宿主窗口）
 ├── resources/         # 打包资源（应用图标等）
 └── scripts/           # dev / build / verify:prebuild / verify:postbuild / i18n-check
 ```

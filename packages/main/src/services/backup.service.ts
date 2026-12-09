@@ -121,7 +121,7 @@ export function compareLww(incoming: LwwVersion, local: LwwVersion): number {
 }
 
 /**
- * 使用迁移口令解密凭据区块的逻辑已随「纯业务快照」决策彻底移除（spec #60 用户故事 5-7、ADR-0011）：
+ * 使用迁移口令解密凭据区块的逻辑已随「纯业务快照」决策彻底移除（spec #60 用户故事 5-7、ADR-0013）：
  * 备份仅承载 vocabulary/terms/personas/settings，模型服务商与密钥永不进入备份链路。
  */
 
@@ -206,7 +206,7 @@ export class BackupService {
   }
 
   /**
-   * 构造确定性、可 diff 的纯业务备份快照对象（不含任何模型服务商与密钥信息，ADR-0011）
+   * 构造确定性、可 diff 的纯业务备份快照对象（不含任何模型服务商与密钥信息，ADR-0013）
    */
   buildBackupSnapshot(): BackupSnapshot {
     const deviceId = this.getDeviceId();

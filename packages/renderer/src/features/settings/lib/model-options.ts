@@ -3,7 +3,7 @@ import type { ModelProviderDto, ModelRef } from '@shared/schemas/model-providers
 import { protocolSupportsCapability } from '@/lib/model-capability';
 
 /**
- * 场景指派下拉选项构建（ADR-0011 / 工单 #67）：
+ * 场景指派下拉选项构建（ADR-0013 / 工单 #67）：
  * - 按服务商分组（optgroup），仅保留具备目标能力（translate / judge）的服务商；
  * - typesafe-systemone 仅具备 judge 能力，在主翻译与重译下拉中被自动过滤；
  * - 值编码 `providerId::modelId`，语境决策「跟随主翻译模型」用空串哨兵承载 null 语义。

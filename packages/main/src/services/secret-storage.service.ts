@@ -13,7 +13,7 @@ export interface SafeStorageAdapter {
 }
 
 /**
- * secrets.json 落盘形态（ADR-0011 服务商池）：
+ * secrets.json 落盘形态（ADR-0013 服务商池）：
  * - `providerKeysEncrypted`：providerId → base64 DPAPI 密文映射（单一密钥槽，
  *   不再区分 api/judge 双槽；旧版 apiKeyEncrypted/judgeKeyEncrypted 字段由
  *   Zod/electron-store 读取时静默忽略，首次写入后自然覆写淘汰，不写迁移分支）；
@@ -146,7 +146,7 @@ export class SecretStorageService {
   }
 
   /**
-   * 按 providerId 单向写入 API Key（ADR-0011）：
+   * 按 providerId 单向写入 API Key（ADR-0013）：
    * 传入 null（或空串）表示清除该服务商密文。
    */
   setProviderKey(providerId: string, plainText: string | null): void {

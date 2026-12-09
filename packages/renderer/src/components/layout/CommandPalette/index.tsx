@@ -84,7 +84,7 @@ function getFocusableActiveElement(): HTMLElement | null {
  * VSCode 式统一历史检索与命令面板（居中 600×540，ADR-0010 / DESIGN.md §4.1）：
  * - 默认作用域（Ctrl+P）：500 条持久化翻译历史检索、类型/来源筛选、按日分组、清空二次确认与选中回填工作台；
  * - 命令与设置作用域（`>` 或 Ctrl+Shift+P）：导航、快捷动作、行内实时偏好开关（保持开启）、默认角色切换、
- *   主翻译模型切换（具备 translate 能力的已配模型，Issue #69 / ADR-0011）、7 组设置直达；
+ *   主翻译模型切换（具备 translate 能力的已配模型，Issue #69 / ADR-0013）、7 组设置直达；
  * - 生词本作用域（`#`）：检索收藏生词并直达定位；
  * - 支持 Tab / Shift+Tab 循环切换作用域、方向键选择、Enter 执行与 Esc 关闭并归还焦点。
  */

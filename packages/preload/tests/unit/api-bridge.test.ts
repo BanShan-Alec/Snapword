@@ -2,7 +2,7 @@ import type { ElectronApi } from '@app/shared/types/api';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * apiBridge 契约透传测试（ADR-0011 / 工单 #66）：
+ * apiBridge 契约透传测试（ADR-0013 / 工单 #66）：
  * 断言 modelProvider 六方法与 testConnection / translate 桥接只做「透明转发」——
  * 正确通道 + 入参引用原样（零解析、零剥离、零业务逻辑）+ Result 原样返回。
  *

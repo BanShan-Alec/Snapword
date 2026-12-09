@@ -1,0 +1,33 @@
+{
+  "name": "@app/capture-service",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Snapword 取词服务包：Rust N-API 取词插件（uia-probe / dot-window）与取词守护进程（Electron utilityProcess 入口）同属一包，单一产物 dist/index.cjs",
+  "main": "./dist/index.cjs",
+  "files": [
+    "dist/**",
+    "src/**",
+    "package.json"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.cjs"
+    }
+  },
+  "scripts": {
+    "build": "vite build && tsx scripts/copy-native.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "native:build": "cargo build --release --manifest-path native/Cargo.toml && tsx scripts/copy-native.ts",
+    "native:test": "cargo test --manifest-path native/Cargo.toml"
+  },
+  "devDependencies": {
+    "@app/shared": "workspace:*",
+    "@app/tsconfig": "workspace:*",
+    "tsx": "^4.23.15",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

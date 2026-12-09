@@ -116,7 +116,7 @@ beforeEach(() => {
   capturedModals.length = 0;
 });
 
-describe('设置页备份与迁移卡片瘦身定稿（#68 / ADR-0011）', () => {
+describe('设置页备份与迁移卡片瘦身定稿（#68 / ADR-0013）', () => {
   it('卡片说明文案明确快照不含 API Key，换机后重填即可', () => {
     const html = renderToStaticMarkup(createElement(BackupCard, createCardProps()));
 

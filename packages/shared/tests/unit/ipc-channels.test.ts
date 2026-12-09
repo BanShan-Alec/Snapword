@@ -1,7 +1,7 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { describe, expect, it } from 'vitest';
 
-describe('IPC 通道 · 服务商池与场景指派（ADR-0011）', () => {
+describe('IPC 通道 · 服务商池与场景指派（ADR-0013）', () => {
   it('新增服务商池 CRUD 与密钥写入通道，沿用 config: 前缀命名惯例', () => {
     expect(IPC_CHANNELS.CONFIG_PROVIDER_CREATE).toBe('config:provider:create');
     expect(IPC_CHANNELS.CONFIG_PROVIDER_UPDATE).toBe('config:provider:update');

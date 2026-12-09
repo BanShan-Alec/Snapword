@@ -39,7 +39,7 @@ export const DEFAULT_PERSONA_PROMPT = '精通计算机科学与主流软硬件�
 
 /**
  * 可同步设置键（落盘于 vocab.db 的 setting 表）。
- * ADR-0011：模型服务商池与场景指派（providers/primaryModel/judgeModel）单归口本机
+ * ADR-0013：模型服务商池与场景指派（providers/primaryModel/judgeModel）单归口本机
  * config.json，模型与高级参数键已全部移出同步白名单。
  */
 export const SYNCABLE_SETTING_KEYS = {

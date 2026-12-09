@@ -32,7 +32,7 @@ const newShape = {
   judgeModel: null,
 };
 
-describe('应用配置 Schema · 服务商池与场景指派（ADR-0011）', () => {
+describe('应用配置 Schema · 服务商池与场景指派（ADR-0013）', () => {
   it('默认配置为空服务商池 + 双 null 指派（judgeModel=null 即跟随主翻译模型）', () => {
     expect(DEFAULT_CONFIG.providers).toEqual([]);
     expect(DEFAULT_CONFIG.primaryModel).toBe(null);

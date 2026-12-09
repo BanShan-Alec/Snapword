@@ -10,7 +10,7 @@ import { AppError } from '../errors/AppError';
 import type { ModelRuntimeEndpoint } from './config.service';
 
 /**
- * 模型协议适配器层（ADR-0011 §2 / 工单 #64）：
+ * 模型协议适配器层（ADR-0013 §2 / 工单 #64）：
  * 协议与预设解耦 —— 每种协议一个无状态适配器对象，统一经
  * `getProtocolAdapter(protocol)` 按能力表分发；Service 层严禁再散写协议分支
  * （URL 拼装 / Bearer 头 / 请求体 / SSE 解析）。
@@ -27,7 +27,7 @@ export type EndpointQuirk = 'thinking' | 'jsonSchema';
 /** 端点维度 400 兼容记忆：仅本次运行内有效（不落盘、不跨请求复用） */
 export type EndpointQuirks = Map<string, Set<EndpointQuirk>>;
 
-/** 零调参超时锁定（ADR-0011 / prompt-contract v1.3） */
+/** 零调参超时锁定（ADR-0013 / prompt-contract v1.3） */
 export const TRANSLATE_TIMEOUT_MS = 30_000;
 export const JUDGE_TIMEOUT_MS = 10_000;
 export const CONNECTIVITY_TIMEOUT_MS = 10_000;

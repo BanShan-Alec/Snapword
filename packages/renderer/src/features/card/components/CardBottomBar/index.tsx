@@ -240,7 +240,7 @@ export interface CardBottomBarProps {
   initialText?: string;
   activePersonaId?: string;
   personas?: readonly PersonaDto[];
-  /** 服务商池：模型下拉过滤出 translate 能力模型（ADR-0011） */
+  /** 服务商池：模型下拉过滤出 translate 能力模型（ADR-0013） */
   modelProviders?: readonly ModelProviderDto[];
   /** 气泡初始模型指派（全局 primaryModel） */
   initialModelRef?: ModelRef | null;

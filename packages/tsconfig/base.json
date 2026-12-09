@@ -12,6 +12,8 @@
     "ignoreDeprecations": "6.0",
     "paths": {
       "@app/main/*": ["../main/src/*"],
+      "@app/capture-service": ["../capture-service/src/index.ts"],
+      "@app/capture-service/*": ["../capture-service/src/*"],
       "@app/preload/*": ["../preload/src/*"],
       "@app/renderer/*": ["../renderer/src/*"],
       "@app/shared/*": ["../shared/src/*"],
