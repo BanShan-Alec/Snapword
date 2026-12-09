@@ -158,6 +158,10 @@ msgstr "仅保留本次运行（上限 20 条），退出后清空"
 msgid "仅安装版支持开机自启，当前为免安装便携副本"
 msgstr "仅安装版支持开机自启，当前为免安装便携副本"
 
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "仅本次生效"
+msgstr "仅本次生效"
+
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "仅请求 GitHub Releases 元数据，不上传本地内容"
 msgstr "仅请求 GitHub Releases 元数据，不上传本地内容"
@@ -301,6 +305,7 @@ msgid "关于与软件更新"
 msgstr "关于与软件更新"
 
 #: src/components/layout/CommandPalette/index.tsx
+#: src/features/card/components/CardEditBubble/index.tsx
 #: src/features/card/components/CardNotice/index.tsx
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "关闭"
@@ -1481,6 +1486,10 @@ msgstr "智能合并（推荐）：按时间戳与版本保留最新记录，不
 msgid "暂无最近翻译"
 msgstr "暂无最近翻译"
 
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "暂无可用模型"
+msgstr "暂无可用模型"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "暂无已配置的翻译模型，前往设置页添加"
 msgstr "暂无已配置的翻译模型，前往设置页添加"
@@ -1733,6 +1742,10 @@ msgstr "检索翻译历史、生词或命令…"
 #: src/components/layout/CommandPalette/index.tsx
 msgid "检索翻译历史…（输入 > 切命令，# 查生词）"
 msgstr "检索翻译历史…（输入 > 切命令，# 查生词）"
+
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "模型："
+msgstr "模型："
 
 #: src/features/settings/components/ModelConfigCard/index.tsx
 #: src/features/settings/components/SettingsSidebarNav/index.tsx
@@ -2556,6 +2569,10 @@ msgstr "选择左侧记录查看详情"
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "选择术语 {0}"
 msgstr "选择术语 {0}"
+
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "选择翻译模型"
+msgstr "选择翻译模型"
 
 #: src/features/card/components/CardEditBubble/index.tsx
 msgid "选择翻译角色"

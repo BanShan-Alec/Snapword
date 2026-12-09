@@ -3,6 +3,8 @@ import {
   DEFAULT_PERSONA_NAME,
   DEFAULT_PERSONA_PROMPT,
 } from '@app/shared/constants/preferences';
+import type { AppConfig } from '@app/shared/schemas/config';
+import type { ModelProviderDto, ModelRef } from '@app/shared/schemas/model-providers';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import {
   isWordCandidate,
@@ -21,6 +23,7 @@ import type {
 import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
+import { buildTranslationPayload } from '../lib/retranslate';
 
 const FALLBACK_DEFAULT_PERSONA: PersonaDto = {
   id: DEFAULT_PERSONA_ID,
@@ -74,12 +77,20 @@ export function useCardTranslation() {
   const [autoPinNotice, setAutoPinNotice] = useState(false);
   const [personas, setPersonas] = useState<PersonaDto[]>([FALLBACK_DEFAULT_PERSONA]);
   const [activePersonaId, setActivePersonaId] = useState<string>(DEFAULT_PERSONA_ID);
+  // 服务商池与全局主翻译指派（ADR-0011）：供重译气泡模型下拉与初始选中
+  const [modelProviders, setModelProviders] = useState<ModelProviderDto[]>([]);
+  const [primaryModelRef, setPrimaryModelRef] = useState<ModelRef | null>(null);
+  // 重译气泡错误（INVALID_ARGUMENT / MODEL_NOT_CONFIGURED）：仅呈现于气泡内，原结果保留
+  const [bubbleError, setBubbleError] = useState<string | null>(null);
 
   const activeRequestIdRef = useRef<string | null>(null);
   const hasLocalWordResultRef = useRef(false);
   const slowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const personasRef = useRef<PersonaDto[]>([FALLBACK_DEFAULT_PERSONA]);
   const activePersonaIdRef = useRef<string>(DEFAULT_PERSONA_ID);
+  const modelProvidersRef = useRef<ModelProviderDto[]>([]);
+  const primaryModelRefRef = useRef<ModelRef | null>(null);
+  const retranslateFromBubbleRef = useRef(false);
 
   const activePersona = resolvePersona(personas, activePersonaId);
 
@@ -108,6 +119,8 @@ export function useCardTranslation() {
     targetContext = '',
     targetMode?: 'word' | 'sentence',
     targetPersonaId?: string,
+    targetModelOverride?: ModelRef,
+    isBubbleRetranslate = false,
   ) => {
     const trimmed = targetText.trim();
     if (!trimmed) {
@@ -127,6 +140,9 @@ export function useCardTranslation() {
     const selectedPersona = resolvePersona(personasRef.current, targetPersonaId);
     activePersonaIdRef.current = selectedPersona.id;
     setActivePersonaId(selectedPersona.id);
+    // 非气泡发起的重译/首发请求不把错误路由进气泡
+    retranslateFromBubbleRef.current = isBubbleRetranslate;
+    setBubbleError(null);
 
     // 中止上一请求
     if (activeRequestIdRef.current) {
@@ -161,15 +177,18 @@ export function useCardTranslation() {
     }, 3000);
 
     try {
-      const data = await callIpc('translation.translate', {
-        text: trimmed,
-        context: targetContext,
-        mode: inferredMode,
-        source: 'card',
-        personaId: selectedPersona.id,
-        personaName: selectedPersona.name,
-        persona: selectedPersona.prompt,
-      });
+      const data = await callIpc(
+        'translation.translate',
+        buildTranslationPayload({
+          text: trimmed,
+          context: targetContext,
+          mode: inferredMode,
+          personaId: selectedPersona.id,
+          personaName: selectedPersona.name,
+          persona: selectedPersona.prompt,
+          modelOverride: targetModelOverride,
+        }),
+      );
 
       if (data?.requestId) {
         activeRequestIdRef.current = data.requestId;
@@ -179,6 +198,19 @@ export function useCardTranslation() {
       setIsLoading(false);
       setError(err instanceof Error ? err.message : String(err));
     }
+  };
+
+  /**
+   * 重译气泡发起的重译（ADR-0011 / 工单 #70）：
+   * modelOverride 仅本次请求生效（主进程逐次解析 env > override > 场景指派，不写回持久化），
+   * 错误码 INVALID_ARGUMENT / MODEL_NOT_CONFIGURED 路由进气泡内联区而非整卡错误。
+   */
+  const retranslateFromBubble = (
+    targetText: string,
+    targetPersonaId?: string,
+    targetModelOverride?: ModelRef,
+  ) => {
+    void triggerTranslate(targetText, '', undefined, targetPersonaId, targetModelOverride, true);
   };
 
   const triggerTranslateRef = useRef(triggerTranslate);
@@ -340,6 +372,37 @@ export function useCardTranslation() {
     };
   }, []);
 
+  // 拉取服务商池与全局主翻译指派（ADR-0011），供重译气泡模型下拉与初始选中；订阅配置变更广播
+  useEffect(() => {
+    let mounted = true;
+    const applyConfig = (config: AppConfig) => {
+      if (!mounted) return;
+      modelProvidersRef.current = config.providers;
+      setModelProviders(config.providers);
+      primaryModelRefRef.current = config.primaryModel;
+      setPrimaryModelRef(config.primaryModel);
+    };
+
+    if (typeof window.api?.config?.get === 'function') {
+      callIpc('config.get')
+        .then((config) => {
+          if (mounted && config) applyConfig(config);
+        })
+        .catch(() => {
+          // 服务商池拉取失败时气泡以「暂无可用模型」兜底
+        });
+    }
+
+    const unbindConfig = subscribeIpc('config.onChanged', (config) => {
+      applyConfig(config);
+    });
+
+    return () => {
+      mounted = false;
+      unbindConfig();
+    };
+  }, []);
+
   // 监听生词本变更广播，实时同步收藏状态
   useEffect(() => {
     const unbind = subscribeIpc('vocabulary.onChanged', () => {
@@ -394,6 +457,7 @@ export function useCardTranslation() {
       if (event.requestId === activeRequestIdRef.current) {
         clearSlowTimer();
         setIsSlow(false);
+        setBubbleError(null);
         setStreamingText((prev) => prev + event.chunk);
       }
     });
@@ -446,6 +510,7 @@ export function useCardTranslation() {
         clearSlowTimer();
         setIsLoading(false);
         setIsSlow(false);
+        setBubbleError(null);
         activeRequestIdRef.current = null;
         if (event.result.mode === 'word') {
           setWordResult(event.result.data);
@@ -464,6 +529,15 @@ export function useCardTranslation() {
         setIsLoading(false);
         setIsSlow(false);
         activeRequestIdRef.current = null;
+        // 重译气泡发起且为指派无效 / 未配置主模型：错误仅路由进气泡内联区，保留原结果
+        if (
+          retranslateFromBubbleRef.current &&
+          (event.code === 'INVALID_ARGUMENT' || event.code === 'MODEL_NOT_CONFIGURED')
+        ) {
+          retranslateFromBubbleRef.current = false;
+          setBubbleError(event.error);
+          return;
+        }
         // 两阶段模式已呈现本地词典结果时，断网或模型报错不白屏，保留本地词典并标离线
         if (hasLocalWordResultRef.current) {
           setLookupPhase('decided');
@@ -510,7 +584,12 @@ export function useCardTranslation() {
     personas,
     activePersonaId: activePersona.id,
     activePersonaName: activePersona.name,
+    modelProviders,
+    primaryModelRef,
+    bubbleError,
     triggerTranslate,
+    retranslateFromBubble,
+    dismissBubbleError: () => setBubbleError(null),
     stopTranslation,
     retry,
     togglePin,

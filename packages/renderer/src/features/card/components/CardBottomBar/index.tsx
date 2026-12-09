@@ -7,6 +7,7 @@ import {
   StarFilled,
   StarOutlined,
 } from '@ant-design/icons';
+import type { ModelProviderDto, ModelRef } from '@app/shared/schemas/model-providers';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
@@ -29,12 +30,16 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
     initialText = '',
     activePersonaId,
     personas = [],
+    modelProviders = [],
+    initialModelRef,
+    bubbleError = null,
     onStop,
     onRetry,
     onCopy,
     onToggleFavorite,
     onUpdateFavorite,
     onRetranslate,
+    onClearBubbleError,
   } = props;
 
   // ② 组件状态
@@ -42,6 +47,13 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
   const [duplicatePromptOpen, setDuplicatePromptOpen] = useState(false);
   const [retranslateOpen, setRetranslateOpen] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 重译气泡错误（INVALID_ARGUMENT / MODEL_NOT_CONFIGURED）：气泡自动重现呈现
+  useEffect(() => {
+    if (bubbleError) {
+      setRetranslateOpen(true);
+    }
+  }, [bubbleError]);
 
   // ⑤ 逻辑处理函数
   const handleCopy = async () => {
@@ -74,14 +86,22 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
   // ⑦ 组件渲染
   return (
     <footer className="no-drag relative flex h-10 w-full shrink-0 items-center justify-between border-t border-split bg-background-sunken px-3 select-none">
-      {/* 重译气泡：从底栏上方按需弹出，支持原文编辑与开放角色切换 */}
+      {/* 重译气泡：从底栏上方按需弹出，支持原文编辑、角色/模型切换（模型仅本次生效） */}
       {retranslateOpen && (
         <CardEditBubble
           initialValue={initialText}
           initialPersonaId={activePersonaId}
           personas={personas}
-          onClose={() => setRetranslateOpen(false)}
-          onSubmit={(text, personaId) => onRetranslate?.(text, personaId)}
+          modelProviders={modelProviders}
+          initialModelRef={initialModelRef}
+          error={bubbleError}
+          onClose={() => {
+            setRetranslateOpen(false);
+            onClearBubbleError?.();
+          }}
+          onSubmit={(text, personaId, modelOverride) =>
+            onRetranslate?.(text, personaId, modelOverride)
+          }
         />
       )}
 
@@ -227,12 +247,20 @@ export interface CardBottomBarProps {
   initialText?: string;
   activePersonaId?: string;
   personas?: readonly PersonaDto[];
+  /** 服务商池：模型下拉过滤出 translate 能力模型（ADR-0011） */
+  modelProviders?: readonly ModelProviderDto[];
+  /** 气泡初始模型指派（全局 primaryModel） */
+  initialModelRef?: ModelRef | null;
+  /** 重译气泡内呈现的错误（INVALID_ARGUMENT / MODEL_NOT_CONFIGURED） */
+  bubbleError?: string | null;
   onStop: () => void;
   onRetry: () => void;
   onCopy?: (content: string) => Promise<void>;
   onToggleFavorite: () => void;
   onUpdateFavorite?: () => void;
-  onRetranslate?: (text: string, personaId?: string) => void;
+  onRetranslate?: (text: string, personaId?: string, modelOverride?: ModelRef) => void;
+  /** 气泡关闭时清空气泡错误态 */
+  onClearBubbleError?: () => void;
 }
 
 export const CardBottomBar = memo(_CardBottomBar);
