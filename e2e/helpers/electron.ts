@@ -43,28 +43,11 @@ export interface ElectronTestContext {
 }
 
 /**
- * 跨平台强力终止进程及其所有子孙进程
+ * 强力终止 Electron 进程及其所有子孙进程（snapword 仅支持 Windows，固定走 taskkill /T /F）
  */
-function killProcessTree(pid: number, tempUserDataDir?: string): void {
+function killProcessTree(pid: number): void {
   try {
-    if (process.platform === 'win32') {
-      execSync(`taskkill /pid ${pid} /T /F`, { stdio: 'ignore' });
-    } else {
-      // 1. 优先通过唯一 user-data-dir 特征清理属于本实例的所有 Electron 关联进程
-      if (tempUserDataDir) {
-        try {
-          execSync(`pkill -9 -f "${tempUserDataDir}"`, { stdio: 'ignore' });
-        } catch {}
-      }
-      // 2. 杀灭直接子进程
-      try {
-        execSync(`pkill -9 -P ${pid}`, { stdio: 'ignore' });
-      } catch {}
-      // 3. 杀灭主进程自身
-      try {
-        process.kill(pid, 'SIGKILL');
-      } catch {}
-    }
+    execSync(`taskkill /pid ${pid} /T /F`, { stdio: 'ignore' });
   } catch {
     // 忽略终止异常
   }
@@ -154,9 +137,9 @@ export async function launchElectronApp(
 
     // 4. 注入主进程 shell 安全桩
     // 【为什么必须全局 Mock 掉 shell 模块？】
-    // - 在 Linux Xvfb / GitHub Actions 等无头 CI 环境中，缺少标准桌面文件管理器（如 Nautilus），
-    //   Electron 的 shell.showItemInFolder / openPath 会降级触发 xdg-open，导致系统在后台误唤起
-    //   Firefox 或其他默认浏览器作为独立后台孤儿进程常驻。
+    // - 在 GitHub Actions 等无头 CI 环境中，缺少标准桌面文件管理器与默认浏览器关联，
+    //   Electron 的 shell.showItemInFolder / openPath 会降级调用系统外壳（Windows 为 ShellExecute、
+    //   Linux 为 xdg-open），导致系统在后台误唤起外部程序作为孤儿进程常驻。
     // - 这些外部孤儿进程会持有主进程的 stdout/stderr 管道写端，导致测试套件全部通过后，
     //   Playwright Worker 因 stdio 管道无法到达 EOF 而发生严重挂死，触发 45000ms Worker teardown 超时。
     // - 同时亦可防止在本地开发者机器上运行 E2E 测试时频繁弹出真实的外部浏览器或资源管理器窗口。
@@ -200,7 +183,7 @@ export async function launchElectronApp(
           err,
         );
         if (pid) {
-          killProcessTree(pid, tempUserDataDir);
+          killProcessTree(pid);
         }
       } finally {
         // 正常关闭时也要清掉兜底 timer，避免它拖住 Worker 事件循环
@@ -211,7 +194,7 @@ export async function launchElectronApp(
         if (pid) {
           try {
             process.kill(pid, 0);
-            killProcessTree(pid, tempUserDataDir);
+            killProcessTree(pid);
           } catch {
             // 进程已退出
           }
@@ -236,7 +219,7 @@ export async function launchElectronApp(
       try {
         await launchedApp.close();
       } catch {
-        if (proc?.pid) killProcessTree(proc.pid, tempUserDataDir);
+        if (proc?.pid) killProcessTree(proc.pid);
       }
       destroyStdio(proc);
     }

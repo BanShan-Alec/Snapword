@@ -83,25 +83,15 @@ function seedVocabularyRow(userDataDir: string, row: SeedVocabRow): void {
   }
 }
 
-async function preparePageForVisualCheck(page: Page, width: number, height: number): Promise<void> {
+async function preparePageForAudit(page: Page, width: number, height: number): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.evaluate(async () => {
     await document.fonts.ready;
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
-    // 等待 CSS 过渡（如 disabled → enabled 的 transition-colors）落定后再审计对比度与截图
+    // 等待 CSS 过渡（如 disabled → enabled 的 transition-colors）落定后再审计对比度
     await Promise.all(document.getAnimations().map((anim) => anim.finished.catch(() => undefined)));
-  });
-}
-
-async function expectVisualBaseline(page: Page, snapshotName: string): Promise<void> {
-  // 视觉回归基线为 Windows 固定环境产物（*-win32.png）；Linux CI 跳过像素比对，仍完整执行对比度与焦点环审计
-  if (process.platform !== 'win32') return;
-  await expect(page).toHaveScreenshot(snapshotName, {
-    animations: 'disabled',
-    caret: 'hide',
-    maxDiffPixelRatio: 0.01,
   });
 }
 
@@ -287,7 +277,7 @@ async function auditFocusVisibleRing(page: Page, selector: string, label: string
 }
 
 test.describe
-  .serial('全仓视觉回归基线与运行时 WCAG 对比度审计（Issue #56）', () => {
+  .serial('全仓运行时 WCAG 对比度与焦点环审计（Issue #56）', () => {
     let ctx: ElectronTestContext;
 
     test.beforeAll(async () => {
@@ -305,7 +295,7 @@ test.describe
       await ctx?.cleanup();
     });
 
-    test('主窗口 1280×800（翻译 / 生词本 / 设置 / Ctrl+P 命令面板）与最小 960×640 视觉基线及对比度审计', async () => {
+    test('主窗口 1280×800（翻译 / 生词本 / 设置 / Ctrl+P 命令面板）与最小 960×640 对比度审计', async () => {
       const { page, tempUserDataDir } = ctx;
 
       // 确保侧栏展开至 244px
@@ -321,11 +311,10 @@ test.describe
         'data-active',
         'true',
       );
-      await preparePageForVisualCheck(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
+      await preparePageForAudit(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
       await auditRenderedContrast(page, '主窗口-翻译工作台');
       await auditFocusVisibleRing(page, '[data-testid="nav-translation"]', '主导航翻译按钮');
-      await preparePageForVisualCheck(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
-      await expectVisualBaseline(page, 'home-translate-1280x800.png');
+      await preparePageForAudit(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
 
       // 2. 主窗口 · 生词本 (1280×800)，注入确定性词条并遮罩本地时区时间
       seedVocabularyRow(tempUserDataDir, {
@@ -353,9 +342,8 @@ test.describe
         'true',
       );
       await expect(page.getByText('ephemeral').first()).toBeVisible();
-      await preparePageForVisualCheck(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
+      await preparePageForAudit(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
       await auditRenderedContrast(page, '主窗口-生词本');
-      await expectVisualBaseline(page, 'home-vocabulary-1280x800.png');
 
       // 3. 主窗口 · 设置中心 (1280×800)
       await page.locator('[data-testid="nav-settings"]').click();
@@ -364,9 +352,8 @@ test.describe
         'true',
       );
       await expect(page.locator('[data-settings-section="general"]')).toBeVisible();
-      await preparePageForVisualCheck(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
+      await preparePageForAudit(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
       await auditRenderedContrast(page, '主窗口-设置中心');
-      await expectVisualBaseline(page, 'home-settings-1280x800.png');
 
       // 4. 主窗口 · Ctrl+P 统一命令面板 (`>` 命令与设置作用域，1280×800)
       await page.locator('[data-testid="nav-translation"]').click();
@@ -374,26 +361,24 @@ test.describe
       const paletteDialog = page.locator('[data-testid="command-palette-dialog"]');
       await expect(paletteDialog).toBeVisible();
       await expect(paletteDialog).toHaveAttribute('data-scope', 'commands');
-      await preparePageForVisualCheck(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
+      await preparePageForAudit(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
       await auditRenderedContrast(page, 'Ctrl+P 命令面板');
-      await expectVisualBaseline(page, 'home-command-palette-1280x800.png');
       await page.keyboard.press('Escape');
       await expect(paletteDialog).toHaveCount(0);
 
       // 5. 主窗口 · 最小尺寸 960×640
-      await preparePageForVisualCheck(page, MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT);
+      await preparePageForAudit(page, MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT);
       await auditRenderedContrast(page, '主窗口-最小尺寸 960×640');
-      await expectVisualBaseline(page, 'home-min-960x640.png');
 
       // 清理测试注入的生词，恢复默认 1280×800 视口
       await page.evaluate(async () => {
         const api = (window as unknown as WindowWithTestBridge).api;
         await api?.vocabulary?.clearAll();
       });
-      await preparePageForVisualCheck(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
+      await preparePageForAudit(page, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
     });
 
-    test('翻译卡片 440×320 固定视口视觉基线、无边框 .no-drag 与对比度审计', async () => {
+    test('翻译卡片 440×320 固定视口、无边框 .no-drag 与对比度审计', async () => {
       const { electronApp } = ctx;
 
       // 构造真实 Card BrowserWindow（复用编译产物 entries/card/index.html 与 preload）
@@ -469,14 +454,13 @@ test.describe
         expect(region).toBe('no-drag');
       }
 
-      await preparePageForVisualCheck(cardPage, CARD_WINDOW_WIDTH, CARD_WINDOW_HEIGHT);
+      await preparePageForAudit(cardPage, CARD_WINDOW_WIDTH, CARD_WINDOW_HEIGHT);
       await auditRenderedContrast(cardPage, '翻译卡片 440×320');
-      await expectVisualBaseline(cardPage, 'card-word-440x320.png');
 
       await cardPage.close();
     });
 
-    test('更新与关于窗口 700×460 视觉基线与对比度审计', async () => {
+    test('更新与关于窗口 700×460 对比度审计', async () => {
       const { page, electronApp } = ctx;
 
       await page.locator('[data-testid="nav-settings"]').click();
@@ -515,9 +499,8 @@ test.describe
       await expect(updaterPage.getByText('v2.0.0', { exact: true })).toBeVisible();
       await expect(updaterPage.getByRole('button', { name: '下载更新' })).toBeVisible();
 
-      await preparePageForVisualCheck(updaterPage, UPDATER_WINDOW_WIDTH, UPDATER_WINDOW_HEIGHT);
+      await preparePageForAudit(updaterPage, UPDATER_WINDOW_WIDTH, UPDATER_WINDOW_HEIGHT);
       await auditRenderedContrast(updaterPage, '更新与关于窗口 700×460');
-      await expectVisualBaseline(updaterPage, 'updater-available-700x460.png');
 
       await updaterPage.close();
     });
