@@ -32,8 +32,11 @@
 - **窗口模块间越权操纵** — 窗口模块（如 `HomeWindowModule`、`UpdaterWindowModule`）自治管理自身生命周期，严禁在一个窗口关闭时跨模块显式销毁其他窗口；所有原生窗口的创建与销毁收敛至 `window-registry` 集中感知与清理。
 - **漏配 external 导致打包污染** — 主进程生产依赖必须 100% 在 `packages/main/vite.config.ts` 的 `rolldownOptions.external` 中排除（门禁：CI `pnpm verify:prebuild` 拦截；`@sentry/electron` 经 `ssr.noExternal` 主动内联除外）。
 
-## 4. 模型协议适配器与零调参请求层（ADR-0011）
+## 4. 模型服务商池与零调参请求层（ADR-0011）
 
+- **服务商池域落位**：服务商池 CRUD 与场景指派统一由 `services/config.service.ts` 承载（`createProvider` / `updateProvider` / `deleteProvider` / `setProviderApiKey` / `updateModelAssignments`，及运行时解析 `getEffectiveModelRuntimeConfig(translateOverride?)` / `resolveOverrideEndpoint`）；`controllers/config.controller.ts` 注册六通道（`CONFIG_PROVIDER_CREATE` / `CONFIG_PROVIDER_UPDATE` / `CONFIG_PROVIDER_DELETE` / `CONFIG_PROVIDER_SET_API_KEY`、`CONFIG_UPDATE_MODEL_ASSIGNMENTS`、`CONFIG_FETCH_MODELS`），连通性测试复用 `CONFIG_TEST_CONNECTION`；服务商池与指派变更后统一经 `CONFIG_EVENT_CHANGED` 广播最新 AppConfig。模型域字段已从 SQLite `setting` 表白名单移出（`SYNCABLE_FIELD_MAP` 仅余 theme / language / wordLookupMode / defaultPersonaId），服务商池与指派单归口本机 `config.json`。
+- **密钥存储纪律**：`secrets.json` 为按 `providerId` 索引的 DPAPI 密文映射（`providerKeysEncrypted: Record<string, string>`）；删除服务商联动清理其密文，`resetConfig` 清空全部服务商密钥（保留 `deviceId`）；`safeStorage` 不可用时拒绝明文落盘；明文与密文永不回传渲染进程，渲染层仅见脱敏 `apiKeyStatus`。
+- **env 调试覆写**：`SNAPWORD_API_*` / `SNAPWORD_JUDGE_*` / `OPENAI_API_KEY` 环境变量为最高优先级开发者覆写（仅覆盖凭据或端点，不落盘），设置页脱敏状态 `source` 标 `env`；本地回环端点（`localhost` / `127.0.0.1`）无 Key 时跳过鉴权并省略 `Authorization` 头。
 - **协议分支只许在适配器层**：所有模型协议 HTTP 语义（URL 拼装、Bearer 头、请求体、SSE 解析、双协议降级）统一收敛在 `services/protocol-adapter.service.ts`，经 `getProtocolAdapter(protocol)` 按 shared `MODEL_PROTOCOL_CAPABILITIES` 能力表分发；Service 层严禁再散写协议分支（`if protocol === ...` 手拼 URL/头）。新增协议 = 实现一个无状态适配器对象 + 注册表扩项 + shared 能力表扩项，能力不满足的场景由 `assertProtocolCapability` 在指派与请求两层拒绝（如 typesafe-systemone 不可被指派为主翻译 / modelOverride）。
 - **零调参常量锁死**：temperature 恒 0；超时锁定主翻译 30s（`TRANSLATE_TIMEOUT_MS`）、语境决策与连通测试/拉模型 10s（`JUDGE_TIMEOUT_MS` / `CONNECTIVITY_TIMEOUT_MS`）；这些是适配器层内部常量，不入 Schema、不入用户配置。
 - **思考链/JSON Schema 400 静默降级**：默认尝试携带思考链关闭参数与 response_format；HTTP 400 命中不支持参数特征时，按端点维度（baseUrl 键）在**本次运行内**记忆并自动去掉该字段重试（`AdapterCallContext.quirks`，每次翻译/测试运行新建），不落盘、不跨请求复用。

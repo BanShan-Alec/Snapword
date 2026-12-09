@@ -153,16 +153,6 @@ describe('apiBridge.config.testConnection（连通性测试联合入参透传）
     expect(channel).toBe('config:test-connection');
     expect(payload.data).toBe(input);
   });
-
-  it('迁移期旧版双槽入参（TestConnectionInput）同样透传不剥离', async () => {
-    const input = { target: 'primary', baseUrl: 'https://api.openai.com/v1' };
-
-    await api.config.testConnection(input);
-
-    const { channel, payload } = lastInvocation();
-    expect(channel).toBe('config:test-connection');
-    expect(payload.data).toBe(input);
-  });
 });
 
 describe('apiBridge.translation.translate（modelOverride 透传）', () => {

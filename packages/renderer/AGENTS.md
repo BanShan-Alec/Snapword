@@ -159,3 +159,11 @@ export const UserCard = memo(_UserCard);
 - **视觉唯一真源**：[docs/DESIGN.md](./docs/DESIGN.md)（燕子编辑部 · 纸感版 v3 浅色单主题，三层暖灰 `#E7E5DF/#F7F7F4/#FCFCFA` + 限用栗棕 `#7D553B` + 中性化派生面，已移除旧 `paseo-antd-themes` 双主题依赖，单一色板真源落地于 `src/styles/design-tokens.ts` → `src/styles/antd-theme.ts` → `src/styles/index.css`）；方向与 IA 决策见 [ADR-0010](../../docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md)（取代 [ADR-0009](../../docs/adr/0009-monochrome-editorial-and-three-tab-ia.md)），Impeccable 根级索引见 [DESIGN.md](./DESIGN.md) 与 [.impeccable/design.json](./.impeccable/design.json)。
 - **定版原型**：[docs/prototypes/Snapword-Prototype.html](./docs/prototypes/Snapword-Prototype.html) 已于 2026-12-05 定版、2026-12-06 完成辅助色清洗同步（已取代原 `01`–`06` 六张草案画布），**作为视觉与布局实现依据**；原型本身**不是运行时代码**：不参与构建与打包，不受 `pnpm typecheck` 与 Biome 检查约束（已在 `.config/biome.json` 排除），内部示例文案不进 `messages.po`。
 - **同步义务**：调整设计规范或原型时，同 PR 同步更新 `docs/DESIGN.md`、`DESIGN.md` / `.impeccable/design.json`、本文件与 `docs/README.md` 索引。
+
+## 10. 模型服务商池与场景指派的渲染层落位（ADR-0011）
+
+- **设置页「模型与接口」上下两段式**（`features/settings`）：顶部 `ModelAssignmentCard`「当前模型指派」——「主翻译模型」与「阶段 2 语境决策模型」两行下拉（按服务商分组、按能力过滤，语境决策首项固定「跟随主翻译模型」空串哨兵），改选即经 `config.modelProvider.updateModelAssignments` 持久化并生效，无需保存按钮；下方 `ProviderPoolCard`「模型服务商」管理区——预设/自定义快速添加、编辑、脱敏 `apiKeyStatus` 与一键清除、`fetchModels` 拉取勾选或手输模型 ID、测试连接、删除服务商与模型胶囊。零调参生效后温度滑块等高级调参控件已整体移除。
+- **纯函数就近收敛在 feature `lib/`**：`features/settings/lib/model-options.ts`（下拉选项构建 `buildAssignmentGroups` / `buildJudgeOptions`、值编解码 `parseAssignmentValue`、测试结果三分类 `classifyTestConnectionResult`）；`lib/` 内纯函数零 IPC、零 React，供组件与无头测试直接复用。
+- **翻译卡片重译气泡**（`features/card`）：底栏「重译」弹出的 `CardEditBubble` 内「角色」与「模型」下拉并排（向上滚动菜单）；`lib/retranslate.ts` 提供 `buildModelChoices`（仅 translate 能力模型，typesafe-systemone 自动过滤）/ `resolveInitialModelRef` / `buildTranslationPayload`；重译经 `translation.translate` 入参可选 `modelOverride` 仅本次生效，不写回全局 `primaryModel`。
+- **命令面板**（`components/layout/CommandPalette/lib/palette.ts`）：`buildPrimaryModelSwitchEntries` 动态生成「切换主翻译模型」候选（仅 translate 能力模型并标注当前使用），回车经 `config.modelProvider.updateModelAssignments` 更新全局指派。
+- **密钥纪律**：渲染层仅见脱敏 `apiKeyStatus`，API Key 写入经 `config.modelProvider.setApiKey` 单向通道（null / 空串 = 清除），永不回读明文或密文。

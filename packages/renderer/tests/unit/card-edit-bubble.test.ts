@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import type { ModelProviderDto, ModelRef } from '@app/shared/schemas/model-providers';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import type { TranslationInput } from '@app/shared/schemas/translate';
 import { createElement } from 'react';
