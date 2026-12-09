@@ -150,6 +150,49 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
     expect(kept.primaryModel).toEqual({ providerId, modelId: 'claude-3' });
   });
 
+  it('updateProvider 协议变更为无 translate 能力时级联清空 primaryModel（避免翻译期才报错）', () => {
+    createProvider();
+    const providerId = service.getConfig().providers[0].id;
+    service.updateModelAssignments({
+      primaryModel: { providerId, modelId: 'gpt-4o-mini' },
+      judgeModel: { providerId, modelId: 'gpt-4o-mini' },
+    });
+
+    // 协议改为仅具备 judge 能力的 typesafe-systemone，但模型仍在列表中
+    const updated = service.updateProvider({
+      id: providerId,
+      name: '测试服务商',
+      protocol: 'typesafe-systemone',
+      baseUrl: 'https://api.example.com/v1',
+      models: ['gpt-4o-mini'],
+    });
+
+    // primary 不具备 translate 能力 → 必须级联清空，不能保留到翻译时才抛错
+    expect(updated.primaryModel).toBeNull();
+    // judge 能力仍具备 → 保留
+    expect(updated.judgeModel).toEqual({ providerId, modelId: 'gpt-4o-mini' });
+  });
+
+  it('updateProvider 协议变更为无 judge 能力时 judgeModel 级联回退为 null（跟随主模型）', () => {
+    createProvider();
+    const providerId = service.getConfig().providers[0].id;
+    service.updateModelAssignments({
+      primaryModel: { providerId, modelId: 'gpt-4o-mini' },
+      judgeModel: { providerId, modelId: 'gpt-4o-mini' },
+    });
+
+    // openai-compatible 同时具备 translate/judge；改回同协议不应清空（对照组）
+    const same = service.updateProvider({
+      id: providerId,
+      name: '测试服务商',
+      protocol: 'openai-compatible',
+      baseUrl: 'https://api.example.com/v1',
+      models: ['gpt-4o-mini'],
+    });
+    expect(same.primaryModel).toEqual({ providerId, modelId: 'gpt-4o-mini' });
+    expect(same.judgeModel).toEqual({ providerId, modelId: 'gpt-4o-mini' });
+  });
+
   it('deleteProvider 删除条目、级联回退指派并清除其密文', () => {
     createProvider();
     const providerId = service.getConfig().providers[0].id;

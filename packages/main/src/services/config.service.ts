@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import { ErrorCode } from '@app/shared/constants/error-codes';
-import type { ModelCapability, ModelProtocol } from '@app/shared/constants/model-presets';
+import {
+  MODEL_PROTOCOL_CAPABILITIES,
+  type ModelCapability,
+  type ModelProtocol,
+} from '@app/shared/constants/model-presets';
 import {
   DEFAULT_PERSONA_ID,
   SYNCABLE_SETTING_KEYS,
@@ -382,6 +386,21 @@ export class ConfigService {
    * 仅供连通性测试等主进程内场景使用，严禁经 IPC 外泄。
    */
   getProviderApiKey(providerId: string): string {
+    return this.resolveProviderApiKey(this.store.getAll(), providerId);
+  }
+
+  /**
+   * 按运行态口径仲裁服务商密钥：env > 已保存密文。
+   * env 仅覆盖「当前被场景指派引用」的服务商槽位（与 buildProviderKeyStatus 脱敏状态判定一致），
+   * 保证设置页「测试连接 / 拉取模型」与实际翻译请求使用同一把密钥。
+   */
+  private resolveProviderApiKey(cfg: AppConfig, providerId: string): string {
+    const envPrimary = getEnvPrimaryApiKey();
+    const envJudge = getEnvJudgeApiKey();
+    const primaryRefId = cfg.primaryModel?.providerId ?? null;
+    const judgeRefId = cfg.judgeModel?.providerId ?? primaryRefId;
+    if (envPrimary && providerId === primaryRefId) return envPrimary;
+    if (envJudge && providerId === judgeRefId) return envJudge;
     return this.secrets.getProviderKey(providerId);
   }
 
@@ -423,13 +442,18 @@ export class ConfigService {
         p.id === input.id ? { ...input, apiKeyStatus: NEUTRAL_KEY_STATUS } : p,
       ),
     };
+    // 级联回退：模型被移除，或协议变更后不再具备该场景能力（否则会留到翻译期才抛错）
+    const capabilities = MODEL_PROTOCOL_CAPABILITIES[input.protocol];
     if (
       cfg.primaryModel?.providerId === input.id &&
-      !input.models.includes(cfg.primaryModel.modelId)
+      (!input.models.includes(cfg.primaryModel.modelId) || !capabilities.includes('translate'))
     ) {
       patch.primaryModel = null;
     }
-    if (cfg.judgeModel?.providerId === input.id && !input.models.includes(cfg.judgeModel.modelId)) {
+    if (
+      cfg.judgeModel?.providerId === input.id &&
+      (!input.models.includes(cfg.judgeModel.modelId) || !capabilities.includes('judge'))
+    ) {
       patch.judgeModel = null;
     }
     store.set(patch);

@@ -570,18 +570,16 @@ const typeSafeSystemOneAdapter: ModelProtocolAdapter = {
     }, JUDGE_TIMEOUT_MS);
 
     const externalSignal = ctx.signal;
+    let onAbort: (() => void) | undefined;
     if (externalSignal) {
       if (externalSignal.aborted) {
         clearTimeout(timer);
         throw new AppError('翻译已取消', ErrorCode.TRANSLATION_ABORTED);
       }
-      externalSignal.addEventListener(
-        'abort',
-        () => {
-          controller.abort(new Error('ABORTED'));
-        },
-        { once: true },
-      );
+      onAbort = () => {
+        controller.abort(new Error('ABORTED'));
+      };
+      externalSignal.addEventListener('abort', onAbort, { once: true });
     }
 
     try {
@@ -646,6 +644,10 @@ const typeSafeSystemOneAdapter: ModelProtocolAdapter = {
       throw new AppError('决策模型请求失败', ErrorCode.TRANSLATION_NETWORK_ERROR);
     } finally {
       clearTimeout(timer);
+      // 与 openAiChatRequest 一致：显式移除监听器，避免长期存活的 signal 上累积泄漏
+      if (externalSignal && onAbort) {
+        externalSignal.removeEventListener('abort', onAbort);
+      }
     }
   },
 

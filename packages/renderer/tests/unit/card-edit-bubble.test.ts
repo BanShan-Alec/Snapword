@@ -252,6 +252,23 @@ describe('Card 重译气泡模型下拉与 modelOverride 临时重译 (#70 / ADR
     expect(hookSource).toContain('targetModelOverride');
     expect(hookSource).not.toContain('updateModelAssignments');
     expect(hookSource).not.toContain('config.update');
+    // 重译必须保留当前语境句（否则单词重译退化为无语境基础义）
+    expect(hookSource).not.toMatch(/triggerTranslate\(\s*targetText,\s*''/);
+    expect(hookSource).toMatch(/targetContext/);
+  });
+
+  it('卡片装配把当前 context 传给重译入口（不丢语境句）', () => {
+    const cardSource = readFileSync('packages/renderer/src/features/card/index.tsx', 'utf-8');
+    const hookSource = readFileSync(
+      'packages/renderer/src/features/card/hooks/useCardTranslation.ts',
+      'utf-8',
+    );
+
+    // 卡片侧：handleRetranslate 把 context 传入 retranslateFromBubble
+    expect(cardSource).toMatch(/retranslateFromBubble\(\s*nextText,\s*context/);
+    // hook 侧：签名含 targetContext 形参且转发给 triggerTranslate
+    expect(hookSource).toMatch(/targetContext\s*[,:)]/);
+    expect(hookSource).not.toContain("triggerTranslate(targetText, ''");
   });
 });
 

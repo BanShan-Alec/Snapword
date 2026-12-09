@@ -886,6 +886,59 @@ describe('协议适配器与零调参请求路由（ADR-0013 / #64）', () => {
       expect(res.resolvedModel).toBe('jev-latest');
     });
 
+    it('providerId：仅环境变量配密钥时 testConnection 回落 env 密钥（与运行态口径一致）', async () => {
+      const local = mkProvider('丁', 'openai-compatible', 'https://d.example.com/v1', ['model-d']);
+      gateway.updateModelAssignments({
+        primaryModel: { providerId: local.id, modelId: 'model-d' },
+      });
+      process.env.SNAPWORD_API_KEY = 'sk-env-d-777777';
+      const mockFetch = vi.fn().mockImplementation((_url, init) => {
+        expect((init.headers as Record<string, string>).Authorization).toBe(
+          'Bearer sk-env-d-777777',
+        );
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            model: 'model-d-served',
+            choices: [{ message: { content: 'x' } }],
+          }),
+        });
+      });
+      const service = new TranslationService({
+        fetchFn: mockFetch,
+        configGateway: gateway,
+      });
+
+      const res = await service.testConnection({ providerId: local.id });
+      expect(res.ok).toBe(true);
+    });
+
+    it('providerId：仅环境变量配密钥时 fetchProviderModels 回落 env 密钥', async () => {
+      const local = mkProvider('戊', 'openai-compatible', 'https://e.example.com/v1', ['model-e']);
+      gateway.updateModelAssignments({
+        primaryModel: { providerId: local.id, modelId: 'model-e' },
+      });
+      process.env.SNAPWORD_API_KEY = 'sk-env-e-888888';
+      const mockFetch = vi.fn().mockImplementation((_url, init) => {
+        expect((init.headers as Record<string, string>).Authorization).toBe(
+          'Bearer sk-env-e-888888',
+        );
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ data: [{ id: 'model-e' }] }),
+        });
+      });
+      const service = new TranslationService({
+        fetchFn: mockFetch,
+        configGateway: gateway,
+      });
+
+      const models = await service.fetchProviderModels({ providerId: local.id });
+      expect(models).toEqual(['model-e']);
+    });
+
     it('providerId（openai-compatible）：拉取模型列表 GET {baseUrl}/models，去重保序', async () => {
       const mockFetch = vi.fn().mockImplementation((url, init) => {
         expect(url).toBe('https://a.example.com/v1/models');

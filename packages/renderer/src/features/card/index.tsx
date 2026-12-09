@@ -30,6 +30,7 @@ export const CardFeature = () => {
     action,
     notice,
     text,
+    context,
     mode,
     lookupPhase,
     isLoading,
@@ -83,7 +84,8 @@ export const CardFeature = () => {
     nextPersonaId?: string,
     modelOverride?: ModelRef,
   ) => {
-    retranslateFromBubble(nextText, nextPersonaId, modelOverride);
+    // 透传当前语境句：单词重译依赖它做词义消歧（#70 回归修复）
+    retranslateFromBubble(nextText, context, nextPersonaId, modelOverride);
   };
 
   // ⑥ 组件 Effect

@@ -204,13 +204,22 @@ export function useCardTranslation() {
    * 重译气泡发起的重译（ADR-0013 / 工单 #70）：
    * modelOverride 仅本次请求生效（主进程逐次解析 env > override > 场景指派，不写回持久化），
    * 错误码 INVALID_ARGUMENT / MODEL_NOT_CONFIGURED 路由进气泡内联区而非整卡错误。
+   * targetContext 必须透传当前语境句：否则单词重译丢失词义消歧，退化为无语境基础义。
    */
   const retranslateFromBubble = (
     targetText: string,
+    targetContext: string,
     targetPersonaId?: string,
     targetModelOverride?: ModelRef,
   ) => {
-    void triggerTranslate(targetText, '', undefined, targetPersonaId, targetModelOverride, true);
+    void triggerTranslate(
+      targetText,
+      targetContext,
+      undefined,
+      targetPersonaId,
+      targetModelOverride,
+      true,
+    );
   };
 
   const triggerTranslateRef = useRef(triggerTranslate);
