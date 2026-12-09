@@ -195,16 +195,16 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
 
   /**
    * 切换全局主翻译模型（Issue #69）：仅更新 primaryModel，不触碰 judgeModel；
-   * 主进程返回最新 AppConfig 并广播 config.onChanged，本地同步回填以即时刷新「当前使用」标注。
+   * 返回值仅用于判成败，最新 AppConfig 统一经 config.onChanged 广播回填
+   * （与订阅单一写路径，避免同数据双写）。
    */
   const setPrimaryModel = async (providerId: string, modelId: string): Promise<boolean> => {
     setPendingToggleKey(`model-${providerId}-${modelId}`);
     try {
-      const updated = await callIpc(
+      await callIpc(
         'modelProvider.updateModelAssignments',
         buildPrimaryModelUpdateInput(providerId, modelId),
       );
-      setAppConfig(updated);
       return true;
     } catch {
       return false;

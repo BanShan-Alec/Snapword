@@ -98,9 +98,22 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
   };
 
   const handleSelectModel = (choice: ModelChoice) => {
-    setSelectedModelRef({ providerId: choice.providerId, modelId: choice.modelId });
+    setSelectedModelRef({
+      providerId: choice.providerId,
+      modelId: choice.modelId,
+    });
     setModelMenuOpen(false);
     inputRef.current?.focus();
+  };
+
+  // 切换子菜单互斥收起（Spec §5）：开「角色」即收「模型」，反之亦然
+  const togglePersonaMenu = () => {
+    setModelMenuOpen(false);
+    setPersonaMenuOpen((prev) => !prev);
+  };
+  const toggleModelMenu = () => {
+    setPersonaMenuOpen(false);
+    setModelMenuOpen((prev) => !prev);
   };
 
   // ⑥ 组件 Effect
@@ -186,7 +199,7 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
             data-testid="retranslate-persona-trigger"
             aria-haspopup="listbox"
             aria-expanded={personaMenuOpen}
-            onClick={() => setPersonaMenuOpen((prev) => !prev)}
+            onClick={togglePersonaMenu}
             className="no-drag inline-flex h-7 items-center gap-1 rounded-control border border-border-accent bg-background-sunken px-2 text-xs font-medium text-foreground-secondary hover:bg-background-hover"
           >
             <span className="max-w-44 truncate">
@@ -247,7 +260,7 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
             aria-expanded={modelMenuOpen}
             disabled={modelChoices.length === 0}
             title={t`仅本次生效`}
-            onClick={() => setModelMenuOpen((prev) => !prev)}
+            onClick={toggleModelMenu}
             className="no-drag inline-flex h-7 items-center gap-1 rounded-control border border-border-accent bg-background-sunken px-2 text-xs font-medium text-foreground-secondary hover:bg-background-hover"
           >
             <span className="max-w-56 truncate">

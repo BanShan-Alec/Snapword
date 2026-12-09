@@ -147,6 +147,17 @@ describe('DiagnosticsService 8 项自检与隐私脱敏（Issue #55）', () => {
       getLogDirectory: () => logDir,
       getConfig: () => ({
         ...DEFAULT_CONFIG,
+        providers: [
+          {
+            id: '11111111-1111-1111-1111-111111111111',
+            name: 'Test',
+            protocol: 'openai-compatible',
+            baseUrl: 'https://proxy.test/v1',
+            models: [],
+            apiKeyStatus: { configured: false, masked: '', source: 'unset' },
+          },
+        ],
+        primaryModel: { providerId: '11111111-1111-1111-1111-111111111111', modelId: 'test-model' },
         apiKeyStatus: { configured: false, masked: '', source: 'unset' },
       }),
       getCaptureSnapshot: async () => ({

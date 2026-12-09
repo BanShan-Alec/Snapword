@@ -10,6 +10,7 @@ import { type AppConfig, DEFAULT_CONFIG, type UpdateConfigInput } from '@app/sha
 import type {
   CreateProviderInput,
   DeleteProviderInput,
+  ModelProviderDto,
   ModelRef,
   SetProviderApiKeyInput,
   UpdateModelAssignmentsInput,
@@ -55,6 +56,23 @@ export interface EffectiveModelRuntimeConfig {
 /** 本地回环端点（Ollama 等）：无 Key 时跳过鉴权（ADR-0011 §1） */
 export function isLocalEndpoint(baseUrl: string): boolean {
   return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/i.test(baseUrl.trim());
+}
+
+/** 中性密钥状态：服务商落盘与读取重建前的默认脱敏形态（未配置） */
+const NEUTRAL_KEY_STATUS: SecretKeyStatus = {
+  configured: false,
+  masked: '',
+  source: 'unset',
+};
+
+/**
+ * judgeModel null = 跟随主翻译模型（ADR-0011 §1）：解析语境决策模型引用。
+ * 主进程运行时端点解析与诊断自检共用（消除两处 `judgeModel ?? primaryModel` 重复）。
+ */
+export function resolveJudgeRef(
+  cfg: Pick<AppConfig, 'primaryModel' | 'judgeModel'>,
+): ModelRef | null {
+  return cfg.judgeModel ?? cfg.primaryModel ?? null;
 }
 
 /** 可同步字段（SQLite setting 表白名单，ADR-0011：模型域已全部移出） */
@@ -186,19 +204,27 @@ export class ConfigService {
    * 配置读取（含渲染进程可见形态）：
    * providers 逐条重建脱敏 apiKeyStatus（环境变量覆盖时来源标 env，
    * 供设置页展示「当前生效凭据来自环境变量」），永不含明文或密文。
+   * 各服务商密钥一次性批量解密建 Map，避免逐条跨进程 DPAPI 解密（N+1）。
    */
   getConfig(): AppConfig {
     const base = this.store.getAll();
+    const keysById = new Map(
+      base.providers.map((provider) => [provider.id, this.secrets.getProviderKey(provider.id)]),
+    );
     return {
       ...base,
-      providers: base.providers.map((p) => ({
-        ...p,
-        apiKeyStatus: this.buildProviderKeyStatus(p.id, base),
+      providers: base.providers.map((provider) => ({
+        ...provider,
+        apiKeyStatus: this.buildProviderKeyStatus(provider.id, base, keysById),
       })),
     };
   }
 
-  private buildProviderKeyStatus(providerId: string, cfg: AppConfig): SecretKeyStatus {
+  private buildProviderKeyStatus(
+    providerId: string,
+    cfg: AppConfig,
+    keysById: ReadonlyMap<string, string>,
+  ): SecretKeyStatus {
     // 环境变量优先（ADR-0007）：仅覆盖「当前被场景指派引用」的服务商槽位
     const envPrimary = getEnvPrimaryApiKey();
     const envJudge = getEnvJudgeApiKey();
@@ -221,7 +247,7 @@ export class ConfigService {
       };
     }
 
-    const saved = this.secrets.getProviderKey(providerId);
+    const saved = keysById.get(providerId);
     if (saved) {
       return {
         configured: true,
@@ -230,7 +256,7 @@ export class ConfigService {
       };
     }
 
-    return { configured: false, masked: '', source: 'unset' };
+    return NEUTRAL_KEY_STATUS;
   }
 
   /**
@@ -244,7 +270,7 @@ export class ConfigService {
    */
   getEffectiveModelRuntimeConfig(translateOverride?: ModelRef): EffectiveModelRuntimeConfig {
     const cfg = this.store.getAll();
-    const providersById = new Map(cfg.providers.map((p) => [p.id, p]));
+    const providersById = this.buildProvidersById(cfg);
 
     const primaryRef = cfg.primaryModel ?? null;
     // env 目标（Base URL / 模型）激活时 modelOverride 让位（env 优先）
@@ -263,7 +289,7 @@ export class ConfigService {
             fallbackProtocol: 'openai-compatible',
           });
 
-    const judgeRef = cfg.judgeModel ?? primaryRef;
+    const judgeRef = resolveJudgeRef(cfg);
     const judge = this.resolveEndpoint({
       ref: judgeRef,
       provider: judgeRef ? (providersById.get(judgeRef.providerId) ?? null) : null,
@@ -275,6 +301,20 @@ export class ConfigService {
     });
 
     return { primary, judge, wordLookupMode: cfg.wordLookupMode };
+  }
+
+  /** 服务商池 → id 索引 Map（运行时端点解析与指派校验共用，避免重复构建） */
+  private buildProvidersById(cfg: AppConfig): Map<string, ModelProviderDto> {
+    return new Map(cfg.providers.map((provider) => [provider.id, provider]));
+  }
+
+  /** 服务商存在性校验：不存在即抛 NOT_FOUND（服务商池写链路统一入口） */
+  private requireProvider(cfg: AppConfig, providerId: string): ModelProviderDto {
+    const provider = cfg.providers.find((item) => item.id === providerId);
+    if (!provider) {
+      throw new AppError(`服务商不存在：${providerId}`, ErrorCode.NOT_FOUND);
+    }
+    return provider;
   }
 
   /**
@@ -358,13 +398,8 @@ export class ConfigService {
       throw new AppError('服务商 ID 冲突，请重试', ErrorCode.INTERNAL_ERROR);
     }
     // 落盘仅存服务商本体（apiKeyStatus 恒为中性默认，读取时由 getConfig 重建脱敏状态）
-    const neutralStatus = {
-      configured: false,
-      masked: '',
-      source: 'unset' as const,
-    };
     store.set({
-      providers: [...cfg.providers, { ...input, id, apiKeyStatus: neutralStatus }],
+      providers: [...cfg.providers, { ...input, id, apiKeyStatus: NEUTRAL_KEY_STATUS }],
     });
     this.logger.info('Model provider created:', {
       providerId: id,
@@ -381,18 +416,11 @@ export class ConfigService {
   updateProvider(input: UpdateProviderInput): AppConfig {
     const store = this.store;
     const cfg = store.getAll();
-    if (!cfg.providers.some((p) => p.id === input.id)) {
-      throw new AppError(`服务商不存在：${input.id}`, ErrorCode.NOT_FOUND);
-    }
+    this.requireProvider(cfg, input.id);
 
-    const neutralStatus = {
-      configured: false,
-      masked: '',
-      source: 'unset' as const,
-    };
     const patch: Partial<AppConfig> = {
       providers: cfg.providers.map((p) =>
-        p.id === input.id ? { ...input, apiKeyStatus: neutralStatus } : p,
+        p.id === input.id ? { ...input, apiKeyStatus: NEUTRAL_KEY_STATUS } : p,
       ),
     };
     if (
@@ -415,9 +443,7 @@ export class ConfigService {
   deleteProvider(input: DeleteProviderInput): AppConfig {
     const store = this.store;
     const cfg = store.getAll();
-    if (!cfg.providers.some((p) => p.id === input.providerId)) {
-      throw new AppError(`服务商不存在：${input.providerId}`, ErrorCode.NOT_FOUND);
-    }
+    this.requireProvider(cfg, input.providerId);
 
     const patch: Partial<AppConfig> = {
       providers: cfg.providers.filter((p) => p.id !== input.providerId),
@@ -438,9 +464,7 @@ export class ConfigService {
    */
   setProviderApiKey(input: SetProviderApiKeyInput): AppConfig {
     const cfg = this.store.getAll();
-    if (!cfg.providers.some((p) => p.id === input.providerId)) {
-      throw new AppError(`服务商不存在：${input.providerId}`, ErrorCode.NOT_FOUND);
-    }
+    this.requireProvider(cfg, input.providerId);
     this.secrets.setProviderKey(input.providerId, input.apiKey);
     this.logger.info('Provider API key updated:', {
       providerId: input.providerId,
@@ -457,7 +481,7 @@ export class ConfigService {
   updateModelAssignments(input: UpdateModelAssignmentsInput): AppConfig {
     const store = this.store;
     const cfg = store.getAll();
-    const providersById = new Map(cfg.providers.map((p) => [p.id, p]));
+    const providersById = this.buildProvidersById(cfg);
 
     const patch: Partial<AppConfig> = {};
     if (input.primaryModel !== undefined) {

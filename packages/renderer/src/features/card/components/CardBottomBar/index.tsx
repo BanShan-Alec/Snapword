@@ -48,13 +48,6 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
   const [retranslateOpen, setRetranslateOpen] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 重译气泡错误（INVALID_ARGUMENT / MODEL_NOT_CONFIGURED）：气泡自动重现呈现
-  useEffect(() => {
-    if (bubbleError) {
-      setRetranslateOpen(true);
-    }
-  }, [bubbleError]);
-
   // ⑤ 逻辑处理函数
   const handleCopy = async () => {
     if (!contentToCopy) return;

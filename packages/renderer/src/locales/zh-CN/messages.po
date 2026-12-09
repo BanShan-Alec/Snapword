@@ -1797,7 +1797,6 @@ msgstr "检索翻译历史…（输入 > 切命令，# 查生词）"
 msgid "模型："
 msgstr "模型："
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
 #: src/features/settings/components/SettingsSidebarNav/index.tsx
 msgid "模型与接口"
 msgstr "模型与接口"

@@ -1,6 +1,6 @@
-import { MODEL_PROTOCOL_CAPABILITIES } from '@app/shared/constants/model-presets';
-import type { ModelProviderDto, ModelRef } from '@app/shared/schemas/model-providers';
-import type { TranslationInput } from '@app/shared/schemas/translate';
+import type { ModelProviderDto, ModelRef } from '@shared/schemas/model-providers';
+import type { TranslationInput } from '@shared/schemas/translate';
+import { filterModelsByCapability } from '@/lib/model-capability';
 
 /**
  * 重译气泡的模型下拉与 modelOverride 临时重译纯逻辑（ADR-0011 / 工单 #70）：
@@ -15,28 +15,17 @@ export interface ModelChoice {
   label: string;
 }
 
-/** 协议是否具备 translate 能力（重译下拉过滤唯一判据） */
-export function protocolSupportsTranslate(protocol: ModelProviderDto['protocol']): boolean {
-  return MODEL_PROTOCOL_CAPABILITIES[protocol]?.includes('translate') ?? false;
-}
-
 /**
  * 展平服务商池为模型下拉候选：仅保留 translate 能力协议下的模型，
- * 顺序沿用服务商池与各服务商 models 的既有顺序。
+ * 顺序沿用服务商池与各服务商 models 的既有顺序。能力过滤收敛在
+ * `@/lib/model-capability`，与命令面板 / 设置页指派下拉共用同一判据。
  */
 export function buildModelChoices(providers: readonly ModelProviderDto[]): ModelChoice[] {
-  const choices: ModelChoice[] = [];
-  for (const provider of providers) {
-    if (!protocolSupportsTranslate(provider.protocol)) continue;
-    for (const modelId of provider.models) {
-      choices.push({
-        providerId: provider.id,
-        modelId,
-        label: `${provider.name} · ${modelId}`,
-      });
-    }
-  }
-  return choices;
+  return filterModelsByCapability(providers, 'translate').map(({ provider, modelId }) => ({
+    providerId: provider.id,
+    modelId,
+    label: `${provider.name} · ${modelId}`,
+  }));
 }
 
 /**

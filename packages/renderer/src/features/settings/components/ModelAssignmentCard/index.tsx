@@ -8,6 +8,7 @@ import { memo } from 'react';
 import {
   buildAssignmentGroups,
   buildJudgeOptions,
+  encodeModelRef,
   FOLLOW_PRIMARY_VALUE,
   parseAssignmentValue,
 } from '../../lib/model-options';
@@ -73,11 +74,9 @@ const _ModelAssignmentCard = (props: ModelAssignmentCardProps) => {
   const { appConfig, onUpdateAssignments } = props;
 
   // ④ 数据转换 / 派生
-  const primaryValue = appConfig?.primaryModel
-    ? `${appConfig.primaryModel.providerId}::${appConfig.primaryModel.modelId}`
-    : undefined;
+  const primaryValue = appConfig?.primaryModel ? encodeModelRef(appConfig.primaryModel) : undefined;
   const judgeValue = appConfig?.judgeModel
-    ? `${appConfig.judgeModel.providerId}::${appConfig.judgeModel.modelId}`
+    ? encodeModelRef(appConfig.judgeModel)
     : FOLLOW_PRIMARY_VALUE;
 
   // ⑤ 逻辑处理函数（改选即持久化）

@@ -1,8 +1,6 @@
-import {
-  MODEL_PROTOCOL_CAPABILITIES,
-  type ModelCapability,
-} from '@app/shared/constants/model-presets';
+import type { ModelCapability } from '@shared/constants/model-presets';
 import type { ModelProviderDto, ModelRef } from '@shared/schemas/model-providers';
+import { protocolSupportsCapability } from '@/lib/model-capability';
 
 /**
  * 场景指派下拉选项构建（ADR-0011 / 工单 #67）：
@@ -26,7 +24,8 @@ export interface AssignmentOptionGroup {
 
 const MODEL_REF_SEPARATOR = '::';
 
-const encodeModelRef = (ref: ModelRef): string =>
+/** 编码模型指派为下拉值 `providerId::modelId`（与 parseAssignmentValue 互逆） */
+export const encodeModelRef = (ref: ModelRef): string =>
   `${ref.providerId}${MODEL_REF_SEPARATOR}${ref.modelId}`;
 
 /** 解码下拉值；空串（跟随主翻译）或非法形态返回 null */
@@ -46,7 +45,7 @@ export function buildAssignmentGroups(
   capability: ModelCapability,
 ): AssignmentOptionGroup[] {
   return providers
-    .filter((provider) => MODEL_PROTOCOL_CAPABILITIES[provider.protocol].includes(capability))
+    .filter((provider) => protocolSupportsCapability(provider.protocol, capability))
     .map((provider) => ({
       label: provider.name,
       options: provider.models.map((modelId) => ({

@@ -1797,7 +1797,6 @@ msgstr "Search history… (> commands, # vocabulary)"
 msgid "模型："
 msgstr "Model:"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
 #: src/features/settings/components/SettingsSidebarNav/index.tsx
 msgid "模型与接口"
 msgstr "Models & API"

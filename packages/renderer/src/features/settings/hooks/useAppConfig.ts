@@ -156,11 +156,11 @@ export function useAppConfig(): UseAppConfigResult {
     }
   };
 
-  // 服务商管理：写操作均回填配置缓存（CONFIG_EVENT_CHANGED 广播已触发 refreshAll）
+  // 服务商管理：写操作均回填配置缓存（CONFIG_EVENT_CHANGED 广播已携带完整 AppConfig，
+  // onChanged 订阅触发 fetchConfigRun 回填，展示层无需手动 refreshAll）
   const handleUpdateAssignments = async (input: UpdateModelAssignmentsInput) => {
     try {
       await updateAssignmentsAsync(input);
-      await refreshAll();
     } catch {
       // 过期响应 CancelledError 与业务异常均已丢弃/提示，此处防止未处理拒绝
     }
@@ -169,7 +169,6 @@ export function useAppConfig(): UseAppConfigResult {
   const handleCreateProvider = async (input: CreateProviderInput) => {
     try {
       await createProviderAsync(input);
-      await refreshAll();
     } catch {
       // 同上
     }
@@ -178,7 +177,6 @@ export function useAppConfig(): UseAppConfigResult {
   const handleUpdateProvider = async (input: UpdateProviderInput) => {
     try {
       await updateProviderAsync(input);
-      await refreshAll();
     } catch {
       // 同上
     }
@@ -187,7 +185,6 @@ export function useAppConfig(): UseAppConfigResult {
   const handleDeleteProvider = async (input: DeleteProviderInput) => {
     try {
       await deleteProviderAsync(input);
-      await refreshAll();
     } catch {
       // 同上
     }
@@ -196,7 +193,6 @@ export function useAppConfig(): UseAppConfigResult {
   const handleSetProviderApiKey = async (input: SetProviderApiKeyInput) => {
     try {
       await setProviderApiKeyAsync(input);
-      await refreshAll();
     } catch {
       // 同上
     }

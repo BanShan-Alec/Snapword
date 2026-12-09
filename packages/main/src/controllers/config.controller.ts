@@ -15,11 +15,6 @@ import { configService } from '../services/config.service';
 import { translationService } from '../services/translation.service';
 import { handleTraced } from '../telemetry/ipc-tracer';
 
-/** 服务商池变更后统一广播配置变更事件（渲染层刷新 AppConfig） */
-function broadcastConfigChanged(): void {
-  broadcast(IPC_CHANNELS.CONFIG_EVENT_CHANGED, configService.getConfig());
-}
-
 export function registerConfigControllers(): void {
   handleTraced(IPC_CHANNELS.CONFIG_GET, () => configService.getConfig());
 
@@ -54,7 +49,8 @@ export function registerConfigControllers(): void {
     { schema: createProviderInputSchema },
     (data) => {
       const updated = configService.createProvider(data);
-      broadcastConfigChanged();
+      // 直接复用 handler 已算出的 updated，避免二次全量 getConfig（解密批量化后仍为 N 次 DPAPI）
+      broadcast(IPC_CHANNELS.CONFIG_EVENT_CHANGED, updated);
       return updated;
     },
   );
@@ -64,7 +60,7 @@ export function registerConfigControllers(): void {
     { schema: updateProviderInputSchema },
     (data) => {
       const updated = configService.updateProvider(data);
-      broadcastConfigChanged();
+      broadcast(IPC_CHANNELS.CONFIG_EVENT_CHANGED, updated);
       return updated;
     },
   );
@@ -74,7 +70,7 @@ export function registerConfigControllers(): void {
     { schema: deleteProviderInputSchema },
     (data) => {
       const updated = configService.deleteProvider(data);
-      broadcastConfigChanged();
+      broadcast(IPC_CHANNELS.CONFIG_EVENT_CHANGED, updated);
       return updated;
     },
   );
@@ -85,7 +81,7 @@ export function registerConfigControllers(): void {
     { schema: setProviderApiKeyInputSchema },
     (data) => {
       const updated = configService.setProviderApiKey(data);
-      broadcastConfigChanged();
+      broadcast(IPC_CHANNELS.CONFIG_EVENT_CHANGED, updated);
       return updated;
     },
   );
@@ -95,7 +91,7 @@ export function registerConfigControllers(): void {
     { schema: updateModelAssignmentsInputSchema },
     (data) => {
       const updated = configService.updateModelAssignments(data);
-      broadcastConfigChanged();
+      broadcast(IPC_CHANNELS.CONFIG_EVENT_CHANGED, updated);
       return updated;
     },
   );

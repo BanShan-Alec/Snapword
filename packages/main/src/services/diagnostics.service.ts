@@ -22,7 +22,7 @@ import { getCaptureSupervisorModule } from '../modules/capture-supervisor.module
 import { getLogManager } from '../modules/log.module';
 import { openExternalUrl } from '../modules/security/external-urls';
 import { getCardWindowModule } from '../modules/window/card-window.module';
-import { configService, isLocalEndpoint } from './config.service';
+import { configService, isLocalEndpoint, resolveJudgeRef } from './config.service';
 import { dictService } from './dict.service';
 import { translationService } from './translation.service';
 
@@ -307,7 +307,7 @@ export class DiagnosticsService {
     const primaryProvider = primaryRef
       ? (cfg.providers.find((p) => p.id === primaryRef.providerId) ?? null)
       : null;
-    const judgeRef = cfg.judgeModel ?? primaryRef;
+    const judgeRef = resolveJudgeRef(cfg);
     const judgeProvider = judgeRef
       ? (cfg.providers.find((p) => p.id === judgeRef.providerId) ?? null)
       : null;
@@ -318,7 +318,11 @@ export class DiagnosticsService {
 
     const [capture, proxyRule, primaryTest] = await Promise.all([
       this.deps.getCaptureSnapshot(),
-      this.deps.resolveProxy(primaryProvider?.baseUrl.trim() || 'https://api.openai.com/v1'),
+      // 无服务商时不兜底硬编码厂商 URL（ADR-0011 §1 彻底移除厂商兜底）：
+      // 无主翻译端点即跳过代理解析，代理项按「未能读取」呈现
+      primaryProvider
+        ? this.deps.resolveProxy(primaryProvider.baseUrl.trim())
+        : Promise.resolve(null),
       shouldTestConnection && primaryProvider?.apiKeyStatus.configured
         ? this.deps.testConnection({ providerId: primaryProvider.id }).catch((err: unknown) => ({
             ok: false,
@@ -430,7 +434,7 @@ export class DiagnosticsService {
       };
     }
 
-    // 6. 系统网络代理
+    // 6. 系统网络代理（无服务商时 proxyRule 为 null → 按「未能读取系统代理策略」呈现）
     const normalizedProxy = proxyRule?.trim() || 'UNKNOWN';
     const isDirect = normalizedProxy.toUpperCase() === 'DIRECT';
     const proxyItem: DiagnosticCheckItem = {
