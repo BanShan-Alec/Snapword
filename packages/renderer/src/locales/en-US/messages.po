@@ -166,6 +166,10 @@ msgstr "Memory only this session (max 20), cleared on exit"
 msgid "仅安装版支持开机自启，当前为免安装便携副本"
 msgstr "Launch at login is only supported in the installed build; current copy is portable"
 
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "仅本次生效"
+msgstr "Applies to this retranslation only"
+
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "仅请求 GitHub Releases 元数据，不上传本地内容"
 msgstr "Only fetches GitHub Releases metadata; no local data is uploaded"
@@ -314,6 +318,7 @@ msgid "关于与软件更新"
 msgstr "About & Updates"
 
 #: src/components/layout/CommandPalette/index.tsx
+#: src/features/card/components/CardEditBubble/index.tsx
 #: src/features/card/components/CardNotice/index.tsx
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "关闭"
@@ -1523,6 +1528,10 @@ msgstr "Smart Merge (Recommended): keeps newer records by timestamp & revision w
 msgid "暂无最近翻译"
 msgstr "No recent translations"
 
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "暂无可用模型"
+msgstr "No models available"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "暂无已配置的翻译模型，前往设置页添加"
 msgstr "No translation models configured yet, add one in Settings"
@@ -1784,6 +1793,11 @@ msgstr "Search history, vocabulary, or commands…"
 msgid "检索翻译历史…（输入 > 切命令，# 查生词）"
 msgstr "Search history… (> commands, # vocabulary)"
 
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "模型："
+msgstr "Model:"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
 #: src/features/settings/components/SettingsSidebarNav/index.tsx
 msgid "模型与接口"
 msgstr "Models & API"
@@ -2638,6 +2652,10 @@ msgstr "Select a record on the left to view details"
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "选择术语 {0}"
 msgstr "Select term {0}"
+
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "选择翻译模型"
+msgstr "Select translation model"
 
 #: src/features/card/components/CardEditBubble/index.tsx
 msgid "选择翻译角色"

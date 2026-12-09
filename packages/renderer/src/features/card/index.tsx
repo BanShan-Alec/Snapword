@@ -1,3 +1,4 @@
+import type { ModelRef } from '@app/shared/schemas/model-providers';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { useEffect, useRef, useState } from 'react';
@@ -29,7 +30,6 @@ export const CardFeature = () => {
     action,
     notice,
     text,
-    context,
     mode,
     lookupPhase,
     isLoading,
@@ -45,7 +45,11 @@ export const CardFeature = () => {
     personas,
     activePersonaId,
     activePersonaName,
-    triggerTranslate,
+    modelProviders,
+    primaryModelRef,
+    bubbleError,
+    retranslateFromBubble,
+    dismissBubbleError,
     stopTranslation,
     retry,
     togglePin,
@@ -74,8 +78,12 @@ export const CardFeature = () => {
   })();
 
   // ⑤ 逻辑处理函数
-  const handleRetranslate = (nextText: string, nextPersonaId?: string) => {
-    void triggerTranslate(nextText, context, undefined, nextPersonaId);
+  const handleRetranslate = (
+    nextText: string,
+    nextPersonaId?: string,
+    modelOverride?: ModelRef,
+  ) => {
+    retranslateFromBubble(nextText, nextPersonaId, modelOverride);
   };
 
   // ⑥ 组件 Effect
@@ -188,12 +196,16 @@ export const CardFeature = () => {
           initialText={text}
           activePersonaId={activePersonaId}
           personas={personas}
+          modelProviders={modelProviders}
+          initialModelRef={primaryModelRef}
+          bubbleError={bubbleError}
           onStop={stopTranslation}
           onRetry={retry}
           onCopy={copyText}
           onToggleFavorite={toggleFavorite}
           onUpdateFavorite={saveFavorite}
           onRetranslate={handleRetranslate}
+          onClearBubbleError={dismissBubbleError}
         />
       )}
     </div>
