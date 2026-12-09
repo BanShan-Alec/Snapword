@@ -43,6 +43,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-env
+      # 取词服务子进程入口按包名 require.resolve('@app/capture-service') 解析，
+      # 需先产出该包构建产物（与 e2e job 一致），否则干净检出上解析失败
+      - run: pnpm --filter @app/capture-service build
       - run: pnpm run test
 
   e2e:
