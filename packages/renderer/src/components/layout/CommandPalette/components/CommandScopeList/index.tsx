@@ -183,7 +183,7 @@ const _CommandScopeList = (props: CommandScopeListProps) => {
                               'palette-persona-default-badge',
                               t`当前默认`,
                               t`设为默认`,
-                              entry.activeDefault,
+                              entry.activeDefault ?? false,
                               isActive,
                             )
                           ) : entry.kind === 'model' ? (
@@ -191,7 +191,7 @@ const _CommandScopeList = (props: CommandScopeListProps) => {
                               'palette-model-current-badge',
                               t`当前使用`,
                               t`设为当前`,
-                              entry.activeDefault,
+                              entry.activeDefault ?? false,
                               isActive,
                             )
                           ) : entry.shortcut ? (
