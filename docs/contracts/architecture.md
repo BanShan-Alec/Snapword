@@ -81,7 +81,7 @@ flowchart LR
 └── temp/                        # 云 TTS 临时音频，退出清理
 ```
 
-`uia-probe.node` 必须放在 `asar.unpacked`（作为运行时依赖 `@app/native` 随包收入，经 `**/*.node` 规则解包到 `app.asar.unpacked/node_modules/@app/native/dist/uia-probe.node`）；utilityProcess 通过 `@app/native` 导出入口加载，**禁止**从用户可写目录或 PATH 加载同名插件。
+`uia-probe.node` 必须放在 `asar.unpacked`（作为运行时依赖 `@app/capture-service` 随包收入，经 `**/*.node` 规则解包到 `app.asar.unpacked/node_modules/@app/capture-service/dist/uia-probe.node`）；utilityProcess 通过 `@app/capture-service` 导出入口加载，**禁止**从用户可写目录或 PATH 加载同名插件。
 
 `drizzle/` 随包分发（建议 `extraResources`）；开发期用 `app.getAppPath()` 定位，打包后用 `process.resourcesPath`。`migrate()` 用 `fs` 读盘，不读 snapshot，但 journal 在 v1 RC 中已取消，整个目录都要在。
 
@@ -414,7 +414,7 @@ sequenceDiagram
 4. **消息校验**：主进程与取词服务都校验 `type`、`protocolVersion`、字段类型/长度；拒绝未知/超限消息。
 5. **渲染隔离**：`sandbox`、`contextIsolation`、CSP；preload 白名单；禁止 `eval`/远程模块。
 6. **权限**：不申请管理员、不写 HKLM、不注入进程、不修改他人窗口。
-7. **Addon 路径**：只从 `app.asar.unpacked/node_modules/@app/native/dist/uia-probe.node` 加载（经 `@app/native` 的 `loadNativeAddon`）；校验文件存在与版本。
+7. **Addon 路径**：只从 `app.asar.unpacked/node_modules/@app/capture-service/dist/uia-probe.node` 加载（经 `@app/capture-service` 的 `loadNativeAddon`）；校验文件存在与版本。
 8. **Sentry**：仅生产构建（`app.isPackaged`）且构建期显式配置 DSN 时初始化并上报；开发/测试构建不初始化、不上报；初始化位置在单实例锁之后。开启时抓包可见 Sentry 上报域名，这是「仅 Base URL」验收的唯一例外（ADR-0004）。
 9. **telemetry**：仅进程内/IPC trace context，不远程导出、不落盘。
 

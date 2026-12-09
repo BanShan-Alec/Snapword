@@ -494,7 +494,7 @@ export class MockNativeAdapter implements INativeAddon {
  * 解析原生 Addon 路径候选集。
  * 所有候选路径均相对本包自身推导（`__dirname`），主进程无需再感知任何物理路径：
  * - `dist/uia-probe.node`：构建/打包态产物（打包后位于
- *   `app.asar.unpacked/node_modules/@app/native/dist/uia-probe.node`）
+ *   `app.asar.unpacked/node_modules/@app/capture-service/dist/uia-probe.node`）
  * - `native/target/{release,debug}/...`：开发态 cargo 编译产物
  */
 export function resolveNativeAddonCandidates(): string[] {
@@ -514,7 +514,7 @@ export function resolveNativeAddonCandidates(): string[] {
         'app.asar.unpacked',
         'node_modules',
         '@app',
-        'native',
+        'capture-service',
         'dist',
         'uia-probe.node',
       ),

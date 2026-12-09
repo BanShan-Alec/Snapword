@@ -114,7 +114,7 @@ sequenceDiagram
   participant A as @app/capture-service (uia-probe.node)
 
   M->>M: utilityProcess.fork('capture-service.js')
-  U->>A: require @app/native/dist/uia-probe.node
+  U->>A: require @app/capture-service/dist/uia-probe.node
   A->>A: 初始化 COM MTA / 钩子 / 隐藏圆点
   U->>M: hello
   M->>U: hello_ack（configRevision + config）

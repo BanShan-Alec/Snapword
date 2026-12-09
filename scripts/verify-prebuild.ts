@@ -128,8 +128,8 @@ function verifyCaptureServiceBoundary(rootDir: string): string[] {
  * 3. renderer 样式门禁：禁止 text-[Npx] 离阶字号、--ant-* 越界与种子之外的 hex 颜色
  * 4. 取词服务依赖方向门禁：@app/capture-service 不得声明/引用 @app/main（ADR-0012）
  *
- * 主进程 external 为由 package.json dependencies 自动生成 + 固定 electron（见 packages/main/vite.config.ts
- * 的 createMainViteConfig）；新增运行时依赖需进 dependencies 自动外置，纯 JS 内联依赖进 devDependencies。
+ * 主进程 external 由 package.json dependencies 自动提取 + 固定 electron（见 packages/main/vite.config.ts
+ * 的 rolldownOptions.external）；新增运行时依赖需进 dependencies 自动外置，纯 JS 内联依赖进 devDependencies。
  */
 export async function verifyPrebuild(): Promise<VerificationResult> {
   const rootDir = findRepoRoot(__dirname);

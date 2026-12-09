@@ -42,7 +42,7 @@ snapword/
 │   ├── preload/       # 安全桥：apiBridge 封闭暴露面 + invokeTraced 链路追踪
 │   ├── renderer/      # 渲染进程：React 19 + Feature 驱动 + 浅色纸感单主题 + LinguiJS
 │   ├── shared/        # 跨进程契约层：IPC_CHANNELS / Result<T> / zod schemas
-│   ├── native/        # 原生取词插件：Rust N-API 工作区（uia-probe / dot-window）+ TS 深模块
+│   ├── capture-service/ # 取词服务 + 原生插件：Rust N-API 工作区（uia-probe / dot-window）+ TS 深模块
 │   ├── pr-review/     # PR 生命周期与 AI 审查看板 CLI
 │   └── tsconfig/      # base / node / react 编译配置继承包
 ├── .agents/           # AI 横切规则与 pr-review skill
