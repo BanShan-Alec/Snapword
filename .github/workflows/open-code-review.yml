@@ -90,13 +90,16 @@ jobs:
           upload_artifacts: "false"
 
       # ===== 自定义 Artifact 保存策略（保留 1 天）=====
+      # 注意：OCR 把结果写在 $RUNNER_TEMP/ocr-review.<随机后缀>/ 下（OCR_REPORT_DIR），
+      # 不是 /tmp；旧路径恒不命中且 if-no-files-found: ignore 使其静默“成功”，
+      # 导致 `pnpm pr-review pull` 永远取不到看板（依赖 ocr-review-result-<PR>- 名称前缀）。
       - name: Upload Review Artifact (1 day retention)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ocr-review-result-${{ steps.pr_info.outputs.pr_number }}-${{ github.run_id }}
           path: |
-            /tmp/ocr-result.json
-            /tmp/ocr-stderr.log
+            ${{ runner.temp }}/ocr-review.*/ocr-result.json
+            ${{ runner.temp }}/ocr-review.*/ocr-stderr.log
           retention-days: 1
-          if-no-files-found: ignore
+          if-no-files-found: warn
