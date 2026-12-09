@@ -1,6 +1,5 @@
 import { t } from '@lingui/core/macro';
 import type {
-  ExportBackupInput,
   ImportBackupInput,
   ImportBackupResult,
   SelectBackupResult,
@@ -35,9 +34,9 @@ export function useBackup() {
     },
   });
 
-  const handleExportBackup = async (input: ExportBackupInput): Promise<boolean> => {
+  const handleExportBackup = async (): Promise<boolean> => {
     try {
-      const res = await exportAsync(input);
+      const res = await exportAsync();
       if (res.cancelled) {
         return false;
       }

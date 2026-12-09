@@ -1,26 +1,37 @@
 import { z } from 'zod';
 import {
-  DEFAULT_JUDGE_PROVIDER,
   DEFAULT_LANGUAGE,
   DEFAULT_PERSONA_ID,
   DEFAULT_THEME_MODE,
   DEFAULT_WORD_LOOKUP_MODE,
-  JUDGE_PROVIDERS,
   LANGUAGE_MODES,
   THEME_MODES,
   WORD_LOOKUP_MODES,
 } from '../constants/preferences';
+import { modelProviderDtoSchema, modelRefSchema } from './model-providers';
 
-export const secretKeySourceSchema = z.enum(['saved', 'env', 'unset']);
-export type SecretKeySource = z.infer<typeof secretKeySourceSchema>;
+/**
+ * 场景指派容错解析：旧版平铺配置中 `judgeModel` / `primaryModel` 位曾存放字符串（如
+ * 'jev-latest'），与新结构（ModelRef 对象）同名不同型。为满足 ADR-0013「旧字段静默忽略、
+ * 不写迁移分支」，非对象旧形态统一降级为 null（未指派），合法对象形态仍走严格校验。
+ */
+const legacyTolerantModelRef = z.preprocess(
+  (val) =>
+    // 旧配置合法值仅为字符串；数组等异常对象形态（手动编辑或异常同步）也降级为 null，
+    // 避免 safeParse 失败触发整配置重置
+    val !== null && (typeof val !== 'object' || Array.isArray(val)) ? null : val,
+  modelRefSchema.nullable(),
+);
 
-export const secretKeyStatusSchema = z.object({
-  configured: z.boolean().default(false),
-  masked: z.string().default(''),
-  source: secretKeySourceSchema.default('unset'),
-});
-export type SecretKeyStatus = z.infer<typeof secretKeyStatusSchema>;
-
+/**
+ * 应用配置（ADR-0013 服务商池 + 场景指派结构）：
+ * - `providers`：模型服务商池（每条附带脱敏 apiKeyStatus，永不含明文/密文）；
+ * - `primaryModel`：主翻译模型指派（null = 未选择，触发远端翻译时引导配置）；
+ * - `judgeModel`：阶段 2 语境决策模型指派（null = 跟随主翻译模型，默认）。
+ * 旧版平铺字段（apiBaseUrl / apiModel / apiTemperature / apiTimeoutMs / judgeProvider /
+ * judgeBaseUrl / judgeModel / apiKeyStatus / judgeKeyStatus）已彻底移除：
+ * 旧配置文件残留的平铺字段由 Zod 默认 strip 静默忽略，不写历史迁移（ADR-0013 §4）。
+ */
 export const configBaseSchema = z.object({
   theme: z.enum(THEME_MODES),
   minimizeToTray: z.boolean(),
@@ -28,16 +39,10 @@ export const configBaseSchema = z.object({
   language: z.enum(LANGUAGE_MODES),
   autoCheckUpdate: z.boolean(),
   wordLookupMode: z.enum(WORD_LOOKUP_MODES),
-  apiBaseUrl: z.string().max(500),
-  apiModel: z.string().max(200),
-  apiTemperature: z.number().min(0).max(2),
-  apiTimeoutMs: z.number().int().min(1000).max(120000),
-  judgeProvider: z.enum(JUDGE_PROVIDERS),
-  judgeBaseUrl: z.string().max(500),
-  judgeModel: z.string().max(200),
+  providers: z.array(modelProviderDtoSchema),
+  primaryModel: legacyTolerantModelRef,
+  judgeModel: legacyTolerantModelRef,
   defaultPersonaId: z.string().min(1).max(64),
-  apiKeyStatus: secretKeyStatusSchema,
-  judgeKeyStatus: secretKeyStatusSchema,
   serverCounter: z.number().int(),
   autoLaunch: z.boolean(),
   // 圆点外观（仅本机保存）：圆点内显示 Logo / 反色模式，默认关闭
@@ -54,24 +59,10 @@ export const configSchema = z.object({
   language: z.enum(LANGUAGE_MODES).default(DEFAULT_LANGUAGE),
   autoCheckUpdate: z.boolean().default(true),
   wordLookupMode: z.enum(WORD_LOOKUP_MODES).default(DEFAULT_WORD_LOOKUP_MODE),
-  apiBaseUrl: z.string().max(500).default(''),
-  apiModel: z.string().max(200).default(''),
-  apiTemperature: z.number().min(0).max(2).default(0),
-  apiTimeoutMs: z.number().int().min(1000).max(120000).default(30000),
-  judgeProvider: z.enum(JUDGE_PROVIDERS).default(DEFAULT_JUDGE_PROVIDER),
-  judgeBaseUrl: z.string().max(500).default(''),
-  judgeModel: z.string().max(200).default(''),
+  providers: z.array(modelProviderDtoSchema).default([]),
+  primaryModel: legacyTolerantModelRef.default(null),
+  judgeModel: legacyTolerantModelRef.default(null),
   defaultPersonaId: z.string().min(1).max(64).default(DEFAULT_PERSONA_ID),
-  apiKeyStatus: secretKeyStatusSchema.default({
-    configured: false,
-    masked: '',
-    source: 'unset',
-  }),
-  judgeKeyStatus: secretKeyStatusSchema.default({
-    configured: false,
-    masked: '',
-    source: 'unset',
-  }),
   serverCounter: z.number().int().default(0),
   autoLaunch: z.boolean().default(false),
   dotShowLogo: z.boolean().default(false),
@@ -81,29 +72,15 @@ export const configSchema = z.object({
 
 export type AppConfig = z.infer<typeof configSchema>;
 
-/**
- * 配置更新入参：
- * - 普通字段部分更新
- * - apiKey / judgeApiKey 为单向写入字段：undefined 表示保持原值，空串 '' 表示清除已保存密钥（回退环境变量）
- */
 export const updateConfigInputSchema = configBaseSchema
-  .omit({ apiKeyStatus: true, judgeKeyStatus: true })
-  .partial()
-  .extend({
-    apiKey: z.string().max(512).optional(),
-    judgeApiKey: z.string().max(512).optional(),
-  });
+  .omit({ providers: true, primaryModel: true, judgeModel: true })
+  .partial();
 export type UpdateConfigInput = z.infer<typeof updateConfigInputSchema>;
 
-export const testConnectionInputSchema = z.object({
-  target: z.enum(['primary', 'judge']),
-  baseUrl: z.string().max(500).optional(),
-  apiKey: z.string().max(512).optional(),
-  model: z.string().max(200).optional(),
-  judgeProvider: z.enum(JUDGE_PROVIDERS).optional(),
-});
-export type TestConnectionInput = z.infer<typeof testConnectionInputSchema>;
-
+/**
+ * 连通性测试结果：
+ * ok + 延迟毫秒数 + 友好错误信息 + 实际解析出的模型 ID。
+ */
 export interface TestConnectionResult {
   ok: boolean;
   latencyMs: number;
@@ -111,5 +88,5 @@ export interface TestConnectionResult {
   resolvedModel?: string;
 }
 
-// 默认值单一来源：由 configSchema 各字段的 .default() 派生，勿在此手写字面量
+// 默认值单一来源：由 configSchema 各字段的 .default() 派生，勿在此手写字面量。
 export const DEFAULT_CONFIG: AppConfig = configSchema.parse({});

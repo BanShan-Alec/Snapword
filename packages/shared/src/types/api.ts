@@ -1,5 +1,4 @@
 import type {
-  ExportBackupInput,
   ExportBackupResult,
   ImportBackupInput,
   ImportBackupResult,
@@ -7,12 +6,7 @@ import type {
 } from '../schemas/backup';
 import type { CardOpenInHomeInput } from '../schemas/card';
 import type { CloseBehaviorChoice } from '../schemas/close-behavior';
-import type {
-  AppConfig,
-  TestConnectionInput,
-  TestConnectionResult,
-  UpdateConfigInput,
-} from '../schemas/config';
+import type { AppConfig, TestConnectionResult, UpdateConfigInput } from '../schemas/config';
 import type { LogInput, PerformActionInput, RunSelfCheckInput } from '../schemas/diagnostics';
 import type {
   DeleteHistoryInput,
@@ -20,6 +14,15 @@ import type {
   ListHistoryResult,
   TranslationHistoryItem,
 } from '../schemas/history';
+import type {
+  CreateProviderInput,
+  DeleteProviderInput,
+  FetchProviderModelsInput,
+  ProviderConnectivityTestInput,
+  SetProviderApiKeyInput,
+  UpdateModelAssignmentsInput,
+  UpdateProviderInput,
+} from '../schemas/model-providers';
 import type {
   DeletePersonaInput,
   PersonaDto,
@@ -117,10 +120,31 @@ export interface ElectronApi {
     update: (input: UpdateConfigInput, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
     reset: (_payload?: void, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
     testConnection: (
-      input: TestConnectionInput,
+      input: ProviderConnectivityTestInput,
       options?: IpcCallOptions,
     ) => Promise<Result<TestConnectionResult>>;
     onChanged: StickyEventSubscriber<AppConfig>;
+  };
+  /**
+   * 模型服务商池与场景指派（ADR-0013）：密钥单向写入（永无回读），
+   * CRUD / 指派变更后统一返回最新 AppConfig 并经 CONFIG_EVENT_CHANGED 广播。
+   */
+  modelProvider: {
+    create: (input: CreateProviderInput, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
+    update: (input: UpdateProviderInput, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
+    delete: (input: DeleteProviderInput, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
+    setApiKey: (
+      input: SetProviderApiKeyInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<AppConfig>>;
+    updateModelAssignments: (
+      input: UpdateModelAssignmentsInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<AppConfig>>;
+    fetchModels: (
+      input: FetchProviderModelsInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<string[]>>;
   };
   personas: {
     list: (_payload?: void, options?: IpcCallOptions) => Promise<Result<PersonaDto[]>>;
@@ -136,10 +160,7 @@ export interface ElectronApi {
     onChanged: EventChannelSubscriber<PersonaDto[]>;
   };
   backup: {
-    export: (
-      input: ExportBackupInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<ExportBackupResult>>;
+    export: (_payload?: void, options?: IpcCallOptions) => Promise<Result<ExportBackupResult>>;
     selectAndInspect: (
       _payload?: void,
       options?: IpcCallOptions,

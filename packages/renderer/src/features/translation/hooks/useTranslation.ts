@@ -1,4 +1,5 @@
 import { ErrorCode } from '@app/shared/constants/error-codes';
+import type { AppConfig } from '@app/shared/schemas/config';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import type {
@@ -17,6 +18,7 @@ import { t } from '@lingui/core/macro';
 import { App } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { callIpc, IpcError, subscribeIpc } from '@/lib/ipc';
+import { isLocalEndpointUrl } from '@/lib/model-capability';
 import {
   estimateLongTextSegmentation,
   MAX_TRANSLATION_LENGTH,
@@ -89,17 +91,26 @@ export function useTranslation() {
   // 2. 加载接口配置状态（用于空态未配置 API 引导；遵循事件非真相源：先 invoke 取值再监听粘性更新）
   useEffect(() => {
     let mounted = true;
+    const resolveConfigured = (cfg: AppConfig): boolean => {
+      // 主模型已指派且其服务商凭据就绪即视为已配置；
+      // 本机回环端点（Ollama 等）免 API Key 直连，与诊断自检同口径，不得误判为未配置
+      const primaryProvider = cfg.primaryModel
+        ? cfg.providers.find((p) => p.id === cfg.primaryModel?.providerId)
+        : undefined;
+      if (!cfg.primaryModel || !primaryProvider) return false;
+      return primaryProvider.apiKeyStatus.configured || isLocalEndpointUrl(primaryProvider.baseUrl);
+    };
     void callIpc('config.get')
       .then((cfg) => {
         if (mounted) {
-          setApiKeyConfigured(Boolean(cfg.apiKeyStatus?.configured));
+          setApiKeyConfigured(resolveConfigured(cfg));
         }
       })
       .catch(() => {});
 
     const unbindConfig = subscribeIpc('config.onChanged', (cfg) => {
       if (mounted) {
-        setApiKeyConfigured(Boolean(cfg.apiKeyStatus?.configured));
+        setApiKeyConfigured(resolveConfigured(cfg));
       }
     });
 
@@ -220,9 +231,9 @@ export function useTranslation() {
       unbindFinish();
       unbindError();
       if (activeRequestIdRef.current) {
-        void callIpc('translation.abort', { requestId: activeRequestIdRef.current }).catch(
-          () => {},
-        );
+        void callIpc('translation.abort', {
+          requestId: activeRequestIdRef.current,
+        }).catch(() => {});
       }
     };
   }, []);
@@ -298,7 +309,9 @@ export function useTranslation() {
 
     if (activeRequestIdRef.current) {
       try {
-        await callIpc('translation.abort', { requestId: activeRequestIdRef.current });
+        await callIpc('translation.abort', {
+          requestId: activeRequestIdRef.current,
+        });
       } catch {
         // 忽略中止旧请求的瞬态异常
       }

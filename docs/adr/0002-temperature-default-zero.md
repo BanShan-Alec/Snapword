@@ -1,6 +1,6 @@
 # ADR-0002：翻译请求默认 temperature=0
 
-- 状态：已接受
+- 状态：已接受（局部被 [ADR-0013](0013-provider-pool-and-zero-tuning-model-config.md) 取代：保留 `temperature=0` 决策，取消「设置页允许用户修改」条款，统一由请求层锁定为 0）
 - 日期：2026-11-04
 - 相关：PRD FR-17、`docs/contracts/prompt-contract.md` §2/§4、B-07 评测集
 

@@ -1,51 +1,101 @@
+import crypto from 'node:crypto';
+import { ErrorCode } from '@app/shared/constants/error-codes';
 import {
-  DEFAULT_JUDGE_PROVIDER,
+  MODEL_PROTOCOL_CAPABILITIES,
+  type ModelCapability,
+  type ModelProtocol,
+} from '@app/shared/constants/model-presets';
+import {
   DEFAULT_PERSONA_ID,
-  type JudgeProviderMode,
   SYNCABLE_SETTING_KEYS,
   type WordLookupMode,
 } from '@app/shared/constants/preferences';
-import {
-  type AppConfig,
-  DEFAULT_CONFIG,
-  type SecretKeyStatus,
-  type UpdateConfigInput,
-} from '@app/shared/schemas/config';
+import { type AppConfig, DEFAULT_CONFIG, type UpdateConfigInput } from '@app/shared/schemas/config';
+import type {
+  CreateProviderInput,
+  DeleteProviderInput,
+  ModelProviderDto,
+  ModelRef,
+  SetProviderApiKeyInput,
+  UpdateModelAssignmentsInput,
+  UpdateProviderInput,
+} from '@app/shared/schemas/model-providers';
+import type { SecretKeyStatus } from '@app/shared/schemas/secret-key-status';
 import { SettingRepository } from '../db/repository';
 import type { JsonValue } from '../db/schema';
+import { AppError } from '../errors/AppError';
 import { getCaptureSupervisorModule } from '../modules/capture-supervisor.module';
-import { getAppConfigStore } from '../modules/config.module';
+import { type ConfigStore, getAppConfigStore } from '../modules/config.module';
 import { getLogManager } from '../modules/log.module';
 import { getTrayManager } from '../modules/tray.module';
 import { autoLaunchService } from './auto-launch.service';
-import { maskSecretValue, secretStorageService } from './secret-storage.service';
+import { assertProtocolCapability } from './protocol-adapter.service';
+import {
+  maskSecretValue,
+  type SecretStorageService,
+  secretStorageService,
+} from './secret-storage.service';
+
+/**
+ * 解析完成的模型运行端点（主进程内部专用，严禁经 IPC 返回渲染进程）：
+ * - `providerId` null 表示端点仅来自环境变量 / 测试注入，不指向服务商池条目；
+ * - `apiKey` 空串 = 未配置凭据（本地端点可免鉴权直连，远端端点将报「未配置 Key」）。
+ */
+export interface ModelRuntimeEndpoint {
+  providerId: string | null;
+  protocol: ModelProtocol;
+  baseUrl: string;
+  modelId: string;
+  apiKey: string;
+}
 
 export interface EffectiveModelRuntimeConfig {
-  apiBaseUrl: string;
-  apiKey: string;
-  apiModel: string;
-  apiTemperature: number;
-  apiTimeoutMs: number;
-  judgeProvider: JudgeProviderMode;
-  judgeBaseUrl: string;
-  judgeApiKey: string;
-  judgeModel: string;
+  /** null = 主翻译模型未配置（触发远端翻译时必须给出明确「未配置」错误） */
+  primary: ModelRuntimeEndpoint | null;
+  /** null = 未配置（judgeModel null 跟随主模型；主模型也未配置时为 null） */
+  judge: ModelRuntimeEndpoint | null;
   wordLookupMode: WordLookupMode;
 }
 
+/**
+ * 本机回环端点（Ollama 等）：无 Key 时跳过鉴权（ADR-0013 §1）。
+ * 仅限回环地址，刻意不包含局域网私有网段（192.168/10/172.16-31）：
+ * 免鉴权直连意味着明文请求无凭据，限定回环可避免把任意内网主机误判为可信本地服务。
+ */
+export function isLocalEndpoint(baseUrl: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/i.test(baseUrl.trim());
+}
+
+/** 中性密钥状态：服务商落盘与读取重建前的默认脱敏形态（未配置） */
+const NEUTRAL_KEY_STATUS: SecretKeyStatus = {
+  configured: false,
+  masked: '',
+  source: 'unset',
+};
+
+/**
+ * judgeModel null = 跟随主翻译模型（ADR-0013 §1）：解析语境决策模型引用。
+ * 主进程运行时端点解析与诊断自检共用（消除两处 `judgeModel ?? primaryModel` 重复）。
+ */
+export function resolveJudgeRef(
+  cfg: Pick<AppConfig, 'primaryModel' | 'judgeModel'>,
+): ModelRef | null {
+  return cfg.judgeModel ?? cfg.primaryModel ?? null;
+}
+
+/** 可同步字段（SQLite setting 表白名单，ADR-0013：模型域已全部移出） */
+type SyncableField = 'theme' | 'language' | 'wordLookupMode' | 'defaultPersonaId';
 const SYNCABLE_FIELD_MAP: ReadonlyArray<{
-  field: keyof AppConfig;
+  field: SyncableField;
   settingKey: string;
 }> = [
   { field: 'theme', settingKey: SYNCABLE_SETTING_KEYS.UI_THEME },
   { field: 'language', settingKey: SYNCABLE_SETTING_KEYS.UI_LANGUAGE },
   { field: 'wordLookupMode', settingKey: SYNCABLE_SETTING_KEYS.LOOKUP_MODE },
-  { field: 'apiModel', settingKey: SYNCABLE_SETTING_KEYS.API_MODEL },
-  { field: 'apiTemperature', settingKey: SYNCABLE_SETTING_KEYS.API_TEMPERATURE },
-  { field: 'apiTimeoutMs', settingKey: SYNCABLE_SETTING_KEYS.API_TIMEOUT_MS },
-  { field: 'judgeProvider', settingKey: SYNCABLE_SETTING_KEYS.JUDGE_PROVIDER },
-  { field: 'judgeModel', settingKey: SYNCABLE_SETTING_KEYS.JUDGE_MODEL },
-  { field: 'defaultPersonaId', settingKey: SYNCABLE_SETTING_KEYS.PERSONA_DEFAULT_ID },
+  {
+    field: 'defaultPersonaId',
+    settingKey: SYNCABLE_SETTING_KEYS.PERSONA_DEFAULT_ID,
+  },
 ];
 
 function readEnvDefault(key: string): string {
@@ -64,39 +114,54 @@ function getEnvJudgeApiKey(): string {
   return readEnvDefault('SNAPWORD_JUDGE_API_KEY');
 }
 
+function getEnvJudgeProtocol(): ModelProtocol | null {
+  const raw = readEnvDefault('SNAPWORD_JUDGE_PROVIDER');
+  if (raw === 'typesafe') return 'typesafe-systemone';
+  if (raw === 'openai') return 'openai-compatible';
+  return null;
+}
+
+/** ConfigService 依赖的密钥存储子集（非可选项，测试可注入 mock） */
+export type SecretStoreLike = Pick<
+  SecretStorageService,
+  | 'getDeviceId'
+  | 'isSettingMigrated'
+  | 'markSettingMigrated'
+  | 'getProviderKey'
+  | 'setProviderKey'
+  | 'clearProviderKey'
+  | 'clearAllSecrets'
+>;
+
+/** ConfigService 可注入依赖（测试隔离：临时目录 store + mock 密钥存储） */
+export interface ConfigServiceDeps {
+  settingRepo?: SettingRepository;
+  store?: Pick<ConfigStore, 'getAll' | 'set' | 'reset'>;
+  secrets?: SecretStoreLike;
+}
+
+/**
+ * 运行时解析优先级（ADR-0013 §3 / ADR-0007）：
+ * 环境变量 > modelOverride（测试注入） > 场景指派（judgeModel null 回退 primary）> 未配置。
+ */
 export class ConfigService {
   private readonly logger = getLogManager().scoped(this);
   private readonly settingRepo: SettingRepository;
+  private readonly customStore?: Pick<ConfigStore, 'getAll' | 'set' | 'reset'>;
+  private readonly customSecrets?: SecretStoreLike;
 
-  constructor(settingRepo: SettingRepository = new SettingRepository()) {
-    this.settingRepo = settingRepo;
+  constructor(deps: ConfigServiceDeps = {}) {
+    this.settingRepo = deps.settingRepo ?? new SettingRepository();
+    this.customStore = deps.store;
+    this.customSecrets = deps.secrets;
   }
 
-  private buildKeyStatus(slot: 'api' | 'judge'): SecretKeyStatus {
-    // 生效优先级：环境变量 > 用户设置页保存 > 未配置（ADR-0007）
-    const fromEnv = slot === 'api' ? getEnvPrimaryApiKey() : getEnvJudgeApiKey();
-    if (fromEnv) {
-      return {
-        configured: true,
-        masked: maskSecretValue(fromEnv),
-        source: 'env',
-      };
-    }
+  private get store(): Pick<ConfigStore, 'getAll' | 'set' | 'reset'> {
+    return this.customStore ?? getAppConfigStore();
+  }
 
-    const saved = secretStorageService.getSecret(slot);
-    if (saved) {
-      return {
-        configured: true,
-        masked: maskSecretValue(saved),
-        source: 'saved',
-      };
-    }
-
-    return {
-      configured: false,
-      masked: '',
-      source: 'unset',
-    };
+  private get secrets(): SecretStoreLike {
+    return this.customSecrets ?? secretStorageService;
   }
 
   /**
@@ -105,12 +170,12 @@ export class ConfigService {
    * 2. 以 setting 表为权威真相回填 ConfigStore，确保多端/导入恢复后的设置立即生效
    */
   syncFromDatabase(): void {
-    const store = getAppConfigStore();
-    const deviceId = secretStorageService.getDeviceId();
+    const store = this.store;
+    const deviceId = this.secrets.getDeviceId();
     const current = store.getAll();
 
     try {
-      if (!secretStorageService.isSettingMigrated()) {
+      if (!this.secrets.isSettingMigrated()) {
         for (const { field, settingKey } of SYNCABLE_FIELD_MAP) {
           const existing = this.settingRepo.getSetting(settingKey);
           const localVal = current[field];
@@ -119,7 +184,7 @@ export class ConfigService {
             this.settingRepo.setSetting(settingKey, localVal as JsonValue, deviceId);
           }
         }
-        secretStorageService.markSettingMigrated();
+        this.secrets.markSettingMigrated();
       }
 
       const dbSettings = this.settingRepo.getAllSettings();
@@ -143,84 +208,364 @@ export class ConfigService {
     }
   }
 
+  /**
+   * 配置读取（含渲染进程可见形态）：
+   * providers 逐条重建脱敏 apiKeyStatus（环境变量覆盖时来源标 env，
+   * 供设置页展示「当前生效凭据来自环境变量」），永不含明文或密文。
+   * 各服务商密钥一次性批量解密建 Map，避免逐条跨进程 DPAPI 解密（N+1）。
+   */
   getConfig(): AppConfig {
-    const base = getAppConfigStore().getAll();
+    const base = this.store.getAll();
+    const keysById = new Map(
+      base.providers.map((provider) => [provider.id, this.secrets.getProviderKey(provider.id)]),
+    );
     return {
       ...base,
-      apiKeyStatus: this.buildKeyStatus('api'),
-      judgeKeyStatus: this.buildKeyStatus('judge'),
+      providers: base.providers.map((provider) => ({
+        ...provider,
+        apiKeyStatus: this.buildProviderKeyStatus(provider.id, base, keysById),
+      })),
+    };
+  }
+
+  private buildProviderKeyStatus(
+    providerId: string,
+    cfg: AppConfig,
+    keysById: ReadonlyMap<string, string>,
+  ): SecretKeyStatus {
+    // 环境变量优先（ADR-0007）：仅覆盖「当前被场景指派引用」的服务商槽位
+    const envPrimary = getEnvPrimaryApiKey();
+    const envJudge = getEnvJudgeApiKey();
+    const primaryRefId = cfg.primaryModel?.providerId ?? null;
+    // judgeModel null = 跟随主模型，凭据覆盖同样跟随
+    const judgeRefId = cfg.judgeModel?.providerId ?? primaryRefId;
+
+    if (envPrimary && providerId === primaryRefId) {
+      return {
+        configured: true,
+        masked: maskSecretValue(envPrimary),
+        source: 'env',
+      };
+    }
+    if (envJudge && providerId === judgeRefId) {
+      return {
+        configured: true,
+        masked: maskSecretValue(envJudge),
+        source: 'env',
+      };
+    }
+
+    const saved = keysById.get(providerId);
+    if (saved) {
+      return {
+        configured: true,
+        masked: maskSecretValue(saved),
+        source: 'saved',
+      };
+    }
+
+    return NEUTRAL_KEY_STATUS;
+  }
+
+  /**
+   * 主进程内部专用：返回运行时解析后的模型端点（含明文密钥），
+   * 严禁通过 IPC 返回给渲染进程。
+   * 解析失败（无指派 / 指向不存在的服务商）返回 null，由调用方给出「未配置」错误。
+   *
+   * translateOverride（modelOverride，ADR-0013 §3 / 工单 #64）：仅本次主翻译请求，
+   * 优先级 env（Base URL / 模型目标）> override > 场景指派；不写回持久化指派。
+   * 指向不存在的服务商/模型或协议无 translate 能力时抛校验错误（INVALID_ARGUMENT）。
+   */
+  getEffectiveModelRuntimeConfig(translateOverride?: ModelRef): EffectiveModelRuntimeConfig {
+    const cfg = this.store.getAll();
+    const providersById = this.buildProvidersById(cfg);
+
+    const primaryRef = cfg.primaryModel ?? null;
+    // env 目标（Base URL / 模型）激活时 modelOverride 让位（env 优先）
+    const envPrimaryTargetActive =
+      readEnvDefault('SNAPWORD_API_BASE_URL') || readEnvDefault('SNAPWORD_API_MODEL');
+    const primary =
+      translateOverride && !envPrimaryTargetActive
+        ? this.resolveOverrideEndpoint(translateOverride, providersById)
+        : this.resolveEndpoint({
+            ref: primaryRef,
+            provider: primaryRef ? (providersById.get(primaryRef.providerId) ?? null) : null,
+            baseUrlEnv: readEnvDefault('SNAPWORD_API_BASE_URL'),
+            modelEnv: readEnvDefault('SNAPWORD_API_MODEL'),
+            apiKeyEnv: getEnvPrimaryApiKey(),
+            protocolEnv: null,
+            fallbackProtocol: 'openai-compatible',
+          });
+
+    const judgeRef = resolveJudgeRef(cfg);
+    const judge = this.resolveEndpoint({
+      ref: judgeRef,
+      provider: judgeRef ? (providersById.get(judgeRef.providerId) ?? null) : null,
+      baseUrlEnv: readEnvDefault('SNAPWORD_JUDGE_BASE_URL'),
+      modelEnv: readEnvDefault('SNAPWORD_JUDGE_MODEL'),
+      apiKeyEnv: getEnvJudgeApiKey(),
+      protocolEnv: getEnvJudgeProtocol(),
+      fallbackProtocol: 'openai-compatible',
+    });
+
+    return { primary, judge, wordLookupMode: cfg.wordLookupMode };
+  }
+
+  /** 服务商池 → id 索引 Map（运行时端点解析与指派校验共用，避免重复构建） */
+  private buildProvidersById(cfg: AppConfig): Map<string, ModelProviderDto> {
+    return new Map(cfg.providers.map((provider) => [provider.id, provider]));
+  }
+
+  /** 服务商存在性校验：不存在即抛 NOT_FOUND（服务商池写链路统一入口） */
+  private requireProvider(cfg: AppConfig, providerId: string): ModelProviderDto {
+    const provider = cfg.providers.find((item) => item.id === providerId);
+    if (!provider) {
+      throw new AppError(`服务商不存在：${providerId}`, ErrorCode.NOT_FOUND);
+    }
+    return provider;
+  }
+
+  /**
+   * 解析 modelOverride 指定的主翻译端点（仅本次请求生效，不写回持久化指派）：
+   * 指向不存在的服务商/模型或协议无 translate 能力（typesafe-systemone）时拒绝。
+   */
+  private resolveOverrideEndpoint(
+    ref: ModelRef,
+    providersById: Map<
+      string,
+      { id: string; protocol: ModelProtocol; baseUrl: string; models: string[] }
+    >,
+  ): ModelRuntimeEndpoint | null {
+    const provider = providersById.get(ref.providerId);
+    if (!provider) {
+      throw new AppError(`重译模型所指服务商不存在：${ref.providerId}`, ErrorCode.INVALID_ARGUMENT);
+    }
+    if (!provider.models.includes(ref.modelId)) {
+      throw new AppError(
+        `重译模型不在该服务商的模型列表中：${ref.modelId}`,
+        ErrorCode.INVALID_ARGUMENT,
+      );
+    }
+    assertProtocolCapability(provider.protocol, 'translate', '主翻译模型');
+    const baseUrl = provider.baseUrl.trim();
+    const modelId = ref.modelId.trim();
+    if (!baseUrl || !modelId) return null;
+    return {
+      providerId: provider.id,
+      protocol: provider.protocol,
+      baseUrl,
+      modelId,
+      // env 凭据优先（ADR-0007），否则用该服务商已保存密钥
+      apiKey: getEnvPrimaryApiKey() || this.secrets.getProviderKey(provider.id),
+    };
+  }
+
+  private resolveEndpoint(args: {
+    ref: ModelRef | null;
+    provider: { id: string; protocol: ModelProtocol; baseUrl: string } | null;
+    baseUrlEnv: string;
+    modelEnv: string;
+    apiKeyEnv: string;
+    protocolEnv: ModelProtocol | null;
+    fallbackProtocol: ModelProtocol;
+  }): ModelRuntimeEndpoint | null {
+    const baseUrl = (args.baseUrlEnv || args.provider?.baseUrl || '').trim();
+    const modelId = (args.modelEnv || args.ref?.modelId || '').trim();
+    if (!baseUrl || !modelId) return null;
+
+    const apiKey =
+      args.apiKeyEnv || (args.provider ? this.secrets.getProviderKey(args.provider.id) : '');
+
+    return {
+      providerId: args.provider?.id ?? null,
+      protocol: args.protocolEnv ?? args.provider?.protocol ?? args.fallbackProtocol,
+      baseUrl,
+      modelId,
+      apiKey,
     };
   }
 
   /**
-   * 主进程内部专用：返回合并优先级（环境变量 > 设置页 > 默认值，ADR-0007）后的模型运行态配置
-   * 严禁通过 IPC 返回给渲染进程
+   * 主进程内部专用：读取服务商已保存密钥明文（解密失败/未保存返回空串）。
+   * 仅供连通性测试等主进程内场景使用，严禁经 IPC 外泄。
    */
-  getEffectiveModelRuntimeConfig(): EffectiveModelRuntimeConfig {
-    const cfg = getAppConfigStore().getAll();
+  getProviderApiKey(providerId: string): string {
+    return this.resolveProviderApiKey(this.store.getAll(), providerId);
+  }
 
-    const apiKey = getEnvPrimaryApiKey() || secretStorageService.getSecret('api');
-    const apiBaseUrl =
-      readEnvDefault('SNAPWORD_API_BASE_URL') ||
-      cfg.apiBaseUrl.trim() ||
-      'https://token.sensenova.cn/v1';
-    const apiModel =
-      readEnvDefault('SNAPWORD_API_MODEL') || cfg.apiModel.trim() || 'sensenova-6.8-flash-lite';
+  /**
+   * 按运行态口径仲裁服务商密钥：env > 已保存密文。
+   * env 仅覆盖「当前被场景指派引用」的服务商槽位（与 buildProviderKeyStatus 脱敏状态判定一致），
+   * 保证设置页「测试连接 / 拉取模型」与实际翻译请求使用同一把密钥。
+   */
+  private resolveProviderApiKey(cfg: AppConfig, providerId: string): string {
+    const envPrimary = getEnvPrimaryApiKey();
+    const envJudge = getEnvJudgeApiKey();
+    const primaryRefId = cfg.primaryModel?.providerId ?? null;
+    const judgeRefId = cfg.judgeModel?.providerId ?? primaryRefId;
+    if (envPrimary && providerId === primaryRefId) return envPrimary;
+    if (envJudge && providerId === judgeRefId) return envJudge;
+    return this.secrets.getProviderKey(providerId);
+  }
 
-    const judgeApiKey = getEnvJudgeApiKey() || secretStorageService.getSecret('judge');
-    const judgeBaseUrl =
-      readEnvDefault('SNAPWORD_JUDGE_BASE_URL') ||
-      cfg.judgeBaseUrl.trim() ||
-      'https://api.typesafe.ai';
-    const judgeModel =
-      readEnvDefault('SNAPWORD_JUDGE_MODEL') || cfg.judgeModel.trim() || 'jev-latest';
+  // ---------- 服务商池（ADR-0013 §5）：本机 config.json 单一归口 ----------
 
-    const envJudgeProvider = readEnvDefault('SNAPWORD_JUDGE_PROVIDER');
-    const judgeProvider: JudgeProviderMode =
-      envJudgeProvider === 'openai' || envJudgeProvider === 'typesafe'
-        ? envJudgeProvider
-        : cfg.judgeProvider || DEFAULT_JUDGE_PROVIDER;
+  /**
+   * 新增服务商：id 由主进程生成；密钥随后经 set-api-key 通道单独写入。
+   */
+  createProvider(input: CreateProviderInput): AppConfig {
+    const store = this.store;
+    const cfg = store.getAll();
+    // 信任 crypto.randomUUID() 唯一性：不做不可达的冲突检查（碰撞概率工程上可忽略）
+    const id = crypto.randomUUID();
+    // 落盘仅存服务商本体（apiKeyStatus 恒为中性默认，读取时由 getConfig 重建脱敏状态）
+    store.set({
+      providers: [...cfg.providers, { ...input, id, apiKeyStatus: NEUTRAL_KEY_STATUS }],
+    });
+    this.logger.info('Model provider created:', {
+      providerId: id,
+      name: input.name,
+    });
+    return this.getConfig();
+  }
 
-    return {
-      apiBaseUrl,
-      apiKey,
-      apiModel,
-      apiTemperature: cfg.apiTemperature,
-      apiTimeoutMs: cfg.apiTimeoutMs,
-      judgeProvider,
-      judgeBaseUrl,
-      judgeApiKey,
-      judgeModel,
-      wordLookupMode: cfg.wordLookupMode,
+  /**
+   * 更新服务商（按 id 全量覆盖名称/协议/Base URL/模型列表）：
+   * 被引用模型从列表中移除时级联回退 —— primary 指派清空为 null，
+   * judge 指派回退 null（跟随主模型）。
+   */
+  updateProvider(input: UpdateProviderInput): AppConfig {
+    const store = this.store;
+    const cfg = store.getAll();
+    this.requireProvider(cfg, input.id);
+
+    const patch: Partial<AppConfig> = {
+      providers: cfg.providers.map((p) =>
+        p.id === input.id ? { ...input, apiKeyStatus: NEUTRAL_KEY_STATUS } : p,
+      ),
     };
+    // 级联回退：模型被移除，或协议变更后不再具备该场景能力（否则会留到翻译期才抛错）
+    const capabilities = MODEL_PROTOCOL_CAPABILITIES[input.protocol];
+    if (
+      cfg.primaryModel?.providerId === input.id &&
+      (!input.models.includes(cfg.primaryModel.modelId) || !capabilities.includes('translate'))
+    ) {
+      patch.primaryModel = null;
+    }
+    if (
+      cfg.judgeModel?.providerId === input.id &&
+      (!input.models.includes(cfg.judgeModel.modelId) || !capabilities.includes('judge'))
+    ) {
+      patch.judgeModel = null;
+    }
+    store.set(patch);
+    this.logger.info('Model provider updated:', { providerId: input.id });
+    return this.getConfig();
+  }
+
+  /**
+   * 删除服务商：联动清除其加密密文并级联回退场景指派（primary 清空、judge 跟随主模型）。
+   */
+  deleteProvider(input: DeleteProviderInput): AppConfig {
+    const store = this.store;
+    const cfg = store.getAll();
+    this.requireProvider(cfg, input.providerId);
+
+    const patch: Partial<AppConfig> = {
+      providers: cfg.providers.filter((p) => p.id !== input.providerId),
+    };
+    if (cfg.primaryModel?.providerId === input.providerId) patch.primaryModel = null;
+    if (cfg.judgeModel?.providerId === input.providerId) patch.judgeModel = null;
+    store.set(patch);
+    this.secrets.clearProviderKey(input.providerId);
+    this.logger.info('Model provider deleted:', {
+      providerId: input.providerId,
+    });
+    return this.getConfig();
+  }
+
+  /**
+   * 按 providerId 单向写入 / 清除 API Key（null 或空串 = 清除）：
+   * 密文只进 secrets.json，永不回传明文或密文给渲染进程。
+   */
+  setProviderApiKey(input: SetProviderApiKeyInput): AppConfig {
+    const cfg = this.store.getAll();
+    this.requireProvider(cfg, input.providerId);
+    this.secrets.setProviderKey(input.providerId, input.apiKey);
+    this.logger.info('Provider API key updated:', {
+      providerId: input.providerId,
+      apiKeyCleared: input.apiKey == null,
+    });
+    return this.getConfig();
+  }
+
+  /**
+   * 更新场景模型指派（primaryModel / judgeModel）：
+   * null 语义 —— primaryModel null = 未选择；judgeModel null = 跟随主模型。
+   * 指派必须指向服务商池中真实存在的模型，否则拒绝。
+   */
+  updateModelAssignments(input: UpdateModelAssignmentsInput): AppConfig {
+    const store = this.store;
+    const cfg = store.getAll();
+    const providersById = this.buildProvidersById(cfg);
+
+    const patch: Partial<AppConfig> = {};
+    if (input.primaryModel !== undefined) {
+      if (input.primaryModel !== null) {
+        this.assertModelRefValid(input.primaryModel, providersById, '主翻译模型', 'translate');
+      }
+      patch.primaryModel = input.primaryModel;
+    }
+    if (input.judgeModel !== undefined) {
+      if (input.judgeModel !== null) {
+        this.assertModelRefValid(input.judgeModel, providersById, '语境决策模型', 'judge');
+      }
+      patch.judgeModel = input.judgeModel;
+    }
+    store.set(patch);
+    this.logger.info('Model assignments updated:', {
+      primaryModel: patch.primaryModel ? patch.primaryModel.modelId : undefined,
+      judgeModel: patch.judgeModel === null ? '(follow primary)' : patch.judgeModel?.modelId,
+    });
+    return this.getConfig();
+  }
+
+  private assertModelRefValid(
+    ref: ModelRef,
+    providersById: Map<string, { protocol: ModelProtocol; models: string[] }>,
+    label: string,
+    requiredCapability: ModelCapability,
+  ): void {
+    const provider = providersById.get(ref.providerId);
+    if (!provider) {
+      throw new AppError(
+        `${label}指派无效：服务商 ${ref.providerId} 不存在`,
+        ErrorCode.INVALID_ARGUMENT,
+      );
+    }
+    if (!provider.models.includes(ref.modelId)) {
+      throw new AppError(
+        `${label}指派无效：模型 ${ref.modelId} 不在服务商模型列表中`,
+        ErrorCode.INVALID_ARGUMENT,
+      );
+    }
+    // 协议能力表校验（ADR-0013 / 工单 #64）：如 typesafe-systemone 不可被指派为主翻译模型
+    assertProtocolCapability(provider.protocol, requiredCapability, label);
   }
 
   updateConfig(input: UpdateConfigInput): AppConfig {
-    const { apiKey, judgeApiKey, ...plainPatch } = input;
-
     // 1. 开机自启变更优先同步底层操作系统；失败直接阻断落盘并由 Controller 向上抛出
-    if (plainPatch.autoLaunch !== undefined) {
-      autoLaunchService.setAutoLaunch(plainPatch.autoLaunch);
+    if (input.autoLaunch !== undefined) {
+      autoLaunchService.setAutoLaunch(input.autoLaunch);
     }
 
-    // 2. 敏感凭据优先落入 safeStorage（不可用时直接抛错阻断，绝不写明文）
-    if (apiKey !== undefined) {
-      secretStorageService.setSecret('api', apiKey);
-    }
-    if (judgeApiKey !== undefined) {
-      secretStorageService.setSecret('judge', judgeApiKey);
-    }
+    // 2. 更新 ConfigStore（服务商池 / 场景指派 / 密钥均不经本通道，见对应专用方法）
+    const updated = Object.keys(input).length > 0 ? this.store.set(input) : this.store.getAll();
 
-    // 3. 更新 ConfigStore
-    const updated =
-      Object.keys(plainPatch).length > 0
-        ? getAppConfigStore().set(plainPatch)
-        : getAppConfigStore().getAll();
-
-    // 4. 将可同步字段写入 vocab.db setting 表（带 rev/updated_at/origin_device）
-    const deviceId = secretStorageService.getDeviceId();
+    // 3. 将可同步字段写入 vocab.db setting 表（带 rev/updated_at/origin_device）
+    const deviceId = this.secrets.getDeviceId();
     for (const { field, settingKey } of SYNCABLE_FIELD_MAP) {
-      if (field in plainPatch && plainPatch[field as keyof typeof plainPatch] !== undefined) {
+      if (field in input && input[field] !== undefined) {
         try {
           this.settingRepo.setSetting(settingKey, updated[field] as JsonValue, deviceId);
         } catch (err) {
@@ -229,19 +574,13 @@ export class ConfigService {
       }
     }
 
-    if (plainPatch.language !== undefined) {
+    if (input.language !== undefined) {
       // 语言偏好变更即时同步托盘菜单文案
-      getTrayManager().updateLanguage(plainPatch.language);
+      getTrayManager().updateLanguage(input.language);
     }
     this.pushDotAppearance(updated);
 
-    // 日志严格脱敏：绝不记录 apiKey / judgeApiKey
-    this.logger.info('App config updated:', {
-      ...plainPatch,
-      apiKeyUpdated: apiKey !== undefined,
-      judgeApiKeyUpdated: judgeApiKey !== undefined,
-    });
-
+    this.logger.info('App config updated:', input);
     return this.getConfig();
   }
 
@@ -254,11 +593,12 @@ export class ConfigService {
     } catch (err) {
       this.logger.warn('Failed to clear OS login item during reset; continuing:', err);
     }
-    const reset = getAppConfigStore().reset();
-    secretStorageService.clearAllSecrets();
+    const reset = this.store.reset();
+    // 清空全部服务商密文（deviceId 保留，见 secret-storage 语义说明）
+    this.secrets.clearAllSecrets();
 
     // 按 data-model.md §6.4：恢复默认显式写入 setting 表以传播给未来多端同步
-    const deviceId = secretStorageService.getDeviceId();
+    const deviceId = this.secrets.getDeviceId();
     for (const { field, settingKey } of SYNCABLE_FIELD_MAP) {
       try {
         const val = field === 'defaultPersonaId' ? DEFAULT_PERSONA_ID : reset[field];

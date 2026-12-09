@@ -1,0 +1,177 @@
+import type { ElectronApi } from '@app/shared/types/api';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * apiBridge 契约透传测试（ADR-0013 / 工单 #66）：
+ * 断言 modelProvider 六方法与 testConnection / translate 桥接只做「透明转发」——
+ * 正确通道 + 入参引用原样（零解析、零剥离、零业务逻辑）+ Result 原样返回。
+ *
+ * 期望通道名用手写字面量（独立真源 = 工单 #66 正文），不复用 IPC_CHANNELS 常量，
+ * 否则「桥接映射错通道」这类缺陷会被同源常量掩盖成恒真断言。
+ */
+
+const invoke = vi.fn();
+
+vi.mock('electron', () => ({
+  ipcRenderer: {
+    invoke: (channel: string, payload: unknown) => invoke(channel, payload),
+    on: vi.fn(),
+    removeListener: vi.fn(),
+  },
+  contextBridge: { exposeInMainWorld: vi.fn() },
+  webUtils: { getPathForFile: vi.fn() },
+}));
+
+vi.mock('@sentry/electron/preload', () => ({}));
+
+/** 模拟主进程经 handleTraced 包装返回的 Result<T>（preload 不得剥壳或改写） */
+const STUB_RESULT = { success: true as const, data: { providers: [] } };
+
+interface TracedPayload {
+  __trace_carrier: { traceparent: string };
+  callOptions?: unknown;
+  data: unknown;
+}
+
+let api: ElectronApi;
+
+beforeAll(async () => {
+  ({ apiBridge: api } = await import('../../src/index'));
+});
+
+beforeEach(() => {
+  invoke.mockReset();
+  invoke.mockResolvedValue(STUB_RESULT);
+});
+
+function lastInvocation(): { channel: string; payload: TracedPayload } {
+  const call = invoke.mock.calls.at(-1);
+  if (!call) {
+    throw new Error('ipcRenderer.invoke 未被调用');
+  }
+  return { channel: call[0] as string, payload: call[1] as TracedPayload };
+}
+
+describe('apiBridge.modelProvider（服务商池与场景指派桥接）', () => {
+  it.each([
+    [
+      'create',
+      {
+        name: 'OpenRouter',
+        protocol: 'openai-compatible',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        models: ['qwen/qwen3-8b'],
+      },
+      'config:provider:create',
+    ],
+    [
+      'update',
+      {
+        id: 'provider-1',
+        name: '中转站',
+        protocol: 'openai-compatible',
+        baseUrl: 'https://relay.example.com/v1',
+        models: ['gpt-4.1-mini'],
+      },
+      'config:provider:update',
+    ],
+    ['delete', { providerId: 'provider-1' }, 'config:provider:delete'],
+    ['setApiKey', { providerId: 'provider-1', apiKey: 'sk-xxx' }, 'config:provider:set-api-key'],
+    [
+      'updateModelAssignments',
+      {
+        primaryModel: { providerId: 'provider-1', modelId: 'gpt-4.1-mini' },
+        judgeModel: null,
+      },
+      'config:update-model-assignments',
+    ],
+    ['fetchModels', { providerId: 'provider-1' }, 'config:fetch-models'],
+  ])('%s：转发到正确通道且入参零加工', async (method, input, expectedChannel) => {
+    const result = await (api.modelProvider as Record<string, (input: unknown) => unknown>)[method](
+      input,
+    );
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe(expectedChannel);
+    // 引用相等：preload 不克隆、不剥离、不改写任何字段
+    expect(payload.data).toBe(input);
+    // 载体结构固定：除 invokeTraced 的追踪三键外无附加字段（无求值期缓存、无旁路 IPC）
+    expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
+    // Result<T> 原样透传，不剥壳
+    expect(result).toBe(STUB_RESULT);
+  });
+
+  it('fetchModels 草稿入参（未保存服务商）同样原样透传', async () => {
+    const input = {
+      protocol: 'openai-compatible',
+      baseUrl: 'http://127.0.0.1:11434/v1',
+    };
+
+    await api.modelProvider.fetchModels(input);
+
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe('config:fetch-models');
+    expect(payload.data).toBe(input);
+  });
+
+  it('域形状与契约一一对应：恰为六个方法，无额外暴露', () => {
+    expect(Object.keys(api.modelProvider).sort()).toEqual([
+      'create',
+      'delete',
+      'fetchModels',
+      'setApiKey',
+      'update',
+      'updateModelAssignments',
+    ]);
+  });
+});
+
+describe('apiBridge.config.testConnection（连通性测试联合入参透传）', () => {
+  it('新版面向服务商的草稿入参原样透传', async () => {
+    const input = {
+      protocol: 'openai-compatible',
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: 'sk-draft',
+      modelId: 'gpt-4.1-mini',
+    };
+
+    const result = await api.config.testConnection(input);
+
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe('config:test-connection');
+    expect(payload.data).toBe(input);
+    expect(result).toBe(STUB_RESULT);
+  });
+
+  it('按 providerId 测试已保存服务商的入参原样透传', async () => {
+    const input = { providerId: 'provider-1' };
+
+    await api.config.testConnection(input);
+
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe('config:test-connection');
+    expect(payload.data).toBe(input);
+  });
+});
+
+describe('apiBridge.translation.translate（modelOverride 透传）', () => {
+  it('携带 modelOverride 的翻译入参原样透传，不解析不剥离', async () => {
+    const input = {
+      mode: 'sentence' as const,
+      text: 'The quick brown fox.',
+      modelOverride: { providerId: 'provider-2', modelId: 'gpt-4.1' },
+    };
+
+    const result = await api.translation.translate(input);
+
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe('translation:translate');
+    expect(payload.data).toBe(input);
+    expect((payload.data as typeof input).modelOverride).toEqual({
+      providerId: 'provider-2',
+      modelId: 'gpt-4.1',
+    });
+    expect(result).toBe(STUB_RESULT);
+  });
+});

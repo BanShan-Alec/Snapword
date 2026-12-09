@@ -34,6 +34,7 @@ import { HistoryScopeList } from './components/HistoryScopeList';
 import { VocabScopeList } from './components/VocabScopeList';
 import { useCommandPaletteData } from './hooks/useCommandPalette';
 import {
+  buildPrimaryModelOptions,
   buildQueryForScope,
   clampActiveIndex,
   cyclePaletteScope,
@@ -82,7 +83,8 @@ function getFocusableActiveElement(): HTMLElement | null {
 /**
  * VSCode 式统一历史检索与命令面板（居中 600×540，ADR-0010 / DESIGN.md §4.1）：
  * - 默认作用域（Ctrl+P）：500 条持久化翻译历史检索、类型/来源筛选、按日分组、清空二次确认与选中回填工作台；
- * - 命令与设置作用域（`>` 或 Ctrl+Shift+P）：导航、快捷动作、行内实时偏好开关（保持开启）、默认角色切换、7 组设置直达；
+ * - 命令与设置作用域（`>` 或 Ctrl+Shift+P）：导航、快捷动作、行内实时偏好开关（保持开启）、默认角色切换、
+ *   主翻译模型切换（具备 translate 能力的已配模型，Issue #69 / ADR-0013）、7 组设置直达；
  * - 生词本作用域（`#`）：检索收藏生词并直达定位；
  * - 支持 Tab / Shift+Tab 循环切换作用域、方向键选择、Enter 执行与 Esc 关闭并归还焦点。
  */
@@ -128,6 +130,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
     clearHistory,
     updateConfig,
     setDefaultPersona,
+    setPrimaryModel,
     openUpdaterWindow,
     openLogFolder,
   } = useCommandPaletteData(open);
@@ -186,11 +189,26 @@ const _CommandPalette = (props: CommandPaletteProps) => {
     inputRef.current?.focus();
   };
 
+  const handleSelectPrimaryModel = async (
+    providerId: string,
+    providerName: string,
+    modelId: string,
+  ) => {
+    const ok = await setPrimaryModel(providerId, modelId);
+    if (ok) {
+      message.success(t`已将主翻译模型切换为「${providerName} · ${modelId}」`);
+    } else {
+      message.error(t`切换主翻译模型失败，请稍后重试`);
+    }
+    inputRef.current?.focus();
+  };
+
   const commandEntries: PaletteEntry[] = (() => {
     const pageGroup = t`页面导航`;
     const actionGroup = t`快捷动作`;
     const toggleGroup = t`实时偏好开关`;
     const personaGroup = t`全局默认翻译角色`;
+    const modelGroup = t`切换主翻译模型`;
     const settingsGroup = t`设置分组`;
 
     const pages: PaletteEntry[] = [
@@ -439,6 +457,41 @@ const _CommandPalette = (props: CommandPaletteProps) => {
       };
     });
 
+    const modelOptions = buildPrimaryModelOptions(
+      appConfig?.providers ?? [],
+      appConfig?.primaryModel ?? null,
+    );
+
+    // 具备 translate 能力的已配模型 × 服务商展开；空态给出直达设置页的引导文案（Issue #69）
+    const modelEntries: PaletteEntry[] =
+      modelOptions.length === 0
+        ? [
+            {
+              key: 'model-empty',
+              label: t`暂无已配置的翻译模型，前往设置页添加`,
+              description: t`在「模型与接口」中添加服务商并勾选模型`,
+              group: modelGroup,
+              keywords: 'model provider empty settings primary 翻译模型 服务商',
+              kind: 'action',
+              icon: <ApiOutlined className="text-xs" />,
+              run: () => navigateToSettingsSection('models'),
+            },
+          ]
+        : modelOptions.map((option) => ({
+            key: option.key,
+            label: option.modelId,
+            description: option.providerName,
+            group: modelGroup,
+            keywords: `model provider primary translate 主翻译 模型 ${option.providerName} ${option.modelId}`,
+            kind: 'model',
+            activeDefault: option.isCurrent,
+            keepOpen: true,
+            icon: <ApiOutlined className="text-xs" />,
+            run: () => {
+              void handleSelectPrimaryModel(option.providerId, option.providerName, option.modelId);
+            },
+          }));
+
     const settingsSections: PaletteEntry[] = [
       {
         key: 'settings-general',
@@ -512,7 +565,14 @@ const _CommandPalette = (props: CommandPaletteProps) => {
       },
     ];
 
-    return [...pages, ...quickActions, ...liveToggles, ...personaEntries, ...settingsSections];
+    return [
+      ...pages,
+      ...quickActions,
+      ...liveToggles,
+      ...personaEntries,
+      ...modelEntries,
+      ...settingsSections,
+    ];
   })();
 
   const filteredCommands = filterPaletteEntries(commandEntries, keyword);

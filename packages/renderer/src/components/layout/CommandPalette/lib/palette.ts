@@ -4,8 +4,14 @@ import {
   type HistorySource,
   type TranslationHistoryItem,
 } from '@app/shared/schemas/history';
+import type {
+  ModelProviderDto,
+  ModelRef,
+  UpdateModelAssignmentsInput,
+} from '@app/shared/schemas/model-providers';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import type { ReactNode } from 'react';
+import { filterModelsByCapability } from '@/lib/model-capability';
 
 /**
  * 统一命令面板几何与作用域纯逻辑（零 React / AntD / Lingui / DOM 运行时依赖，便于单测）。
@@ -57,7 +63,7 @@ export interface PaletteEntry {
   keywords?: string;
   shortcut?: string;
   icon?: ReactNode;
-  kind?: 'navigation' | 'action' | 'toggle' | 'persona' | 'settings-section';
+  kind?: 'navigation' | 'action' | 'toggle' | 'persona' | 'model' | 'settings-section';
   checked?: boolean;
   disabled?: boolean;
   activeDefault?: boolean;
@@ -90,6 +96,53 @@ export interface PaletteShortcutEventLike {
   altKey: boolean;
   shiftKey: boolean;
   isComposing?: boolean;
+}
+
+/**
+ * 「切换主翻译模型」候选条目（纯数据，由面板映射为 PaletteEntry）。
+ */
+export interface PrimaryModelOption {
+  /** 稳定条目键：`model-${providerId}-${modelId}` */
+  key: string;
+  providerId: string;
+  providerName: string;
+  modelId: string;
+  /** 是否为当前全局 primaryModel */
+  isCurrent: boolean;
+}
+
+/**
+ * 生成「切换主翻译模型」候选清单（Issue #69 / ADR-0013）：
+ * 展开协议具备 translate 能力的服务商 × 其勾选模型（`typesafe-systemone` 仅 judge，不得出现），
+ * 并标注当前全局 primaryModel；providers 为空或无具备 translate 能力的模型时返回空数组。
+ * 能力过滤收敛在 `@/lib/model-capability`，与重译气泡 / 设置页指派下拉共用同一判据。
+ */
+export function buildPrimaryModelOptions(
+  providers: readonly ModelProviderDto[],
+  primaryModel: ModelRef | null | undefined,
+): PrimaryModelOption[] {
+  return filterModelsByCapability(providers, 'translate').map(({ provider, modelId }) => ({
+    key: `model-${provider.id}-${modelId}`,
+    providerId: provider.id,
+    providerName: provider.name,
+    modelId,
+    isCurrent:
+      primaryModel !== null &&
+      primaryModel !== undefined &&
+      primaryModel.providerId === provider.id &&
+      primaryModel.modelId === modelId,
+  }));
+}
+
+/**
+ * 构造主翻译模型指派更新入参：仅携带 primaryModel，绝不触碰 judgeModel
+ * （undefined = 保持原值，主进程部分更新语义；judgeModel null = 跟随主模型由设置页负责）。
+ */
+export function buildPrimaryModelUpdateInput(
+  providerId: string,
+  modelId: string,
+): UpdateModelAssignmentsInput {
+  return { primaryModel: { providerId, modelId } };
 }
 
 /**

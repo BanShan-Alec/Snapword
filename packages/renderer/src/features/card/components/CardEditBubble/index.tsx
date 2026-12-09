@@ -1,10 +1,12 @@
 import { CheckOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { DEFAULT_PERSONA_ID, DEFAULT_PERSONA_NAME } from '@app/shared/constants/preferences';
+import type { ModelProviderDto, ModelRef } from '@app/shared/schemas/model-providers';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Input, type InputRef, Tooltip } from 'antd';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { buildModelChoices, type ModelChoice, resolveInitialModelRef } from '../../lib/retranslate';
 
 const TOOLTIP_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
 
@@ -13,7 +15,6 @@ interface PersonaChoice {
   name: string;
   isDefault: boolean;
 }
-
 function buildPersonaChoices(personas: readonly PersonaDto[]): PersonaChoice[] {
   if (personas.length === 0) {
     return [{ id: DEFAULT_PERSONA_ID, name: DEFAULT_PERSONA_NAME, isDefault: true }];
@@ -40,13 +41,25 @@ function resolveInitialPersonaId(
  * - 点击底栏「重译」向上弹出，预填当前文本；
  * - 原文输入框与「重译」主按钮同行；
  * - 附带向上弹出的「角色：X ▾」可滚动下拉菜单，支持开放翻译角色集合；
- * - 回车提交并收起；Esc 先收起角色菜单、再收起气泡（绝不关闭整张卡片）。
+ * - 「模型：服务商 · 模型 ▾」下拉仅列出具备 translate 能力的模型（ADR-0013），
+ *   选中模型重译仅本次生效（modelOverride），全局默认指派不变；
+ * - INVALID_ARGUMENT / MODEL_NOT_CONFIGURED 等重译错误以内联区呈现于气泡内；
+ * - 回车提交并收起；Esc 先收起角色/模型菜单、再收起气泡（绝不关闭整张卡片）。
  */
 const _CardEditBubble = (props: CardEditBubbleProps) => {
   useLingui();
 
   // ① 变量声明、解构
-  const { initialValue, initialPersonaId, personas = [], onClose, onSubmit } = props;
+  const {
+    initialValue,
+    initialPersonaId,
+    personas = [],
+    modelProviders = [],
+    initialModelRef,
+    error,
+    onClose,
+    onSubmit,
+  } = props;
   const personaChoices = buildPersonaChoices(personas);
 
   // ② 组件状态
@@ -55,10 +68,28 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
     resolveInitialPersonaId(personaChoices, initialPersonaId),
   );
   const [personaMenuOpen, setPersonaMenuOpen] = useState(false);
+  const [selectedModelRef, setSelectedModelRef] = useState<ModelRef | undefined>(() =>
+    resolveInitialModelRef(buildModelChoices(modelProviders), initialModelRef),
+  );
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<InputRef>(null);
 
   // ④ 数据转换 / 派生
+  const modelChoices = useMemo(() => buildModelChoices(modelProviders), [modelProviders]);
+  // 候选在气泡存活期间可能变化（配置异步加载 / 服务商被移除）：
+  // 重新对齐选中项，避免展示已失效的初始模型
+  useEffect(() => {
+    setSelectedModelRef((prev) => {
+      if (
+        prev &&
+        modelChoices.some((c) => c.providerId === prev.providerId && c.modelId === prev.modelId)
+      ) {
+        return prev;
+      }
+      return resolveInitialModelRef(modelChoices, initialModelRef);
+    });
+  }, [modelChoices, initialModelRef]);
   const selectedPersona =
     personaChoices.find((item) => item.id === selectedPersonaId) ?? personaChoices[0];
   const canSubmit = value.trim().length > 0;
@@ -67,7 +98,7 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
   const handleSubmit = () => {
     const trimmed = value.trim();
     if (!trimmed) return;
-    onSubmit(trimmed, selectedPersona?.id);
+    onSubmit(trimmed, selectedPersona?.id, selectedModelRef);
     onClose();
   };
 
@@ -75,6 +106,25 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
     setSelectedPersonaId(personaId);
     setPersonaMenuOpen(false);
     inputRef.current?.focus();
+  };
+
+  const handleSelectModel = (choice: ModelChoice) => {
+    setSelectedModelRef({
+      providerId: choice.providerId,
+      modelId: choice.modelId,
+    });
+    setModelMenuOpen(false);
+    inputRef.current?.focus();
+  };
+
+  // 切换子菜单互斥收起（Spec §5）：开「角色」即收「模型」，反之亦然
+  const togglePersonaMenu = () => {
+    setModelMenuOpen(false);
+    setPersonaMenuOpen((prev) => !prev);
+  };
+  const toggleModelMenu = () => {
+    setPersonaMenuOpen(false);
+    setModelMenuOpen((prev) => !prev);
   };
 
   // ⑥ 组件 Effect
@@ -102,6 +152,10 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
           setPersonaMenuOpen(false);
           return;
         }
+        if (modelMenuOpen) {
+          setModelMenuOpen(false);
+          return;
+        }
         onClose();
       }
     };
@@ -111,14 +165,14 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onClose, personaMenuOpen]);
+  }, [onClose, personaMenuOpen, modelMenuOpen]);
 
   // ⑦ 组件渲染
   return (
     <div
       ref={containerRef}
       data-testid="card-retranslate-bubble"
-      className="no-drag absolute bottom-full left-2.5 right-2.5 z-30 mb-2 rounded-panel border border-border bg-canvas p-2.5 shadow-popover"
+      className="no-drag absolute bottom-full left-2.5 z-30 mb-2 w-[440px] max-w-[calc(100%-1.25rem)] h-[320px] overflow-y-auto rounded-panel border border-border bg-canvas p-2.5 shadow-popover"
       role="dialog"
       aria-label={t`重译`}
     >
@@ -147,8 +201,8 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
         </Tooltip>
       </div>
 
-      {/* 第二行：开放翻译角色选择入口（向上弹出可滚动下拉菜单） */}
-      <div className="relative mt-2 flex items-center justify-between gap-2">
+      {/* 第二行：「角色/模型」并排下拉，模型仅本次生效 */}
+      <div className="mt-2 flex items-center gap-2">
         <div className="relative">
           <Button
             type="text"
@@ -156,7 +210,7 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
             data-testid="retranslate-persona-trigger"
             aria-haspopup="listbox"
             aria-expanded={personaMenuOpen}
-            onClick={() => setPersonaMenuOpen((prev) => !prev)}
+            onClick={togglePersonaMenu}
             className="no-drag inline-flex h-7 items-center gap-1 rounded-control border border-border-accent bg-background-sunken px-2 text-xs font-medium text-foreground-secondary hover:bg-background-hover"
           >
             <span className="max-w-44 truncate">
@@ -208,8 +262,98 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
           )}
         </div>
 
-        <span className="text-xs text-foreground-muted">{t`Enter 提交 · Esc 收起`}</span>
+        <div className="relative">
+          <Button
+            type="text"
+            size="small"
+            data-testid="retranslate-model-trigger"
+            aria-haspopup="listbox"
+            aria-expanded={modelMenuOpen}
+            disabled={modelChoices.length === 0}
+            title={t`仅本次生效`}
+            onClick={toggleModelMenu}
+            className="no-drag inline-flex h-7 items-center gap-1 rounded-control border border-border-accent bg-background-sunken px-2 text-xs font-medium text-foreground-secondary hover:bg-background-hover"
+          >
+            <span className="max-w-56 truncate">
+              {t`模型：`}
+              {selectedModelRef
+                ? modelChoices.find(
+                    (choice) =>
+                      choice.providerId === selectedModelRef?.providerId &&
+                      choice.modelId === selectedModelRef?.modelId,
+                  )?.label
+                : t`暂无可用模型`}
+            </span>
+            {modelMenuOpen ? (
+              <UpOutlined className="text-xs text-foreground-muted" aria-hidden="true" />
+            ) : (
+              <DownOutlined className="text-xs text-foreground-muted" aria-hidden="true" />
+            )}
+          </Button>
+
+          {modelMenuOpen && (
+            <div
+              role="listbox"
+              aria-label={t`选择翻译模型`}
+              data-testid="retranslate-model-menu"
+              className="no-drag absolute bottom-full left-0 z-30 mb-1.5 max-h-40 w-64 overflow-y-auto rounded-card border border-border bg-canvas py-1 shadow-popover"
+            >
+              {modelChoices.length === 0 && (
+                <div className="px-2.5 py-1.5 text-xs text-foreground-muted">{t`暂无可用模型`}</div>
+              )}
+              {modelChoices.map((choice) => {
+                const isSelected =
+                  choice.providerId === selectedModelRef?.providerId &&
+                  choice.modelId === selectedModelRef?.modelId;
+                return (
+                  <button
+                    key={`${choice.providerId}/${choice.modelId}`}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => handleSelectModel(choice)}
+                    className={`no-drag flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:-outline-offset-2 ${
+                      isSelected
+                        ? 'bg-background-sunken font-semibold text-primary-text'
+                        : 'text-foreground hover:bg-background-hover'
+                    }`}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{choice.label}</span>
+                    {isSelected && (
+                      <CheckOutlined className="text-xs text-primary-text" aria-hidden="true" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-foreground-muted">
+          <span>{t`Enter 提交 · Esc 收起`}</span>
+          {t`仅本次生效`}
+        </span>
       </div>
+
+      {/* 重译错误内联区：INVALID_ARGUMENT / MODEL_NOT_CONFIGURED 等在气泡内呈现，不动原结果 */}
+      {error && (
+        <div
+          data-testid="retranslate-bubble-error"
+          role="alert"
+          className="mt-2 flex items-start gap-1.5 rounded-control border border-warning-border bg-warning-surface px-2 py-1.5 text-xs text-warning-text"
+        >
+          <span className="min-w-0 flex-1 break-words">{error}</span>
+          <Button
+            type="text"
+            size="small"
+            className="no-drag mt-[-2px] h-5 w-5 shrink-0 p-0 text-xs"
+            onClick={onClose}
+            aria-label={t`关闭`}
+          >
+            ×
+          </Button>
+        </div>
+      )}
     </div>
   );
 };
@@ -218,8 +362,14 @@ export interface CardEditBubbleProps {
   initialValue: string;
   initialPersonaId?: string;
   personas?: readonly PersonaDto[];
+  /** 服务商池（ADR-0013）：模型下拉据此过滤出 translate 能力模型 */
+  modelProviders?: readonly ModelProviderDto[];
+  /** 气泡初始模型指派（全局 primaryModel）；无效或缺失时回退首个可用模型 */
+  initialModelRef?: ModelRef | null;
+  /** 气泡内呈现的重译错误文案（INVALID_ARGUMENT / MODEL_NOT_CONFIGURED 等） */
+  error?: string | null;
   onClose: () => void;
-  onSubmit: (text: string, personaId?: string) => void;
+  onSubmit: (text: string, personaId?: string, modelOverride?: ModelRef) => void;
 }
 
 export const CardEditBubble = memo(_CardEditBubble);

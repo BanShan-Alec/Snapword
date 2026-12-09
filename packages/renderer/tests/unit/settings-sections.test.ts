@@ -58,9 +58,9 @@ const glossaryEntrySource = readFileSync(
   ),
   'utf8',
 );
-const backupCardSource = readFileSync(
+const backupModalSource = readFileSync(
   fileURLToPath(
-    new URL('../../src/features/settings/components/BackupCard/index.tsx', import.meta.url),
+    new URL('../../src/features/settings/components/BackupImportModal/index.tsx', import.meta.url),
   ),
   'utf8',
 );
@@ -209,12 +209,12 @@ describe('主窗口设置与诊断页契约（Issue #55 / ADR-0010）', () => {
     expect(diagnosticsCardSource).toContain('打开日志目录');
     expect(diagnosticsCardSource).toContain('清空日志');
 
-    // 全部 AntD 浮层组件均声明 .no-drag
+    // 全部 AntD 浮层组件均声明 .no-drag（备份弹层拆分至 BackupImportModal，一并校验）
     for (const src of [
       generalCardSource,
       modelCardSource,
       personasCardSource,
-      backupCardSource,
+      backupModalSource,
       diagnosticsCardSource,
     ]) {
       expect(src).toContain('no-drag');

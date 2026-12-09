@@ -1,10 +1,14 @@
 import { t } from '@lingui/core/macro';
+import type { AppConfig, TestConnectionResult, UpdateConfigInput } from '@shared/schemas/config';
 import type {
-  AppConfig,
-  TestConnectionInput,
-  TestConnectionResult,
-  UpdateConfigInput,
-} from '@shared/schemas/config';
+  CreateProviderInput,
+  DeleteProviderInput,
+  FetchProviderModelsInput,
+  ProviderConnectivityTestInput,
+  SetProviderApiKeyInput,
+  UpdateModelAssignmentsInput,
+  UpdateProviderInput,
+} from '@shared/schemas/model-providers';
 import type { AutoLaunchStatus } from '@shared/types/system';
 import { App } from 'antd';
 import { useEffect } from 'react';
@@ -23,7 +27,15 @@ export interface UseAppConfigResult {
   fetchConfig: () => void;
   handleUpdateConfig: (partial: UpdateConfigInput) => Promise<void>;
   handleResetConfig: () => Promise<void>;
-  handleTestConnection: (input: TestConnectionInput) => Promise<TestConnectionResult | null>;
+  handleTestConnection: (
+    input: ProviderConnectivityTestInput,
+  ) => Promise<TestConnectionResult | null>;
+  handleUpdateAssignments: (input: UpdateModelAssignmentsInput) => Promise<AppConfig>;
+  handleCreateProvider: (input: CreateProviderInput) => Promise<AppConfig>;
+  handleUpdateProvider: (input: UpdateProviderInput) => Promise<AppConfig>;
+  handleDeleteProvider: (input: DeleteProviderInput) => Promise<AppConfig>;
+  handleSetProviderApiKey: (input: SetProviderApiKeyInput) => Promise<AppConfig>;
+  handleFetchProviderModels: (input: FetchProviderModelsInput) => Promise<string[]>;
 }
 
 export function useAppConfig(): UseAppConfigResult {
@@ -100,6 +112,14 @@ export function useAppConfig(): UseAppConfigResult {
     },
   );
 
+  // 网络IO（显式触发）—— 模型服务商管理（写操作经 CONFIG_EVENT_CHANGED 广播回写，展示层无需手动刷新）
+  const { runAsync: updateAssignmentsAsync } = useIpc('modelProvider.updateModelAssignments');
+  const { runAsync: createProviderAsync } = useIpc('modelProvider.create');
+  const { runAsync: updateProviderAsync } = useIpc('modelProvider.update');
+  const { runAsync: deleteProviderAsync } = useIpc('modelProvider.delete');
+  const { runAsync: setProviderApiKeyAsync } = useIpc('modelProvider.setApiKey');
+  const { runAsync: fetchProviderModelsAsync } = useIpc('modelProvider.fetchModels');
+
   // 逻辑处理函数
   const refreshAll = async () => {
     await Promise.all([fetchConfig(), fetchAutoLaunchStatus()]);
@@ -127,13 +147,39 @@ export function useAppConfig(): UseAppConfigResult {
   };
 
   const handleTestConnection = async (
-    input: TestConnectionInput,
+    input: ProviderConnectivityTestInput,
   ): Promise<TestConnectionResult | null> => {
     try {
       return await testConnectionAsync(input);
     } catch {
       return null;
     }
+  };
+
+  // 服务商管理：写操作均回填配置缓存（CONFIG_EVENT_CHANGED 广播已携带完整 AppConfig，
+  // onChanged 订阅触发 fetchConfigRun 回填；将返回值与异常透传给调用方以支撑分步弹窗准确流转）
+  const handleUpdateAssignments = async (input: UpdateModelAssignmentsInput) => {
+    return await updateAssignmentsAsync(input);
+  };
+
+  const handleCreateProvider = async (input: CreateProviderInput) => {
+    return await createProviderAsync(input);
+  };
+
+  const handleUpdateProvider = async (input: UpdateProviderInput) => {
+    return await updateProviderAsync(input);
+  };
+
+  const handleDeleteProvider = async (input: DeleteProviderInput) => {
+    return await deleteProviderAsync(input);
+  };
+
+  const handleSetProviderApiKey = async (input: SetProviderApiKeyInput) => {
+    return await setProviderApiKeyAsync(input);
+  };
+
+  const handleFetchProviderModels = async (input: FetchProviderModelsInput) => {
+    return await fetchProviderModelsAsync(input);
   };
 
   return {
@@ -145,5 +191,11 @@ export function useAppConfig(): UseAppConfigResult {
     handleUpdateConfig,
     handleResetConfig,
     handleTestConnection,
+    handleUpdateAssignments,
+    handleCreateProvider,
+    handleUpdateProvider,
+    handleDeleteProvider,
+    handleSetProviderApiKey,
+    handleFetchProviderModels,
   };
 }

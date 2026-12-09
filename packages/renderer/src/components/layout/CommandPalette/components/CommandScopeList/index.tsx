@@ -32,6 +32,38 @@ function groupEntries(entries: readonly PaletteEntry[]): Array<{
   return result;
 }
 
+// 默认项徽标：persona「当前默认/设为默认」与 model「当前使用/设为当前」共用渲染，
+// 仅 testid 与文案不同；revealed（行悬停）控制未激活提示的淡入，避免两处重复维护
+function renderDefaultBadge(
+  testId: string,
+  activeText: string,
+  inactiveText: string,
+  isActive: boolean,
+  revealed: boolean,
+) {
+  if (isActive) {
+    return (
+      <span
+        data-testid={testId}
+        className="inline-flex items-center gap-1 rounded-chip border border-border-accent bg-canvas px-1.5 py-0.5 text-xs font-semibold text-primary-text"
+      >
+        <CheckOutlined className="text-xs" />
+        <span>{activeText}</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className={clsx(
+        'text-xs text-foreground-muted transition-opacity duration-150',
+        revealed ? 'opacity-100' : 'opacity-0',
+      )}
+    >
+      {inactiveText}
+    </span>
+  );
+}
+
 // 3. 组件本体
 const _CommandScopeList = (props: CommandScopeListProps) => {
   useLingui();
@@ -147,23 +179,20 @@ const _CommandScopeList = (props: CommandScopeListProps) => {
                               }}
                             />
                           ) : entry.kind === 'persona' ? (
-                            entry.activeDefault ? (
-                              <span
-                                data-testid="palette-persona-default-badge"
-                                className="inline-flex items-center gap-1 rounded-chip border border-border-accent bg-canvas px-1.5 py-0.5 text-xs font-semibold text-primary-text"
-                              >
-                                <CheckOutlined className="text-xs" />
-                                <span>{t`当前默认`}</span>
-                              </span>
-                            ) : (
-                              <span
-                                className={clsx(
-                                  'text-xs text-foreground-muted transition-opacity duration-150',
-                                  isActive ? 'opacity-100' : 'opacity-0',
-                                )}
-                              >
-                                {t`设为默认`}
-                              </span>
+                            renderDefaultBadge(
+                              'palette-persona-default-badge',
+                              t`当前默认`,
+                              t`设为默认`,
+                              entry.activeDefault ?? false,
+                              isActive,
+                            )
+                          ) : entry.kind === 'model' ? (
+                            renderDefaultBadge(
+                              'palette-model-current-badge',
+                              t`当前使用`,
+                              t`设为当前`,
+                              entry.activeDefault ?? false,
+                              isActive,
                             )
                           ) : entry.shortcut ? (
                             <kbd className="kbd">{entry.shortcut}</kbd>

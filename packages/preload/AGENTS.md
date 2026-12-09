@@ -51,7 +51,10 @@ contextBridge.exposeInMainWorld('api', apiBridge);
 
 **新增推送通道必须先声明类别**（粘性 / 事件）：在 `@app/shared/types/api.ts` 显式标注为 `StickyEventSubscriber<T>` 或 `EventChannelSubscriber<T>`（品牌类型编译期互斥）；粘性状态一律走 `src/push-channels.ts` 的 `createStickyChannel`，普通事件一律走 `createEventChannel`（无载荷通知直接 send 不传 payload，preload 透传 `undefined` 给回调，无需任何额外参数）。严禁将裸 `invokeTraced` 暴露到 `window.api`。消费侧契约详见 [renderer/AGENTS.md](../renderer/AGENTS.md) §4。
 
+**ADR-0013 服务商池域桥接要点**（`modelProvider` 域实例）：`modelProvider`（create/update/delete/setApiKey/updateModelAssignments/fetchModels）、`config.testConnection`（`ProviderConnectivityTestInput` 面向服务商入参透传）与 `translation.translate`（可选 `modelOverride`，随整个入参原样转发）均为纯 `invokeTraced` 透明转发——入参零解析、零剥离、零业务逻辑（草稿 `apiKey` 原样进 IPC 载体，加密/校验全部归主进程）；密钥经 `config:provider:set-api-key` 单向写入、永不回读。桥接映射与「零加工透传」由 `tests/unit/api-bridge.test.ts` 契约测试守护：期望通道用手写字面量（独立真源，勿改用 `IPC_CHANNELS` 同源常量造成恒真），入参以引用相等断言未被克隆改写。
+
 ## 4. 提交前门禁
 
 - 根目录执行：`pnpm typecheck`（重点校验 `apiBridge` 与 `@app/shared` 契约是否 100% 对齐）。
+- 单元测试：根目录 `pnpm test` 收集本包 `tests/unit/**/*.test.ts`（api-bridge 契约测试 / ipc-tracer / push-channels），桥接行为变更必须同步该测试。
 - 构建产物校验：`pnpm --filter @app/preload run build`。

@@ -33,11 +33,22 @@
 - **漏配 external 导致打包污染** — 主进程生产依赖必须 100% 排除在 bundle 之外：`packages/main/vite.config.ts` 从 `package.json` 的 `dependencies` 自动生成 `rolldownOptions.external`（外加固有 `electron`；门禁：CI `pnpm verify:prebuild`；`@sentry/electron`/`electron-log`/`zod` 经 `ssr.noExternal` 主动内联除外）。新增运行时依赖进 `dependencies`，纯 JS 内联依赖进 `devDependencies`。`@app/capture-service` 必须在 `dependencies` 里，才能被 external 掉并由 `require.resolve` 在运行时定位。
 - **把取词服务并回主进程** — 取词子进程是独立包 `@app/capture-service` 的唯一产物，主进程只按包名 fork、**不 import 它的任何值**，主进程构建里也只允许一个入口（`src/index.ts` → `dist/index.cjs`）。历史上它曾是主进程的第二个构建入口（`vite.capture.config.ts` + `vite.shared.config.ts`）：一旦两次构建共享 chunk，打包器会把 `zod`/`@app/shared` 折进 `index` chunk，令子进程产物反向 `require('./index.cjs')`，把整段主进程 bootstrap（`app.whenReady`、`UpdaterService` 等）拖进 utilityProcess 而崩溃。根因已由 [ADR-0012](../../docs/adr/0012-capture-service-package.md) 从结构上消除，别再把它改回同一构建。
 
-## 4. 新增业务领域流程路由
+## 4. 模型服务商池与零调参请求层（ADR-0013）
+
+- **服务商池域落位**：服务商池 CRUD 与场景指派统一由 `services/config.service.ts` 承载（`createProvider` / `updateProvider` / `deleteProvider` / `setProviderApiKey` / `updateModelAssignments`，及运行时解析 `getEffectiveModelRuntimeConfig(translateOverride?)` / `resolveOverrideEndpoint`）；`controllers/config.controller.ts` 注册六通道（`CONFIG_PROVIDER_CREATE` / `CONFIG_PROVIDER_UPDATE` / `CONFIG_PROVIDER_DELETE` / `CONFIG_PROVIDER_SET_API_KEY`、`CONFIG_UPDATE_MODEL_ASSIGNMENTS`、`CONFIG_FETCH_MODELS`），连通性测试复用 `CONFIG_TEST_CONNECTION`；服务商池与指派变更后统一经 `CONFIG_EVENT_CHANGED` 广播最新 AppConfig。模型域字段已从 SQLite `setting` 表白名单移出（`SYNCABLE_FIELD_MAP` 仅余 theme / language / wordLookupMode / defaultPersonaId），服务商池与指派单归口本机 `config.json`。
+- **密钥存储纪律**：`secrets.json` 为按 `providerId` 索引的 DPAPI 密文映射（`providerKeysEncrypted: Record<string, string>`）；删除服务商联动清理其密文，`resetConfig` 清空全部服务商密钥（保留 `deviceId`）；`safeStorage` 不可用时拒绝明文落盘；明文与密文永不回传渲染进程，渲染层仅见脱敏 `apiKeyStatus`；`getConfig` 一次性批量解密各服务商密钥建 Map 后统一重建脱敏状态（避免逐条跨进程 DPAPI 解密的 N+1）。
+- **env 调试覆写**：`SNAPWORD_API_*` / `SNAPWORD_JUDGE_*` / `OPENAI_API_KEY` 环境变量为最高优先级开发者覆写（仅覆盖凭据或端点，不落盘），设置页脱敏状态 `source` 标 `env`；本地回环端点（`localhost` / `127.0.0.1`）无 Key 时跳过鉴权并省略 `Authorization` 头。
+- **协议分支只许在适配器层**：所有模型协议 HTTP 语义（URL 拼装、Bearer 头、请求体、SSE 解析、双协议降级）统一收敛在 `services/protocol-adapter.service.ts`，经 `getProtocolAdapter(protocol)` 按 shared `MODEL_PROTOCOL_CAPABILITIES` 能力表分发；Service 层严禁再散写协议分支（`if protocol === ...` 手拼 URL/头）。新增协议 = 实现一个无状态适配器对象 + 注册表扩项 + shared 能力表扩项，能力不满足的场景由 `assertProtocolCapability` 在指派与请求两层拒绝（如 typesafe-systemone 不可被指派为主翻译 / modelOverride）。
+- **零调参常量锁死**：temperature 恒 0；超时锁定主翻译 30s（`TRANSLATE_TIMEOUT_MS`）、语境决策与连通测试/拉模型 10s（`JUDGE_TIMEOUT_MS` / `CONNECTIVITY_TIMEOUT_MS`）；这些是适配器层内部常量，不入 Schema、不入用户配置。
+- **思考链/JSON Schema 400 静默降级**：默认尝试携带思考链关闭参数与 response_format；HTTP 400 命中不支持参数特征时，按端点维度（baseUrl 键）在**本次运行内**记忆并自动去掉该字段重试（`AdapterCallContext.quirks`，每次翻译/测试运行新建），不落盘、不跨请求复用。
+- **modelOverride 逐请求解析**：`ConfigService.getEffectiveModelRuntimeConfig(translateOverride?)` 承担仲裁（env 目标 > override > 场景指派；env 仅覆盖凭据时 override 端点 + env Key），永不写回持久化 `primaryModel`；校验类 `AppError` 一律向上透传。
+- **翻译链路按次解析**：`TranslationService.translate()` 每次调用经 `resolveRuntimeConfig(input.modelOverride)` 解析一次并创建 `TranslationRun`（runtime + 本次兼容记忆）贯穿全链，严禁在子方法内重复解析。
+
+## 5. 新增业务领域流程路由
 
 仅在新增主进程业务领域时，按[新增业务领域 SOP](../../.agents/rules/main-domain-sop.md) 编写 Service、Controller 并集中挂载；日常修复和维护继续遵循本文件 §1–3。
 
-## 5. 提交前门禁
+## 6. 提交前门禁
 
 - 通用验证门禁与命令见根 [AGENTS.md](../../AGENTS.md) §5。
 - 修改主进程生产依赖或 Vite 配置时，按根 AGENTS.md §5 的预构建检查项执行。

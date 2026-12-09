@@ -2,10 +2,10 @@
 // 运行时零外部依赖，故作为 devDependencies 安装与管理
 import '@sentry/electron/preload';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import type { ExportBackupInput, ImportBackupInput } from '@app/shared/schemas/backup';
+import type { ImportBackupInput } from '@app/shared/schemas/backup';
 import type { CardOpenInHomeInput } from '@app/shared/schemas/card';
 import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
-import type { AppConfig, TestConnectionInput, UpdateConfigInput } from '@app/shared/schemas/config';
+import type { AppConfig, UpdateConfigInput } from '@app/shared/schemas/config';
 import type {
   LogInput,
   PerformActionInput,
@@ -16,6 +16,15 @@ import type {
   ListHistoryInput,
   TranslationHistoryItem,
 } from '@app/shared/schemas/history';
+import type {
+  CreateProviderInput,
+  DeleteProviderInput,
+  FetchProviderModelsInput,
+  ProviderConnectivityTestInput,
+  SetProviderApiKeyInput,
+  UpdateModelAssignmentsInput,
+  UpdateProviderInput,
+} from '@app/shared/schemas/model-providers';
 import type {
   DeletePersonaInput,
   PersonaDto,
@@ -90,9 +99,23 @@ export const apiBridge: ElectronApi = {
     update: (input: UpdateConfigInput, options) =>
       invokeTraced(IPC_CHANNELS.CONFIG_UPDATE, input, options),
     reset: (_payload, options) => invokeTraced(IPC_CHANNELS.CONFIG_RESET, undefined, options),
-    testConnection: (input: TestConnectionInput, options) =>
+    testConnection: (input: ProviderConnectivityTestInput, options) =>
       invokeTraced(IPC_CHANNELS.CONFIG_TEST_CONNECTION, input, options),
     onChanged: createStickyChannel<AppConfig>(IPC_CHANNELS.CONFIG_EVENT_CHANGED),
+  },
+  modelProvider: {
+    create: (input: CreateProviderInput, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_PROVIDER_CREATE, input, options),
+    update: (input: UpdateProviderInput, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_PROVIDER_UPDATE, input, options),
+    delete: (input: DeleteProviderInput, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_PROVIDER_DELETE, input, options),
+    setApiKey: (input: SetProviderApiKeyInput, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_PROVIDER_SET_API_KEY, input, options),
+    updateModelAssignments: (input: UpdateModelAssignmentsInput, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_UPDATE_MODEL_ASSIGNMENTS, input, options),
+    fetchModels: (input: FetchProviderModelsInput, options) =>
+      invokeTraced(IPC_CHANNELS.CONFIG_FETCH_MODELS, input, options),
   },
   personas: {
     list: (_payload, options) => invokeTraced(IPC_CHANNELS.PERSONAS_LIST, undefined, options),
@@ -105,8 +128,7 @@ export const apiBridge: ElectronApi = {
     onChanged: createEventChannel<PersonaDto[]>(IPC_CHANNELS.PERSONAS_EVENT_CHANGED),
   },
   backup: {
-    export: (input: ExportBackupInput, options) =>
-      invokeTraced(IPC_CHANNELS.BACKUP_EXPORT, input, options),
+    export: (_payload, options) => invokeTraced(IPC_CHANNELS.BACKUP_EXPORT, undefined, options),
     selectAndInspect: (_payload, options) =>
       invokeTraced(IPC_CHANNELS.BACKUP_SELECT_AND_INSPECT, undefined, options),
     import: (input: ImportBackupInput, options) =>

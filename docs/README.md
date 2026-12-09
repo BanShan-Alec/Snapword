@@ -134,7 +134,7 @@ docs/
 │   ├── interaction-spec-v2.md         # 交互规格细则 v2.3 (三窗口状态机、逐帧时序、坐标算法)
 │   ├── personas-spec.md               # 自定义翻译角色的配置与卡片重译展示
 │   ├── two-phase-word-lookup-spec.md  # 两阶段单词查词 (本地词典召回 + 大模型语境决策)
-│   ├── settings-models-backup-spec.md # 设置页模型配置、双层存储与备份迁移
+│   ├── settings-models-backup-spec.md # 设置页模型服务商池与场景指派、翻译角色与纯业务备份
 │   └── card-fixed-viewport-spec.md    # 翻译卡片 440×320 固定视口与原生无边框
 │
 ├── contracts/                         # 核心技术契约 (Single Source of Truth for Code)
@@ -155,7 +155,8 @@ docs/
 │   ├── 0009-monochrome-editorial-and-three-tab-ia.md # [已取代] 旧版浅色单主题与 3 Tab / 420px 抽屉 IA
 │   ├── 0010-editorial-paper-shell-and-command-palette-ia.md # 燕子编辑部纸感视觉、统一外壳侧栏与 Ctrl+P 命令面板 IA
 │   ├── 0011-native-addon-workspace-package.md # [部分取代] 原生取词插件升级为独立 workspace 包（包边界见 0012）
-│   └── 0012-capture-service-package.md # 取词守护进程下沉，收敛为 @app/capture-service 一包一产物
+│   ├── 0012-capture-service-package.md # 取词守护进程下沉，收敛为 @app/capture-service 一包一产物
+│   └── 0013-provider-pool-and-zero-tuning-model-config.md # 服务商池 + 场景指派模型配置、内置协议适配器与零高级调参
 │
 ├── tasks/                             # [交接任务卡] 原型 → 代码的六道门与完成判据
 │   └── 0010-visual-ia-handoff.md # 视觉与 IA 交接任务卡（门 0–5）

@@ -5,7 +5,7 @@ import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import type { AutoLaunchStatus } from '@app/shared/types/system';
 import { useEffect, useState } from 'react';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
-import { PALETTE_HISTORY_LIMIT } from '../lib/palette';
+import { buildPrimaryModelUpdateInput, PALETTE_HISTORY_LIMIT } from '../lib/palette';
 
 export interface CommandPaletteDataState {
   historyItems: TranslationHistoryItem[];
@@ -24,6 +24,7 @@ export interface CommandPaletteDataState {
   clearHistory: () => Promise<boolean>;
   updateConfig: (toggleKey: string, partial: UpdateConfigInput) => Promise<AppConfig | null>;
   setDefaultPersona: (personaId: string) => Promise<boolean>;
+  setPrimaryModel: (providerId: string, modelId: string) => Promise<boolean>;
   openUpdaterWindow: () => Promise<boolean>;
   openLogFolder: () => Promise<boolean>;
 }
@@ -192,6 +193,26 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
     }
   };
 
+  /**
+   * 切换全局主翻译模型（Issue #69）：仅更新 primaryModel，不触碰 judgeModel；
+   * 返回值仅用于判成败，最新 AppConfig 统一经 config.onChanged 广播回填
+   * （与订阅单一写路径，避免同数据双写）。
+   */
+  const setPrimaryModel = async (providerId: string, modelId: string): Promise<boolean> => {
+    setPendingToggleKey(`model-${providerId}-${modelId}`);
+    try {
+      await callIpc(
+        'modelProvider.updateModelAssignments',
+        buildPrimaryModelUpdateInput(providerId, modelId),
+      );
+      return true;
+    } catch {
+      return false;
+    } finally {
+      setPendingToggleKey(null);
+    }
+  };
+
   const openUpdaterWindow = async (): Promise<boolean> => {
     try {
       await callIpc('updater.openWindow');
@@ -227,6 +248,7 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
     clearHistory,
     updateConfig,
     setDefaultPersona,
+    setPrimaryModel,
     openUpdaterWindow,
     openLogFolder,
   };

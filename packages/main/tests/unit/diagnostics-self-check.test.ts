@@ -73,9 +73,17 @@ describe('DiagnosticsService 8 项自检与隐私脱敏（Issue #55）', () => {
       getLogDirectory: () => logDir,
       getConfig: () => ({
         ...DEFAULT_CONFIG,
-        apiBaseUrl: 'https://api.example.com/v1',
-        apiModel: 'test-model',
-        apiKeyStatus: { configured: true, masked: 'sk-****7890', source: 'saved' },
+        providers: [
+          {
+            id: '11111111-1111-1111-1111-111111111111',
+            name: '主服务商',
+            protocol: 'openai-compatible',
+            baseUrl: 'https://api.example.com/v1',
+            models: ['test-model'],
+            apiKeyStatus: { configured: true, masked: 'sk-••••7890', source: 'saved' },
+          },
+        ],
+        primaryModel: { providerId: '11111111-1111-1111-1111-111111111111', modelId: 'test-model' },
       }),
       getCaptureSnapshot: async () => ({
         state: 'ready',
@@ -139,6 +147,17 @@ describe('DiagnosticsService 8 项自检与隐私脱敏（Issue #55）', () => {
       getLogDirectory: () => logDir,
       getConfig: () => ({
         ...DEFAULT_CONFIG,
+        providers: [
+          {
+            id: '11111111-1111-1111-1111-111111111111',
+            name: 'Test',
+            protocol: 'openai-compatible',
+            baseUrl: 'https://proxy.test/v1',
+            models: [],
+            apiKeyStatus: { configured: false, masked: '', source: 'unset' },
+          },
+        ],
+        primaryModel: { providerId: '11111111-1111-1111-1111-111111111111', modelId: 'test-model' },
         apiKeyStatus: { configured: false, masked: '', source: 'unset' },
       }),
       getCaptureSnapshot: async () => ({
@@ -191,6 +210,64 @@ describe('DiagnosticsService 8 项自检与隐私脱敏（Issue #55）', () => {
       expect(errLine).not.toContain('user selection');
       expect(errLine).toContain('sk-[REDACTED]');
     }
+  });
+
+  it('本地回环端点无 Key：自检仍发起连通探测（不能因免鉴权而误报 pass）', async () => {
+    const logDir = createTempLogDir();
+    fs.writeFileSync(path.join(logDir, 'main.log'), '[2026-12-07] [info] App started\n', 'utf8');
+    const testConnection = vi.fn(async () => ({
+      ok: false,
+      latencyMs: 0,
+      message: 'connect ECONNREFUSED 127.0.0.1:11434',
+    }));
+
+    const service = new DiagnosticsService({
+      getAppVersion: () => '1.0.0',
+      getLogDirectory: () => logDir,
+      getConfig: () => ({
+        ...DEFAULT_CONFIG,
+        providers: [
+          {
+            id: '22222222-2222-2222-2222-222222222222',
+            name: 'Ollama',
+            protocol: 'openai-compatible',
+            baseUrl: 'http://127.0.0.1:11434/v1',
+            models: ['llama3.1'],
+            apiKeyStatus: { configured: false, masked: '', source: 'unset' },
+          },
+        ],
+        primaryModel: { providerId: '22222222-2222-2222-2222-222222222222', modelId: 'llama3.1' },
+      }),
+      getCaptureSnapshot: async () => ({
+        state: 'ready',
+        restartCount: 0,
+        uiaAvailable: true,
+        hookInstalled: true,
+        dotVisible: true,
+        serviceVersion: '1.0.0',
+        addonVersion: '0.2.0',
+        foregroundProcess: 'code.exe',
+        isFullscreen: false,
+        warnings: [],
+        errorMessage: undefined,
+      }),
+      getHotkeySnapshot: () => ({
+        configuredHotkey: 'Alt+W',
+        registeredHotkey: 'Alt+W',
+        isRegistered: true,
+      }),
+      testConnection,
+      resolveProxy: async () => 'DIRECT',
+      getStorageSnapshot: () => ({ dictAvailable: true, dbReady: true }),
+    });
+
+    const report = await service.runSelfCheck({ testConnection: true });
+    const byId = Object.fromEntries(report.items.map((item) => [item.id, item]));
+
+    // 免鉴权不等于免探测：必须真实发起连通测试并如实报告失败
+    expect(testConnection).toHaveBeenCalledTimes(1);
+    expect(byId.api.status).toBe('fail');
+    expect(byId.api.summary).toContain('连接测试失败');
   });
 
   it('clearLogs 清空活动日志文件并移除历史归档文件', () => {

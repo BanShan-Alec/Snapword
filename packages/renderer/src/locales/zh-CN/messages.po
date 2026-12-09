@@ -33,19 +33,13 @@ msgstr "{0} 小时前"
 msgid "{0} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装"
 msgstr "{0} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装"
 
-#. placeholder {0}: primaryTestResult.message
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "{0}。请检查 Base URL、模型名与 API Key 权限或本地代理后重试"
-msgstr "{0}。请检查 Base URL、模型名与 API Key 权限或本地代理后重试"
-
-#. placeholder {0}: judgeTestResult.message
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "{0}。请检查决策接口地址、模型名与密钥配置后重试"
-msgstr "{0}。请检查决策接口地址、模型名与密钥配置后重试"
-
 #: src/features/updater/components/AppInfoHeader/index.tsx
 msgid "{license} 许可证"
 msgstr "{license} 许可证"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "{modelCount} 个模型"
+msgstr "{modelCount} 个模型"
 
 #: src/features/history/index.tsx
 msgid "/ 20 条"
@@ -64,17 +58,25 @@ msgstr "8 项自检诊断"
 msgid "AI 生成"
 msgstr "AI 生成"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "API Key 经 Windows DPAPI 加密落盘（环境变量可覆盖），绝不回传明文给界面"
-msgstr "API Key 经 Windows DPAPI 加密落盘（环境变量可覆盖），绝不回传明文给界面"
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "API Key"
+msgstr "API Key"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "Base URL"
+msgstr "Base URL"
 
 #: src/features/card/components/CardEditBubble/index.tsx
 msgid "Enter 提交 · Esc 收起"
 msgstr "Enter 提交 · Esc 收起"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "TypeSafe AI（独立极速决策模型）"
-msgstr "TypeSafe AI（独立极速决策模型）"
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "System One 决策模型"
+msgstr "System One 决策模型"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "TypeSafe AI 专用协议，仅用于阶段 2 极速语境消歧"
+msgstr "TypeSafe AI 专用协议，仅用于阶段 2 极速语境消歧"
 
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "UIA 取词与钩子"
@@ -88,6 +90,18 @@ msgstr "v{version} 已准备好安装。"
 msgid "v1.0 通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同源页面优先验收），自动跳过密码框与全屏独占应用，全程不读写剪贴板。"
 msgstr "v1.0 通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同源页面优先验收），自动跳过密码框与全屏独占应用，全程不读写剪贴板。"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "上一步"
+msgstr "上一步"
+
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "上方指派各翻译场景使用的模型，下方管理服务商连接与密钥"
+msgstr "上方指派各翻译场景使用的模型，下方管理服务商连接与密钥"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "上游未返回模型列表，可直接手动输入模型 ID"
+msgstr "上游未返回模型列表，可直接手动输入模型 ID"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "上游模型接口返回服务端异常或暂不可用状态。"
 msgstr "上游模型接口返回服务端异常或暂不可用状态。"
@@ -95,6 +109,10 @@ msgstr "上游模型接口返回服务端异常或暂不可用状态。"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "上游模型正常结束响应但未输出译文文本。"
 msgstr "上游模型正常结束响应但未输出译文文本。"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "下一步"
+msgstr "下一步"
 
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "下载不会被取消，重新打开本窗口即可查看进度。"
@@ -112,10 +130,6 @@ msgstr "下载更新"
 msgid "下载进度"
 msgstr "下载进度"
 
-#: src/features/settings/components/BackupCard/index.tsx
-msgid "不含敏感凭据"
-msgstr "不含敏感凭据"
-
 #: src/features/updater/components/StatusSection/index.tsx
 msgid "不影响本地词典与翻译功能使用，也可前往开源仓库手动下载。"
 msgstr "不影响本地词典与翻译功能使用，也可前往开源仓库手动下载。"
@@ -123,10 +137,6 @@ msgstr "不影响本地词典与翻译功能使用，也可前往开源仓库手
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "专业背景描述（最多 300 字）"
 msgstr "专业背景描述（最多 300 字）"
-
-#: src/features/settings/components/BackupCard/index.tsx
-msgid "两次输入的迁移口令不一致"
-msgstr "两次输入的迁移口令不一致"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "两阶段极速查词"
@@ -152,13 +162,30 @@ msgstr "主导航"
 msgid "主导航与语境侧栏"
 msgstr "主导航与语境侧栏"
 
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "主翻译"
+msgstr "主翻译"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "主翻译与语境通用，支持 DeepSeek、OpenRouter、Ollama 及任意中转站"
+msgstr "主翻译与语境通用，支持 DeepSeek、OpenRouter、Ollama 及任意中转站"
+
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "主翻译服务商尚未填写密钥"
+msgstr "主翻译服务商尚未填写密钥"
+
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "主翻译模型"
+msgstr "主翻译模型"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "主翻译模型、API Key 与语境决策模型"
 msgstr "主翻译模型、API Key 与语境决策模型"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "主翻译模型（OpenAI 兼容）"
-msgstr "主翻译模型（OpenAI 兼容）"
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "主翻译模型指派保存失败，请重试"
+msgstr "主翻译模型指派保存失败，请重试"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "也可在浏览器中划词后点击圆点或按 Alt+W，或从左侧最近翻译点击回看"
@@ -175,6 +202,14 @@ msgstr "仅保留本次运行（上限 20 条），退出后清空"
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "仅安装版支持开机自启，当前为免安装便携副本"
 msgstr "仅安装版支持开机自启，当前为免安装便携副本"
+
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "仅本次生效"
+msgstr "仅本次生效"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "仅语境协议"
+msgstr "仅语境协议"
 
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "仅请求 GitHub Releases 元数据，不上传本地内容"
@@ -216,6 +251,10 @@ msgstr "使用暖炭黑圆底与高对比浅色描边，增强在纯白或暖米
 msgid "使用暖炭黑高对比圆点样式，适配浅色或亮色网页"
 msgstr "使用暖炭黑高对比圆点样式，适配浅色或亮色网页"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "例如：DeepSeek / OpenRouter / 本机 Ollama"
+msgstr "例如：DeepSeek / OpenRouter / 本机 Ollama"
+
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "例如：前端工程师 / 金融量化 / 生物医学"
 msgstr "例如：前端工程师 / 金融量化 / 生物医学"
@@ -225,17 +264,26 @@ msgid "例如：精通 React、TypeScript 与浏览器底层标准的资深前�
 msgstr "例如：精通 React、TypeScript 与浏览器底层标准的资深前端工程师"
 
 #: src/features/settings/components/PersonasCard/index.tsx
+#: src/features/settings/components/ProviderWizardModal/index.tsx
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "保存"
 msgstr "保存"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "保存主模型配置"
-msgstr "保存主模型配置"
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "保存前可直接验证当前地址与密钥是否连通"
+msgstr "保存前可直接验证当前地址与密钥是否连通"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "保存决策模型配置"
-msgstr "保存决策模型配置"
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "保存时将加密写入系统凭据库"
+msgstr "保存时将加密写入系统凭据库"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "保存更改"
+msgstr "保存更改"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "保存服务商失败，请重试"
+msgstr "保存服务商失败，请重试"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "保存热键"
@@ -262,7 +310,7 @@ msgstr "保持最新"
 msgid "保留原文"
 msgstr "保留原文"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "偏好设置"
 msgstr "偏好设置"
 
@@ -274,6 +322,10 @@ msgstr "停止"
 #: src/features/updater/components/DistributionBoundaryBar/index.tsx
 msgid "免安装 / 便携版"
 msgstr "免安装 / 便携版"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "免密钥 · 本机"
+msgstr "免密钥 · 本机"
 
 #: src/components/layout/HintBar/index.tsx
 msgid "全局划词"
@@ -327,6 +379,7 @@ msgid "关于与软件更新"
 msgstr "关于与软件更新"
 
 #: src/components/layout/CommandPalette/index.tsx
+#: src/features/card/components/CardEditBubble/index.tsx
 #: src/features/card/components/CardNotice/index.tsx
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "关闭"
@@ -368,10 +421,6 @@ msgstr "关闭窗口还是退出应用？"
 msgid "内置本地词典 0ms 召回基础释义，再由语境决策模型结合原句挑选语境义（未收录词自动回退主模型）"
 msgstr "内置本地词典 0ms 召回基础释义，再由语境决策模型结合原句挑选语境义（未收录词自动回退主模型）"
 
-#: src/features/settings/components/BackupCard/index.tsx
-msgid "再次确认迁移口令"
-msgstr "再次确认迁移口令"
-
 #: src/components/layout/Sidebar/index.tsx
 #: src/features/translation/components/RecentTranslations/index.tsx
 msgid "最近翻译"
@@ -381,17 +430,9 @@ msgstr "最近翻译"
 msgid "最近错误日志（已脱敏，最多 50 条）"
 msgstr "最近错误日志（已脱敏，最多 50 条）"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "冲突处理模式"
 msgstr "冲突处理模式"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "决策引擎模式"
-msgstr "决策引擎模式"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "决策模型名"
-msgstr "决策模型名"
 
 #: src/features/updater/status-mapping.ts
 msgid "准备好后可以重新开始下载。"
@@ -408,6 +449,14 @@ msgstr "切换"
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "切换主窗口与翻译卡片的界面语言，保存后即时生效"
 msgstr "切换主窗口与翻译卡片的界面语言，保存后即时生效"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "切换主翻译模型"
+msgstr "切换主翻译模型"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "切换主翻译模型失败，请稍后重试"
+msgstr "切换主翻译模型失败，请稍后重试"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "切换作用域"
@@ -475,6 +524,14 @@ msgstr "删除失败: {detail}"
 msgid "删除所选 ({0})"
 msgstr "删除所选 ({0})"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "删除服务商"
+msgstr "删除服务商"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "删除服务商失败，请重试"
+msgstr "删除服务商失败，请重试"
+
 #: src/features/vocabulary/hooks/useGlossary.ts
 msgid "删除术语规则失败: {detail}"
 msgstr "删除术语规则失败: {detail}"
@@ -490,6 +547,10 @@ msgstr "删除此条历史"
 #: src/features/settings/hooks/usePersonas.ts
 msgid "删除角色失败: {detail}"
 msgstr "删除角色失败: {detail}"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "删除该服务商？其加密 API Key 将一并清理，场景指派自动回退"
+msgstr "删除该服务商？其加密 API Key 将一并清理，场景指派自动回退"
 
 #: src/components/layout/ErrorBoundary/index.tsx
 msgid "刷新重试"
@@ -516,17 +577,9 @@ msgstr "前往设置配置"
 msgid "加入生词本"
 msgstr "加入生词本"
 
-#: src/features/settings/components/BackupCard/index.tsx
-msgid "加密凭据"
-msgstr "加密凭据"
-
 #: src/features/vocabulary/hooks/useVocabulary.ts
 msgid "加载生词本失败: {detail}"
 msgstr "加载生词本失败: {detail}"
-
-#: src/features/settings/components/BackupCard/index.tsx
-msgid "包含加密 API Key / Base URL"
-msgstr "包含加密 API Key / Base URL"
 
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "包含匹配"
@@ -541,8 +594,8 @@ msgid "匹配方式"
 msgstr "匹配方式"
 
 #: src/features/settings/components/BackupCard/index.tsx
-msgid "单文件 JSON 快照导入导出（含生词本、术语表、翻译角色与可同步偏好；不含 500 条历史记录）"
-msgstr "单文件 JSON 快照导入导出（含生词本、术语表、翻译角色与可同步偏好；不含 500 条历史记录）"
+msgid "单文件 JSON 快照导入导出（含生词本、术语表、翻译角色与可同步偏好；不含翻译历史与任何服务商密钥）"
+msgstr "单文件 JSON 快照导入导出（含生词本、术语表、翻译角色与可同步偏好；不含翻译历史与任何服务商密钥）"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/history/index.tsx
@@ -591,6 +644,10 @@ msgstr "原文包含保留分隔标记"
 msgid "去翻译"
 msgstr "去翻译"
 
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "去配置密钥"
+msgstr "去配置密钥"
+
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "反馈问题"
 msgstr "反馈问题"
@@ -606,10 +663,10 @@ msgstr "发现新版本 v{version}"
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/card/components/CardBottomBar/index.tsx
 #: src/features/history/index.tsx
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
-#: src/features/settings/components/ModelConfigCard/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
+#: src/features/settings/components/ProviderWizardModal/index.tsx
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 #: src/features/vocabulary/components/ClearVocabularyModal/index.tsx
 #: src/features/vocabulary/components/DeleteConfirmModal/index.tsx
@@ -655,6 +712,11 @@ msgstr "另有 {hiddenCount} 项文档与重构变更"
 #: src/features/card/components/CardHeader/index.tsx
 msgid "只防止点击外部关闭；切换应用仍会关闭，新划词会替换内容"
 msgstr "只防止点击外部关闭；切换应用仍会关闭，新划词会替换内容"
+
+#. placeholder {0}: draft.models.length
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "可用模型（{0}）"
+msgstr "可用模型（{0}）"
 
 #: src/features/vocabulary/components/ClearVocabularyModal/index.tsx
 msgid "后确认："
@@ -740,6 +802,10 @@ msgstr "在 244px 展开态与 56px 图标轨之间切换"
 msgid "在 GitHub 查看完整日志"
 msgstr "在 GitHub 查看完整日志"
 
+#: src/components/layout/CommandPalette/index.tsx
+msgid "在「模型与接口」中添加服务商并勾选模型"
+msgstr "在「模型与接口」中添加服务商并勾选模型"
+
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "在上方添加词条，即可让模型保持专有名词原文或采用固定中文译法"
 msgstr "在上方添加词条，即可让模型保持专有名词原文或采用固定中文译法"
@@ -748,9 +814,9 @@ msgstr "在上方添加词条，即可让模型保持专有名词原文或采用
 msgid "在上方输入英文单词或长句，按 Ctrl+Enter 开始翻译"
 msgstr "在上方输入英文单词或长句，按 Ctrl+Enter 开始翻译"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "在两阶段单词查词中结合当前原句与翻译角色挑选最贴切的词典义项"
-msgstr "在两阶段单词查词中结合当前原句与翻译角色挑选最贴切的词典义项"
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "在两阶段单词查词中结合原句与角色挑选最贴切的词典义项"
+msgstr "在两阶段单词查词中结合原句与角色挑选最贴切的词典义项"
 
 #: src/features/card/components/CardHeader/index.tsx
 msgid "在主窗口打开"
@@ -775,6 +841,14 @@ msgstr "在文件管理器中定位本地运行日志"
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "在翻译卡片或翻译工作台点击收藏图标即可加入生词本"
 msgstr "在翻译卡片或翻译工作台点击收藏图标即可加入生词本"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "场景指派保存失败，请重试"
+msgstr "场景指派保存失败，请重试"
+
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "场景路由（改选即生效）"
+msgstr "场景路由（改选即生效）"
 
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "处理方式"
@@ -834,10 +908,6 @@ msgstr "复制译文"
 msgid "复制释义"
 msgstr "复制释义"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "复用主翻译模型（word-judge-v1）"
-msgstr "复用主翻译模型（word-judge-v1）"
-
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "多选"
 msgstr "多选"
@@ -871,15 +941,19 @@ msgstr "完全匹配"
 msgid "完成"
 msgstr "完成"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "完成并添加"
+msgstr "完成并添加"
+
 #: src/features/translation/components/RecentTranslations/index.tsx
 msgid "完成翻译或划词后将在此展示"
 msgstr "完成翻译或划词后将在此展示"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "完整覆盖：清空本机现有生词本、术语表与自定义角色并替换为备份包内容"
 msgstr "完整覆盖：清空本机现有生词本、术语表与自定义角色并替换为备份包内容"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "完整覆盖将清空本机现有的生词本、术语表与自定义角色（导入前会自动保留一份自动回滚备份）"
 msgstr "完整覆盖将清空本机现有的生词本、术语表与自定义角色（导入前会自动保留一份自动回滚备份）"
 
@@ -895,9 +969,17 @@ msgstr "定位生词"
 msgid "实时偏好开关"
 msgstr "实时偏好开关"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "实际请求"
+msgstr "实际请求"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "密钥与验证"
+msgstr "密钥与验证"
+
 #: src/features/settings/components/BackupCard/index.tsx
-msgid "导入前先展示统计预检，并自动备份当前数据库与配置；支持智能合并与完整覆盖"
-msgstr "导入前先展示统计预检，并自动备份当前数据库与配置；支持智能合并与完整覆盖"
+msgid "导入前先展示统计预检，并自动备份当前数据库与配置；支持智能合并与完整覆盖，全程无需口令"
+msgstr "导入前先展示统计预检，并自动备份当前数据库与配置；支持智能合并与完整覆盖，全程无需口令"
 
 #: src/features/settings/hooks/useBackup.ts
 msgid "导入备份失败: {detail}"
@@ -945,6 +1027,14 @@ msgstr "将重置常规偏好、圆点样式、热键与模型接口配置并清
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "尚未运行本次自检。点击右上角「运行诊断」即可一次性检测以下 8 项："
 msgstr "尚未运行本次自检。点击右上角「运行诊断」即可一次性检测以下 8 项："
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "尚未配置任何模型服务商，离线词典不受影响"
+msgstr "尚未配置任何模型服务商，离线词典不受影响"
+
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "尚未配置任何模型服务商，离线词典不受影响；添加服务商后即可在此指派翻译模型。"
+msgstr "尚未配置任何模型服务商，离线词典不受影响；添加服务商后即可在此指派翻译模型。"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "尚未配置翻译接口"
@@ -1002,11 +1092,17 @@ msgstr "已关闭"
 msgid "已关闭「{label}」"
 msgstr "已关闭「{label}」"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "已删除服务商"
+msgstr "已删除服务商"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "已加入生词本"
 msgstr "已加入生词本"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+#: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "已加密保存"
 msgstr "已加密保存"
 
@@ -1048,6 +1144,10 @@ msgid "已复制脱敏诊断信息到剪贴板"
 msgstr "已复制脱敏诊断信息到剪贴板"
 
 #: src/components/layout/CommandPalette/index.tsx
+msgid "已将主翻译模型切换为「{providerName} · {modelId}」"
+msgstr "已将主翻译模型切换为「{providerName} · {modelId}」"
+
+#: src/components/layout/CommandPalette/index.tsx
 msgid "已将默认翻译角色切换为「{personaName}」"
 msgstr "已将默认翻译角色切换为「{personaName}」"
 
@@ -1071,6 +1171,11 @@ msgstr "已恢复已删除的生词"
 msgid "已拖离原位 · 自动开启防误关"
 msgstr "已拖离原位 · 自动开启防误关"
 
+#. placeholder {0}: providers.length
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "已接入服务商（{0}）"
+msgstr "已接入服务商（{0}）"
+
 #: src/features/card/components/CardBottomBar/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "已收藏"
@@ -1084,6 +1189,10 @@ msgstr "已收藏生词"
 msgid "已是最新版本"
 msgstr "已是最新版本"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "已添加服务商并自动设为默认主翻译模型"
+msgstr "已添加服务商并自动设为默认主翻译模型"
+
 #: src/features/vocabulary/hooks/useGlossary.ts
 msgid "已添加术语规则"
 msgstr "已添加术语规则"
@@ -1096,6 +1205,10 @@ msgstr "已清空 {0} 个日志文件"
 #: src/components/layout/CommandPalette/index.tsx
 msgid "已清空翻译历史"
 msgstr "已清空翻译历史"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "已清除该服务商保存的 API Key"
+msgstr "已清除该服务商保存的 API Key"
 
 #: src/features/vocabulary/components/VocabularyUndoBar/index.tsx
 msgid "已移除 {affectedCount} 个生词"
@@ -1117,11 +1230,13 @@ msgstr "已移除生词「{subjectLabel}」"
 msgid "已移除该生词"
 msgstr "已移除该生词"
 
-#. placeholder {0}: appConfig.apiKeyStatus.masked
-#. placeholder {0}: appConfig.judgeKeyStatus.masked
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "已脱敏保护（{0}）；留空保持不变"
-msgstr "已脱敏保护（{0}）；留空保持不变"
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "已设为阶段 2 语境决策模型"
+msgstr "已设为阶段 2 语境决策模型"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "已设为默认主翻译模型"
+msgstr "已设为默认主翻译模型"
 
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "已识别为单词"
@@ -1143,12 +1258,6 @@ msgstr "已输入 {0} 字 · 预计分 {1} 段处理，预估消耗约 {2} token
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "已输入 {0} 字，超过 {1} 字上限。请精简内容或分段粘贴后再翻译。"
 msgstr "已输入 {0} 字，超过 {1} 字上限。请精简内容或分段粘贴后再翻译。"
-
-#. placeholder {0}: judgeTestResult.latencyMs
-#. placeholder {0}: primaryTestResult.latencyMs
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "已连接 · {0} ms"
-msgstr "已连接 · {0} ms"
 
 #: src/features/history/index.tsx
 msgid "带回翻译页编辑"
@@ -1178,7 +1287,7 @@ msgstr "开发预览"
 msgid "开启后展示精简飞燕微标；关闭后切换为极简纯色圆点"
 msgstr "开启后展示精简飞燕微标；关闭后切换为极简纯色圆点"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "开始导入"
 msgstr "开始导入"
 
@@ -1206,6 +1315,14 @@ msgstr "当前：纯大模型端到端查词"
 #: src/features/updater/components/DistributionBoundaryBar/index.tsx
 msgid "当前为免安装副本：不支持开机自启与应用内自动更新；如需升级，请手动下载新版替换。"
 msgstr "当前为免安装副本：不支持开机自启与应用内自动更新；如需升级，请手动下载新版替换。"
+
+#: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
+msgid "当前使用"
+msgstr "当前使用"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "当前凭据状态"
+msgstr "当前凭据状态"
 
 #: src/features/updater/status-mapping.ts
 msgid "当前安装的应用已包含全部最新功能。"
@@ -1285,6 +1402,14 @@ msgstr "恢复默认配置失败: {detail}"
 msgid "手动"
 msgstr "手动"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "手动输入模型 ID"
+msgstr "手动输入模型 ID"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "手动输入模型 ID（如 deepseek-chat），回车添加"
+msgstr "手动输入模型 ID（如 deepseek-chat），回车添加"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "打开「设置 → 模型与接口」核对 API Key 与模型名，执行测试连接后再重试。"
 msgstr "打开「设置 → 模型与接口」核对 API Key 与模型名，执行测试连接后再重试。"
@@ -1347,6 +1472,14 @@ msgstr "折叠侧栏"
 msgid "折叠或展开左侧边栏"
 msgstr "折叠或展开左侧边栏"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "拉取模型"
+msgstr "拉取模型"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "拉取模型失败，请检查 Base URL、密钥或网络"
+msgstr "拉取模型失败，请检查 Base URL、密钥或网络"
+
 #: src/components/layout/Sidebar/index.tsx
 msgid "按 Ctrl+P 检索历史与快捷命令"
 msgstr "按 Ctrl+P 检索历史与快捷命令"
@@ -1407,6 +1540,15 @@ msgstr "搜索生词、释义或标签..."
 msgid "搜索词条或固定译法..."
 msgstr "搜索词条或固定译法..."
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "搜索远程模型"
+msgstr "搜索远程模型"
+
+#. placeholder {0}: remoteModels?.length ?? 0
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "搜索远程模型（共 {0} 个）"
+msgstr "搜索远程模型（共 {0} 个）"
+
 #: src/features/vocabulary/hooks/useUndoBar.ts
 msgid "撤销失败: {detail}"
 msgstr "撤销失败: {detail}"
@@ -1447,6 +1589,10 @@ msgstr "收藏时的语境释义"
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "收藏时间"
 msgstr "收藏时间"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "收起"
+msgstr "收起"
 
 #: src/features/card/components/CardSourceText/index.tsx
 msgid "收起原文"
@@ -1504,13 +1650,25 @@ msgstr "是否使用当前语境更新该词条？"
 msgid "显示 {0} 个生词"
 msgstr "显示 {0} 个生词"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "智能合并（推荐）：按时间戳与版本保留最新记录，不误删本机独有数据"
 msgstr "智能合并（推荐）：按时间戳与版本保留最新记录，不误删本机独有数据"
 
 #: src/features/translation/components/RecentTranslations/index.tsx
 msgid "暂无最近翻译"
 msgstr "暂无最近翻译"
+
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "暂无可用模型"
+msgstr "暂无可用模型"
+
+#: src/components/layout/CommandPalette/index.tsx
+msgid "暂无已配置的翻译模型，前往设置页添加"
+msgstr "暂无已配置的翻译模型，前往设置页添加"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "暂无模型 · 点击上方「拉取模型」或手动输入模型 ID"
+msgstr "暂无模型 · 点击上方「拉取模型」或手动输入模型 ID"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 msgid "暂无翻译历史"
@@ -1577,9 +1735,29 @@ msgstr "更新过程中出现未知错误，请稍后重试。"
 msgid "有新版本时，这里会显示更新内容。"
 msgstr "有新版本时，这里会显示更新内容。"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "服务商名称"
+msgstr "服务商名称"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "服务商已添加"
+msgstr "服务商已添加"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "服务商类型"
+msgstr "服务商类型"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "服务商配置已保存"
+msgstr "服务商配置已保存"
+
 #: src/features/history/index.tsx
 msgid "朗读原文"
 msgstr "朗读原文"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "未填写密钥"
+msgstr "未填写密钥"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 msgid "未找到匹配的历史记录"
@@ -1614,9 +1792,15 @@ msgstr "未能读取所在上下文句子"
 msgid "未获取到选中文本"
 msgstr "未获取到选中文本"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "未配置"
-msgstr "未配置"
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "未选择 · 请选择翻译模型"
+msgstr "未选择 · 请选择翻译模型"
+
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "未配置密钥"
+msgstr "未配置密钥"
 
 #: src/features/card/components/CardWordResult/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
@@ -1644,6 +1828,19 @@ msgstr "本地词典 · 正在结合语境分析…"
 msgid "本地词典与数据存储"
 msgstr "本地词典与数据存储"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "本机服务（如 Ollama）可留空直连"
+msgstr "本机服务（如 Ollama）可留空直连"
+
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "本机端点 · 免密钥"
+msgstr "本机端点 · 免密钥"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "本机端点 · 可免密钥"
+msgstr "本机端点 · 可免密钥"
+
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "本次"
 msgstr "本次"
@@ -1652,7 +1849,7 @@ msgstr "本次"
 msgid "本次请求在完成前被手动停止或由划词卡片切回中断。"
 msgstr "本次请求在完成前被手动停止或由划词卡片切回中断。"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 #: src/features/settings/components/GlossaryEntryCard/index.tsx
 #: src/features/settings/components/SettingsSidebarNav/index.tsx
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
@@ -1753,14 +1950,18 @@ msgstr "检索翻译历史、生词或命令…"
 msgid "检索翻译历史…（输入 > 切命令，# 查生词）"
 msgstr "检索翻译历史…（输入 > 切命令，# 查生词）"
 
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "模型："
+msgstr "模型："
+
 #: src/features/settings/components/ModelConfigCard/index.tsx
 #: src/features/settings/components/SettingsSidebarNav/index.tsx
 msgid "模型与接口"
 msgstr "模型与接口"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "模型名"
-msgstr "模型名"
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "模型列表"
+msgstr "模型列表"
 
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "模型接口连通性"
@@ -1811,7 +2012,7 @@ msgstr "正在读取偏好设置..."
 msgid "正在读取取词配置..."
 msgstr "正在读取取词配置..."
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
 msgid "正在读取模型配置..."
 msgstr "正在读取模型配置..."
 
@@ -1827,6 +2028,11 @@ msgstr "正常"
 msgid "此操作将移除当前全部 {totalCount} 条已收藏生词及其语境摘录（5 秒内仍可在主窗口底部撤销恢复）。为防止误触，请在下方输入"
 msgstr "此操作将移除当前全部 {totalCount} 条已收藏生词及其语境摘录（5 秒内仍可在主窗口底部撤销恢复）。为防止误触，请在下方输入"
 
+#. placeholder {0}: step + 1
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "步骤 {0} / 3"
+msgstr "步骤 {0} / 3"
+
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "每个生词最多保留 {MAX_TAGS_PER_WORD} 个标签"
 msgstr "每个生词最多保留 {MAX_TAGS_PER_WORD} 个标签"
@@ -1839,6 +2045,10 @@ msgstr "没有匹配的术语规则"
 msgid "没有匹配的生词"
 msgstr "没有匹配的生词"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "没有匹配的远程模型"
+msgstr "没有匹配的远程模型"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "流式生成中…"
 msgstr "流式生成中…"
@@ -1847,7 +2057,12 @@ msgstr "流式生成中…"
 msgid "浅色文档背景"
 msgstr "浅色文档背景"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "测试"
+msgstr "测试"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+#: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "测试连接"
 msgstr "测试连接"
 
@@ -1863,13 +2078,32 @@ msgstr "浏览与检索已收藏生词与术语表"
 msgid "深色编辑器背景"
 msgstr "深色编辑器背景"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "添加"
 msgstr "添加"
 
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+#: src/features/settings/components/ModelConfigCard/index.tsx
+msgid "添加服务商"
+msgstr "添加服务商"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "添加服务商失败，请重试"
+msgstr "添加服务商失败，请重试"
+
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "添加标签"
 msgstr "添加标签"
+
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "添加模型服务商"
+msgstr "添加模型服务商"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "添加第一个服务商"
+msgstr "添加第一个服务商"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/history/index.tsx
@@ -1905,22 +2139,26 @@ msgstr "清空生词本"
 msgid "清空生词本失败: {detail}"
 msgstr "清空生词本失败: {detail}"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "清除后将无法发起远端翻译，除非系统环境变量已配置或重新输入新密钥。"
-msgstr "清除后将无法发起远端翻译，除非系统环境变量已配置或重新输入新密钥。"
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "清除密钥"
+msgstr "清除密钥"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "清除后阶段 2 独立通道将无法调用，除非环境变量已配置或切换为复用主翻译模型。"
-msgstr "清除后阶段 2 独立通道将无法调用，除非环境变量已配置或切换为复用主翻译模型。"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "清除已存密钥"
-msgstr "清除已存密钥"
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "清除密钥失败，请重试"
+msgstr "清除密钥失败，请重试"
 
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "清除筛选"
 msgstr "清除筛选"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "清除该服务商已保存的 API Key？"
+msgstr "清除该服务商已保存的 API Key？"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "点击「配置」可在分步弹窗中管理密钥与模型列表"
+msgstr "点击「配置」可在分步弹窗中管理密钥与模型列表"
 
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "点击关闭按钮时最小化至右下角托盘图标，点击托盘可重新打开"
@@ -1974,7 +2212,9 @@ msgstr "版本说明"
 msgid "版本边界"
 msgstr "版本边界"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+#: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "环境变量"
 msgstr "环境变量"
 
@@ -1987,8 +2227,8 @@ msgid "现在下载，并在准备好时自行选择重启安装。"
 msgstr "现在下载，并在准备好时自行选择重启安装。"
 
 #: src/features/settings/components/BackupCard/index.tsx
-msgid "生成单文件 JSON 快照，默认不含 API Key 与 Base URL，也不包含翻译历史"
-msgstr "生成单文件 JSON 快照，默认不含 API Key 与 Base URL，也不包含翻译历史"
+msgid "生成纯业务 JSON 快照，只含生词本、术语表、角色与通用偏好，绝不含模型服务商与 API Key，换机后重填即可"
+msgstr "生成纯业务 JSON 快照，只含生词本、术语表、角色与通用偏好，绝不含模型服务商与 API Key，换机后重填即可"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "生词"
@@ -2004,7 +2244,7 @@ msgstr "生词排序方式"
 
 #: src/components/layout/CommandPalette/index.tsx
 #: src/components/layout/Sidebar/index.tsx
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "生词本"
 msgstr "生词本"
@@ -2045,6 +2285,10 @@ msgstr "留在托盘"
 msgid "留意"
 msgstr "留意"
 
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "留空则保留现有密钥；输入新 Key 可覆盖"
+msgstr "留空则保留现有密钥；输入新 Key 可覆盖"
+
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "登录 Windows 桌面后静默启动至托盘，保持全局划词可用"
 msgstr "登录 Windows 桌面后静默启动至托盘，保持全局划词可用"
@@ -2082,7 +2326,7 @@ msgstr "确认删除该生词？"
 msgid "确认删除该角色？"
 msgstr "确认删除该角色？"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "确认导入备份迁移包"
 msgstr "确认导入备份迁移包"
 
@@ -2130,19 +2374,7 @@ msgstr "确认清空翻译历史？"
 msgid "确认清空诊断日志文件？"
 msgstr "确认清空诊断日志文件？"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "确认清除"
-msgstr "确认清除"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "确认清除主翻译模型已存 API Key？"
-msgstr "确认清除主翻译模型已存 API Key？"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "确认清除决策模型已存 API Key？"
-msgstr "确认清除决策模型已存 API Key？"
-
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 msgid "确认覆盖导入"
 msgstr "确认覆盖导入"
 
@@ -2162,6 +2394,10 @@ msgstr "离线词典 · 语境理解暂不可用，请参考下方基础词典�
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "移除文本中的特殊尖括号标记（如 <<<END>>>）或分段改写后再翻译。"
 msgstr "移除文本中的特殊尖括号标记（如 <<<END>>>）或分段改写后再翻译。"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "移除模型 {modelId}"
+msgstr "移除模型 {modelId}"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "稍后点击重试，或在「设置 → 模型与接口」测试连接确认接口状态。"
@@ -2186,6 +2422,10 @@ msgstr "管理模型接口、取词圆点与本地备份"
 #: src/components/layout/CommandPalette/index.tsx
 msgid "管理自定义翻译角色与默认提示词"
 msgstr "管理自定义翻译角色与默认提示词"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "粘贴 API Key（经系统 safeStorage 加密保存，永不明文回显）"
+msgstr "粘贴 API Key（经系统 safeStorage 加密保存，永不明文回显）"
 
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "粘贴或输入英文单词、技术文档片段，按 Ctrl+Enter 立即翻译…"
@@ -2299,7 +2539,7 @@ msgstr "翻译未能完成"
 msgid "翻译模式"
 msgstr "翻译模式"
 
-#: src/features/settings/components/BackupCard/index.tsx
+#: src/features/settings/components/BackupImportModal/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
 #: src/features/settings/components/SettingsSidebarNav/index.tsx
 msgid "翻译角色"
@@ -2324,6 +2564,10 @@ msgstr "自动识别"
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "自动采集的原句上下文（只读）"
 msgstr "自动采集的原句上下文（只读）"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "自定义（OpenAI 兼容）"
+msgstr "自定义（OpenAI 兼容）"
 
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "自定义专业背景，用于无语境词义推断与领域译法偏向（随备份同步迁移）"
@@ -2368,6 +2612,18 @@ msgstr "角色已删除"
 #: src/features/settings/hooks/useBackup.ts
 msgid "解析备份文件失败: {detail}"
 msgstr "解析备份文件失败: {detail}"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "设为主翻译"
+msgstr "设为主翻译"
+
+#: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
+msgid "设为当前"
+msgstr "设为当前"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "设为语境"
+msgstr "设为语境"
 
 #: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
 msgid "设为默认"
@@ -2424,10 +2680,6 @@ msgstr "设置分组"
 msgid "设置分组目录"
 msgstr "设置分组目录"
 
-#: src/features/settings/components/BackupCard/index.tsx
-msgid "设置迁移口令（换机导入时需输入）"
-msgstr "设置迁移口令（换机导入时需输入）"
-
 #: src/features/settings/hooks/usePersonas.ts
 msgid "设置默认角色失败: {detail}"
 msgstr "设置默认角色失败: {detail}"
@@ -2465,12 +2717,18 @@ msgid "详情"
 msgstr "详情"
 
 #: src/features/history/index.tsx
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+#: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "语境"
 msgstr "语境"
 
 #: src/features/history/index.tsx
 msgid "语境义"
 msgstr "语境义"
+
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "语境决策模型指派保存失败，请重试"
+msgstr "语境决策模型指派保存失败，请重试"
 
 #: src/features/card/components/CardWordResult/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
@@ -2480,6 +2738,14 @@ msgstr "语境命中"
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "语境释义"
 msgstr "语境释义"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "请先填写 Base URL"
+msgstr "请先填写 Base URL"
+
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "请先填写服务商名称与 Base URL"
+msgstr "请先填写服务商名称与 Base URL"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "请按下组合键…"
@@ -2496,10 +2762,6 @@ msgstr "请稍后重试。"
 #: src/features/vocabulary/components/ClearVocabularyModal/index.tsx
 msgid "请输入 delete 确认"
 msgstr "请输入 delete 确认"
-
-#: src/features/settings/components/BackupCard/index.tsx
-msgid "请输入导出时设置的迁移口令"
-msgstr "请输入导出时设置的迁移口令"
 
 #: src/features/translation/hooks/useTranslation.ts
 msgid "请输入待翻译内容"
@@ -2521,7 +2783,7 @@ msgstr "读取翻译角色失败: {detail}"
 msgid "调整 20px 悬浮圆点外观、两阶段查词链路与全局划词热键"
 msgstr "调整 20px 悬浮圆点外观、两阶段查词链路与全局划词热键"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
 msgid "负责句子翻译、纯大模型查词与本地词典未命中自动回退"
 msgstr "负责句子翻译、纯大模型查词与本地词典未命中自动回退"
 
@@ -2529,22 +2791,18 @@ msgstr "负责句子翻译、纯大模型查词与本地词典未命中自动回
 msgid "超出单次 20,000 字上限，请精简或分段后翻译"
 msgstr "超出单次 20,000 字上限，请精简或分段后翻译"
 
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "跟随主翻译模型（默认）"
+msgstr "跟随主翻译模型（默认）"
+
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "跟随系统 (System)"
 msgstr "跟随系统 (System)"
-
-#: src/features/settings/components/BackupCard/index.tsx
-msgid "跳过凭据解密，仅导入生词/角色/普通偏好"
-msgstr "跳过凭据解密，仅导入生词/角色/普通偏好"
 
 #: src/features/settings/components/SettingsSidebarNav/index.tsx
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "软件更新与自检诊断"
 msgstr "软件更新与自检诊断"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "输入 API Key（加密保存于本机）"
-msgstr "输入 API Key（加密保存于本机）"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "输入内容与系统内部提示词分隔符冲突，为防指令注入已拦截本次请求。"
@@ -2561,10 +2819,6 @@ msgstr "输入单个英文词可立即使用内置本地词典离线查词；配
 #: src/components/layout/CommandPalette/index.tsx
 msgid "输入命令、偏好开关、翻译角色或设置分组…"
 msgstr "输入命令、偏好开关、翻译角色或设置分组…"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "输入新密钥覆盖保存"
-msgstr "输入新密钥覆盖保存"
 
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "输入标签后回车"
@@ -2590,9 +2844,9 @@ msgstr "还没有术语保护规则"
 msgid "还没有翻译记录"
 msgstr "还没有翻译记录"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "连接失败"
-msgstr "连接失败"
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "连接信息"
+msgstr "连接信息"
 
 #: src/components/close-behavior/CloseBehaviorDialog/index.tsx
 msgid "退出应用"
@@ -2623,14 +2877,14 @@ msgstr "选择备份文件导入"
 msgid "选择左侧记录查看详情"
 msgstr "选择左侧记录查看详情"
 
-#: src/features/settings/components/BackupCard/index.tsx
-msgid "选择性包含 API Key 与 Base URL（使用迁移口令 AES-256-GCM 加密，绝不明文落盘）"
-msgstr "选择性包含 API Key 与 Base URL（使用迁移口令 AES-256-GCM 加密，绝不明文落盘）"
-
 #. placeholder {0}: item.term
 #: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "选择术语 {0}"
 msgstr "选择术语 {0}"
+
+#: src/features/card/components/CardEditBubble/index.tsx
+msgid "选择翻译模型"
+msgstr "选择翻译模型"
 
 #: src/features/card/components/CardEditBubble/index.tsx
 msgid "选择翻译角色"
@@ -2649,17 +2903,22 @@ msgstr "通用、取词圆点、模型接口与角色目录位"
 msgid "通用与语言"
 msgstr "通用与语言"
 
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "配置"
+msgstr "配置"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "配置保持不译与固定译法术语规则"
 msgstr "配置保持不译与固定译法术语规则"
 
+#. placeholder {0}: initialProvider.name
+#: src/features/settings/components/ProviderWizardModal/index.tsx
+msgid "配置服务商 · {0}"
+msgstr "配置服务商 · {0}"
+
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "配置界面显示语言、系统托盘常驻与开机自启（v1.0 采用浅色单主题）"
 msgstr "配置界面显示语言、系统托盘常驻与开机自启（v1.0 采用浅色单主题）"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "采样温度 (Temperature)"
-msgstr "采样温度 (Temperature)"
 
 #: src/features/updater/status-mapping.ts
 msgid "重启并安装"
@@ -2709,7 +2968,7 @@ msgstr "问题反馈"
 msgid "防误关"
 msgstr "防误关"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
 msgid "阶段 2 语境决策模型"
 msgstr "阶段 2 语境决策模型"
 

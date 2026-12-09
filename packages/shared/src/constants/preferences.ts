@@ -28,26 +28,24 @@ export const WORD_LOOKUP_MODES = ['two-phase', 'legacy-llm'] as const;
 export type WordLookupMode = (typeof WORD_LOOKUP_MODES)[number];
 export const DEFAULT_WORD_LOOKUP_MODE: WordLookupMode = 'two-phase';
 
-/** 阶段 2 语境决策模型提供方 */
+/** 环境变量语境决策协议覆盖（SNAPWORD_JUDGE_PROVIDER）：typesafe / openai */
 export const JUDGE_PROVIDERS = ['typesafe', 'openai'] as const;
 export type JudgeProviderMode = (typeof JUDGE_PROVIDERS)[number];
-export const DEFAULT_JUDGE_PROVIDER: JudgeProviderMode = 'typesafe';
 
 /** 系统内置保底角色（不可删除） */
 export const DEFAULT_PERSONA_ID = 'sys-default';
 export const DEFAULT_PERSONA_NAME = '通用技术';
 export const DEFAULT_PERSONA_PROMPT = '精通计算机科学与主流软硬件开发的技术专家';
 
-/** 可同步设置键（落盘于 vocab.db 的 setting 表） */
+/**
+ * 可同步设置键（落盘于 vocab.db 的 setting 表）。
+ * ADR-0013：模型服务商池与场景指派（providers/primaryModel/judgeModel）单归口本机
+ * config.json，模型与高级参数键已全部移出同步白名单。
+ */
 export const SYNCABLE_SETTING_KEYS = {
   UI_THEME: 'ui.theme',
   UI_LANGUAGE: 'ui.language',
   LOOKUP_MODE: 'lookup.mode',
-  API_MODEL: 'api.model',
-  API_TEMPERATURE: 'api.temperature',
-  API_TIMEOUT_MS: 'api.timeoutMs',
-  JUDGE_PROVIDER: 'judge.provider',
-  JUDGE_MODEL: 'judge.model',
   PERSONA_DEFAULT_ID: 'persona.defaultId',
 } as const;
 
