@@ -209,7 +209,11 @@ export class MockSelectionEmitter {
     const elapsedMs = options?.elapsedMs ?? 15.0;
 
     // DIP 屏幕坐标模拟：左上角 (512, 320)，宽度 48，高度 22
-    const rects: DipRect[] = options?.rects ?? [{ x: 512, y: 320, width: 48, height: 22 }];
+    // 空数组兜底：rects=[] 时 lastRect 为 undefined 会抛 TypeError（OCR 评审）
+    const rects: DipRect[] =
+      options?.rects && options.rects.length > 0
+        ? options.rects
+        : [{ x: 512, y: 320, width: 48, height: 22 }];
 
     // 锚点规则（B-02 §2.2）：最后一个 rect 的左下角向下 8 DIP
     const lastRect = rects[rects.length - 1];
@@ -265,11 +269,47 @@ export class RealNativeAdapter implements INativeAddon {
     this.raw = rawAddon;
   }
 
+  /** 原生 Addon 方法缺失（版本不匹配）时的结构完整错误结果 */
+  private static missingMethodResult(source: 'hotkey' | 'dot'): NativeProbeResult {
+    return {
+      success: false,
+      errorCode: 'ERR_ADDON_METHOD_MISSING',
+      errorMessage: '原生 Addon 方法缺失（版本不匹配），已降级返回错误结果',
+      source,
+      seq: 0,
+      text: '',
+      textTruncated: false,
+      rects: [],
+      anchor: { x: 0, y: 0 },
+      pointer: { x: 0, y: 0 },
+      processName: '',
+      processId: 0,
+      windowTitle: '',
+      paragraph: '',
+      paragraphError: null,
+      paragraphTruncated: false,
+      capturedAt: new Date().toISOString(),
+      elapsedMs: 0,
+      dpiScale: 1.0,
+      coordinateSpace: 'dip',
+      selectionRanges: 0,
+      isEnglish: false,
+      warnings: ['原生 Addon 方法缺失，已降级返回错误结果'],
+    };
+  }
+
   public probeSelection(timeoutMs?: number): NativeProbeResult {
+    if (typeof this.raw.probeSelection !== 'function') {
+      return RealNativeAdapter.missingMethodResult('hotkey');
+    }
     return this.raw.probeSelection(timeoutMs);
   }
 
   public probeSelectionDetailed(timeoutMs?: number, windowTitle?: string): NativeProbeResult {
+    if (typeof this.raw.probeSelectionDetailed !== 'function') {
+      // 方法缺失时降级为基础探测，保证调用方拿到结构完整的错误结果
+      return this.probeSelection(timeoutMs);
+    }
     return this.raw.probeSelectionDetailed(timeoutMs, windowTitle);
   }
 
@@ -277,6 +317,9 @@ export class RealNativeAdapter implements INativeAddon {
     timeoutMs?: number,
     windowTitle?: string,
   ): Array<{ unitName: string; charCount: number; textSample: string }> {
+    if (typeof this.raw.probeExpandUnits !== 'function') {
+      return [];
+    }
     return this.raw.probeExpandUnits(timeoutMs, windowTitle);
   }
 
@@ -286,23 +329,33 @@ export class RealNativeAdapter implements INativeAddon {
     timeoutMs?: number,
     windowTitle?: string,
   ): NativeProbeResult {
+    if (typeof this.raw.probeRangeFromPoint !== 'function') {
+      const res = this.probeSelection(timeoutMs);
+      res.pointer = { x, y };
+      return res;
+    }
     return this.raw.probeRangeFromPoint(x, y, timeoutMs, windowTitle);
   }
 
   public startDot(callback: (event: NativeDotEvent) => void): void {
     // biome-ignore lint/suspicious/noExplicitAny: N-API threadsafe callback unpacking (err, data) vs (data)
     this.raw.startDot((...args: any[]) => {
-      const evt = args.length > 1 && args[0] == null ? args[1] : (args[0] ?? {});
+      const evt =
+        args.length > 1 && (args[0] === null || args[0] === undefined) ? args[1] : (args[0] ?? {});
       callback(evt);
     });
   }
 
   public stopDot(): void {
-    this.raw.stopDot();
+    if (typeof this.raw.stopDot === 'function') {
+      this.raw.stopDot();
+    }
   }
 
   public hideDot(): void {
-    this.raw.hideDot();
+    if (typeof this.raw.hideDot === 'function') {
+      this.raw.hideDot();
+    }
   }
 
   public setDotTheme(isDark: boolean): void {
@@ -318,6 +371,18 @@ export class RealNativeAdapter implements INativeAddon {
   }
 
   public diagnose(): NativeDiagnoseResult {
+    if (typeof this.raw.diagnose !== 'function') {
+      return {
+        uiaAvailable: false,
+        hookInstalled: false,
+        dotVisible: false,
+        foreground: null,
+        addonVersion: 'unknown',
+        osVersion: process.platform,
+        dpiScale: 1.0,
+        warnings: ['原生 Addon 缺少 diagnose 方法（版本不匹配）'],
+      };
+    }
     return this.raw.diagnose();
   }
 }
@@ -338,12 +403,21 @@ export class MockNativeAdapter implements INativeAddon {
 
   public probeSelection(_timeoutMs?: number): NativeProbeResult {
     const mock = this.mockEmitter.createMockSelection({ source: 'hotkey' });
+    return this.toProbeResult(mock, 'hotkey', this.seq++);
+  }
+
+  /** SelectionPayload → NativeProbeResult 公共映射（OCR 评审：消除重复字段赋值） */
+  private toProbeResult(
+    mock: SelectionPayload,
+    source: 'hotkey' | 'dot',
+    seq: number,
+  ): NativeProbeResult {
     return {
       success: true,
       errorCode: null,
       errorMessage: null,
-      source: 'hotkey',
-      seq: this.seq++,
+      source,
+      seq,
       text: mock.text,
       textTruncated: mock.textTruncated,
       rects: mock.rects,
@@ -451,36 +525,10 @@ export class MockNativeAdapter implements INativeAddon {
       });
       mock.seq = seq;
 
-      const probeRes: NativeProbeResult = {
-        success: true,
-        errorCode: null,
-        errorMessage: null,
-        source: 'dot',
-        seq,
-        text: mock.text,
-        textTruncated: mock.textTruncated,
-        rects: mock.rects,
-        anchor: mock.anchor,
-        pointer: mock.pointer,
-        processName: mock.processName,
-        processId: mock.processId,
-        windowTitle: mock.windowTitle,
-        paragraph: mock.paragraph,
-        paragraphError: mock.paragraphError,
-        paragraphTruncated: mock.paragraphTruncated,
-        capturedAt: mock.capturedAt,
-        elapsedMs: mock.elapsedMs,
-        dpiScale: mock.dpiScale,
-        coordinateSpace: 'dip',
-        selectionRanges: mock.selectionRanges,
-        isEnglish: true,
-        warnings: mock.warnings,
-      };
-
       this.dotCallback({
         eventType: 'clicked',
         seq,
-        payload: probeRes,
+        payload: this.toProbeResult(mock, 'dot', seq),
       });
     }
   }

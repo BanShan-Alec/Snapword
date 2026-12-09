@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * @app/capture-service 自有原生产物落位脚本。
@@ -8,7 +9,8 @@ import path from 'node:path';
  *
  * 无 Rust 工具链环境下优雅跳过（返回 false），绝不阻断全仓构建与 CI。
  */
-const PKG_ROOT = path.resolve(__dirname, '..');
+// tsx 以 ESM 执行本脚本，统一用 import.meta.url 推导包根（OCR 评审：避免 __dirname 在 ESM 下的不可用风险）
+const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST_DIR = path.join(PKG_ROOT, 'dist');
 const DEST_FILE = path.join(DIST_DIR, 'uia-probe.node');
 
