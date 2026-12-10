@@ -53,7 +53,17 @@
 - 通用验证门禁与命令见根 [AGENTS.md](../../AGENTS.md) §5。
 - 修改主进程生产依赖或 Vite 配置时，按根 AGENTS.md §5 的预构建检查项执行。
 
-## 7. 翻译请求协调器（去重合并 / LRU 缓存 / 一停全停）
+## 7. 卡片窗口驻留、置顶与取词失败兜底（spec #93）
+
+- **永不自动关窗**：卡片只由用户主动关闭（关闭按钮 / `Esc`）或被新内容替换；主进程**不再**注册由外部点击、前台应用切换、主窗口获焦、窗口 `blur` 触发 `hideCard()` 的任何监听，也废除了「拖离 6 DIP 自动防误关」副作用（`moved` 仅记忆 `lastDraggedPosition`）。删除 `card-anti-close.ts` 状态机后，卡片自身只剩 `isPinned` 一个驻留状态。
+- **`alwaysOnTop` 由图钉独占**：创建窗口默认 `alwaysOnTop: false`；`setPin(pinned)` 是唯一的持久改写入口（同步内存态 + `win.setAlwaysOnTop`）；`showCard()` 在未置顶态执行瞬态抬升（`setAlwaysOnTop(true)` → `showInactive()` → 复位 `false`），不夺焦地浮现于前台窗口之上，切去其他应用后自然退居底层。
+- **关窗 / 切主窗不中止请求**：`hideCard()` 与 `openInHome()` 不再调用 `abortTranslationsBySource('card')`；请求生命周期归请求协调器，跨窗口交接靠 `requestId` 续接。
+- **热键节流**：`handleHotkey()` 入口按 `HOTKEY_DEDUPE_WINDOW_MS`（300ms，`@app/shared` 单点真源）节流，窗口内连按直接忽略。
+- **取词失败结构化**：`capture-supervisor.module.ts` 的 `capture_error` 分支统一 reject `CaptureProbeError`（携带 `code: CaptureErrorCode` / `processName` / `retryable`），非枚举码窄化为 `Internal`；调用方用 `CaptureProbeError.fromUnknown(err)` 归一化任意抛出物。
+- **剪贴板兜底判定**：`card-shortcut.ts` 的纯函数 `evaluateClipboardFallback(rawText, mode, minRatio?)` 承担 empty / non_english / too_long / auto_translate / ready_preview 全分支判定（`MAX_TRANSLATABLE_CHARS` 与选区校验同源）；`PasswordField` 安全硬拦截**绝不** `clipboard.readText()`，其余失败单次只读并经评估器路由为自动开译（`inputSource: 'clipboard'`）或引导态。
+- **隐私铁律**：剪贴板与选中原文严禁入日志，只允许记录 `status` / `charCount` / `code` / `processName` 等元数据；`CARD_READ_CLIPBOARD` 同样是用户显式触发的一次性只读，不得改为后台监听。
+
+## 8. 翻译请求协调器（去重合并 / LRU 缓存 / 一停全停）
 
 - **唯一入口**：`controllers/translation-coordinator.ts` 导出 `TranslationCoordinator` 与纯函数 `buildTranslationDedupeKey`；`translation.controller.ts` 只做「解析语义目标 → 委托协调器 → 广播事件」的装配，不得在控制器内重写请求生命周期。
 - **语义指纹**：`mode` + `text.trim()` + `context`（仅 word）+ 解析后 `personaPrompt` + 解析后主模型 `providerId/modelId` + 解析后 judge 模型（仅 word 且 `two-phase`）+ `lookupMode` + `termService.getRevision()`（仅 sentence）。改动任一维度都会令在途合并与缓存失效，禁止精简维度。
