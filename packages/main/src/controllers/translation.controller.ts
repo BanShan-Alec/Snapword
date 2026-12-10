@@ -133,15 +133,6 @@ export function abortAllTranslations(): void {
   coordinator?.abortAll('app_quit');
 }
 
-/**
- * 按触发来源中止在途翻译。
- * @deprecated spec #93 起卡片关闭 / 主窗口接管不再中止请求；仅保留给尚未下线的旧调用点，
- * 调用方移除后本函数与 `TranslationCoordinator.abortBySource` 一并删除。
- */
-export function abortTranslationsBySource(source: 'card' | 'home'): void {
-  coordinator?.abortBySource(source);
-}
-
 let quitHookRegistered = false;
 
 /** 应用退出前全量中止（spec #93 §5：`app_quit` 不落库） */

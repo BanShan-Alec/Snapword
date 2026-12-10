@@ -22,7 +22,6 @@ const electronMocks = vi.hoisted(() => {
     }),
   };
   const translationMocks = {
-    abortTranslationsBySource: vi.fn(),
     abortAllTranslations: vi.fn(),
   };
   const mockApp = {
@@ -221,7 +220,6 @@ vi.mock('../src/modules/config.module', () => ({
 }));
 
 vi.mock('../src/controllers/translation.controller', () => ({
-  abortTranslationsBySource: electronMocks.translationMocks.abortTranslationsBySource,
   abortAllTranslations: electronMocks.translationMocks.abortAllTranslations,
 }));
 
@@ -606,7 +604,6 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
       module.hideCard();
 
       expect(instance.hide).toHaveBeenCalledTimes(1);
-      expect(electronMocks.translationMocks.abortTranslationsBySource).not.toHaveBeenCalled();
     });
 
     it('openInHome 仅隐藏卡片，不中止进行中的请求', async () => {
@@ -617,7 +614,6 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
       module.openInHome({ text: 'electron', mode: 'word' });
 
       expect(instance.hide).toHaveBeenCalledTimes(1);
-      expect(electronMocks.translationMocks.abortTranslationsBySource).not.toHaveBeenCalled();
     });
   });
 

@@ -73,8 +73,8 @@ export function buildTranslationDedupeKey(
     input.mode === 'sentence' ? String(target.glossaryRevision) : '',
   ].join(KEY_SEPARATOR);
 }
-/** 中止原因：窗口可发起的两类显式终止 + 应用退出 / 内部静默中止（后两者不落库） */
-export type TranslationAbortInternalReason = HistoryAbortReason | 'app_quit' | 'discarded';
+/** 中止原因：窗口可发起的两类显式终止 + 应用退出（后者静默收尾） */
+export type TranslationAbortInternalReason = HistoryAbortReason | 'app_quit';
 
 /** 协调器对外依赖（全部可注入，保证无头单测不触碰 Electron / 数据库） */
 export interface TranslationCoordinatorDeps {
@@ -235,25 +235,13 @@ export class TranslationCoordinator {
     }
   }
 
-  /**
-   * 按触发来源中止（过渡期兼容：`hideCard()` 旧链路专用，不落库也不广播）。
-   * spec #93 后卡片关闭不再中止请求，此接口随调用方一并下线。
-   */
-  abortBySource(source: 'card' | 'home'): void {
-    for (const record of [...this.activeRequests.values()]) {
-      if (record.input.source === source) {
-        this.terminate(record, 'discarded');
-      }
-    }
-  }
-
   private terminate(record: ActiveRequestRecord, reason: TranslationAbortInternalReason): void {
     record.abortReason = reason;
     this.dropActive(record);
     record.controller.abort();
 
-    // app_quit / discarded 为内部静默中止：无窗口需要通知，也不留历史痕迹
-    if (reason === 'app_quit' || reason === 'discarded') return;
+    // app_quit 为内部静默中止：无窗口需要通知，也不留历史痕迹
+    if (reason === 'app_quit') return;
 
     const event: TranslationAbortedEvent = { requestId: record.requestId, reason };
     this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_ABORTED, event);

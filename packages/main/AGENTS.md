@@ -57,7 +57,7 @@
 
 - **永不自动关窗**：卡片只由用户主动关闭（关闭按钮 / `Esc`）或被新内容替换；主进程**不再**注册由外部点击、前台应用切换、主窗口获焦、窗口 `blur` 触发 `hideCard()` 的任何监听，也废除了「拖离 6 DIP 自动防误关」副作用（`moved` 仅记忆 `lastDraggedPosition`）。删除 `card-anti-close.ts` 状态机后，卡片自身只剩 `isPinned` 一个驻留状态。
 - **`alwaysOnTop` 由图钉独占**：创建窗口默认 `alwaysOnTop: false`；`setPin(pinned)` 是唯一的持久改写入口（同步内存态 + `win.setAlwaysOnTop`）；`showCard()` 在未置顶态执行瞬态抬升（`setAlwaysOnTop(true)` → `showInactive()` → 复位 `false`），不夺焦地浮现于前台窗口之上，切去其他应用后自然退居底层。
-- **关窗 / 切主窗不中止请求**：`hideCard()` 与 `openInHome()` 不再调用 `abortTranslationsBySource('card')`；请求生命周期归请求协调器，跨窗口交接靠 `requestId` 续接。
+- **关窗 / 切主窗不中止请求**：`hideCard()` 与 `openInHome()` 不中止任何在途请求（协调器不提供按来源中止能力）；请求生命周期归请求协调器，跨窗口交接靠 `requestId` 续接。
 - **热键节流**：`handleHotkey()` 入口按 `HOTKEY_DEDUPE_WINDOW_MS`（300ms，`@app/shared` 单点真源）节流，窗口内连按直接忽略。
 - **取词失败结构化**：`capture-supervisor.module.ts` 的 `capture_error` 分支统一 reject `CaptureProbeError`（携带 `code: CaptureErrorCode` / `processName` / `retryable`），非枚举码窄化为 `Internal`；调用方用 `CaptureProbeError.fromUnknown(err)` 归一化任意抛出物。
 - **剪贴板兜底判定**：`card-shortcut.ts` 的纯函数 `evaluateClipboardFallback(rawText, mode, minRatio?)` 承担 empty / non_english / too_long / auto_translate / ready_preview 全分支判定（`MAX_TRANSLATABLE_CHARS` 与选区校验同源）；`PasswordField` 安全硬拦截**绝不** `clipboard.readText()`，其余失败单次只读并经评估器路由为自动开译（`inputSource: 'clipboard'`）或引导态。
@@ -70,4 +70,4 @@
 - **三层去重**：`inFlightByKey` 在途 Single-Flight（复用同一 `requestId` 并 `queueMicrotask` 回放 `localReady → decided → accumulatedChunks` 快照）→ `completedCache` 本次运行 200 条纯内存 LRU（`TRANSLATION_CACHE_MAX_ITEMS`，命中异步推一次 `FINISH`，不写重复历史）→ `bypassCache: true` 强制新请求并覆盖缓存。
 - **落库唯一**：每次上游请求只写一条 `translation_history`（在途合并的第二个调用方不再写）；只有完整成功结果入缓存，失败 / 中止绝不入缓存。
 - **多窗口广播**：所有事件统一经 `emitTranslationEvent(channel, payload)` 派发到存活的 `CARD` 与 `HOME`，渲染层各自按 `requestId` 过滤；严禁回到 `event.sender.send` 单窗回发。
-- **终止语义**：`translation.abort({ requestId, reason })` → 中止上游 + 清 `activeRequests`/`inFlightByKey` + 广播 `TRANSLATION_EVENT_ABORTED`；`user_stopped` / `superseded` 落 `status:'aborted'` 历史（未收到首包时写结构化空结果），`app_quit`（`before-quit` 全量中止）不落库。`abortTranslationsBySource` 仅为卡片关闭旧链路保留的过渡兼容接口，调用方下线后删除。
+- **终止语义**：`translation.abort({ requestId, reason })` → 中止上游 + 清 `activeRequests`/`inFlightByKey` + 广播 `TRANSLATION_EVENT_ABORTED`；`user_stopped` / `superseded` 落 `status:'aborted'` 历史（未收到首包时写结构化空结果），`app_quit`（`before-quit` 全量中止）不落库。按来源中止的旧接口已随调用方下线一并删除。

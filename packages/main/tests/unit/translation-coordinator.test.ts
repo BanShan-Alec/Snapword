@@ -526,21 +526,4 @@ describe('一停全停与终止落库', () => {
     harness.coordinator.start({ ...sentenceInput, requestId: 'req-3' });
     expect(harness.translate).toHaveBeenCalledTimes(3);
   });
-
-  it('abortBySource 只中止指定来源，且作为内部静默终止不落库', () => {
-    const harness = createHarness();
-    harness.coordinator.start({ ...sentenceInput, requestId: 'req-card', source: 'card' });
-    harness.coordinator.start({
-      mode: 'sentence',
-      text: 'other',
-      requestId: 'req-home',
-      source: 'home',
-    });
-
-    harness.coordinator.abortBySource('card');
-
-    expect(harness.calls[0]?.callbacks.signal?.aborted).toBe(true);
-    expect(harness.calls[1]?.callbacks.signal?.aborted).toBe(false);
-    expect(harness.history).toHaveLength(0);
-  });
 });
