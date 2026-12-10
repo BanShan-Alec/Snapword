@@ -63,6 +63,7 @@ function SettingsFeature() {
   } = usePersonas();
 
   const {
+    exportSummary,
     isExporting,
     isSelecting,
     isImporting,
@@ -111,6 +112,7 @@ function SettingsFeature() {
       onSetDefault: handleSetDefaultPersona,
     },
     backup: {
+      summary: exportSummary,
       isExporting,
       isSelecting,
       isImporting,

@@ -116,12 +116,20 @@ export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
   {
     id: 'backup',
     icon: <SafetyOutlined className="text-sm" />,
-    render: ({ backup }) => <BackupCard {...backup} />,
+    render: ({ backup }) => (
+      <SettingsGroupPage groupId="backup">
+        <BackupCard {...backup} />
+      </SettingsGroupPage>
+    ),
   },
   {
     id: 'diagnostics',
     icon: <CloudDownloadOutlined className="text-sm" />,
-    render: ({ diagnostics }) => <UpdatesDiagnosticsCard {...diagnostics} />,
+    render: ({ diagnostics }) => (
+      <SettingsGroupPage groupId="diagnostics">
+        <UpdatesDiagnosticsCard {...diagnostics} />
+      </SettingsGroupPage>
+    ),
   },
 ];
 
