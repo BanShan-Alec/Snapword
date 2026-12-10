@@ -3,6 +3,10 @@ import type { AutoLaunchStatus } from '@shared/types/system';
 import { Book, CloudDownload, Plug, Settings, ShieldCheck, Target, User } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
+import { useGlossary } from '@/hooks/useGlossary';
+import { useBackup } from '../../hooks/useBackup';
+import { useDiagnostics } from '../../hooks/useDiagnostics';
+import { usePersonas } from '../../hooks/usePersonas';
 import type { SettingsSectionId } from '../../lib/sections';
 import { BackupCard } from '../BackupCard';
 import { CaptureDotCard } from '../CaptureDotCard';
@@ -25,6 +29,10 @@ import { UpdatesDiagnosticsCard } from '../UpdatesDiagnosticsCard';
  * 后续票据只做两件事：① 在 `lib/settings-groups.ts` 补分组文案；② 把该分组的
  * `render` 换成 `<SettingsGroupPage groupId="...">{新正文}</SettingsGroupPage>`。
  * 目录高亮、深链解析、分组记忆、滚动归零全部由骨架统一处理，分组内部不用再关心。
+ *
+ * **按需实例化**：每个分组的业务 hooks 写在各自的正文组件里，切走即卸载。
+ * 设置页只常驻跨分组共用的偏好配置（`useAppConfig`），其余分组（角色 / 术语表 /
+ * 备份 / 诊断）进入时才发起请求，避免"打开设置就拉满全量数据"。
  */
 
 /** 分组正文可用的全部输入：新增能力时只在此处扩充，避免各分组自取 hooks */
@@ -35,30 +43,135 @@ export interface SettingsGroupContext {
   isConfigLoading: boolean;
   onUpdateConfig: (partial: UpdateConfigInput) => void;
   onResetConfig: () => void;
-  /** 模型与接口分组的入参（跟随 ModelConfigCard props 自动演进） */
+  /** 模型与接口分组的写入能力（与偏好配置同源，不产生额外往返，由骨架统一注入） */
   models: Omit<ComponentProps<typeof ModelConfigCard>, 'appConfig'>;
-  /** 翻译角色分组的入参（含角色列表，跟随 PersonasCard props 自动演进） */
-  personas: ComponentProps<typeof PersonasCard>;
-  /** 术语表分组的入参（内联增删改，跟随 GlossarySettingsCard props 自动演进） */
-  glossary: ComponentProps<typeof GlossarySettingsCard>;
-  backup: ComponentProps<typeof BackupCard>;
-  diagnostics: ComponentProps<typeof UpdatesDiagnosticsCard>;
 }
 
 /** 单个分组的注册项 */
 export interface SettingsGroupEntry {
   id: SettingsSectionId;
-  /** 目录图标（7 组固定 antd 图标，与既有设置卡片保持一致） */
+  /** 目录图标（7 组固定图标，与既有设置卡片保持一致） */
   icon: ReactNode;
   /** 单页正文渲染入口 */
   render: (context: SettingsGroupContext) => ReactNode;
 }
 
 /**
+ * 分组正文组件。
+ *
+ * 四个「自带数据」的分组把对应 hook 收回本组件内部实例化：分组不被渲染时，
+ * 该 hook 的挂载请求与订阅也一并消失（这是设置页性能的关键，骨架不再预实例化）。
+ */
+
+/** 翻译角色：进入分组才拉角色列表 */
+function PersonasGroup() {
+  const { personas, isLoading, handleSavePersona, handleDeletePersona, handleSetDefaultPersona } =
+    usePersonas();
+  const props: ComponentProps<typeof PersonasCard> = {
+    personas,
+    isLoading,
+    onSave: handleSavePersona,
+    onDelete: handleDeletePersona,
+    onSetDefault: handleSetDefaultPersona,
+  };
+  return (
+    <SettingsGroupPage groupId="personas">
+      <PersonasCard {...props} />
+    </SettingsGroupPage>
+  );
+}
+
+/** 术语表：进入分组才拉全量术语（内联增删改，删除即时完成，不挂撤销条） */
+function GlossaryGroup() {
+  const glossary = useGlossary();
+  const props: ComponentProps<typeof GlossarySettingsCard> = {
+    terms: glossary.filteredTerms,
+    allTerms: glossary.terms,
+    totalCount: glossary.totalCount,
+    keepCount: glossary.keepCount,
+    translateCount: glossary.translateCount,
+    loading: glossary.loading,
+    isSaving: glossary.isSaving,
+    search: glossary.search,
+    onSearchChange: glossary.handleSearchChange,
+    onSaveTerm: glossary.handleSaveTerm,
+    onToggleEnabled: glossary.handleToggleEnabled,
+    onDeleteTerm: (record) => void glossary.handleDeleteTerms(record.id, record.term),
+    onResetFilters: glossary.handleResetFilters,
+  };
+  return (
+    <SettingsGroupPage groupId="glossary">
+      <GlossarySettingsCard {...props} />
+    </SettingsGroupPage>
+  );
+}
+
+/** 备份：导出摘要要统计三路数据，只有进入分组才值得付这份往返 */
+function BackupGroup() {
+  const {
+    exportSummary,
+    isExporting,
+    isSelecting,
+    isImporting,
+    handleExportBackup,
+    handleSelectBackup,
+    handleImportBackup,
+  } = useBackup();
+  const props: ComponentProps<typeof BackupCard> = {
+    summary: exportSummary,
+    isExporting,
+    isSelecting,
+    isImporting,
+    onExport: handleExportBackup,
+    onSelectBackup: handleSelectBackup,
+    onImport: handleImportBackup,
+  };
+  return (
+    <SettingsGroupPage groupId="backup">
+      <BackupCard {...props} />
+    </SettingsGroupPage>
+  );
+}
+
+/** 更新与诊断：进入分组才查版本快照与自检报告 */
+function DiagnosticsGroup() {
+  const {
+    appVersion,
+    report,
+    isRunningSelfCheck,
+    isClearingLogs,
+    hasCopiedReport,
+    handleRunSelfCheck,
+    handleClearLogs,
+    handleOpenLogFolder,
+    handleOpenUpdaterWindow,
+    handleOpenIssues,
+    handleCopyReport,
+  } = useDiagnostics();
+  const props: ComponentProps<typeof UpdatesDiagnosticsCard> = {
+    appVersion,
+    report,
+    isRunningSelfCheck,
+    isClearingLogs,
+    hasCopiedReport,
+    onRunSelfCheck: handleRunSelfCheck,
+    onClearLogs: handleClearLogs,
+    onOpenLogFolder: handleOpenLogFolder,
+    onOpenUpdaterWindow: handleOpenUpdaterWindow,
+    onOpenIssues: handleOpenIssues,
+    onCopyReport: handleCopyReport,
+  };
+  return (
+    <SettingsGroupPage groupId="diagnostics">
+      <UpdatesDiagnosticsCard {...props} />
+    </SettingsGroupPage>
+  );
+}
+
+/**
  * 7 个分组按 DESIGN.md §4.1「Tab 3 · 设置中心」顺序注册。
  *
- * ⚠️ 未迁移分组仍直接渲染原分组卡（自带页头），迁移时改为
- * `<SettingsGroupPage groupId="...">` 包裹即可，不影响目录与切换逻辑。
+ * 前三组共用偏好配置（由骨架传入 `context`），其余四组自持数据、只需渲染入口。
  */
 export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
   {
@@ -101,38 +214,22 @@ export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
   {
     id: 'personas',
     icon: <Icon glyph={User} size="sm" className="text-sm" />,
-    render: ({ personas }) => (
-      <SettingsGroupPage groupId="personas">
-        <PersonasCard {...personas} />
-      </SettingsGroupPage>
-    ),
+    render: () => <PersonasGroup />,
   },
   {
     id: 'glossary',
     icon: <Icon glyph={Book} size="sm" className="text-sm" />,
-    render: ({ glossary }) => (
-      <SettingsGroupPage groupId="glossary">
-        <GlossarySettingsCard {...glossary} />
-      </SettingsGroupPage>
-    ),
+    render: () => <GlossaryGroup />,
   },
   {
     id: 'backup',
     icon: <Icon glyph={ShieldCheck} size="sm" className="text-sm" />,
-    render: ({ backup }) => (
-      <SettingsGroupPage groupId="backup">
-        <BackupCard {...backup} />
-      </SettingsGroupPage>
-    ),
+    render: () => <BackupGroup />,
   },
   {
     id: 'diagnostics',
     icon: <Icon glyph={CloudDownload} size="sm" className="text-sm" />,
-    render: ({ diagnostics }) => (
-      <SettingsGroupPage groupId="diagnostics">
-        <UpdatesDiagnosticsCard {...diagnostics} />
-      </SettingsGroupPage>
-    ),
+    render: () => <DiagnosticsGroup />,
   },
 ];
 

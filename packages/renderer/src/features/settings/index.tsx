@@ -1,12 +1,7 @@
-import type { TermDto } from '@shared/schemas/terms';
 import { useEffect, useRef, useState } from 'react';
-import { useGlossary } from '@/hooks/useGlossary';
 import { resolveSettingsGroupEntry } from './components/SettingsGroupRegistry';
 import { SettingsSidebarNav } from './components/SettingsSidebarNav';
 import { useAppConfig } from './hooks/useAppConfig';
-import { useBackup } from './hooks/useBackup';
-import { useDiagnostics } from './hooks/useDiagnostics';
-import { usePersonas } from './hooks/usePersonas';
 import {
   consumePendingSettingsSection,
   resolveSettingsSectionId,
@@ -31,6 +26,9 @@ import {
  *
  * 分组状态：跨页深链（`snapword:settings-section`）> 上次停留分组（
  * `SETTINGS_ACTIVE_GROUP_STORAGE_KEY`）> 首组；切换分组时内容区滚动归零。
+ *
+ * 数据归属：本文件只实例化跨分组共用的偏好配置（`useAppConfig`）；
+ * 角色 / 术语表 / 备份 / 诊断等分组私有数据由注册表里的分组正文组件自行按需实例化。
  */
 function SettingsFeature() {
   // ① 变量声明、解构
@@ -56,41 +54,6 @@ function SettingsFeature() {
     handleFetchProviderModels,
   } = useAppConfig();
 
-  const {
-    personas,
-    isLoading: isPersonasLoading,
-    handleSavePersona,
-    handleDeletePersona,
-    handleSetDefaultPersona,
-  } = usePersonas();
-
-  const {
-    exportSummary,
-    isExporting,
-    isSelecting,
-    isImporting,
-    handleExportBackup,
-    handleSelectBackup,
-    handleImportBackup,
-  } = useBackup();
-
-  // 术语表：设置第 5 组承载内联增删改；删除即时完成（不挂撤销条，避免与撤销条 UI 跨域耦合）
-  const glossary = useGlossary();
-
-  const {
-    appVersion,
-    report,
-    isRunningSelfCheck,
-    isClearingLogs,
-    hasCopiedReport,
-    handleRunSelfCheck,
-    handleClearLogs,
-    handleOpenLogFolder,
-    handleOpenUpdaterWindow,
-    handleOpenIssues,
-    handleCopyReport,
-  } = useDiagnostics();
-
   // ④ 数据转换 / 派生
   const activeEntry = resolveSettingsGroupEntry(activeGroup);
   const groupContext = {
@@ -108,50 +71,6 @@ function SettingsFeature() {
       onSetProviderApiKey: handleSetProviderApiKey,
       onFetchModels: handleFetchProviderModels,
       onTestConnection: handleTestConnection,
-    },
-    personas: {
-      personas,
-      isLoading: isPersonasLoading,
-      onSave: handleSavePersona,
-      onDelete: handleDeletePersona,
-      onSetDefault: handleSetDefaultPersona,
-    },
-    glossary: {
-      terms: glossary.filteredTerms,
-      allTerms: glossary.terms,
-      totalCount: glossary.totalCount,
-      keepCount: glossary.keepCount,
-      translateCount: glossary.translateCount,
-      loading: glossary.loading,
-      isSaving: glossary.isSaving,
-      search: glossary.search,
-      onSearchChange: glossary.handleSearchChange,
-      onSaveTerm: glossary.handleSaveTerm,
-      onToggleEnabled: glossary.handleToggleEnabled,
-      onDeleteTerm: (record: TermDto) => void glossary.handleDeleteTerms(record.id, record.term),
-      onResetFilters: glossary.handleResetFilters,
-    },
-    backup: {
-      summary: exportSummary,
-      isExporting,
-      isSelecting,
-      isImporting,
-      onExport: handleExportBackup,
-      onSelectBackup: handleSelectBackup,
-      onImport: handleImportBackup,
-    },
-    diagnostics: {
-      appVersion,
-      report,
-      isRunningSelfCheck,
-      isClearingLogs,
-      hasCopiedReport,
-      onRunSelfCheck: handleRunSelfCheck,
-      onClearLogs: handleClearLogs,
-      onOpenLogFolder: handleOpenLogFolder,
-      onOpenUpdaterWindow: handleOpenUpdaterWindow,
-      onOpenIssues: handleOpenIssues,
-      onCopyReport: handleCopyReport,
     },
   };
 
