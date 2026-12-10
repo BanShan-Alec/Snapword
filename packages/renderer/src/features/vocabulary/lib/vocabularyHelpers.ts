@@ -1,4 +1,5 @@
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
+import { normalizeMatchKey } from '@/lib/text-match';
 
 export type VocabSubView = 'words' | 'glossary';
 export type VocabTagFilter = 'all' | 'untagged' | string;
@@ -149,9 +150,9 @@ export function resolveMatchedSenseIndex(record: VocabularyRecordDto): number | 
   const contextSense = record.contextSense?.trim();
   if (!contextSense) return null;
 
-  const normContext = contextSense.normalize('NFC').toLowerCase();
+  const normContext = normalizeMatchKey(contextSense);
   const matchedIndex = record.senses.findIndex(
-    (sense) => sense.def.trim().normalize('NFC').toLowerCase() === normContext,
+    (sense) => normalizeMatchKey(sense.def) === normContext,
   );
   return matchedIndex >= 0 ? matchedIndex : null;
 }

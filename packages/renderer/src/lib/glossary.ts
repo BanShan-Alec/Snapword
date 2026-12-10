@@ -1,5 +1,6 @@
 import type { TermAction, TermDto, TermMatchType } from '@app/shared/schemas/terms';
 import { MAX_TERM_LENGTH, MAX_TERM_TRANSLATION_LENGTH } from '@app/shared/schemas/terms';
+import { normalizeMatchKey } from './text-match';
 
 /**
  * 术语表领域纯逻辑（Issue #81：术语表从生词本迁入设置第 5 组）。
@@ -36,10 +37,6 @@ export interface TermValidationResult {
   translationError?: TermValidationErrorCode;
 }
 
-export function normalizeTermKey(value: string): string {
-  return value.trim().normalize('NFC').toLowerCase();
-}
-
 export function validateTermDraft(
   draft: TermDraft,
   existingTerms: readonly TermDto[],
@@ -62,7 +59,7 @@ export function validateTermDraft(
   }
 
   if (!termError) {
-    const norm = normalizeTermKey(trimmedTerm);
+    const norm = normalizeMatchKey(trimmedTerm);
     const duplicate = existingTerms.some(
       (item) =>
         item.id !== editingId &&
