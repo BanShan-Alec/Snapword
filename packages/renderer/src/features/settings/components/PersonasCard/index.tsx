@@ -1,6 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { PersonaDto, SavePersonaInput } from '@shared/schemas/personas';
+import { PERSONA_NAME_MAX_LENGTH, PERSONA_PROMPT_MAX_LENGTH } from '@shared/schemas/personas';
 import { Button, Input, Modal, Popconfirm, Radio, Skeleton, Tooltip } from 'antd';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { memo, useState } from 'react';
@@ -9,12 +10,7 @@ import { HairlineRow } from '@/components/ui/HairlineRow';
 import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
-import {
-  PERSONA_NAME_MAX_LENGTH,
-  PERSONA_PROMPT_MAX_LENGTH,
-  type PersonaValidationErrorCode,
-  validatePersonaDraft,
-} from '../../lib/personas';
+import { type PersonaValidationErrorCode, validatePersonaDraft } from '../../lib/personas';
 import {
   SETTINGS_MODAL_CLASS_NAMES,
   SETTINGS_POPUP_CLASS_NAMES,

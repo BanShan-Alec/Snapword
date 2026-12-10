@@ -1,4 +1,5 @@
 import type { SaveTermInput, TermAction, TermDto, TermMatchType } from '@app/shared/schemas/terms';
+import { MAX_TERM_LENGTH, MAX_TERM_TRANSLATION_LENGTH } from '@app/shared/schemas/terms';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Input, Popconfirm, Select, Skeleton, Switch } from 'antd';
@@ -9,12 +10,7 @@ import { HairlineRow } from '@/components/ui/HairlineRow';
 import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
-import {
-  MAX_TERM_LENGTH,
-  MAX_TERM_TRANSLATION_LENGTH,
-  type TermValidationErrorCode,
-  validateTermDraft,
-} from '@/lib/glossary';
+import { type TermValidationErrorCode, validateTermDraft } from '@/lib/glossary';
 import {
   SETTINGS_POPUP_CLASS_NAMES,
   SETTINGS_ROW_DESC_INLINE_CLASS,

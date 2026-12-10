@@ -1,11 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { PERSONA_NAME_MAX_LENGTH, PERSONA_PROMPT_MAX_LENGTH } from '@shared/schemas/personas';
 import { describe, expect, it } from 'vitest';
-import {
-  PERSONA_NAME_MAX_LENGTH,
-  PERSONA_PROMPT_MAX_LENGTH,
-  validatePersonaDraft,
-} from '@/features/settings/lib/personas';
+import { validatePersonaDraft } from '@/features/settings/lib/personas';
 
 function readSource(relativePath: string): string {
   return readFileSync(fileURLToPath(new URL(`../../src/${relativePath}`, import.meta.url)), 'utf8');

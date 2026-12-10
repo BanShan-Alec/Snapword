@@ -1,13 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { TermDto } from '@app/shared/schemas/terms';
+import { MAX_TERM_LENGTH, MAX_TERM_TRANSLATION_LENGTH } from '@app/shared/schemas/terms';
 import { describe, expect, it } from 'vitest';
-import {
-  filterGlossaryTerms,
-  MAX_TERM_LENGTH,
-  MAX_TERM_TRANSLATION_LENGTH,
-  validateTermDraft,
-} from '@/lib/glossary';
+import { filterGlossaryTerms, validateTermDraft } from '@/lib/glossary';
 
 function readSource(relativePath: string): string {
   return readFileSync(fileURLToPath(new URL(`../../src/${relativePath}`, import.meta.url)), 'utf8');
