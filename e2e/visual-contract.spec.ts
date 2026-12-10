@@ -315,8 +315,9 @@ async function auditRenderedContrast(page: Page, scopeName: string): Promise<voi
  *
  * 两种落地形式均被接受，但都必须可客观测量且颜色取自 `--color-focus-ring` 令牌：
  * 1. 默认：控件自身 `outline`；
- * 2. `ringHost` 指定时（如 `borderless` 文本域）：由纸面外壳的 `focus-within` 2px `box-shadow` 环承担
- *    （DESIGN.md §4.3「聚焦时描边转 --color-border + 2px focus-ring」），且聚焦前必须无环。
+ * 2. `ringHost` 指定时（如 `borderless` 文本域）：由纸面外壳的 `focus-within` **软环**承担
+ *    （`--color-focus-border` 边框 + 3px 低透明度暖晕，见 DESIGN.md §7「焦点态」），聚焦前必须无环；
+ *    键盘 `:focus-visible` 的强环由 `.focus-ring-soft:has(:focus-visible)` 叠加，该规则由单测锁定。
  */
 async function auditFocusVisibleRing(
   page: Page,
@@ -423,14 +424,20 @@ async function auditFocusVisibleRing(
     // Windows 分数缩放（如 175% DPI）下 Chromium 会把 2px 对齐物理像素（实测 1.71px）
     expect(
       ring.shadowWidth,
-      `${label}: focus-within 环厚 >= 1.5px（实测 box-shadow: ${ring.shadowAfter}）`,
-    ).toBeGreaterThanOrEqual(1.5);
-    expect(ring.shadowContrast, `${label}: 焦点环对比度 >= 3:1`).toBeGreaterThanOrEqual(3.0);
-    const tokenRgb = ring.shadowTokenRgb ?? [20, 20, 19];
-    const actualRgb = (ring.shadowColor.match(/[\d.]+/g) ?? []).map(Number);
-    expect(actualRgb.slice(0, 3), `${label}: 焦点环颜色须取自 --color-focus-ring`).toEqual(
-      tokenRgb,
-    );
+      `${label}: focus-within 软环厚度 >= 2px（实测 box-shadow: ${ring.shadowAfter}）`,
+    ).toBeGreaterThanOrEqual(2);
+    // 决策 ③：焦点态分两层——鼠标/文本聚焦走低透明度暖晕，键盘 :focus-visible 叠加强环。
+    // 审计助手会先按 Tab 预热 focus-visible，因此这里接受两种合法形态之一：
+    //   ① 软环：低透明度暖晕（alpha <= 0.2）；② 强环：不透明且对画布 >= 3:1。
+    const shadowAlphaMatch = ring.shadowColor.match(/rgba?\([^)]*,\s*([\d.]+)\)/);
+    const shadowAlpha = shadowAlphaMatch ? Number.parseFloat(shadowAlphaMatch[1]) : 1;
+    const isSoftHalo = shadowAlpha <= 0.2;
+    const isStrongRing = shadowAlpha >= 0.99 && ring.shadowContrast >= 3;
+    expect(
+      isSoftHalo || isStrongRing,
+      `${label}: 焦点环必须是低透明度暖晕或 >= 3:1 的强环（实测 ${ring.shadowColor}，对比度 ${ring.shadowContrast}）`,
+    ).toBe(true);
+
     return;
   }
 

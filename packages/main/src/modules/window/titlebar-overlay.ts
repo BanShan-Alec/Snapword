@@ -7,7 +7,7 @@ import { WINDOW_IDS, type WindowId } from '@app/shared/constants/windows';
  * 与 packages/renderer/src/styles/design-tokens.ts 的 PALETTE 严格同值（原生层读不到 CSS 变量，由单测双向守护）：
  * - home（主窗口）：统一外壳暖灰 `#F7F7F4`（`PALETTE.bgShell`），与顶栏、侧栏、底栏及 WCO 覆盖区无缝同色；
  * - card（翻译卡片）/ updater（更新与关于窗口）：内浮纸面 `#FCFCFA`（`PALETTE.bgCanvas`），消除启动白闪；
- * - WCO symbolColor：一级主墨 `#141413`（`PALETTE.textPrimary`）。
+ * - WCO symbolColor：一级主墨 `#232221`（`PALETTE.textPrimary`）。
  *
  * 平台契约（Electron electron.d.ts）：
  * - 构造项 titleBarOverlay 的 color/symbolColor 标注 @platform win32,linux；
@@ -16,7 +16,7 @@ import { WINDOW_IDS, type WindowId } from '@app/shared/constants/windows';
 
 const HOME_SHELL_BG = '#F7F7F4';
 const PAPER_CANVAS_BG = '#FCFCFA';
-const TITLEBAR_SYMBOL_COLOR = '#141413';
+const TITLEBAR_SYMBOL_COLOR = '#232221';
 
 export const WINDOW_BACKGROUND_COLORS: Readonly<Record<WindowId, string>> = Object.freeze({
   [WINDOW_IDS.HOME]: HOME_SHELL_BG,
@@ -34,7 +34,7 @@ export function getWindowBackgroundColor(windowId: WindowId = WINDOW_IDS.HOME): 
 }
 
 /**
- * Windows 原生标题栏覆盖区配色与高度：与主窗口 `46px` 统一外壳顶栏（`#F7F7F4`）及 `#141413` 一级主墨同值对齐。
+ * Windows 原生标题栏覆盖区配色与高度：与主窗口 `46px` 统一外壳顶栏（`#F7F7F4`）及 `#232221` 一级主墨同值对齐。
  */
 export function getTitleBarOverlayOptions(): {
   color: string;

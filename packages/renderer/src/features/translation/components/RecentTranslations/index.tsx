@@ -7,7 +7,6 @@ import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Icon } from '@/components/ui/Icon';
-import { Keycap } from '@/components/ui/Keycap';
 import { formatHistoryPreview } from '@/lib/history-preview';
 import { pickRecentItems, resolveRecentModeTone } from '../../lib/translation-workbench';
 
@@ -142,22 +141,14 @@ const _RecentTranslations = (props: RecentTranslationsProps) => {
         )}
       </div>
 
-      {/* 底部轻量脚注：已存条数 / 容量 + 打开统一历史检索面板 */}
+      {/* 底部轻量脚注：已存条数 / 容量；检索入口统一收敛在标题行右端，此处不再重复 */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-split px-2 pt-2">
-        <span className="font-mono text-xs tabular-nums text-foreground-muted">
-          {t`已存 ${items.length}/${HISTORY_MAX_ITEMS} 条`}
-        </span>
-        <button
-          type="button"
-          data-testid="sidebar-open-history"
-          onClick={onOpenHistoryPalette}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-chip px-1 py-0.5 text-xs text-foreground-secondary transition-[background-color,color] duration-150 hover:bg-background-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        <span
+          data-testid="recent-translations-capacity"
+          className="font-mono text-xs whitespace-nowrap tabular-nums text-foreground-muted"
         >
-          <span className="truncate">{t`检索全部`}</span>
-          <Keycap variant="weak" className="shrink-0">
-            Ctrl+P
-          </Keycap>
-        </button>
+          {`${items.length}/${HISTORY_MAX_ITEMS}`}
+        </span>
       </div>
     </section>
   );

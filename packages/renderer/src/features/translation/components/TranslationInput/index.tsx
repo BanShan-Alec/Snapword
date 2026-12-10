@@ -126,7 +126,7 @@ const _TranslationInput = (props: TranslationInputProps) => {
   // ⑦ 组件渲染
   return (
     <div
-      className="flex flex-col gap-2.5 rounded-panel border border-split bg-paper p-4 pb-3 transition-[border-color,box-shadow] duration-150 focus-within:border-border focus-within:ring-2 focus-within:ring-focus-ring"
+      className="focus-ring-soft flex flex-col gap-2.5 rounded-panel border border-split bg-paper p-4 pb-3 transition-[border-color,box-shadow] duration-150"
       data-testid="translation-input-card"
     >
       {/* 顶部工具行：全圆角模式胶囊 + 常驻暖灰浅底角色芯片 + 裸文字字数统计（底部分隔细线通栏至卡片边缘） */}

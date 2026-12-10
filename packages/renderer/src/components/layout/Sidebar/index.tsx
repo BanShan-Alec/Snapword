@@ -127,7 +127,9 @@ const _Sidebar = (props: SidebarProps) => {
         {NAV_ITEMS.map((item) => {
           const label = navLabels[item.key];
           const isActive = activeNav === item.key;
+          // 计数徽标只服务生词本：其它导航无「待办量」语义；0 不渲染任何徽标
           const badgeCount = item.key === 'vocabulary' ? vocabCount : 0;
+          const showBadge = badgeCount > 0;
 
           const button = (
             <button
@@ -152,7 +154,7 @@ const _Sidebar = (props: SidebarProps) => {
               {!collapsed && (
                 <>
                   <span className="flex-1 truncate text-left text-13">{label}</span>
-                  {badgeLayout === 'pill' && (
+                  {showBadge && badgeLayout === 'pill' && (
                     <span
                       data-testid="nav-vocabulary-count"
                       className="shrink-0 rounded-chip border border-border-accent bg-canvas px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-primary-text"
@@ -162,7 +164,7 @@ const _Sidebar = (props: SidebarProps) => {
                   )}
                 </>
               )}
-              {badgeLayout === 'rail' && (
+              {showBadge && badgeLayout === 'rail' && (
                 <span
                   data-testid="nav-vocabulary-count"
                   aria-hidden="true"

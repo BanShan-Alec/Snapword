@@ -197,6 +197,18 @@
     vertical-align: baseline;
   }
 
+  /* 纸面卡聚焦软环（DESIGN.md §7）：发丝线加深 + 3px 极浅暖晕，不扑黑框 */
+  .focus-ring-soft:focus-within {
+    border-color: var(--color-focus-border);
+    box-shadow: 0 0 0 3px var(--color-focus-halo);
+  }
+
+  /* 键盘进入时仍给可定位的强环（可访问性底线）；鼠标/触摸聚焦只走软环 */
+  .focus-ring-soft:has(:focus-visible) {
+    border-color: var(--color-focus-ring);
+    box-shadow: 0 0 0 2px var(--color-focus-ring);
+  }
+
   /* 快捷键帽（DESIGN.md §7） */
   .kbd {
     display: inline-flex;
