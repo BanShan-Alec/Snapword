@@ -1,19 +1,21 @@
-import { AimOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { AppConfig, UpdateConfigInput } from '@shared/schemas/config';
-import { Button, Input, Radio, Skeleton, Switch } from 'antd';
+import { Skeleton, Switch } from 'antd';
 import { clsx } from 'clsx';
 import { type KeyboardEvent, memo, useState } from 'react';
 import logoCompactUrl from '@/assets/logo-compact.svg?url';
-import { AppCard } from '@/components/ui/AppCard';
-import { CardTitle } from '@/components/ui/CardTitle';
+import { ChoiceCard } from '@/components/ui/ChoiceCard';
+import { HairlineRow } from '@/components/ui/HairlineRow';
+import { PaperCard } from '@/components/ui/PaperCard';
 import { resolveDotPreviewAppearance } from '../../lib/sections';
 
 // 1. 私有常量
-const ROW_CLASS =
-  'flex flex-wrap items-center justify-between gap-3 bg-background-sunken p-3 rounded-control';
-const FIELD_BOX_CLASS = 'flex flex-col gap-1.5 bg-background-sunken p-3 rounded-control';
+/** 行文案块：14px 标题 + 13px 说明 */
+const ROW_LABEL_CLASS = 'flex flex-1 min-w-44 flex-col gap-0.5 select-none';
+const ROW_TITLE_CLASS = 'text-sm font-semibold text-foreground';
+const ROW_DESC_CLASS = 'text-13 text-foreground-secondary';
 
 const SPECIAL_KEY_MAP: Readonly<Record<string, string>> = {
   ' ': 'Space',
@@ -27,7 +29,7 @@ const SPECIAL_KEY_MAP: Readonly<Record<string, string>> = {
 };
 
 // 2. 可抽离的纯逻辑/子渲染函数
-function formatHotkeyFromEvent(e: KeyboardEvent<HTMLInputElement>): string | null {
+function formatHotkeyFromEvent(e: KeyboardEvent<HTMLElement>): string | null {
   const key = e.key;
   if (['Control', 'Alt', 'Shift', 'Meta'].includes(key)) {
     return null;
@@ -42,60 +44,51 @@ function formatHotkeyFromEvent(e: KeyboardEvent<HTMLInputElement>): string | nul
   return [...mods, k].join('+');
 }
 
-const HotkeyControl = (props: { initialHotkey: string; onSave: (hotkey: string) => void }) => {
+/**
+ * 全局划词热键录制：单按钮完成「录制 → 直接生效」。
+ *
+ * 聚焦即进入录制态，按下含修饰键的组合即写入配置（一次交互完成录制与生效）；
+ * 纯修饰键与 Esc 只退出/继续录制，不落盘。
+ */
+const HotkeyRecorder = (props: { currentHotkey: string; onCommit: (hotkey: string) => void }) => {
   useLingui();
-  const { initialHotkey, onSave } = props;
-  const [hotkey, setHotkey] = useState(initialHotkey);
+  const { currentHotkey, onCommit } = props;
   const [recording, setRecording] = useState(false);
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     e.preventDefault();
+    if (e.key === 'Escape') {
+      setRecording(false);
+      return;
+    }
     const formatted = formatHotkeyFromEvent(e);
     if (!formatted) {
       setRecording(true);
       return;
     }
-    setHotkey(formatted);
     setRecording(false);
+    onCommit(formatted);
   };
 
   return (
-    <div className={FIELD_BOX_CLASS}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor="hotkey-input" className="text-13 font-semibold text-foreground">
-          {t`全局划词热键`}
-        </label>
-        <div className="flex items-center gap-2">
-          <Input
-            id="hotkey-input"
-            size="small"
-            readOnly
-            className="w-40 font-mono"
-            value={recording ? t`请按下组合键…` : hotkey}
-            onKeyDown={handleKeyDown}
-            onFocus={() => setRecording(true)}
-            onBlur={() => setRecording(false)}
-            placeholder={t`点击后按下组合键`}
-          />
-          <Button
-            size="small"
-            disabled={!hotkey.trim() || hotkey.trim() === initialHotkey}
-            onClick={() => onSave(hotkey.trim())}
-          >
-            {t`保存热键`}
-          </Button>
-        </div>
-      </div>
-      <span className="max-w-prose text-xs text-foreground-secondary">
-        {t`点击输入框后按下新的组合键（需含 Ctrl / Alt / Shift 之一），保存后即时生效。适用于无法弹出圆点的窗口。`}
-      </span>
-      <div className="mt-1 flex items-start gap-2 rounded-control border border-split bg-canvas px-2.5 py-2 text-xs text-foreground-secondary">
-        <InfoCircleOutlined className="mt-0.5 shrink-0 text-foreground-muted" />
-        <span>
-          {t`v1.0 通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同源页面优先验收），自动跳过密码框与全屏独占应用，全程不读写剪贴板。`}
-        </span>
-      </div>
-    </div>
+    <button
+      type="button"
+      id="hotkey-button"
+      data-testid="hotkey-recorder"
+      aria-label={t`录制全局划词热键，当前为 ${currentHotkey}`}
+      onFocus={() => setRecording(true)}
+      onBlur={() => setRecording(false)}
+      onKeyDown={handleKeyDown}
+      className={clsx(
+        'inline-flex h-9 min-w-40 shrink-0 items-center justify-center gap-1.5 rounded-control border px-3 font-mono text-sm transition-colors duration-150',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring cursor-pointer',
+        recording
+          ? 'border-primary bg-primary-light text-primary-text'
+          : 'border-border bg-canvas text-foreground hover:border-border-strong',
+      )}
+    >
+      {recording ? t`请按下组合键…` : currentHotkey}
+    </button>
   );
 };
 
@@ -157,174 +150,165 @@ const _CaptureDotCard = (props: CaptureDotCardProps) => {
     </span>
   );
 
+  /** 20px 圆点所在的文档底：只给底与示例词，不再套外层灰框 */
+  const renderPreviewTile = (options: { testId: string; dotTestId: string; dark: boolean }) => (
+    <div
+      data-testid={options.testId}
+      style={options.dark ? { backgroundColor: 'var(--color-dot-dark-preview-bg)' } : undefined}
+      className={clsx(
+        'flex items-center gap-3 rounded-row border px-3 py-3',
+        options.dark ? 'border-border' : 'border-split bg-canvas',
+      )}
+    >
+      {options.dark ? (
+        <span
+          style={{
+            backgroundColor: 'var(--color-undo-btn-bg)',
+            color: 'var(--color-undo-countdown)',
+          }}
+          className="rounded-chip px-1.5 py-0.5 text-sm"
+        >
+          reconcile
+        </span>
+      ) : (
+        <span className="rounded-chip bg-mark px-1.5 py-0.5 text-sm font-semibold text-foreground">
+          reconcile
+        </span>
+      )}
+      {renderDotNode(options.dotTestId)}
+    </div>
+  );
+
   // ⑤ 逻辑处理函数
 
   // ⑥ 组件 Effect
 
   // ⑦ 组件渲染
+  if (showSkeleton) {
+    return (
+      <PaperCard>
+        <Skeleton paragraph={{ rows: 4 }} />
+      </PaperCard>
+    );
+  }
+
+  if (!appConfig) {
+    return (
+      <PaperCard>
+        <p className="text-13 text-foreground-secondary">{t`正在读取取词配置…`}</p>
+      </PaperCard>
+    );
+  }
+
   return (
-    <section
-      id="settings-section-capture"
-      data-settings-section="capture"
-      aria-labelledby="settings-heading-capture"
-      className="scroll-mt-4"
-    >
-      <AppCard
-        title={
-          <div id="settings-heading-capture">
-            <CardTitle
-              icon={<AimOutlined />}
-              title={t`取词与圆点`}
-              subtitle={t`调整 20px 悬浮圆点外观、两阶段查词链路与全局划词热键`}
-            />
-          </div>
-        }
-      >
-        {showSkeleton ? (
-          <Skeleton paragraph={{ rows: 4 }} />
-        ) : appConfig ? (
-          <div className="flex flex-col gap-3 text-xs">
-            {/* 浅/深双背景 20px 圆点实时预览 */}
-            <div className="flex flex-col gap-2 rounded-control border border-split bg-background-sunken p-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-13 font-semibold text-foreground">
-                  {t`选区圆点实时预览（20×20）`}
-                </span>
-                <span className="font-mono text-xs text-foreground-secondary">
-                  {dotPreviewModeLabel}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {/* 浅色文档预览底 */}
-                <div
-                  data-testid="dot-preview-light-tile"
-                  className="flex items-center justify-between gap-3 rounded-control border border-split bg-canvas px-3 py-2.5"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="rounded-chip bg-mark px-1.5 py-0.5 font-mono text-xs font-semibold text-foreground">
-                      reconcile
-                    </span>
-                    {renderDotNode('dot-preview-light')}
-                  </div>
-                  <span className="shrink-0 text-xs text-foreground-secondary">
-                    {t`浅色文档背景`}
-                  </span>
-                </div>
-
-                {/* 深色编辑器预览底 */}
-                <div
-                  data-testid="dot-preview-dark-tile"
-                  style={{ backgroundColor: 'var(--color-dot-dark-preview-bg)' }}
-                  className="flex items-center justify-between gap-3 rounded-control border border-border px-3 py-2.5"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      style={{
-                        backgroundColor: 'var(--color-undo-btn-bg)',
-                        color: 'var(--color-undo-countdown)',
-                      }}
-                      className="rounded-chip px-1.5 py-0.5 font-mono text-xs font-semibold"
-                    >
-                      reconcile
-                    </span>
-                    {renderDotNode('dot-preview-dark')}
-                  </div>
-                  <span
-                    style={{ color: 'var(--color-undo-countdown)' }}
-                    className="shrink-0 text-xs"
-                  >
-                    {t`深色编辑器背景`}
-                  </span>
-                </div>
-              </div>
+    <div className="flex flex-col gap-4">
+      {/* 浅/深双底 20px 圆点实时预览（去外层灰框，直接铺在纸面上） */}
+      <PaperCard flush>
+        <HairlineRow first>
+          <div className="flex w-full flex-col gap-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className={ROW_TITLE_CLASS}>{t`选区圆点实时预览（20×20）`}</span>
+              <span className={ROW_DESC_CLASS}>{dotPreviewModeLabel}</span>
             </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {renderPreviewTile({
+                testId: 'dot-preview-light-tile',
+                dotTestId: 'dot-preview-light',
+                dark: false,
+              })}
+              {renderPreviewTile({
+                testId: 'dot-preview-dark-tile',
+                dotTestId: 'dot-preview-dark',
+                dark: true,
+              })}
+            </div>
+          </div>
+        </HairlineRow>
+      </PaperCard>
 
-            {/* 圆点内显示 Logo */}
-            <div className={ROW_CLASS}>
-              <label
-                htmlFor="dot-logo-switch"
-                className="flex-1 min-w-44 cursor-pointer pr-3 select-none"
-              >
-                <span className="block text-13 font-semibold text-foreground">
-                  {t`圆点内显示燕子微标`}
-                </span>
-                <span className="mt-0.5 block max-w-prose text-xs text-foreground-secondary">
-                  {t`开启后展示精简飞燕微标；关闭后切换为极简纯色圆点`}
-                </span>
-              </label>
-              <Switch
-                id="dot-logo-switch"
-                checked={appConfig.dotShowLogo}
-                onChange={(checked) => onUpdate({ dotShowLogo: checked })}
+      <PaperCard flush>
+        {/* 圆点内显示 Logo */}
+        <HairlineRow first>
+          <label htmlFor="dot-logo-switch" className={`${ROW_LABEL_CLASS} cursor-pointer`}>
+            <span className={ROW_TITLE_CLASS}>{t`圆点内显示燕子微标`}</span>
+            <span className={ROW_DESC_CLASS}>
+              {t`开启后展示精简飞燕微标，关闭后切换为极简纯色圆点`}
+            </span>
+          </label>
+          <Switch
+            id="dot-logo-switch"
+            checked={appConfig.dotShowLogo}
+            onChange={(checked) => onUpdate({ dotShowLogo: checked })}
+          />
+        </HairlineRow>
+
+        {/* 圆点反色模式 */}
+        <HairlineRow>
+          <label htmlFor="dot-invert-switch" className={`${ROW_LABEL_CLASS} cursor-pointer`}>
+            <span className={ROW_TITLE_CLASS}>{t`圆点反色模式`}</span>
+            <span className={ROW_DESC_CLASS}>
+              {t`改用暖炭黑圆底与浅色描边，在纯白或暖米色网页里更醒目`}
+            </span>
+          </label>
+          <Switch
+            id="dot-invert-switch"
+            checked={appConfig.dotInverted}
+            onChange={(checked) => onUpdate({ dotInverted: checked })}
+          />
+        </HairlineRow>
+      </PaperCard>
+
+      <PaperCard flush>
+        {/* 单词查词链路：整块可点击选卡 */}
+        <HairlineRow first>
+          <div className="flex w-full flex-col gap-2">
+            <div className={ROW_LABEL_CLASS}>
+              <span className={ROW_TITLE_CLASS}>{t`单词查词链路`}</span>
+              <span className={ROW_DESC_CLASS}>{t`单指点词时走哪条链路，只影响单词查询`}</span>
+            </div>
+            <div className="flex flex-col gap-2">
+              <ChoiceCard
+                selected={appConfig.wordLookupMode === 'two-phase'}
+                title={t`两阶段极速查词（推荐）`}
+                description={t`内置本地词典先给出基础释义，再由语境模型结合原句挑选语境义；未收录的词自动回退主模型`}
+                onSelect={() => onUpdate({ wordLookupMode: 'two-phase' })}
+              />
+              <ChoiceCard
+                selected={appConfig.wordLookupMode === 'legacy-llm'}
+                title={t`传统纯大模型查词`}
+                description={t`全部释义、语境义与英文例句都由主翻译模型生成，速度取决于外部接口`}
+                onSelect={() => onUpdate({ wordLookupMode: 'legacy-llm' })}
               />
             </div>
-
-            {/* 圆点反色模式 */}
-            <div className={ROW_CLASS}>
-              <label
-                htmlFor="dot-invert-switch"
-                className="flex-1 min-w-44 cursor-pointer pr-3 select-none"
-              >
-                <span className="block text-13 font-semibold text-foreground">
-                  {t`圆点反色模式`}
-                </span>
-                <span className="mt-0.5 block max-w-prose text-xs text-foreground-secondary">
-                  {t`使用暖炭黑圆底与高对比浅色描边，增强在纯白或暖米色网页中的辨识度`}
-                </span>
-              </label>
-              <Switch
-                id="dot-invert-switch"
-                checked={appConfig.dotInverted}
-                onChange={(checked) => onUpdate({ dotInverted: checked })}
-              />
-            </div>
-
-            {/* 单词查词链路 */}
-            <div className={FIELD_BOX_CLASS}>
-              <span className="text-13 font-semibold text-foreground">{t`单词查词链路`}</span>
-              <Radio.Group
-                value={appConfig.wordLookupMode}
-                onChange={(e) =>
-                  onUpdate({ wordLookupMode: e.target.value as AppConfig['wordLookupMode'] })
-                }
-                className="flex flex-col gap-2 mt-1"
-              >
-                <Radio value="two-phase" className="items-start">
-                  <div className="flex flex-col">
-                    <span className="text-13 font-medium text-foreground">
-                      {t`两阶段极速查词（推荐）`}
-                    </span>
-                    <span className="text-xs text-foreground-secondary">
-                      {t`内置本地词典 0ms 召回基础释义，再由语境决策模型结合原句挑选语境义（未收录词自动回退主模型）`}
-                    </span>
-                  </div>
-                </Radio>
-                <Radio value="legacy-llm" className="items-start">
-                  <div className="flex flex-col">
-                    <span className="text-13 font-medium text-foreground">
-                      {t`传统纯大模型查词（word-v1）`}
-                    </span>
-                    <span className="text-xs text-foreground-secondary">
-                      {t`直接由主翻译模型生成全部释义、语境义与英文例句，延迟取决于外部接口`}
-                    </span>
-                  </div>
-                </Radio>
-              </Radio.Group>
-            </div>
-
-            {/* 全局划词热键 */}
-            <HotkeyControl
-              key={appConfig.hotkey}
-              initialHotkey={appConfig.hotkey}
-              onSave={(nextHotkey) => onUpdate({ hotkey: nextHotkey })}
-            />
           </div>
-        ) : (
-          <div className="p-4 text-xs text-foreground-secondary">{t`正在读取取词配置...`}</div>
-        )}
-      </AppCard>
-    </section>
+        </HairlineRow>
+
+        {/* 全局划词热键：单按钮直接录制生效 */}
+        <HairlineRow>
+          <div className={ROW_LABEL_CLASS}>
+            <span className={ROW_TITLE_CLASS}>{t`全局划词热键`}</span>
+            <span className={ROW_DESC_CLASS}>
+              {t`点一下按钮直接按下新组合键，松开即生效（需含 Ctrl / Alt / Shift 之一）。适用于无法弹出圆点的窗口。`}
+            </span>
+          </div>
+          <HotkeyRecorder
+            key={appConfig.hotkey}
+            currentHotkey={appConfig.hotkey}
+            onCommit={(nextHotkey) => onUpdate({ hotkey: nextHotkey })}
+          />
+        </HairlineRow>
+
+        {/* 取词白名单与边界：一行说明，不再套三层框 */}
+        <HairlineRow>
+          <p className="flex items-start gap-1.5 text-13 text-foreground-muted">
+            <InfoCircleOutlined className="mt-0.5 shrink-0" />
+            <span>
+              {t`通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同源页面优先验收），自动跳过密码框与全屏独占应用，全程不读写剪贴板。`}
+            </span>
+          </p>
+        </HairlineRow>
+      </PaperCard>
+    </div>
   );
 };
 
