@@ -4,10 +4,11 @@ import {
   DEFAULT_PERSONA_NAME,
   DEFAULT_PERSONA_PROMPT,
 } from '@app/shared/constants/preferences';
-import { WINDOW_IDS } from '@app/shared/constants/windows';
+import { WINDOW_IDS, type WindowId } from '@app/shared/constants/windows';
 import type { TranslationInput } from '@app/shared/schemas/translate';
 import { abortTranslationInputSchema, translationInputSchema } from '@app/shared/schemas/translate';
 import { app, BrowserWindow } from 'electron';
+import { AppError } from '../errors/AppError';
 import { getLogManager } from '../modules/log.module';
 import { sendToWindow } from '../modules/window/window-registry';
 import { configService } from '../services/config.service';
@@ -30,6 +31,20 @@ const TRANSLATION_EVENT_WINDOWS = [WINDOW_IDS.CARD, WINDOW_IDS.HOME] as const;
 
 /** 未注册发起方的标识前缀：`win#<BrowserWindow.id>`，见 `resolveTranslationRequester` */
 const UNREGISTERED_WINDOW_PREFIX = 'win#';
+
+/** 注册窗口名集合（`WINDOW_IDS` 的取值集合，供类型守卫在运行期核实） */
+const WINDOW_ID_SET: ReadonlySet<string> = new Set(Object.values(WINDOW_IDS));
+
+/**
+ * 运行期字符串 → 合法窗口名的类型守卫（替代 `as` 断言）。
+ *
+ * `requester` 来自 `getWindowName(senderWin)`，只有经 `registerWindow` 注册的窗口才
+ * 返回合法窗口名；未注册窗口 / 未来新增的非卡片主窗口可能给出任意串。断言会把非法值
+ * 直接交给 `sendToWindow`，它静默返回 false，定向事件就永久丢了。
+ */
+export function isWindowId(value: string): value is WindowId {
+  return WINDOW_ID_SET.has(value);
+}
 
 /**
  * 解析发起方标识（spec #93 §5）：注册窗口优先用窗口名（CARD / HOME），
@@ -94,7 +109,19 @@ function emitTranslationEventToRequester(
     resolveUnregisteredWindow(requester)?.webContents.send(channel, payload);
     return;
   }
-  sendToWindow(requester as (typeof TRANSLATION_EVENT_WINDOWS)[number], channel, payload);
+
+  // 守卫失败 = 发起方标识既不是注册窗口名也不是 `win#<id>`：定向投递无从下手，
+  // 退回广播（宁可多播也不能让发起方永远收不到自己的结果），并留下诊断痕迹
+  if (!isWindowId(requester)) {
+    getLogManager()
+      .scoped('TranslationController')
+      .warn(`Unknown translation requester "${requester}", falling back to broadcast`);
+    emitTranslationEvent(channel, payload);
+    return;
+  }
+
+  // 合法窗口名但窗口已销毁：静默丢弃（没有窗口需要这条定向事件，退回广播会造成串台）
+  sendToWindow(requester, channel, payload);
 }
 
 function resolveTranslationPersona(input: TranslationInput): {
@@ -158,20 +185,42 @@ function resolveTranslationPersona(input: TranslationInput): {
  * 解析语义指纹所需的四个「解析后」维度（spec #93 §5）：
  * 角色提示词、实际生效的主翻译模型、judge 模型、查词链路与术语表版本号。
  * 直接在每次请求入口解析（而非启用时缓存），保证配置 / 术语表变更即刻令指纹失效。
+ *
+ * 异常口径与 `TranslationService.resolveRuntimeConfig` 一致：`AppError`（如 `modelOverride`
+ * 指向不存在的服务商 → `INVALID_ARGUMENT`）必须冒泡成 `Result` error，由渲染层把重译错误
+ * 路由进气泡内联区；其余存储类异常降级为「未配置」，交给上游给出精确的
+ * `MODEL_NOT_CONFIGURED` 事件，而不是把配置读取故障伪装成参数错误。
  */
 function resolveTranslationTarget(input: TranslationInput): ResolvedTranslationTarget {
-  const runtime = configService.getEffectiveModelRuntimeConfig(input.modelOverride);
-  return {
-    persona: resolveTranslationPersona(input),
-    primaryModel: runtime.primary
-      ? { providerId: runtime.primary.providerId, modelId: runtime.primary.modelId }
-      : null,
-    judgeModel: runtime.judge
-      ? { providerId: runtime.judge.providerId, modelId: runtime.judge.modelId }
-      : null,
-    lookupMode: input.lookupMode ?? runtime.wordLookupMode,
-    glossaryRevision: termService.getRevision(),
-  };
+  const persona = resolveTranslationPersona(input);
+
+  try {
+    const runtime = configService.getEffectiveModelRuntimeConfig(input.modelOverride);
+    return {
+      persona,
+      primaryModel: runtime.primary
+        ? { providerId: runtime.primary.providerId, modelId: runtime.primary.modelId }
+        : null,
+      judgeModel: runtime.judge
+        ? { providerId: runtime.judge.providerId, modelId: runtime.judge.modelId }
+        : null,
+      lookupMode: input.lookupMode ?? runtime.wordLookupMode,
+      glossaryRevision: termService.getRevision(),
+    };
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+
+    getLogManager()
+      .scoped('TranslationController')
+      .warn('Failed to resolve translation runtime config, degrading to unconfigured:', err);
+    return {
+      persona,
+      primaryModel: null,
+      judgeModel: null,
+      lookupMode: input.lookupMode ?? 'two-phase',
+      glossaryRevision: 0,
+    };
+  }
 }
 
 let coordinator: TranslationCoordinator | null = null;
@@ -201,6 +250,7 @@ export function abortAllTranslations(): void {
 }
 
 let quitHookRegistered = false;
+let controllersRegistered = false;
 
 /** 应用退出前全量中止（spec #93 §5：`app_quit` 不落库） */
 function registerTranslationQuitHook(): void {
@@ -212,6 +262,13 @@ function registerTranslationQuitHook(): void {
 }
 
 export function registerTranslationControllers(): void {
+  // 重复注册（测试装配 / 热重载）：协调器是模块级单例，在途 Map 与 LRU 缓存必须清空，
+  // 否则新一批注册会沿用上一次的在途指纹（新请求被旧指纹合并）与污染缓存。
+  if (controllersRegistered) {
+    coordinator?.reset();
+  }
+  controllersRegistered = true;
+
   handleTraced(
     IPC_CHANNELS.TRANSLATION_TRANSLATE,
     { schema: translationInputSchema },

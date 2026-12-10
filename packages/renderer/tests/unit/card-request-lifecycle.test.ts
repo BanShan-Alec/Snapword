@@ -1,7 +1,10 @@
 import type { ModelRef } from '@app/shared/schemas/model-providers';
 import { describe, expect, it } from 'vitest';
 import { shouldSupersedeActiveRequest } from '@/features/card/lib/request-lifecycle';
-import { buildTranslationPayload } from '@/features/card/lib/retranslate';
+import {
+  buildTranslationPayload,
+  isRetranslateInlineErrorCode,
+} from '@/features/card/lib/retranslate';
 
 const PERSONA = {
   personaId: 'sys-default',
@@ -132,6 +135,19 @@ describe('卡片请求生命周期（spec #93 §3 / §5.5 / #98）', () => {
       expect(payload.bypassCache).toBe(true);
       expect(payload).not.toHaveProperty('primaryModel');
       expect(payload).not.toHaveProperty('judgeModel');
+    });
+  });
+
+  describe('isRetranslateInlineErrorCode: 同步失败与异步事件共用一份气泡路由判据', () => {
+    it('指派无效 / 主模型未配置走气泡内联区', () => {
+      expect(isRetranslateInlineErrorCode('INVALID_ARGUMENT')).toBe(true);
+      expect(isRetranslateInlineErrorCode('MODEL_NOT_CONFIGURED')).toBe(true);
+    });
+
+    it('其余错误码（含缺失 code）仍走整卡错误', () => {
+      expect(isRetranslateInlineErrorCode('INTERNAL_ERROR')).toBe(false);
+      expect(isRetranslateInlineErrorCode('')).toBe(false);
+      expect(isRetranslateInlineErrorCode(undefined)).toBe(false);
     });
   });
 });

@@ -28,12 +28,12 @@ import type {
 } from '@app/shared/types/translate';
 import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
-import { callIpc, subscribeIpc } from '@/lib/ipc';
+import { callIpc, IpcError, subscribeIpc } from '@/lib/ipc';
 import { releaseActiveRequest } from '@/lib/request-release';
 import { shouldHandleTranslationEvent } from '@/lib/translation-event';
 import { clipboardReadFailedHint, decideClipboardFallback } from '../lib/clipboard-fallback';
 import { shouldSupersedeActiveRequest } from '../lib/request-lifecycle';
-import { buildTranslationPayload } from '../lib/retranslate';
+import { buildTranslationPayload, isRetranslateInlineErrorCode } from '../lib/retranslate';
 import {
   allowsResultEvent,
   type CardStopIntent,
@@ -282,6 +282,14 @@ export function useCardTranslation() {
       inFlightRef.current = false;
       clearSlowTimer();
       setIsLoading(false);
+      // 同步失败（如 modelOverride 指向不存在的服务商 → INVALID_ARGUMENT）与异步 ERROR
+      // 事件同口径路由：气泡发起的可路由错误只进气泡内联区，保留原结果
+      const failureCode = err instanceof IpcError ? err.code : undefined;
+      if (retranslateFromBubbleRef.current && isRetranslateInlineErrorCode(failureCode)) {
+        retranslateFromBubbleRef.current = false;
+        setBubbleError(err instanceof Error ? err.message : String(err));
+        return;
+      }
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       awaitingRequestIdRef.current = false;
@@ -690,10 +698,7 @@ export function useCardTranslation() {
         setIsSlow(false);
         releaseActiveRequest(activeRequestIdRef, inFlightRef);
         // 重译气泡发起且为指派无效 / 未配置主模型：错误仅路由进气泡内联区，保留原结果
-        if (
-          retranslateFromBubbleRef.current &&
-          (event.code === 'INVALID_ARGUMENT' || event.code === 'MODEL_NOT_CONFIGURED')
-        ) {
+        if (retranslateFromBubbleRef.current && isRetranslateInlineErrorCode(event.code)) {
           retranslateFromBubbleRef.current = false;
           setBubbleError(event.error);
           return;

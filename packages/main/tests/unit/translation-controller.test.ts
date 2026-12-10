@@ -20,6 +20,18 @@ const mocks = vi.hoisted(() => ({
   sendToWindow: vi.fn((_id: string, _channel: string, _payload?: unknown) => true),
   translate: vi.fn(),
   addRecord: vi.fn(),
+  /** 运行时配置解析替身：默认已配置，个别用例改成抛 AppError / 未知异常 */
+  getRuntimeConfig: vi.fn((_override?: unknown) => ({
+    primary: {
+      providerId: 'prov-openai',
+      protocol: 'openai-compatible',
+      baseUrl: 'http://x',
+      modelId: 'gpt-4.1',
+      apiKey: 'k',
+    },
+    judge: null,
+    wordLookupMode: 'two-phase',
+  })),
   /** 发起 IPC 的窗口名（模拟 `BrowserWindow.fromWebContents` + `getWindowName` 解析结果） */
   senderWindowName: undefined as string | undefined,
   /** 发起 IPC 的窗口 id：注册窗口名缺失时它决定发起方退回 `win#<id>` */
@@ -66,17 +78,7 @@ vi.mock('../../src/services/translation.service', () => ({
 
 vi.mock('../../src/services/config.service', () => ({
   configService: {
-    getEffectiveModelRuntimeConfig: () => ({
-      primary: {
-        providerId: 'prov-openai',
-        protocol: 'openai-compatible',
-        baseUrl: 'http://x',
-        modelId: 'gpt-4.1',
-        apiKey: 'k',
-      },
-      judge: null,
-      wordLookupMode: 'two-phase',
-    }),
+    getEffectiveModelRuntimeConfig: mocks.getRuntimeConfig,
   },
 }));
 
@@ -142,6 +144,19 @@ async function invoke(channel: string, data: unknown): Promise<unknown> {
 
 const sentenceResult: TranslationResult = { mode: 'sentence', data: { text: '你好世界' } };
 
+/** 默认运行时配置：已配置主模型，judge 跟随未配置 */
+const DEFAULT_RUNTIME_CONFIG = {
+  primary: {
+    providerId: 'prov-openai',
+    protocol: 'openai-compatible',
+    baseUrl: 'http://x',
+    modelId: 'gpt-4.1',
+    apiKey: 'k',
+  },
+  judge: null,
+  wordLookupMode: 'two-phase',
+} as const;
+
 describe('translation.controller 多窗口广播与退出中止', () => {
   beforeEach(() => {
     mocks.handlers.clear();
@@ -152,6 +167,8 @@ describe('translation.controller 多窗口广播与退出中止', () => {
     mocks.senderWindowId = undefined;
     mocks.windowFromId.mockReset();
     mocks.windowFromId.mockImplementation(() => undefined);
+    mocks.getRuntimeConfig.mockReset();
+    mocks.getRuntimeConfig.mockImplementation(() => DEFAULT_RUNTIME_CONFIG);
     pending.length = 0;
     registerTranslationControllers();
   });
@@ -352,5 +369,93 @@ describe('translation.controller 多窗口广播与退出中止', () => {
     pending[0]?.reject(new AppError('翻译已取消', ErrorCode.TRANSLATION_ABORTED));
     await flush();
     expect(mocks.addRecord).not.toHaveBeenCalled();
+  });
+
+  it('发起方标识不是合法窗口名时退回广播：定向事件不被静默丢弃', async () => {
+    // 模拟 getWindowName 返回非法串（未注册 / 未来新增的非卡片主窗口）
+    mocks.senderWindowName = 'ghost-window';
+    queueTranslate();
+    await invoke(IPC_CHANNELS.TRANSLATION_TRANSLATE, {
+      mode: 'sentence',
+      text: 'unknown requester check',
+      requestId: 'req-ghost-1',
+      source: 'card',
+    });
+    pending[0]?.resolve(sentenceResult);
+    await flush();
+    mocks.sendToWindow.mockClear();
+
+    // 同指纹命中 LRU 缓存：FINISH 本该单播给发起方，但标识非法 → 退回广播而非静默丢弃
+    await invoke(IPC_CHANNELS.TRANSLATION_TRANSLATE, {
+      mode: 'sentence',
+      text: 'unknown requester check',
+      requestId: 'req-ghost-2',
+      source: 'card',
+    });
+    await flush();
+
+    expect(mocks.sendToWindow.mock.calls).toEqual([
+      [
+        WINDOW_IDS.CARD,
+        IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
+        { requestId: 'req-ghost-2', result: sentenceResult },
+      ],
+      [
+        WINDOW_IDS.HOME,
+        IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
+        { requestId: 'req-ghost-2', result: sentenceResult },
+      ],
+    ]);
+  });
+
+  it('modelOverride 指向不存在的服务商：同步失败回落 Result error（INVALID_ARGUMENT），不发起上游', async () => {
+    mocks.getRuntimeConfig.mockImplementation(() => {
+      throw new AppError('重译模型所指服务商不存在：prov-ghost', ErrorCode.INVALID_ARGUMENT);
+    });
+
+    const response = (await invoke(IPC_CHANNELS.TRANSLATION_TRANSLATE, {
+      mode: 'sentence',
+      text: 'invalid model override check',
+      requestId: 'req-bad-override',
+      source: 'card',
+      modelOverride: { providerId: 'prov-ghost', modelId: 'gpt-4.1' },
+    })) as { success: boolean; error?: string; code?: string };
+
+    // 渲染层 callIpc 据此抛 IpcError(code)，气泡把错误路由进内联区（不改原结果）
+    expect(response.success).toBe(false);
+    expect(response.code).toBe(ErrorCode.INVALID_ARGUMENT);
+    expect(response.error).toContain('prov-ghost');
+    expect(mocks.translate).not.toHaveBeenCalled();
+    expect(mocks.sendToWindow).not.toHaveBeenCalled();
+  });
+
+  it('配置解析中的未知异常降级为未配置：请求照常发起，错误由 ERROR 事件给出', async () => {
+    // 与 TranslationService.resolveRuntimeConfig 同口径：非 AppError 不伪装成参数错误
+    mocks.getRuntimeConfig.mockImplementation(() => {
+      throw new Error('config store exploded');
+    });
+    queueTranslate();
+
+    const response = await invoke(IPC_CHANNELS.TRANSLATION_TRANSLATE, {
+      mode: 'sentence',
+      text: 'degraded runtime config check',
+      requestId: 'req-degraded',
+      source: 'card',
+    });
+
+    expect(response).toMatchObject({ success: true, data: { requestId: 'req-degraded' } });
+    expect(mocks.translate).toHaveBeenCalledTimes(1);
+
+    pending[0]?.reject(new AppError('主翻译模型未配置', ErrorCode.MODEL_NOT_CONFIGURED));
+    await flush();
+
+    const errorCalls = mocks.sendToWindow.mock.calls.filter(
+      ([, channel]) => channel === IPC_CHANNELS.TRANSLATION_EVENT_ERROR,
+    );
+    expect(errorCalls).toHaveLength(2);
+    expect(errorCalls[0]?.[2]).toMatchObject({
+      requestId: 'req-degraded',
+      code: ErrorCode.MODEL_NOT_CONFIGURED,
+    });
   });
 });

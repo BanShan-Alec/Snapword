@@ -91,6 +91,22 @@ describe('useCardTranslation 请求生命周期与兜底承接（spec #93 §3 / 
     });
   });
 
+  describe('重译错误路由：同步失败与异步事件同口径（ADR-0013）', () => {
+    it('triggerTranslate 的 catch 把可路由错误码送进气泡内联区，而非整卡错误', () => {
+      const body = arrowFunctionBody(hookSource, 'triggerTranslate');
+      expect(body).toContain('isRetranslateInlineErrorCode');
+      expect(body).toContain('setBubbleError');
+      // 同步失败必须取 IpcError.code（Result error 携带的失败码），不能只看 message
+      expect(body).toContain('err instanceof IpcError');
+    });
+
+    it('onError 事件复用同一判据，不再硬编码错误码字面量', () => {
+      expect(hookSource).toContain('isRetranslateInlineErrorCode(event.code)');
+      expect(hookSource).not.toContain("event.code === 'INVALID_ARGUMENT'");
+      expect(hookSource).not.toContain("event.code === 'MODEL_NOT_CONFIGURED'");
+    });
+  });
+
   describe('一停全停订阅', () => {
     it('订阅 translation.onAborted，命中当前 requestId 即切已停止态并保留已输出片段', () => {
       expect(hookSource).toContain("'translation.onAborted'");
