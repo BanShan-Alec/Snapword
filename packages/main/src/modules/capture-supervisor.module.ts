@@ -437,6 +437,12 @@ export class CaptureSupervisorModule implements AppModule {
           this.handshakeTimer = null;
         }
 
+        if (msg.isMock || msg.addonVersion?.endsWith('-mock')) {
+          this.logger.warn(
+            `Capture service running in mock mode (addonVersion=${msg.addonVersion}); native dot disabled`,
+          );
+        }
+
         const currentConfig = this.options.config;
         this.postToChild({
           type: 'hello_ack',

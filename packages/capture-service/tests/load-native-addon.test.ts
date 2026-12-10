@@ -52,6 +52,16 @@ describe('@app/capture-service · loadNativeAddon contract', () => {
     expect(candidates.length).toBeGreaterThan(0);
     expect(candidates.some((c) => c.endsWith('uia-probe.node'))).toBe(true);
   });
+
+  it('populates diagnostic warnings when falling back due to missing native addon', () => {
+    const adapter = new MockNativeAdapter([
+      'Native addon uia-probe.node not found or failed to load; run `pnpm native:build`',
+    ]);
+    const diag = adapter.diagnose();
+    expect(adapter.isMock).toBe(true);
+    expect(diag.warnings).toHaveLength(1);
+    expect(diag.warnings[0]).toContain('pnpm native:build');
+  });
 });
 
 describe('@app/capture-service · MockNativeAdapter dot lifecycle', () => {

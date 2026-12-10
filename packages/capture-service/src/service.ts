@@ -153,6 +153,7 @@ export class CaptureService {
       sentAt: new Date().toISOString(),
       serviceVersion: '1.0.0',
       addonVersion: diag.addonVersion,
+      isMock: this.addon.isMock,
       pid: process.pid,
       startedAt: this.startedAt,
       capabilities: {
@@ -460,6 +461,7 @@ export class CaptureService {
           },
           serviceVersion: '1.0.0',
           addonVersion: diag.addonVersion,
+          isMock: this.addon.isMock,
           osVersion: diag.osVersion,
           dpiScale: diag.dpiScale,
           warnings: diag.warnings,

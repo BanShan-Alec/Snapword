@@ -37,6 +37,7 @@ function createTempLogDir(): string {
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   vi.restoreAllMocks();
   for (const dir of tempDirs.splice(0)) {
@@ -337,6 +338,7 @@ describe('DiagnosticsService 8 项自检与隐私脱敏（Issue #55）', () => {
       },
       serviceVersion: '1.0.0',
       addonVersion: '0.3.0',
+      isMock: false,
       osVersion: 'Windows 11',
       dpiScale: 1.5,
       warnings: [],
@@ -345,11 +347,60 @@ describe('DiagnosticsService 8 项自检与隐私脱敏（Issue #55）', () => {
     const diagResult = await diagPromise;
     expect(diagResult.uiaAvailable).toBe(true);
     expect(diagResult.hookInstalled).toBe(true);
+    expect(diagResult.isMock).toBe(false);
     expect(diagResult.foreground.processName).toBe('msedge.exe');
     expect(diagResult.addonVersion).toBe('0.3.0');
 
     const shutdownPromise = supervisor.shutdown();
     await vi.advanceTimersByTimeAsync(1000);
     await shutdownPromise;
+  });
+
+  it('runSelfCheck 在原生插件缺失降级为 Mock 时将 UIA 项标为 fail，显式 SNAPWORD_NATIVE_MOCK=1 时标为 warn', async () => {
+    const logDir = createTempLogDir();
+    fs.writeFileSync(path.join(logDir, 'main.log'), '[2026-12-10] [info] App started\n', 'utf8');
+
+    const service = new DiagnosticsService({
+      getAppVersion: () => '1.0.0',
+      getLogDirectory: () => logDir,
+      getConfig: () => ({ ...DEFAULT_CONFIG }),
+      getCaptureSnapshot: async () => ({
+        state: 'ready',
+        restartCount: 0,
+        uiaAvailable: true,
+        hookInstalled: true,
+        dotVisible: false,
+        serviceVersion: '1.0.0',
+        addonVersion: '1.0.0-mock',
+        isMock: true,
+        foregroundProcess: 'chrome.exe',
+        isFullscreen: false,
+        warnings: [
+          'Native addon uia-probe.node not found or failed to load; run `pnpm native:build`',
+        ],
+      }),
+      getHotkeySnapshot: () => ({
+        configuredHotkey: 'Alt+W',
+        registeredHotkey: 'Alt+W',
+        isRegistered: true,
+      }),
+      resolveProxy: async () => 'DIRECT',
+      getStorageSnapshot: () => ({ dictAvailable: true, dbReady: true }),
+    });
+
+    vi.stubEnv('SNAPWORD_NATIVE_MOCK', '');
+    const missingNativeReport = await service.runSelfCheck({ testConnection: false });
+    const uiaMissing = missingNativeReport.items.find((i) => i.id === 'uia');
+    expect(uiaMissing?.status).toBe('fail');
+    expect(uiaMissing?.summary).toContain('Mock');
+    expect(uiaMissing?.nextStep).toContain('pnpm native:build');
+    expect(uiaMissing?.detail).toContain('addon=1.0.0-mock');
+    expect(uiaMissing?.detail).toContain('warnings=');
+
+    vi.stubEnv('SNAPWORD_NATIVE_MOCK', '1');
+    const explicitMockReport = await service.runSelfCheck({ testConnection: false });
+    const uiaExplicitMock = explicitMockReport.items.find((i) => i.id === 'uia');
+    expect(uiaExplicitMock?.status).toBe('warn');
+    expect(uiaExplicitMock?.summary).toContain('Mock');
   });
 });

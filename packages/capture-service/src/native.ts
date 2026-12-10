@@ -397,9 +397,14 @@ export class RealNativeAdapter implements INativeAddon {
 export class MockNativeAdapter implements INativeAddon {
   public readonly isMock = true;
   private readonly mockEmitter = new MockSelectionEmitter();
+  private readonly fallbackWarnings: string[];
   private dotVisible = false;
   private dotCallback: ((event: NativeDotEvent) => void) | null = null;
   private seq = 1;
+
+  constructor(fallbackWarnings: string[] = []) {
+    this.fallbackWarnings = fallbackWarnings;
+  }
 
   public probeSelection(_timeoutMs?: number): NativeProbeResult {
     const mock = this.mockEmitter.createMockSelection({ source: 'hotkey' });
@@ -511,7 +516,7 @@ export class MockNativeAdapter implements INativeAddon {
       addonVersion: '1.0.0-mock',
       osVersion: process.platform,
       dpiScale: 1.0,
-      warnings: [],
+      warnings: [...this.fallbackWarnings],
     };
   }
 
@@ -595,7 +600,9 @@ export function loadNativeAddon(options?: LoadNativeAddonOptions): INativeAddon 
   }
 
   if (process.platform !== 'win32') {
-    return new MockNativeAdapter();
+    return new MockNativeAdapter([
+      'Native addon is only supported on Windows; running in mock mode',
+    ]);
   }
 
   for (const candidate of resolveNativeAddonCandidates()) {
@@ -632,5 +639,10 @@ export function loadNativeAddon(options?: LoadNativeAddonOptions): INativeAddon 
   }
 
   // 未找到或加载失败时降级
-  return new MockNativeAdapter();
+  console.warn(
+    '[native-addon] Native addon uia-probe.node not found or failed to load; falling back to MockNativeAdapter.',
+  );
+  return new MockNativeAdapter([
+    'Native addon uia-probe.node not found or failed to load; run `pnpm native:build`',
+  ]);
 }
