@@ -49,10 +49,10 @@
 
 两层边界（ADR-0010（editorial paper shell））：
 
-| 层             | 职责                                                                  | 技术选择                                                                                                                                                                             |
-| :------------- | :-------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **交互层**     | 弹层、焦点困闭、键盘导航、表单校验、虚拟滚动、消息提示、日期/下拉选择 | antd 组件（`Select` / `Input` / `Modal` / `Popover` / `Dropdown` / `message`）                                                                                                       |
-| **视觉呈现层** | 纸面卡、列表行、状态胶囊、空态、步骤条、详情表、图标                  | 本仓微件（`AppCard` / `PaperCard` / `HairlineRow` / `StatusTag` / `EmptyState` / `ChoiceCard` / `Keycap` / `StatusDot` / `Icon`） + 设计令牌（`Icon` 的图标本体来自 `lucide-react`） |
+| 层             | 职责                                                                  | 技术选择                                                                                                                                                                 |
+| :------------- | :-------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **交互层**     | 弹层、焦点困闭、键盘导航、表单校验、虚拟滚动、消息提示、日期/下拉选择 | antd 组件（`Select` / `Input` / `Modal` / `Popover` / `Dropdown` / `message`）                                                                                           |
+| **视觉呈现层** | 纸面卡、列表行、状态胶囊、空态、步骤条、详情表、图标                  | 本仓微件（`PaperCard` / `HairlineRow` / `StatusTag` / `EmptyState` / `ChoiceCard` / `Keycap` / `StatusDot` / `Icon`） + 设计令牌（`Icon` 的图标本体来自 `lucide-react`） |
 
 硬规则：
 
@@ -65,18 +65,18 @@
 
 ### 1. 规范矩阵与查对表
 
-| 业务场景 / UI 需求      | 优先标准组件 / 规范                                                                               | 严禁的重复造轮子 Anti-Pattern                                |
-| :---------------------- | :------------------------------------------------------------------------------------------------ | :----------------------------------------------------------- |
-| **状态小圆点 / 徽标**   | `<StatusDot tone="..." />`（列表行）或 `<Badge color="var(--color-*)" />`（需数字时）             | 裸手写 `<span className="size-2 rounded-full ..." />`        |
-| **状态标签 / 业务标记** | `<StatusTag tone="success\|warning\|danger\|info\|neutral" dot? />`                               | 裸手写 `div/span` 拼装背景色与文字，或业务侧自带颜色类       |
-| **交互提示 / 悬浮说明** | `<Tooltip title="...">` 或 `<Popover>`                                                            | 裸手写 CSS `hover:block` / 自定义悬浮层                      |
-| **操作按钮与加载反馈**  | `<Button loading={...}>`（配合 `loadingDelay`）                                                   | 裸手写 `<button>` 并手动插入 Spinner SVG                     |
-| **数据展示与空态骨架**  | 空态 `<EmptyState />`；加载 `<Skeleton />`；数值/键值表按 §视觉呈现层微件                         | 裸手写无数据提示（灰盒插画）、加载骨架占位                   |
-| **卡片与容器布局**      | `<PaperCard />`（纸面分组，含 `title`/`subtitle`/`extra`）· `<AppCard />`（旧版容器）· `<Flex />` | 随意手写裸 `div.card` 并随意覆盖边框与阴影                   |
-| **可选中的配置项**      | `<ChoiceCard selected onSelect />`                                                                | 手搓整卡点击 + 选中态覆写品牌色                              |
-| **列表分组分隔**        | `<HairlineRow first? />`                                                                          | 卡片套卡片、灰底块堆层级                                     |
-| **快捷键提示**          | `<Keycap variant="weak\|accent" />`                                                               | 手拼 `<kbd>` 底色与边框                                      |
-| **图标**                | `lucide-react` 按名导入 + `<Icon glyph={X} size="sm\|md\|lg" />`（尺寸/线宽由微件兜住）           | `@ant-design/icons`、图标字体、Emoji 伪图标、手写 `size={N}` |
+| 业务场景 / UI 需求      | 优先标准组件 / 规范                                                                      | 严禁的重复造轮子 Anti-Pattern                                                                 |
+| :---------------------- | :--------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
+| **状态小圆点 / 徽标**   | `<StatusDot tone="..." />`（列表行）或 `<Badge color="var(--color-*)" />`（需数字时）    | 裸手写 `<span className="size-2 rounded-full ..." />`                                         |
+| **状态标签 / 业务标记** | `<StatusTag tone="success\|warning\|danger\|info\|neutral" dot? />`                      | 裸手写 `div/span` 拼装背景色与文字，或业务侧自带颜色类                                        |
+| **交互提示 / 悬浮说明** | `<Tooltip title="...">` 或 `<Popover>`                                                   | 裸手写 CSS `hover:block` / 自定义悬浮层                                                       |
+| **操作按钮与加载反馈**  | `<Button loading={...}>`（配合 `loadingDelay`）                                          | 裸手写 `<button>` 并手动插入 Spinner SVG                                                      |
+| **数据展示与空态骨架**  | 空态 `<EmptyState />`；加载 `<Skeleton />`；数值/键值表按 §视觉呈现层微件                | 裸手写无数据提示（灰盒插画）、加载骨架占位                                                    |
+| **卡片与容器布局**      | `<PaperCard />`（纸面分组的唯一容器，含 `title`/`subtitle`/`extra`/`flush`）· `<Flex />` | 自造第二套卡片基座、随意手写裸 `div.card` 并覆盖边框与阴影（`AppCard` 与 `.app-card` 已删除） |
+| **可选中的配置项**      | `<ChoiceCard selected onSelect />`                                                       | 手搓整卡点击 + 选中态覆写品牌色                                                               |
+| **列表分组分隔**        | `<HairlineRow first? />`                                                                 | 卡片套卡片、灰底块堆层级                                                                      |
+| **快捷键提示**          | `<Keycap variant="weak\|accent" />`                                                      | 手拼 `<kbd>` 底色与边框                                                                       |
+| **图标**                | `lucide-react` 按名导入 + `<Icon glyph={X} size="sm\|md\|lg" />`（尺寸/线宽由微件兜住）  | `@ant-design/icons`、图标字体、Emoji 伪图标、手写 `size={N}`                                  |
 
 ### 2. context7 MCP 文档即时查阅机制 (Docs-First)
 
@@ -142,7 +142,7 @@ const _UserCard = (props: UserCardProps) => {
   useEffect(() => { ... }, [userId]);
 
   // ⑦ 组件渲染（返回单一或片段 JSX 结构）
-  return <AppCard title={title}>...</AppCard>;
+  return <PaperCard title={title}>...</PaperCard>;
 };
 
 // 4. Props 类型定义（必须具名 export interface）
@@ -184,7 +184,7 @@ export const UserCard = memo(_UserCard);
 - **设置页行排版与浮层契约**（`features/settings/lib/surface-style.ts`）：`SETTINGS_ROW_LABEL_CLASS` / `SETTINGS_ROW_TITLE_CLASS` / `SETTINGS_ROW_DESC_CLASS` 三件套与变体（`_STATIC` 不可选中 / `_STACKED` 多控件堆叠 / `_RELAXED` 长段落 / `_INLINE` 内嵌控件）加 `SETTINGS_POPUP_CLASS_NAMES` / `SETTINGS_SELECT_POPUP_CLASS_NAMES` / `SETTINGS_MODAL_CLASS_NAMES` 是唯一来源，分组卡只 import 不复写；改行距、字号或 `.no-drag` 纪律只改此文件。
 - **设置页「备份与迁移」发丝线双行 + 导入预览胶囊化**（`features/settings`）：`components/BackupCard` 为单张 `PaperCard flush` + 两行 `HairlineRow`（导出 / 导入），导出行为全组唯一实心主按钮，行内摘要文案由 `lib/backup-summary.ts` 的 `resolveExportSummary` / `formatExportSummary` 生成（三路条数由 `hooks/useBackup.ts` 经既有只读通道 `vocabulary.getCount` / `terms.list` / `personas.list` 拉取，任一路失败即整块隐藏）；`components/BackupImportModal` 宽 `540px`，用 `formatBackupFileName` 文件名胶囊 + `summarizeBackupPreview` 四枚统计胶囊（`import-stat-vocabulary|terms|personas|settings`）+ 两张 `ChoiceCard`（`import-strategy-merge|overwrite`）替代 `Descriptions` 表格，覆盖模式追加 `Alert` 警示；备份快照结构与导入合并/覆盖语义不变（ADR-0013）。
 - **设置页「软件更新与自检诊断」单框发丝线列表**（`features/settings`）：`components/UpdatesDiagnosticsCard` 两张 `PaperCard flush`——「当前版本」行（`检查更新` 为全组唯一实心主按钮，唤起 #85 更新窗）与「8 项自检诊断」行（`运行诊断` / `复制诊断信息` / `打开日志目录` 次级，`清空日志` 常态 `type="text"` 危险态 + `Popconfirm` 二次确认）；检查项语气与文案映射收敛在 `lib/diagnostic-status.ts`（`EXPECTED_DIAGNOSTIC_CHECK_IDS` / `resolveDiagnosticTone` / `diagnosticStatusLabel` / `diagnosticCheckTitle`），8 项检查项一项不裁；保留 testid `run-diagnostics-btn` / `copy-diagnostics-btn` / `diagnostics-empty-state` / `diagnostics-results-list` / `diagnostic-item-<id>` / `diagnostics-error-logs`。
-- **设置页「模型与接口」路由表 + 分步 Modal 向导**（`features/settings`）：外层统一使用 `AppCard` + `CardTitle`（右上唯一主按钮「添加服务商」）；上半区 `ModelAssignmentCard` 紧凑双行「场景路由」——「主翻译模型」与「阶段 2 语境决策模型」可搜索下拉（按服务商分组、按能力过滤，语境决策首项固定「跟随主翻译模型」空串哨兵，附单槽测速与缺密钥快捷跳转），改选即经 `config.modelProvider.updateModelAssignments` 持久化并生效；下半区 `ProviderPoolCard` 为发丝线单行服务商清单（脱敏 `apiKeyStatus` / 本机免密钥、模型计数、测速与「配置」入口）；新增与编辑收敛至三步 `ProviderWizardModal`（连接信息 → 密钥与验证 → 模型列表），服务商模板仅保留「自定义（OpenAI 兼容）」与「System One 决策模型」，支持草稿直测连接、端点路径实时预览与 `/models` 搜索勾选。零调参生效后温度滑块等高级调参控件已整体移除。
+- **设置页「模型与接口」路由表 + 分步 Modal 向导**（`features/settings`）：外层统一使用 `PaperCard` + `CardTitle`（右上唯一主按钮「添加服务商」）；上半区 `ModelAssignmentCard` 紧凑双行「场景路由」——「主翻译模型」与「阶段 2 语境决策模型」可搜索下拉（按服务商分组、按能力过滤，语境决策首项固定「跟随主翻译模型」空串哨兵，附单槽测速与缺密钥快捷跳转），改选即经 `config.modelProvider.updateModelAssignments` 持久化并生效；下半区 `ProviderPoolCard` 为发丝线单行服务商清单（脱敏 `apiKeyStatus` / 本机免密钥、模型计数、测速与「配置」入口）；新增与编辑收敛至三步 `ProviderWizardModal`（连接信息 → 密钥与验证 → 模型列表），服务商模板仅保留「自定义（OpenAI 兼容）」与「System One 决策模型」，支持草稿直测连接、端点路径实时预览与 `/models` 搜索勾选。零调参生效后温度滑块等高级调参控件已整体移除。
 - **命中词高亮切分共享纯函数**：`src/lib/highlight.ts`（跨域层）导出 `splitHighlightSegments` / `HighlightSegment`，翻译页「只读捕获原句」（`features/translation/components/TranslationResult`）与生词本「语境原句」（`features/vocabulary/components/VocabularyDetail`）共用：词边界 `\b` 全量命中优先，无边界时退回 `indexOf` 首次子串命中（CJK / 屈折 / 连字符场景），禁止再在 feature 内另写一份切分算法。
 - **翻译历史速览摘录共享纯函数**：`src/lib/history-preview.ts` 导出 `formatHistoryPreview`，侧栏「最近翻译」（`features/translation/components/RecentTranslations`）与命令面板「历史」作用域（`components/layout/CommandPalette/components/HistoryScopeList`）共用：以 `item.result.mode` 为判别式，句子取译文、词条优先语境义、否则首条词典义并保留「词性 + 释义」。
 - **能力过滤共享纯函数**：`src/lib/model-capability.ts`（跨域层）导出 `protocolSupportsCapability` / `filterProvidersByCapability`，三处「服务商×模型按 MODEL_PROTOCOL_CAPABILITIES 过滤并展平」统一复用（`features/settings/lib/model-options.ts` 的 `buildAssignmentGroups` / `buildJudgeOptions`、`features/card/lib/retranslate.ts` 的 `buildModelChoices`、`CommandPalette/lib/palette.ts` 的 `buildPrimaryModelOptions`）；`lib/` 内纯函数零 IPC、零 React，供组件与无头测试直接复用。

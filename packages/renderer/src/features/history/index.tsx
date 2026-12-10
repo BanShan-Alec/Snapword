@@ -18,8 +18,8 @@ import {
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
-import { AppCard } from '@/components/ui/AppCard';
 import { Icon } from '@/components/ui/Icon';
+import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
 import { subscribeIpc } from '@/lib/ipc';
 import { useAppStore } from '@/stores/useAppStore';
@@ -145,7 +145,7 @@ export const HistoryFeature: React.FC = () => {
   return (
     <div className="h-full min-h-0 grid grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[2fr_3fr] gap-4">
       {/* 左栏：搜索 / 筛选 + 紧凑列表 */}
-      <AppCard
+      <PaperCard
         className="h-full min-h-0"
         title={t`翻译历史`}
         extra={
@@ -262,10 +262,10 @@ export const HistoryFeature: React.FC = () => {
             </div>
           )}
         </div>
-      </AppCard>
+      </PaperCard>
 
       {/* 右栏：详情 */}
-      <AppCard title={t`详情`} className="h-full min-h-0">
+      <PaperCard title={t`详情`} className="h-full min-h-0">
         {selectedItem ? (
           <div className="flex flex-1 min-h-0 flex-col gap-3 overflow-y-auto pr-1 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -405,7 +405,7 @@ export const HistoryFeature: React.FC = () => {
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t`选择左侧记录查看详情`} />
           </div>
         )}
-      </AppCard>
+      </PaperCard>
     </div>
   );
 };
