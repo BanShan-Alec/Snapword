@@ -29,11 +29,9 @@ import type {
 import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
+import { shouldHandleTranslationEvent } from '@/lib/translation-event';
 import { clipboardReadFailedHint, decideClipboardFallback } from '../lib/clipboard-fallback';
-import {
-  shouldHandleTranslationEvent,
-  shouldSupersedeActiveRequest,
-} from '../lib/request-lifecycle';
+import { shouldSupersedeActiveRequest } from '../lib/request-lifecycle';
 import { buildTranslationPayload } from '../lib/retranslate';
 
 const FALLBACK_DEFAULT_PERSONA: PersonaDto = {
@@ -586,7 +584,7 @@ export function useCardTranslation() {
 
     const unbindCardAction = subscribeIpc('card.onAction', handleAction);
 
-    /** 事件归属判据：缓存命中与合并回放的推送早于 requestId 返回，必须一并认领 */
+    /** 事件归属判据（`@/lib/translation-event`）：缓存命中与合并回放的推送早于 requestId 返回，必须一并认领 */
     const ownsEvent = (requestId: string) =>
       shouldHandleTranslationEvent({
         eventRequestId: requestId,

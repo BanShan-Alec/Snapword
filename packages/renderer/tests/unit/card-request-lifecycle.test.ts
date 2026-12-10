@@ -1,9 +1,6 @@
 import type { ModelRef } from '@app/shared/schemas/model-providers';
 import { describe, expect, it } from 'vitest';
-import {
-  shouldHandleTranslationEvent,
-  shouldSupersedeActiveRequest,
-} from '@/features/card/lib/request-lifecycle';
+import { shouldSupersedeActiveRequest } from '@/features/card/lib/request-lifecycle';
 import { buildTranslationPayload } from '@/features/card/lib/retranslate';
 
 const PERSONA = {
@@ -85,48 +82,6 @@ describe('卡片请求生命周期（spec #93 §3 / §5.5 / #98）', () => {
           bypassCache: true,
         }),
       ).toBe(true);
-    });
-  });
-
-  describe('shouldHandleTranslationEvent: 事件归属（主进程返回值与推送存在先后错位）', () => {
-    it('id 与当前在途请求一致才处理', () => {
-      expect(
-        shouldHandleTranslationEvent({
-          eventRequestId: 'req-1',
-          activeRequestId: 'req-1',
-          awaitingRequestId: false,
-        }),
-      ).toBe(true);
-    });
-
-    it('等待 assign 期间认领未知 id：缓存命中会先推 FINISH 再返回 requestId，跨窗口合回放同理', () => {
-      expect(
-        shouldHandleTranslationEvent({
-          eventRequestId: 'req-cache-hit',
-          activeRequestId: null,
-          awaitingRequestId: true,
-        }),
-      ).toBe(true);
-    });
-
-    it('不在等待期时忽略陌生 id（旧任务的迟到事件不得污染卡片）', () => {
-      expect(
-        shouldHandleTranslationEvent({
-          eventRequestId: 'req-stale',
-          activeRequestId: null,
-          awaitingRequestId: false,
-        }),
-      ).toBe(false);
-    });
-
-    it('已有在途 id 时不认领陌生 id（合并命中靠 id 身份匹配，不靠「唯一在途」猜测）', () => {
-      expect(
-        shouldHandleTranslationEvent({
-          eventRequestId: 'req-other',
-          activeRequestId: 'req-1',
-          awaitingRequestId: true,
-        }),
-      ).toBe(false);
     });
   });
 

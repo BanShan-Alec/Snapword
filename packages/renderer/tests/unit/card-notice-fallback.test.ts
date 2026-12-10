@@ -139,6 +139,39 @@ describe('CardNotice 划词失效兜底引导态（spec #93 §6 / #98）', () =>
       expect(unsupported).not.toBe(empty);
     });
 
+    it('自动开译因长度防呆回落预览时给出轻量原因说明（工单 #100 B3）', () => {
+      const html = render({
+        failureCode: 'TextPatternNotSupported',
+        clipboardFallback: {
+          status: 'ready_preview',
+          text: 'x'.repeat(2600),
+          preview: 'long text',
+          charCount: 2600,
+          autoDowngradedReason: 'length_limit',
+        },
+        onTranslateClipboard: vi.fn(),
+        onReadClipboard: vi.fn(),
+      });
+
+      expect(html).toContain('data-testid="card-notice-auto-downgraded"');
+      expect(html).toContain('内容超过 2,000 字，已改为先预览确认');
+      // 只加一句说明，不新增第二个实心主按钮，也不打断预览盒结构
+      expect(html).toContain('data-testid="card-notice-clipboard-preview"');
+      expect(primaryButtonCount(html)).toBe(1);
+    });
+
+    it('预览确认模式下没有回落原因时不渲染该说明行', () => {
+      const html = render({
+        failureCode: 'TextPatternNotSupported',
+        clipboardFallback: READY_CLIPBOARD,
+        onTranslateClipboard: vi.fn(),
+        onReadClipboard: vi.fn(),
+      });
+
+      expect(html).not.toContain('card-notice-auto-downgraded');
+      expect(html).not.toContain('已改为先预览确认');
+    });
+
     it('内联提示只占一行补充说明，不打断引导态主结构', () => {
       const html = render({
         failureCode: 'TextPatternNotSupported',

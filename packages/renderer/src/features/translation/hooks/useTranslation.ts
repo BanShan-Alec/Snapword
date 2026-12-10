@@ -1,3 +1,7 @@
+import {
+  MAX_TRANSLATABLE_CHARS,
+  MAX_TRANSLATABLE_CHARS_LABEL,
+} from '@app/shared/constants/preferences';
 import type { AppConfig } from '@app/shared/schemas/config';
 import type { HistoryAbortReason, TranslationHistoryItem } from '@app/shared/schemas/history';
 import type { PersonaDto } from '@app/shared/schemas/personas';
@@ -19,6 +23,7 @@ import { App } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { callIpc, IpcError, subscribeIpc } from '@/lib/ipc';
 import { isLocalEndpointUrl } from '@/lib/model-capability';
+import { shouldHandleTranslationEvent } from '@/lib/translation-event';
 import {
   decideHandoffBackfill,
   resolveHandoffRequestId,
@@ -26,7 +31,6 @@ import {
 } from '../lib/translation-lifecycle';
 import {
   estimateLongTextSegmentation,
-  MAX_TRANSLATION_LENGTH,
   resolveEffectiveMode,
   resolveWorkbenchPersona,
   type TranslationMode,
@@ -60,6 +64,10 @@ export function useTranslation() {
 
   // 记录当前活跃的 requestId 与本地词典就绪标记，避免流式回调闭包捕获过期值
   const activeRequestIdRef = useRef<string | null>(null);
+  // 等待 `translation.translate` 返回 requestId 期间必须能认领缓存命中 / 合并回放推来的事件（spec #93）
+  const awaitingRequestIdRef = useRef(false);
+  // 在途标记：等待期若已收到终态事件，不得把已终结的 requestId 写回在途引用
+  const inFlightRef = useRef(false);
   const hasLocalWordResultRef = useRef(false);
 
   // 派生状态（由 React Compiler 自动记忆化）
@@ -155,8 +163,16 @@ export function useTranslation() {
 
   // 4. 挂载主进程翻译流式 IPC 事件监听
   useEffect(() => {
+    /** 事件归属判据（`@/lib/translation-event`）：缓存命中的 FINISH 与合并回放快照均早于 requestId 返回 */
+    const ownsEvent = (requestId: string) =>
+      shouldHandleTranslationEvent({
+        eventRequestId: requestId,
+        activeRequestId: activeRequestIdRef.current,
+        awaitingRequestId: awaitingRequestIdRef.current,
+      });
+
     const unbindChunk = subscribeIpc('translation.onChunk', (event: TranslationChunkEvent) => {
-      if (event.requestId === activeRequestIdRef.current) {
+      if (ownsEvent(event.requestId)) {
         setStreamingText((prev) => prev + event.chunk);
       }
     });
@@ -164,7 +180,7 @@ export function useTranslation() {
     const unbindLocalReady = subscribeIpc(
       'translation.onLocalReady',
       (event: TranslationLocalReadyEvent) => {
-        if (event.requestId === activeRequestIdRef.current) {
+        if (ownsEvent(event.requestId)) {
           hasLocalWordResultRef.current = true;
           setLookupPhase('local_ready');
           setWordResult({
@@ -184,7 +200,7 @@ export function useTranslation() {
     const unbindDecided = subscribeIpc(
       'translation.onDecided',
       (event: TranslationDecidedEvent) => {
-        if (event.requestId === activeRequestIdRef.current) {
+        if (ownsEvent(event.requestId)) {
           setLookupPhase('decided');
           setWordResult((prev) => {
             if (!prev) return prev;
@@ -202,7 +218,8 @@ export function useTranslation() {
     );
 
     const unbindFinish = subscribeIpc('translation.onFinish', (event: TranslationFinishEvent) => {
-      if (event.requestId === activeRequestIdRef.current) {
+      if (ownsEvent(event.requestId)) {
+        inFlightRef.current = false;
         setIsLoading(false);
         setIsStopped(false);
         activeRequestIdRef.current = null;
@@ -217,7 +234,8 @@ export function useTranslation() {
     });
 
     const unbindError = subscribeIpc('translation.onError', (event: TranslationErrorEvent) => {
-      if (event.requestId === activeRequestIdRef.current) {
+      if (ownsEvent(event.requestId)) {
+        inFlightRef.current = false;
         setIsLoading(false);
         activeRequestIdRef.current = null;
         if (hasLocalWordResultRef.current) {
@@ -234,7 +252,9 @@ export function useTranslation() {
       'translation.onAborted',
       (event: TranslationAbortedEvent) => {
         // 一停全停（spec #93）：任意窗口停止都同步切入已停止态，保留已输出片段
-        if (event.requestId !== activeRequestIdRef.current) return;
+        // 但归属仍严格按身份匹配：不得让别的窗口刚停掉的请求把本窗口切成已停止
+        if (!ownsEvent(event.requestId)) return;
+        inFlightRef.current = false;
         activeRequestIdRef.current = null;
         setIsLoading(false);
         setIsStopped(true);
@@ -296,6 +316,7 @@ export function useTranslation() {
       if (!handoffRequestId) return;
 
       activeRequestIdRef.current = handoffRequestId;
+      inFlightRef.current = true;
       setIsLoading(true);
       if (payload.streamingText !== undefined) {
         setStreamingText(payload.streamingText);
@@ -314,6 +335,7 @@ export function useTranslation() {
             activeRequestId: activeRequestIdRef.current,
           });
           if (outcome.kind !== 'applied') return;
+          inFlightRef.current = false;
           activeRequestIdRef.current = null;
           setIsLoading(false);
           if (outcome.status === 'aborted') {
@@ -357,8 +379,8 @@ export function useTranslation() {
       message.warning(t`请输入待翻译内容`);
       return;
     }
-    if (trimmed.length > MAX_TRANSLATION_LENGTH) {
-      message.warning(t`输入内容超过 20,000 字上限，请分段后重试`);
+    if (trimmed.length > MAX_TRANSLATABLE_CHARS) {
+      message.warning(t`输入内容超过 ${MAX_TRANSLATABLE_CHARS_LABEL} 字上限，请分段后重试`);
       return;
     }
 
@@ -366,6 +388,7 @@ export function useTranslation() {
     if (activeRequestIdRef.current) {
       const supersededRequestId = activeRequestIdRef.current;
       activeRequestIdRef.current = null;
+      inFlightRef.current = false;
       try {
         await callIpc('translation.abort', {
           requestId: supersededRequestId,
@@ -391,6 +414,8 @@ export function useTranslation() {
     setWordResult(null);
     setSentenceResult(null);
     setIsLoading(true);
+    inFlightRef.current = true;
+    awaitingRequestIdRef.current = true;
 
     try {
       const data = await callIpc('translation.translate', {
@@ -404,9 +429,13 @@ export function useTranslation() {
         // 用户主动「重译 / 重试」时绕过在途合并与本次运行缓存（spec #93）
         ...(options.bypassCache ? { bypassCache: true } : {}),
       });
-      // Single-Flight / 缓存命中时返回的可能是既有在途 id 或新 id，一律以返回值覆盖
-      activeRequestIdRef.current = data.requestId;
+      // Single-Flight / 缓存命中时返回的可能是既有在途 id 或新 id，一律以返回值覆盖；
+      // 但缓存命中的 FINISH 会先于本返回值到达并已清空在途引用，此处不得把死 id 写回。
+      if (data?.requestId && inFlightRef.current) {
+        activeRequestIdRef.current = data.requestId;
+      }
     } catch (err: unknown) {
+      inFlightRef.current = false;
       setIsLoading(false);
       if (err instanceof IpcError) {
         setError(err.message);
@@ -415,6 +444,8 @@ export function useTranslation() {
         setError(err instanceof Error ? err.message : String(err));
         setErrorCode(undefined);
       }
+    } finally {
+      awaitingRequestIdRef.current = false;
     }
   };
 
@@ -431,6 +462,7 @@ export function useTranslation() {
     const reqId = activeRequestIdRef.current;
     if (!reqId) return;
     activeRequestIdRef.current = null;
+    inFlightRef.current = false;
     setIsLoading(false);
     setIsStopped(true);
     try {
@@ -445,6 +477,7 @@ export function useTranslation() {
     if (activeRequestIdRef.current) {
       const reqId = activeRequestIdRef.current;
       activeRequestIdRef.current = null;
+      inFlightRef.current = false;
       void callIpc('translation.abort', { requestId: reqId, reason: 'user_stopped' }).catch(
         () => {},
       );
@@ -470,6 +503,7 @@ export function useTranslation() {
     if (activeRequestIdRef.current) {
       const reqId = activeRequestIdRef.current;
       activeRequestIdRef.current = null;
+      inFlightRef.current = false;
       void callIpc('translation.abort', { requestId: reqId, reason: 'user_stopped' }).catch(
         () => {},
       );

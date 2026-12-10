@@ -52,28 +52,3 @@ export function shouldSupersedeActiveRequest(input: SupersedeDecisionInput): boo
     active.mode === next.mode
   );
 }
-
-export interface TranslationEventOwnershipInput {
-  /** 推送事件携带的 requestId */
-  eventRequestId: string;
-  /** 卡片当前持有的在途 requestId */
-  activeRequestId: string | null;
-  /** 是否正在等待 `translation.translate` 返回 requestId */
-  awaitingRequestId: boolean;
-}
-
-/**
- * 流式事件是否归属本卡片当前任务。
- *
- * 两条错位必须同时兼容（否则会卡在骨架屏或让旧任务串进新卡片）：
- * 1. **缓存命中**：主进程先 `queueMicrotask` 推 `FINISH`，再返回 `requestId`——
- *    终态事件到达时在途引用尚未赋值，但此刻卡片只可能有一个在途任务，理应认领；
- * 2. **跨窗口 Single-Flight 合并**：快照回放同样早于 `requestId` 返回。
- *
- * 但一旦已有在途 id（合并命中保持旧 id 不变），就不再靠「唯一在途」猜测，
- * 只认身份匹配，避免被取代旧任务的迟到事件污染。
- */
-export function shouldHandleTranslationEvent(input: TranslationEventOwnershipInput): boolean {
-  if (input.eventRequestId === input.activeRequestId) return true;
-  return input.awaitingRequestId && input.activeRequestId === null;
-}

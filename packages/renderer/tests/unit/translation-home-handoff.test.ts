@@ -42,8 +42,9 @@ describe('主窗口无缝接管划词卡片在途请求', () => {
 
   it('订阅 translation.onAborted：命中当前请求即停流并保留已输出片段', () => {
     expect(hookSource).toMatch(/subscribeIpc\(\s*'translation\.onAborted'/);
+    // 归属判据与其余流式事件同源（工单 #100 B1）；未知 id 不得把本窗口切成已停止
     expect(hookSource).toMatch(
-      /event\.requestId !== activeRequestIdRef\.current\)\s*return[\s\S]{0,200}?setIsLoading\(false\)[\s\S]{0,200}?setIsStopped\(true\)/,
+      /if \(!ownsEvent\(event\.requestId\)\) return;[\s\S]{0,300}?setIsLoading\(false\)[\s\S]{0,200}?setIsStopped\(true\)/,
     );
     expect(hookSource).toContain('unbindAborted()');
   });
@@ -88,5 +89,32 @@ describe('点开已终止历史记录：只回填不发请求', () => {
     expect(hookSource).toMatch(/abortReason,\n/);
     expect(featureSource).toContain('abortReason={abortReason}');
     expect(hookSource).toMatch(/setAbortReason\(null\)/);
+  });
+});
+
+describe('缓存命中 / 合并回放的推送早于 requestId 返回：主窗口不得卡 Loading（工单 #100 B1）', () => {
+  it('事件归属统一走共用判据，禁止残留纯身份匹配', () => {
+    expect(hookSource).toContain("from '@/lib/translation-event'");
+    expect(hookSource).toContain('shouldHandleTranslationEvent');
+    expect(hookSource).toContain('awaitingRequestIdRef');
+    // 旧的纯身份匹配守卫必须全部退场（含 chunk / localReady / decided / finish / error）
+    expect(hookSource).not.toContain('event.requestId === activeRequestIdRef.current');
+  });
+
+  it('等待期标记在 invoke 前后成对开关，且终态事件清空在途引用', () => {
+    expect(hookSource).toMatch(/awaitingRequestIdRef\.current = true;/);
+    expect(hookSource).toMatch(/finally\s*\{[\s\S]{0,120}?awaitingRequestIdRef\.current = false;/);
+    // FINISH / ERROR / ABORTED 都必须把 inFlightRef 归零，避免把已终结 id 写回在途引用
+    const finishSlice = hookSource.slice(
+      hookSource.indexOf("subscribeIpc('translation.onFinish'"),
+      hookSource.indexOf("subscribeIpc('translation.onError'"),
+    );
+    expect(finishSlice).toContain('inFlightRef.current = false;');
+    expect(finishSlice).toContain('setIsLoading(false);');
+  });
+
+  it('translate 返回后仅在仍在途时回写 requestId，缓存命中的 FINISH 不会被覆盖成 Loading', () => {
+    expect(hookSource).toMatch(/if \(data\?\.requestId && inFlightRef\.current\)/);
+    expect(hookSource).toContain('activeRequestIdRef.current = data.requestId;');
   });
 });

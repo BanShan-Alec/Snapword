@@ -6,16 +6,11 @@ import {
   CLIPBOARD_AUTO_TRANSLATE_MAX_CHARS,
   CLIPBOARD_PREVIEW_MAX_CHARS,
   type ClipboardFallbackMode,
+  MAX_TRANSLATABLE_CHARS,
+  MAX_TRANSLATABLE_CHARS_LABEL,
 } from '@app/shared/constants/preferences';
 import { isWordCandidate } from '@app/shared/schemas/translate';
 import type { ClipboardFallbackSnapshot } from '@app/shared/types/card';
-
-/**
- * 可翻译文本硬上限（字符）：单点真源。
- * 与 `selectionPayloadSchema.text` / `translationInputSchema.text` 的 20000 同值，
- * `resolveSelectionDispatch` 与 `evaluateClipboardFallback` 必须共用本常量，禁止各自散写。
- */
-export const MAX_TRANSLATABLE_CHARS = 20000;
 
 /** 判定「以英文为主」的英文字符占比下限 */
 export const DEFAULT_ENGLISH_MIN_RATIO = 0.3;
@@ -57,7 +52,7 @@ export function resolveSelectionDispatch(
   if (trimmed.length > MAX_TRANSLATABLE_CHARS) {
     return {
       action: 'notice',
-      notice: `已选 ${trimmed.length.toLocaleString()} 字，超过 20,000 上限`,
+      notice: `已选 ${trimmed.length.toLocaleString('en-US')} 字，超过 ${MAX_TRANSLATABLE_CHARS_LABEL} 上限`,
     };
   }
 

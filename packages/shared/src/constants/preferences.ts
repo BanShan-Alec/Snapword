@@ -29,6 +29,19 @@ export type WordLookupMode = (typeof WORD_LOOKUP_MODES)[number];
 export const DEFAULT_WORD_LOOKUP_MODE: WordLookupMode = 'two-phase';
 
 /**
+ * 单次可翻译文本硬上限（字符）的**单一真源**。
+ *
+ * 共用方：`selectionPayloadSchema.text` / `translationInputSchema.text` 的 Zod `.max()`、
+ * `captureConfigSchema.maxTextChars` 默认值、主进程剪贴板兜底评估
+ * （`resolveSelectionDispatch` / `evaluateClipboardFallback`）、渲染层字数上限判定与提示文案。
+ * 任何地方都**禁止**再手写 `20000` 字面量。
+ */
+export const MAX_TRANSLATABLE_CHARS = 20000;
+
+/** 上述上限的千分位展示串（`20,000`）：仅用于面向用户的告警文案与日志，不参与数值判定 */
+export const MAX_TRANSLATABLE_CHARS_LABEL = MAX_TRANSLATABLE_CHARS.toLocaleString('en-US');
+
+/**
  * 划词失效（Alt+W 取词失败且非密码框）时的剪贴板兜底策略：
  * - `preview`：单次读取剪贴板并展示摘要，由用户确认后再翻译（默认）；
  * - `auto`：剪贴板文本通过英文占比与长度校验时直接开译。

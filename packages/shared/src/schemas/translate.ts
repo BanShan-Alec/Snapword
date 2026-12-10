@@ -1,11 +1,14 @@
 import { z } from 'zod';
-import { WORD_LOOKUP_MODES } from '../constants/preferences';
+import { MAX_TRANSLATABLE_CHARS, WORD_LOOKUP_MODES } from '../constants/preferences';
 import { modelRefSchema } from './model-providers';
 
 export const translationInputSchema = z.object({
   requestId: z.string().min(1).optional(),
   mode: z.enum(['word', 'sentence']),
-  text: z.string().min(1, '待翻译文本不能为空').max(20000, '待翻译文本超出长度限制'),
+  text: z
+    .string()
+    .min(1, '待翻译文本不能为空')
+    .max(MAX_TRANSLATABLE_CHARS, '待翻译文本超出长度限制'),
   context: z.string().max(2000).optional(),
   persona: z.string().max(300).optional(),
   personaId: z.string().max(64).optional(),
