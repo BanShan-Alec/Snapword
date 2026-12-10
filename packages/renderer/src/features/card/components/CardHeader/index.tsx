@@ -1,4 +1,5 @@
 import { DEFAULT_PERSONA_NAME } from '@app/shared/constants/preferences';
+import type { CardInputSource } from '@app/shared/types/card';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Tooltip } from 'antd';
@@ -18,10 +19,16 @@ const _CardHeader = (props: CardHeaderProps) => {
     mode,
     personaName = DEFAULT_PERSONA_NAME,
     isPinned,
+    inputSource,
     onTogglePin,
     onClose,
     onOpenInHome,
   } = props;
+
+  // ④ 数据转换 / 派生
+  // 图钉语义已从「防误关」升级为「窗口置顶」：直接控制 win.setAlwaysOnTop（spec #93 §4）
+  const pinLabel = isPinned ? t`取消置顶` : t`置顶卡片`;
+  const pinTooltip = isPinned ? t`取消置顶` : t`置顶卡片（切到其他窗口仍保持最前）`;
 
   // ⑤ 逻辑处理函数
   const handleHeaderDoubleClick = (event: React.MouseEvent<HTMLElement>) => {
@@ -50,6 +57,7 @@ const _CardHeader = (props: CardHeaderProps) => {
         <StatusTag tone={mode === 'word' ? 'info' : 'success'}>
           {mode === 'word' ? t`词典` : t`翻译`}
         </StatusTag>
+        {inputSource === 'clipboard' && <StatusTag tone="neutral">{t`剪贴板`}</StatusTag>}
         <Tooltip
           title={t`当前翻译角色（点击底部「重译」可切换）`}
           classNames={TOOLTIP_NO_DRAG_CLASSNAMES}
@@ -64,18 +72,13 @@ const _CardHeader = (props: CardHeaderProps) => {
         </Tooltip>
       </div>
 
-      {/* 右侧三枚静默图标：防误关 / 在主窗口打开 / 关闭（无边框浮层严禁响应拖拽） */}
+      {/* 右侧三枚静默图标：窗口置顶 / 在主窗口打开 / 关闭（无边框浮层严禁响应拖拽） */}
       <div className="no-drag flex shrink-0 items-center gap-0.5">
-        <Tooltip
-          title={
-            isPinned ? t`取消防误关` : t`只防止点击外部关闭；切换应用仍会关闭，新划词会替换内容`
-          }
-          classNames={TOOLTIP_NO_DRAG_CLASSNAMES}
-        >
+        <Tooltip title={pinTooltip} classNames={TOOLTIP_NO_DRAG_CLASSNAMES}>
           <Button
             type="text"
             size="small"
-            aria-label={isPinned ? t`取消防误关` : t`防误关`}
+            aria-label={pinLabel}
             aria-pressed={isPinned}
             icon={
               isPinned ? (
@@ -121,6 +124,8 @@ export interface CardHeaderProps {
   mode: 'word' | 'sentence';
   personaName?: string;
   isPinned: boolean;
+  /** 内容来源：剪贴板兜底命中时展示中性「剪贴板」徽标（spec #93 §1） */
+  inputSource?: CardInputSource;
   onTogglePin: () => void;
   onClose: () => void;
   onOpenInHome: () => void;
