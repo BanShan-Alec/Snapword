@@ -8,6 +8,7 @@ import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Icon } from '@/components/ui/Icon';
+import { StatusTag } from '@/components/ui/StatusTag';
 import { formatHistoryPreview } from '@/lib/history-preview';
 import {
   formatHistoryTime,
@@ -243,7 +244,11 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
                     {group.items.map((item) => {
                       const flatIndex = flatIndexById.get(item.id) ?? -1;
                       const isActive = flatIndex === activeIndex;
-                      const preview = formatHistoryPreview(item);
+                      // 已终止记录可能没有部分译文：回退展示终止原因，避免描述行空白（spec #93）
+                      const preview = formatHistoryPreview(item, {
+                        superseded: t`因发起新翻译已终止`,
+                        userStopped: t`用户手动停止`,
+                      });
                       const isCapture = item.source === 'card';
                       const timeLabel = formatHistoryTime(item.timestamp);
 
@@ -257,6 +262,7 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
                           data-testid="palette-history-item"
                           data-history-id={item.id}
                           data-active={isActive ? 'true' : 'false'}
+                          data-status={item.status ?? 'completed'}
                           onMouseEnter={() => onHoverIndex(flatIndex)}
                           onClick={() => onSelectItem(item)}
                           onKeyDown={(event) => {
@@ -283,6 +289,9 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
                               >
                                 {item.text}
                               </EllipsisText>
+                              {item.status === 'aborted' && (
+                                <StatusTag tone="warning">{t`已终止`}</StatusTag>
+                              )}
                             </div>
                             {preview && (
                               <span className={paletteRowDescriptionClass(isActive)}>
