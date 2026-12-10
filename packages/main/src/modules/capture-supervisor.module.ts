@@ -108,6 +108,12 @@ export class CaptureProbeError extends Error {
    * message 与枚举码同名纯属巧合，误窄化会双向出错：
    * - 巧合命中 `PasswordField` → 非密码场景被硬拦截，用户拿不到兜底翻译；
    * - 结构化路径缺失时真实密码框降级成 `Internal` → 进剪贴板兜底读敏感内容（PRD §4.2）。
+   *
+   * 残留风险（非缺陷，PRD §4.2 已承认的降级）：子进程崩溃 / 心跳超时 / 握手失败等场景
+   * 里用户很可能正停在密码框，但 supervisor 侧拿不到任何结构化码（`ServiceExited` 等
+   * reject 点构造的都是裸 `Error`），只能回落 `Internal` → 卡片走剪贴板兜底读敏感内容。
+   * 逆向修复方向（未实现）：在子进程崩溃路径上保留 `lastForegroundProcessName`，
+   * 供卡片侧二次判定是否仍应硬拦截。
    */
   static fromUnknown(err: unknown): CaptureProbeError {
     if (err instanceof CaptureProbeError) return err;

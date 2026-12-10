@@ -6,6 +6,7 @@ import {
   type UtilityProcessLike,
 } from '@app/main/modules/capture-supervisor.module';
 import {
+  CAPTURE_ERROR_CODES,
   CAPTURE_PROTOCOL_VERSION,
   DEFAULT_CAPTURE_CONFIG,
   selectionPayloadSchema,
@@ -295,6 +296,10 @@ describe('Capture Subsystem (Slice-01)', () => {
       expect(CaptureProbeError.fromUnknown(new Error('ServiceExited')).code).toBe('Internal');
       expect(CaptureProbeError.fromUnknown('ServiceNotReady').code).toBe('Internal');
       expect(CaptureProbeError.fromUnknown(undefined).code).toBe('Internal');
+    });
+
+    it('CAPTURE_ERROR_CODES 无重复项：重复会让 CAPTURE_ERROR_CODE_SET 静默收窄失效', () => {
+      expect(new Set(CAPTURE_ERROR_CODES).size).toBe(CAPTURE_ERROR_CODES.length);
     });
   });
 
