@@ -1,27 +1,35 @@
-import crypto from 'node:crypto';
-import { ErrorCode } from '@app/shared/constants/error-codes';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import {
   DEFAULT_PERSONA_ID,
   DEFAULT_PERSONA_NAME,
   DEFAULT_PERSONA_PROMPT,
 } from '@app/shared/constants/preferences';
+import { WINDOW_IDS } from '@app/shared/constants/windows';
 import type { TranslationInput } from '@app/shared/schemas/translate';
 import { abortTranslationInputSchema, translationInputSchema } from '@app/shared/schemas/translate';
-import type {
-  TranslationChunkEvent,
-  TranslationDecidedEvent,
-  TranslationErrorEvent,
-  TranslationFinishEvent,
-  TranslationLocalReadyEvent,
-} from '@app/shared/types/translate';
-import { AppError } from '../errors/AppError';
+import { app } from 'electron';
 import { getLogManager } from '../modules/log.module';
+import { sendToWindow } from '../modules/window/window-registry';
 import { configService } from '../services/config.service';
 import { translationHistoryService } from '../services/history.service';
 import { personasService } from '../services/personas.service';
+import { termService } from '../services/term.service';
 import { translationService } from '../services/translation.service';
 import { handleTraced } from '../telemetry/ipc-tracer';
+import { type ResolvedTranslationTarget, TranslationCoordinator } from './translation-coordinator';
+
+/**
+ * 翻译事件的订阅窗口集合（spec #93 §5 多窗口安全广播）：
+ * 卡片与主窗口都可能附着同一 requestId，事件必须双播，渲染层各自按 requestId 过滤。
+ */
+const TRANSLATION_EVENT_WINDOWS = [WINDOW_IDS.CARD, WINDOW_IDS.HOME] as const;
+
+/** 向存活的卡片与主窗口广播一次翻译事件（`sendToWindow` 内部已判 isDestroyed / 未注册） */
+export function emitTranslationEvent(channel: string, payload: unknown): void {
+  for (const windowId of TRANSLATION_EVENT_WINDOWS) {
+    sendToWindow(windowId, channel, payload);
+  }
+}
 
 function resolveTranslationPersona(input: TranslationInput): {
   id: string | null;
@@ -80,166 +88,83 @@ function resolveTranslationPersona(input: TranslationInput): {
   }
 }
 
-// 维护进行中的请求与 AbortController，便于中途取消
-interface ActiveRequestRecord {
-  controller: AbortController;
-  source?: 'card' | 'home';
+/**
+ * 解析语义指纹所需的四个「解析后」维度（spec #93 §5）：
+ * 角色提示词、实际生效的主翻译模型、judge 模型、查词链路与术语表版本号。
+ * 直接在每次请求入口解析（而非启用时缓存），保证配置 / 术语表变更即刻令指纹失效。
+ */
+function resolveTranslationTarget(input: TranslationInput): ResolvedTranslationTarget {
+  const runtime = configService.getEffectiveModelRuntimeConfig(input.modelOverride);
+  return {
+    persona: resolveTranslationPersona(input),
+    primaryModel: runtime.primary
+      ? { providerId: runtime.primary.providerId, modelId: runtime.primary.modelId }
+      : null,
+    judgeModel: runtime.judge
+      ? { providerId: runtime.judge.providerId, modelId: runtime.judge.modelId }
+      : null,
+    lookupMode: input.lookupMode ?? runtime.wordLookupMode,
+    glossaryRevision: termService.getRevision(),
+  };
 }
-const activeRequests = new Map<string, ActiveRequestRecord>();
 
-export function abortTranslationsBySource(source: 'card' | 'home'): void {
-  for (const [requestId, record] of activeRequests.entries()) {
-    if (record.source === source) {
-      record.controller.abort();
-      activeRequests.delete(requestId);
-    }
-  }
+let coordinator: TranslationCoordinator | null = null;
+
+/** 延迟装配协调器：避免模块 import 期触发配置 / 日志初始化副作用 */
+function getCoordinator(): TranslationCoordinator {
+  coordinator ??= new TranslationCoordinator({
+    translate: (input, callbacks) => translationService.translate(input, callbacks),
+    resolveTarget: resolveTranslationTarget,
+    emit: emitTranslationEvent,
+    persistHistory: (item) => {
+      translationHistoryService.addRecord(item);
+    },
+    now: () => Date.now(),
+    logger: getLogManager().scoped('TranslationCoordinator'),
+  });
+  return coordinator;
 }
 
+/**
+ * 全量中止在途翻译（应用退出）：静默中止，不广播、不落 `translation_history`。
+ * 尚未创建过协调器即代表没有在途请求，无需装配。
+ */
 export function abortAllTranslations(): void {
-  for (const [requestId, record] of activeRequests.entries()) {
-    record.controller.abort();
-    activeRequests.delete(requestId);
-  }
+  coordinator?.abortAll('app_quit');
+}
+
+/**
+ * 按触发来源中止在途翻译。
+ * @deprecated spec #93 起卡片关闭 / 主窗口接管不再中止请求；仅保留给尚未下线的旧调用点，
+ * 调用方移除后本函数与 `TranslationCoordinator.abortBySource` 一并删除。
+ */
+export function abortTranslationsBySource(source: 'card' | 'home'): void {
+  coordinator?.abortBySource(source);
+}
+
+let quitHookRegistered = false;
+
+/** 应用退出前全量中止（spec #93 §5：`app_quit` 不落库） */
+function registerTranslationQuitHook(): void {
+  if (quitHookRegistered || typeof app?.on !== 'function') return;
+  quitHookRegistered = true;
+  app.on('before-quit', () => {
+    abortAllTranslations();
+  });
 }
 
 export function registerTranslationControllers(): void {
-  handleTraced(
-    IPC_CHANNELS.TRANSLATION_TRANSLATE,
-    { schema: translationInputSchema },
-    (input, { event }) => {
-      const requestId = input.requestId || crypto.randomUUID();
-      const abortController = new AbortController();
-      activeRequests.set(requestId, {
-        controller: abortController,
-        source: input.source,
-      });
-
-      const sender = event.sender;
-
-      // 异步执行流式翻译并在完成/错误时通知前端与统计耗时
-      (async () => {
-        const startTime = performance.now();
-        let firstChunkTime: number | null = null;
-
-        try {
-          const lookupMode = input.lookupMode ?? configService.getConfig().wordLookupMode;
-          const resolvedPersonaMeta = resolveTranslationPersona(input);
-          const result = await translationService.translate(
-            { ...input, persona: resolvedPersonaMeta.prompt },
-            {
-              signal: abortController.signal,
-              lookupMode,
-              onLocalReady: ({ entry, contextSnippet }) => {
-                if (firstChunkTime === null) {
-                  firstChunkTime = performance.now() - startTime;
-                }
-                if (!sender.isDestroyed()) {
-                  const localEvent: TranslationLocalReadyEvent = {
-                    requestId,
-                    entry,
-                    contextSnippet,
-                  };
-                  sender.send(IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY, localEvent);
-                }
-              },
-              onDecided: ({ contextSense, matchedIndex, offline, confidence, contextSnippet }) => {
-                if (!sender.isDestroyed()) {
-                  const decidedEvent: TranslationDecidedEvent = {
-                    requestId,
-                    contextSense,
-                    matchedIndex,
-                    offline,
-                    confidence,
-                    contextSnippet,
-                  };
-                  sender.send(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED, decidedEvent);
-                }
-              },
-              onChunk: (chunk: string) => {
-                if (firstChunkTime === null) {
-                  firstChunkTime = performance.now() - startTime;
-                }
-                // 句子模式流式推送到前端；单词模式在完成时一次性渲染结构化结果
-                if (input.mode === 'sentence' && !sender.isDestroyed()) {
-                  const chunkEvent: TranslationChunkEvent = { requestId, chunk };
-                  sender.send(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, chunkEvent);
-                }
-              },
-            },
-          );
-
-          const totalTime = performance.now() - startTime;
-          const ttfbStr =
-            firstChunkTime !== null ? (firstChunkTime as number).toFixed(0) : totalTime.toFixed(0);
-          getLogManager()
-            .scoped('TranslationController')
-            .info(
-              `Translation completed: id=${requestId}, mode=${result.mode}, total=${totalTime.toFixed(0)}ms, ttfb=${ttfbStr}ms`,
-            );
-
-          // 持久化保存至 SQLite 翻译历史（单事务 FIFO 上限 500 条）
-          try {
-            translationHistoryService.addRecord({
-              id: requestId,
-              timestamp: Date.now(),
-              source: input.source ?? 'home',
-              mode: result.mode,
-              text: input.text,
-              context: input.context,
-              personaId: resolvedPersonaMeta.id,
-              personaName: resolvedPersonaMeta.name,
-              result,
-            });
-          } catch (historyErr: unknown) {
-            getLogManager()
-              .scoped('TranslationController')
-              .warn(
-                `Failed to persist translation history: id=${requestId}, error=${historyErr instanceof Error ? historyErr.message : String(historyErr)}`,
-              );
-          }
-
-          if (!sender.isDestroyed()) {
-            const finishEvent: TranslationFinishEvent = { requestId, result };
-            sender.send(IPC_CHANNELS.TRANSLATION_EVENT_FINISH, finishEvent);
-          }
-        } catch (err: unknown) {
-          const totalTime = performance.now() - startTime;
-          const errorMsg = err instanceof Error ? err.message : String(err);
-          getLogManager()
-            .scoped('TranslationController')
-            .warn(
-              `Translation failed: id=${requestId}, mode=${input.mode}, elapsed=${totalTime.toFixed(0)}ms, error=${errorMsg}`,
-            );
-
-          if (!sender.isDestroyed()) {
-            const errorCode = err instanceof AppError ? err.code : ErrorCode.INTERNAL_ERROR;
-            const errorEvent: TranslationErrorEvent = {
-              requestId,
-              error: errorMsg,
-              code: errorCode,
-            };
-            sender.send(IPC_CHANNELS.TRANSLATION_EVENT_ERROR, errorEvent);
-          }
-        } finally {
-          activeRequests.delete(requestId);
-        }
-      })();
-
-      return { requestId };
-    },
+  handleTraced(IPC_CHANNELS.TRANSLATION_TRANSLATE, { schema: translationInputSchema }, (input) =>
+    getCoordinator().start(input),
   );
 
   handleTraced(
     IPC_CHANNELS.TRANSLATION_ABORT,
     { schema: abortTranslationInputSchema },
-    ({ requestId }) => {
-      const record = activeRequests.get(requestId);
-      if (record) {
-        record.controller.abort();
-        activeRequests.delete(requestId);
-      }
-      return { success: true };
-    },
+    ({ requestId, reason }) => ({
+      success: getCoordinator().abort(requestId, reason ?? 'user_stopped'),
+    }),
   );
+
+  registerTranslationQuitHook();
 }
