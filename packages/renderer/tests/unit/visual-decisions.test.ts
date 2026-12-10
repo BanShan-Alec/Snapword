@@ -93,6 +93,16 @@ describe('决策 ③：焦点环独立取值 + 纸面软环', () => {
     expect(shouldSwitchToKeyboardModality({ key: 'Tab', ctrlKey: true })).toBe(false);
   });
 
+  it('文本域自身零描边零轮廓：聚焦指示只由外层纸卡承担（消除内层多余边框）', () => {
+    const inputSource = readSource('features/translation/components/TranslationInput/index.tsx');
+    const textareaAt = inputSource.indexOf('data-testid="translation-textarea"');
+    expect(textareaAt).toBeGreaterThan(-1);
+    const block = inputSource.slice(textareaAt, textareaAt + 900);
+    // antd borderless 负责去边框；UA 焦点轮廓必须显式关掉，否则 Chromium 会画一圈内框
+    expect(block).toContain('variant="borderless"');
+    expect(block).toContain('focus-visible:outline-none');
+  });
+
   it('输入卡聚焦走 .focus-ring-soft，键盘外框仍保留 focus-visible 轮廓', () => {
     const inputSource = readSource('features/translation/components/TranslationInput/index.tsx');
     expect(inputSource).toContain('focus-ring-soft');
