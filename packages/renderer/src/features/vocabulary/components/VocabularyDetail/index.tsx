@@ -10,12 +10,12 @@ import { HairlineRow } from '@/components/ui/HairlineRow';
 import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
+import { splitHighlightSegments } from '@/lib/highlight';
 import {
   formatVocabularyCopyText,
   MAX_TAG_LENGTH,
   MAX_TAGS_PER_WORD,
   resolveMatchedSenseIndex,
-  splitSentenceHighlightSegments,
 } from '../../lib/vocabularyHelpers';
 
 // 1. 私有常量
@@ -108,7 +108,7 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
 
   const createdDate = formatSavedTimestamp(word.createdAt);
   const snippetSegments = word.contextSnippet
-    ? splitSentenceHighlightSegments(word.contextSnippet, word.word)
+    ? splitHighlightSegments(word.contextSnippet, word.word)
     : [];
   const hasContextBlock = Boolean(word.contextSense || word.contextSnippet || word.sourceTitle);
   const matchedSenseIndex = resolveMatchedSenseIndex(word);
@@ -236,7 +236,7 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
                   <p className="m-0 text-13 leading-relaxed text-foreground-secondary select-text">
                     「
                     {snippetSegments.map((seg, idx) =>
-                      seg.highlight ? (
+                      seg.highlighted ? (
                         <mark
                           key={`${idx}-${seg.text}`}
                           className="rounded-chip bg-mark px-1 text-foreground font-semibold"

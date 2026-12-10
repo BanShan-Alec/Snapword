@@ -11,6 +11,7 @@ import type {
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { splitHighlightSegments } from '@/lib/highlight';
 
 vi.mock('@lingui/core/macro', () => {
   const t = (strings: TemplateStringsArray, ...values: unknown[]) =>
@@ -41,7 +42,6 @@ import {
   resolveEffectiveMode,
   resolveWorkbenchPersona,
   shouldShowCapturedContext,
-  splitHighlightedSnippet,
   tokenizeCodeProtectedText,
 } from '@/features/translation/lib/translation-workbench';
 
@@ -222,7 +222,7 @@ describe('主窗口翻译工作台纯逻辑契约（Issue #53）', () => {
     expect(shouldShowCapturedContext('home', 'Make requests idempotent.')).toBe(false);
     expect(shouldShowCapturedContext(null, 'Make requests idempotent.')).toBe(false);
 
-    const highlighted = splitHighlightedSnippet(
+    const highlighted = splitHighlightSegments(
       'HTTP PUT requests must remain Idempotent across retries.',
       'idempotent',
     );

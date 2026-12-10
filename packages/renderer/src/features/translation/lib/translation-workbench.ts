@@ -35,11 +35,6 @@ export interface CodeTextSegment {
   value: string;
 }
 
-export interface HighlightSegment {
-  text: string;
-  highlighted: boolean;
-}
-
 export interface IndexedWordSense {
   pos: string;
   def: string;
@@ -227,24 +222,6 @@ export function collectProtectedTokens(segments: readonly CodeTextSegment[]): st
 /** 提取本次译文里受占位符保护、原样保留的代码标识符（按首次出现顺序去重） */
 export function extractProtectedTokens(text: string): string[] {
   return collectProtectedTokens(tokenizeCodeProtectedText(text));
-}
-
-/** 在只读捕获原句中按词边界/子串高亮命中单词（大小写不敏感） */
-export function splitHighlightedSnippet(snippet: string, word: string): HighlightSegment[] {
-  const cleanSnippet = snippet.trim();
-  const cleanWord = word.trim();
-  if (!cleanSnippet) return [];
-  if (!cleanWord) return [{ text: cleanSnippet, highlighted: false }];
-
-  const escaped = cleanWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regex = new RegExp(`(${escaped})`, 'gi');
-  const parts = cleanSnippet.split(regex).filter((part) => part.length > 0);
-  const lowerWord = cleanWord.toLowerCase();
-
-  return parts.map((part) => ({
-    text: part,
-    highlighted: part.toLowerCase() === lowerWord,
-  }));
 }
 
 /** 仅当结果来源为划词取词（card）且存在非空捕获原句时展示只读原句摘录 */

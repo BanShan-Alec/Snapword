@@ -9,12 +9,13 @@ import {
   formatVocabularyCopyText,
   readAndClearVocabFocus,
   readAndClearVocabTab,
-  splitSentenceHighlightSegments,
   VOCAB_FOCUS_STORAGE_KEY,
   VOCAB_TAB_STORAGE_KEY,
 } from '@/features/vocabulary/lib/vocabularyHelpers';
 // 术语表纯逻辑已迁到跨域层（#81）：设置域内联编辑与生词本语境共用同一实现
 import { filterGlossaryTerms, validateTermDraft } from '@/lib/glossary';
+// 命中词高亮切分已收敛到跨域层单一实现（#74 复审）：翻译页与生词本共用
+import { splitHighlightSegments } from '@/lib/highlight';
 
 const vocabIndexSource = readFileSync(
   fileURLToPath(new URL('../../src/features/vocabulary/index.tsx', import.meta.url)),
@@ -205,11 +206,8 @@ describe('生词本与术语表纯逻辑单元测试 (Issue #54)', () => {
   });
 
   it('语境句子词高亮分段与复制文本（不含音标）', () => {
-    const segments = splitSentenceHighlightSegments(
-      'We reconcile state during reconcile.',
-      'Reconcile',
-    );
-    expect(segments.filter((s) => s.highlight).map((s) => s.text)).toEqual([
+    const segments = splitHighlightSegments('We reconcile state during reconcile.', 'Reconcile');
+    expect(segments.filter((s) => s.highlighted).map((s) => s.text)).toEqual([
       'reconcile',
       'reconcile',
     ]);

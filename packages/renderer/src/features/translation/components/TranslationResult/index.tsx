@@ -11,6 +11,7 @@ import { Check, CircleX, Code, Copy, Redo2, Settings, Star } from 'lucide-react'
 import { memo, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { StatusTag } from '@/components/ui/StatusTag';
+import { splitHighlightSegments } from '@/lib/highlight';
 import {
   buildOrderedSenses,
   classifyTranslationError,
@@ -18,7 +19,6 @@ import {
   formatWordResultCopyText,
   type LongTextEstimate,
   shouldShowCapturedContext,
-  splitHighlightedSnippet,
   type TranslationErrorKind,
   tokenizeCodeProtectedText,
 } from '../../lib/translation-workbench';
@@ -150,7 +150,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
   const showReadonlyQuote = shouldShowCapturedContext(resultSource, capturedSentence);
   const highlightedQuoteSegments =
     showReadonlyQuote && wordResult
-      ? splitHighlightedSnippet(capturedSentence, wordResult.word)
+      ? splitHighlightSegments(capturedSentence, wordResult.word)
       : [];
 
   // ⑤ 逻辑处理函数
