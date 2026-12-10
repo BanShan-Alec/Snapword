@@ -70,7 +70,10 @@ describe('card-shortcut 快捷键与选区文本校验调度 (FR-11, IA-23/24)',
   describe('evaluateClipboardFallback 剪贴板兜底评估 (spec #93 §3)', () => {
     it('空文本或无意义空白返回 empty，且不带任何文本', () => {
       expect(evaluateClipboardFallback('', 'preview')).toEqual({ status: 'empty', charCount: 0 });
-      expect(evaluateClipboardFallback('   \n\t  ', 'auto')).toEqual({ status: 'empty', charCount: 0 });
+      expect(evaluateClipboardFallback('   \n\t  ', 'auto')).toEqual({
+        status: 'empty',
+        charCount: 0,
+      });
     });
 
     it('非英文文本返回 non_english 并携带字符数', () => {

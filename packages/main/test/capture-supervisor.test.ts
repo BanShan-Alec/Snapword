@@ -600,7 +600,11 @@ describe('Capture Subsystem (Slice-01)', () => {
       supervisor.start();
       completeHandshake(mockChild);
 
-      const capturePromise = supervisor.captureCurrent('hotkey', 500);
+      // 先挂上拒绝处理器，避免未处理拒绝告警
+      const errorPromise = supervisor.captureCurrent('hotkey', 500).then(
+        () => null,
+        (err: unknown) => err,
+      );
       const requestId = takeCaptureRequestId(mockChild);
 
       mockChild.emit('message', {
@@ -615,10 +619,7 @@ describe('Capture Subsystem (Slice-01)', () => {
         retryable: false,
       });
 
-      const error = await capturePromise.then(
-        () => null,
-        (err: unknown) => err,
-      );
+      const error = await errorPromise;
       expect(error).toBeInstanceOf(CaptureProbeError);
       const probeError = error as CaptureProbeError;
       expect(probeError.code).toBe('PasswordField');
@@ -635,7 +636,10 @@ describe('Capture Subsystem (Slice-01)', () => {
       supervisor.start();
       completeHandshake(mockChild);
 
-      const capturePromise = supervisor.captureCurrent('hotkey', 500);
+      const errorPromise = supervisor.captureCurrent('hotkey', 500).then(
+        () => null,
+        (err: unknown) => err,
+      );
       const requestId = takeCaptureRequestId(mockChild);
 
       mockChild.emit('message', {
@@ -648,10 +652,7 @@ describe('Capture Subsystem (Slice-01)', () => {
         retryable: true,
       });
 
-      const error = await capturePromise.then(
-        () => null,
-        (err: unknown) => err,
-      );
+      const error = await errorPromise;
       expect(error).toBeInstanceOf(CaptureProbeError);
       const probeError = error as CaptureProbeError;
       expect(probeError.code).toBe('Internal');

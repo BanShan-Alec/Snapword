@@ -4,10 +4,38 @@ import {
   CARD_WINDOW_MAX_WORK_AREA_RATIO,
   CARD_WINDOW_WIDTH,
 } from '@app/shared/constants/window-geometry';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const electronMocks = vi.hoisted(() => {
   const registeredIpcHandlers = new Map<string, (...args: unknown[]) => unknown>();
+  const configState: Record<string, unknown> = {
+    hotkey: 'Alt+W',
+    clipboardFallbackMode: 'preview',
+  };
+  const captureListeners = new Map<string, Array<(...args: unknown[]) => void>>();
+  const captureMock = {
+    captureCurrent: vi.fn(),
+    on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      const list = captureListeners.get(event) ?? [];
+      list.push(listener);
+      captureListeners.set(event, list);
+    }),
+  };
+  const translationMocks = {
+    abortTranslationsBySource: vi.fn(),
+    abortAllTranslations: vi.fn(),
+  };
+  const mockApp = {
+    getName: vi.fn(() => 'Snapword'),
+    getPath: vi.fn(() => '/tmp/snapword-test'),
+    getVersion: vi.fn(() => '0.1.0'),
+    whenReady: vi.fn(async () => {}),
+    on: vi.fn(),
+  };
+  const mockClipboard = {
+    writeText: vi.fn(),
+    readText: vi.fn(() => ''),
+  };
   const mockNativeTheme = {
     _themeSource: 'light' as 'light' | 'dark' | 'system',
     get themeSource() {
@@ -25,6 +53,7 @@ const electronMocks = vi.hoisted(() => {
     options: Record<string, unknown>;
     listeners: Map<string, Array<(...args: unknown[]) => void>>;
     webContentsListeners: Map<string, Array<(...args: unknown[]) => void>>;
+    visibilityCalls: string[];
     webContents: {
       send: ReturnType<typeof vi.fn>;
     };
@@ -33,13 +62,18 @@ const electronMocks = vi.hoisted(() => {
     setSize: ReturnType<typeof vi.fn>;
     setPosition: ReturnType<typeof vi.fn>;
     setBackgroundColor: ReturnType<typeof vi.fn>;
+    setAlwaysOnTop: ReturnType<typeof vi.fn>;
+    showInactive: ReturnType<typeof vi.fn>;
+    hide: ReturnType<typeof vi.fn>;
     loadURL: ReturnType<typeof vi.fn>;
   }> = [];
 
   class MockBrowserWindow {
+    id = 1000 + browserWindowInstances.length;
     options: Record<string, unknown>;
     listeners = new Map<string, Array<(...args: unknown[]) => void>>();
     webContentsListeners = new Map<string, Array<(...args: unknown[]) => void>>();
+    visibilityCalls: string[] = [];
     bounds: { x: number; y: number; width: number; height: number };
     webContents = {
       on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
@@ -120,13 +154,29 @@ const electronMocks = vi.hoisted(() => {
       return true;
     }
 
-    showInactive() {}
-    hide() {}
+    setAlwaysOnTop = vi.fn((flag: boolean) => {
+      this.visibilityCalls.push(`setAlwaysOnTop:${flag}`);
+    });
+
+    showInactive = vi.fn(() => {
+      this.visibilityCalls.push('showInactive');
+    });
+
+    hide = vi.fn(() => {
+      this.visibilityCalls.push('hide');
+    });
+
     loadURL = vi.fn(async () => {});
   }
 
   return {
     registeredIpcHandlers,
+    configState,
+    captureListeners,
+    captureMock,
+    translationMocks,
+    mockApp,
+    mockClipboard,
     mockNativeTheme,
     browserWindowInstances,
     MockBrowserWindow,
@@ -134,17 +184,9 @@ const electronMocks = vi.hoisted(() => {
 });
 
 vi.mock('electron', () => ({
-  app: {
-    getName: vi.fn(() => 'Snapword'),
-    getPath: vi.fn(() => '/tmp/snapword-test'),
-    getVersion: vi.fn(() => '0.1.0'),
-    whenReady: vi.fn(async () => {}),
-    on: vi.fn(),
-  },
+  app: electronMocks.mockApp,
   BrowserWindow: electronMocks.MockBrowserWindow,
-  clipboard: {
-    writeText: vi.fn(),
-  },
+  clipboard: electronMocks.mockClipboard,
   globalShortcut: {
     register: vi.fn(() => true),
     unregister: vi.fn(),
@@ -174,9 +216,22 @@ vi.mock('electron', () => ({
 
 vi.mock('../src/modules/config.module', () => ({
   getAppConfigStore: () => ({
-    get: () => 'light',
+    get: (key: string) => electronMocks.configState[key],
   }),
 }));
+
+vi.mock('../src/controllers/translation.controller', () => ({
+  abortTranslationsBySource: electronMocks.translationMocks.abortTranslationsBySource,
+  abortAllTranslations: electronMocks.translationMocks.abortAllTranslations,
+}));
+
+vi.mock('../src/modules/capture-supervisor.module', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/modules/capture-supervisor.module')>();
+  return {
+    ...actual,
+    getCaptureSupervisorModule: () => electronMocks.captureMock,
+  };
+});
 
 vi.mock('../src/env', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/env')>();
@@ -186,10 +241,57 @@ vi.mock('../src/env', async (importOriginal) => {
   };
 });
 
+import type { SelectionPayload } from '@app/shared/schemas/capture';
 import { registerCardControllers } from '../src/controllers/card.controller';
+import type { ModuleContext } from '../src/ModuleContext';
+import { CaptureProbeError } from '../src/modules/capture-supervisor.module';
 import { calculateCardBounds, type RectangleLike } from '../src/modules/window/card-geometry';
 import { isEnglishText, resolveSelectionDispatch } from '../src/modules/window/card-shortcut';
 import { CardWindowModule } from '../src/modules/window/card-window.module';
+
+function createModule(): CardWindowModule {
+  return new CardWindowModule({
+    initConfig: {
+      preload: { path: '/fake/preload.cjs' },
+      windows: {
+        home: new URL('http://localhost:3000/home'),
+        updater: new URL('http://localhost:3000/updater'),
+        card: new URL('http://localhost:3000/card'),
+      },
+    },
+  });
+}
+
+function createSelectionPayload(overrides: Partial<SelectionPayload> = {}): SelectionPayload {
+  return {
+    source: 'hotkey',
+    seq: 1,
+    text: 'electron',
+    textTruncated: false,
+    rects: [{ x: 100, y: 100, width: 80, height: 24 }],
+    anchor: { x: 180, y: 132 },
+    pointer: { x: 120, y: 110 },
+    processName: 'chrome.exe',
+    processId: 4242,
+    windowTitle: 'Google Chrome',
+    paragraph: '',
+    paragraphError: null,
+    paragraphTruncated: false,
+    capturedAt: '2026-01-01T00:00:00.000Z',
+    elapsedMs: 12,
+    dpiScale: 1,
+    coordinateSpace: 'dip',
+    selectionRanges: 1,
+    warnings: [],
+    ...overrides,
+  };
+}
+
+function emitCaptureEvent(event: string, ...args: unknown[]): void {
+  for (const listener of [...(electronMocks.captureListeners.get(event) ?? [])]) {
+    listener(...args);
+  }
+}
 
 describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
   const mockWorkArea: RectangleLike = {
@@ -200,6 +302,10 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
   };
 
   beforeEach(() => {
+    vi.clearAllMocks();
+    electronMocks.configState.clipboardFallbackMode = 'preview';
+    electronMocks.captureListeners.clear();
+    electronMocks.mockClipboard.readText.mockReturnValue('');
     const instances = electronMocks.browserWindowInstances.splice(0);
     for (const win of instances) {
       win.emit('closed');
@@ -209,16 +315,7 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
 
   describe('CardWindowModule 原生无边框窗口装配与废除 resize/rebound', () => {
     it('创建 BrowserWindow 时使用 transparent:false, hasShadow:true, frame:false 与 440x320 固定尺寸', async () => {
-      const module = new CardWindowModule({
-        initConfig: {
-          preload: { path: '/fake/preload.cjs' },
-          windows: {
-            home: new URL('http://localhost:3000/home'),
-            updater: new URL('http://localhost:3000/updater'),
-            card: new URL('http://localhost:3000/card'),
-          },
-        },
-      });
+      const module = createModule();
 
       await module.createWindow();
       expect(electronMocks.browserWindowInstances).toHaveLength(1);
@@ -228,7 +325,7 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
       expect(instance.options.hasShadow).toBe(true);
       expect(instance.options.frame).toBe(false);
       expect(instance.options.resizable).toBe(false);
-      expect(instance.options.alwaysOnTop).toBe(true);
+      expect(instance.options.alwaysOnTop).toBe(false);
       expect(instance.options.skipTaskbar).toBe(true);
       expect(instance.options.width).toBe(CARD_WINDOW_WIDTH);
       expect(instance.options.height).toBe(CARD_WINDOW_HEIGHT);
@@ -238,16 +335,7 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
     });
 
     it('moved 事件仅 1:1 记录用户拖拽坐标，不触发任何 setBounds 回弹修正', async () => {
-      const module = new CardWindowModule({
-        initConfig: {
-          preload: { path: '/fake/preload.cjs' },
-          windows: {
-            home: new URL('http://localhost:3000/home'),
-            updater: new URL('http://localhost:3000/updater'),
-            card: new URL('http://localhost:3000/card'),
-          },
-        },
-      });
+      const module = createModule();
 
       await module.createWindow();
       const instance = electronMocks.browserWindowInstances[0];
@@ -281,16 +369,7 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
     });
 
     it('冷启动 loadURL 期间触发 did-finish-load 时仅派发一次动作，复用窗口时同样只派发一次', async () => {
-      const module = new CardWindowModule({
-        initConfig: {
-          preload: { path: '/fake/preload.cjs' },
-          windows: {
-            home: new URL('http://localhost:3000/home'),
-            updater: new URL('http://localhost:3000/updater'),
-            card: new URL('http://localhost:3000/card'),
-          },
-        },
-      });
+      const module = createModule();
 
       const originalCreate = module.createWindow.bind(module);
       vi.spyOn(module, 'createWindow').mockImplementation(async () => {
@@ -329,16 +408,7 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
     });
 
     it('浅色单主题下卡片窗口首帧底色固定对齐内浮纸面 #FCFCFA 且不注入 theme query', async () => {
-      const module = new CardWindowModule({
-        initConfig: {
-          preload: { path: '/fake/preload.cjs' },
-          windows: {
-            home: new URL('http://localhost:3000/home'),
-            updater: new URL('http://localhost:3000/updater'),
-            card: new URL('http://localhost:3000/card'),
-          },
-        },
-      });
+      const module = createModule();
 
       await module.createWindow();
       const instance = electronMocks.browserWindowInstances[0];
@@ -442,6 +512,310 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
 
     it('英文占比 >= 30% 的中英混排能够通过英文校验', () => {
       expect(isEnglishText('React 19 是现代前端框架')).toBe(true);
+    });
+  });
+
+  describe('卡片驻留、置顶与取消自动关闭 (spec #93 §4)', () => {
+    it('创建窗口默认不置顶（alwaysOnTop:false），仍保留 skipTaskbar 与固定视口', async () => {
+      const module = createModule();
+      await module.createWindow();
+
+      const instance = electronMocks.browserWindowInstances[0];
+      expect(instance.options.alwaysOnTop).toBe(false);
+      expect(instance.options.skipTaskbar).toBe(true);
+      expect(instance.options.width).toBe(440);
+      expect(instance.options.height).toBe(320);
+    });
+
+    it('未置顶时 showCard 执行不夺焦瞬态抬升后立即复位', async () => {
+      const module = createModule();
+      await module.showCard({ action: 'translate', mode: 'word', text: 'electron' });
+
+      const instance = electronMocks.browserWindowInstances[0];
+      expect(instance.visibilityCalls).toEqual([
+        'setAlwaysOnTop:true',
+        'showInactive',
+        'setAlwaysOnTop:false',
+      ]);
+    });
+
+    it('已置顶时 showCard 保持 alwaysOnTop 并只做无焦点展示', async () => {
+      const module = createModule();
+      await module.createWindow();
+      const instance = electronMocks.browserWindowInstances[0];
+
+      module.setPin(true);
+      instance.visibilityCalls.length = 0;
+
+      await module.showCard({ action: 'translate', mode: 'word', text: 'electron' });
+      expect(instance.visibilityCalls).toEqual(['setAlwaysOnTop:true', 'showInactive']);
+    });
+
+    it('setPin 同步内存态与原生窗口 alwaysOnTop', async () => {
+      const module = createModule();
+      await module.createWindow();
+      const instance = electronMocks.browserWindowInstances[0];
+
+      expect(module.getPinStatus()).toBe(false);
+      module.setPin(true);
+      expect(module.getPinStatus()).toBe(true);
+      expect(instance.setAlwaysOnTop).toHaveBeenLastCalledWith(true);
+
+      module.setPin(false);
+      expect(module.getPinStatus()).toBe(false);
+      expect(instance.setAlwaysOnTop).toHaveBeenLastCalledWith(false);
+    });
+
+    it('不再注册 blur 监听，也不再监听外部点击/前台切换/主窗获焦', async () => {
+      const module = createModule();
+      await module.enable({ app: electronMocks.mockApp } as unknown as ModuleContext);
+      await module.createWindow();
+      const instance = electronMocks.browserWindowInstances[0];
+
+      expect(electronMocks.captureListeners.has('foreground_changed')).toBe(false);
+      expect(electronMocks.captureListeners.has('dot_hidden')).toBe(false);
+      expect(electronMocks.captureListeners.has('dot_clicked')).toBe(true);
+      expect(instance.listeners.has('blur')).toBe(false);
+
+      const appEvents = electronMocks.mockApp.on.mock.calls.map((call) => call[0]);
+      expect(appEvents).not.toContain('browser-window-focus');
+    });
+
+    it('外部点击 / 前台切换 / 卡片失焦均不再隐藏卡片', async () => {
+      const module = createModule();
+      await module.enable({ app: electronMocks.mockApp } as unknown as ModuleContext);
+      await module.showCard({ action: 'translate', mode: 'word', text: 'electron' });
+      const instance = electronMocks.browserWindowInstances[0];
+
+      emitCaptureEvent('dot_hidden', { reason: 'outside_click', seq: 1 });
+      emitCaptureEvent('foreground_changed', {
+        processName: 'notepad.exe',
+        processId: 30000,
+        windowTitle: 'Untitled - Notepad',
+      });
+      instance.emit('blur');
+
+      expect(instance.hide).not.toHaveBeenCalled();
+    });
+
+    it('hideCard 只隐藏窗口，不再中止 card 来源的翻译请求', async () => {
+      const module = createModule();
+      await module.showCard({ action: 'translate', mode: 'word', text: 'electron' });
+      const instance = electronMocks.browserWindowInstances[0];
+
+      module.hideCard();
+
+      expect(instance.hide).toHaveBeenCalledTimes(1);
+      expect(electronMocks.translationMocks.abortTranslationsBySource).not.toHaveBeenCalled();
+    });
+
+    it('openInHome 仅隐藏卡片，不中止进行中的请求', async () => {
+      const module = createModule();
+      await module.showCard({ action: 'translate', mode: 'word', text: 'electron' });
+      const instance = electronMocks.browserWindowInstances[0];
+
+      module.openInHome({ text: 'electron', mode: 'word' });
+
+      expect(instance.hide).toHaveBeenCalledTimes(1);
+      expect(electronMocks.translationMocks.abortTranslationsBySource).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Alt+W 取词失败路由与 300ms 节流 (spec #93 §3)', () => {
+    const setNow = (ms: number) => new Date(1_700_000_000_000 + ms);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(setNow(0));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('300ms 内连按两次热键只探测一次，超过窗口后重新探测', async () => {
+      const module = createModule();
+      electronMocks.captureMock.captureCurrent.mockResolvedValue(
+        createSelectionPayload({ text: 'electron' }),
+      );
+
+      await module.handleHotkey();
+      vi.setSystemTime(setNow(200));
+      await module.handleHotkey();
+      expect(electronMocks.captureMock.captureCurrent).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(setNow(301));
+      await module.handleHotkey();
+      expect(electronMocks.captureMock.captureCurrent).toHaveBeenCalledTimes(2);
+    });
+
+    it('PasswordField 硬拦截：绝不读取剪贴板，只下发隐私提示', async () => {
+      const module = createModule();
+      electronMocks.captureMock.captureCurrent.mockRejectedValue(
+        new CaptureProbeError('PasswordField', { processName: 'KeePass.exe' }),
+      );
+
+      await module.handleHotkey();
+
+      expect(electronMocks.mockClipboard.readText).not.toHaveBeenCalled();
+      const instance = electronMocks.browserWindowInstances[0];
+      expect(instance.webContents.send).toHaveBeenCalledWith(IPC_CHANNELS.CARD_EVENT_ACTION, {
+        action: 'notice',
+        failureCode: 'PasswordField',
+        notice: '密码输入框已跳过，保护隐私',
+        text: '',
+      });
+    });
+
+    it('preview 模式：TextPatternNotSupported 下发剪贴板兜底引导态', async () => {
+      const module = createModule();
+      electronMocks.captureMock.captureCurrent.mockRejectedValue(
+        new CaptureProbeError('TextPatternNotSupported', { processName: 'chrome.exe' }),
+      );
+      electronMocks.mockClipboard.readText.mockReturnValue('  The quick brown fox.  ');
+
+      await module.handleHotkey();
+
+      const instance = electronMocks.browserWindowInstances[0];
+      expect(instance.webContents.send).toHaveBeenCalledWith(
+        IPC_CHANNELS.CARD_EVENT_ACTION,
+        expect.objectContaining({
+          action: 'notice',
+          failureCode: 'TextPatternNotSupported',
+          processName: 'chrome.exe',
+          text: 'The quick brown fox.',
+          inputSource: 'clipboard',
+          clipboardFallback: {
+            status: 'ready_preview',
+            text: 'The quick brown fox.',
+            preview: 'The quick brown fox.',
+            charCount: 20,
+          },
+        }),
+      );
+    });
+
+    it('auto 模式：有效英文剪贴板内容直接以 clipboard 来源开译', async () => {
+      electronMocks.configState.clipboardFallbackMode = 'auto';
+      const module = createModule();
+      electronMocks.captureMock.captureCurrent.mockRejectedValue(new CaptureProbeError('Timeout'));
+      electronMocks.mockClipboard.readText.mockReturnValue('pipeline');
+
+      await module.handleHotkey();
+
+      const instance = electronMocks.browserWindowInstances[0];
+      expect(instance.webContents.send).toHaveBeenCalledWith(
+        IPC_CHANNELS.CARD_EVENT_ACTION,
+        expect.objectContaining({
+          action: 'translate',
+          mode: 'word',
+          text: 'pipeline',
+          inputSource: 'clipboard',
+        }),
+      );
+    });
+
+    it('剪贴板为空时下发 empty 引导态，不发起翻译', async () => {
+      const module = createModule();
+      electronMocks.captureMock.captureCurrent.mockRejectedValue(
+        new CaptureProbeError('NoBoundingRects'),
+      );
+
+      await module.handleHotkey();
+
+      const instance = electronMocks.browserWindowInstances[0];
+      expect(instance.webContents.send).toHaveBeenCalledWith(
+        IPC_CHANNELS.CARD_EVENT_ACTION,
+        expect.objectContaining({
+          action: 'notice',
+          failureCode: 'NoBoundingRects',
+          inputSource: 'clipboard',
+          clipboardFallback: { status: 'empty', charCount: 0 },
+        }),
+      );
+    });
+
+    it('取词成功但文本为空时按 EmptySelection 兜底', async () => {
+      const module = createModule();
+      electronMocks.captureMock.captureCurrent.mockResolvedValue(
+        createSelectionPayload({ text: '', paragraph: '' }),
+      );
+      electronMocks.mockClipboard.readText.mockReturnValue('hello world');
+
+      await module.handleHotkey();
+
+      const instance = electronMocks.browserWindowInstances[0];
+      expect(instance.webContents.send).toHaveBeenCalledWith(
+        IPC_CHANNELS.CARD_EVENT_ACTION,
+        expect.objectContaining({
+          action: 'notice',
+          failureCode: 'EmptySelection',
+          inputSource: 'clipboard',
+        }),
+      );
+    });
+
+    it('supervisor 抛出的纯 Error（Timeout）也按失败码透传', async () => {
+      const module = createModule();
+      electronMocks.captureMock.captureCurrent.mockRejectedValue(new Error('Timeout'));
+      electronMocks.mockClipboard.readText.mockReturnValue('hello world');
+
+      await module.handleHotkey();
+
+      const instance = electronMocks.browserWindowInstances[0];
+      expect(instance.webContents.send).toHaveBeenCalledWith(
+        IPC_CHANNELS.CARD_EVENT_ACTION,
+        expect.objectContaining({
+          action: 'notice',
+          failureCode: 'Timeout',
+          inputSource: 'clipboard',
+        }),
+      );
+    });
+
+    it('取词成功时按选区来源正常翻译，日志不泄漏原文', async () => {
+      const module = createModule();
+      electronMocks.captureMock.captureCurrent.mockResolvedValue(
+        createSelectionPayload({ text: 'electron', paragraph: 'Electron in context' }),
+      );
+
+      await module.handleHotkey();
+
+      const instance = electronMocks.browserWindowInstances[0];
+      expect(instance.webContents.send).toHaveBeenCalledWith(
+        IPC_CHANNELS.CARD_EVENT_ACTION,
+        expect.objectContaining({
+          action: 'translate',
+          mode: 'word',
+          text: 'electron',
+          context: 'Electron in context',
+          inputSource: 'selection',
+        }),
+      );
+      expect(electronMocks.mockClipboard.readText).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('剪贴板单次读取通道 (spec #93 §3)', () => {
+    it('CARD_READ_CLIPBOARD 单次读取剪贴板并返回结构化评估结果', async () => {
+      registerCardControllers();
+      const handler = electronMocks.registeredIpcHandlers.get(IPC_CHANNELS.CARD_READ_CLIPBOARD);
+      expect(handler).toBeDefined();
+
+      electronMocks.mockClipboard.readText.mockReturnValue('pipeline');
+      const result = (await handler?.({}, undefined)) as {
+        success: boolean;
+        data: { status: string; charCount: number };
+      };
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual({
+        status: 'ready_preview',
+        text: 'pipeline',
+        preview: 'pipeline',
+        charCount: 8,
+      });
+      expect(electronMocks.mockClipboard.readText).toHaveBeenCalledTimes(1);
     });
   });
 });
