@@ -3,6 +3,7 @@ import {
   STARTUP_UNMOUNT_DELAY_MS,
 } from '../packages/shared/src/constants/startup';
 import { expect, test } from './helpers/fixture';
+import { openUpdaterWindow } from './helpers/navigation';
 
 type WindowWithCommitMark = Window & { __APP_REACT_COMMIT_AT__?: number };
 
@@ -68,20 +69,8 @@ test.describe('首屏渐进式加载 (First Screen Loading) E2E 验证', () => {
     electronApp,
   }) => {
     // updater 是独立入口，未接壳（spec Out of Scope 第 4 条），打开回归验证
-    const existing = electronApp.windows().find((w) => w.url().includes('entries/updater'));
-    let updaterPage = existing;
-    if (!updaterPage) {
-      const checkBtn = page.getByRole('button', { name: /检查更新|Check for updates/ });
-      if ((await checkBtn.count()) === 0) {
-        await page.locator('[data-testid="nav-settings"]').click();
-      }
-      const [win] = await Promise.all([
-        electronApp.waitForEvent('window'),
-        page.getByRole('button', { name: /检查更新|Check for updates/ }).click(),
-      ]);
-      await win.waitForLoadState('domcontentloaded');
-      updaterPage = win;
-    }
+    // #83 起「检查更新」入口收敛到设置第 7 组，统一走导航助手
+    const updaterPage = await openUpdaterWindow(electronApp, page);
     expect(updaterPage.url()).toContain('updater');
     expect(await updaterPage.locator('#loading').count()).toBe(0);
     await updaterPage.close();

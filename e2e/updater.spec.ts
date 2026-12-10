@@ -1,5 +1,6 @@
 import type { ElectronApplication, Page } from '@playwright/test';
 import { expect, test } from './helpers/fixture';
+import { openUpdaterWindow } from './helpers/navigation';
 
 const isDemo = Boolean(process.env.DEMO_MODE);
 const stepDelay = (ms = 1500) =>
@@ -21,20 +22,8 @@ test.describe
       electronApp: ElectronApplication,
       mainPage: Page,
     ): Promise<Page> {
-      const existing = electronApp.windows().find((w) => w.url().includes('entries/updater'));
-      if (existing) {
-        return existing;
-      }
-      const checkBtn = mainPage.getByRole('button', { name: /检查更新|Check for updates/ });
-      if ((await checkBtn.count()) === 0) {
-        await mainPage.locator('[data-testid="nav-settings"]').click();
-      }
-      const [win] = await Promise.all([
-        electronApp.waitForEvent('window'),
-        mainPage.getByRole('button', { name: /检查更新|Check for updates/ }).click(),
-      ]);
-      await win.waitForLoadState('domcontentloaded');
-      return win;
+      // #83 起「检查更新」只存在于设置第 7 组（更新与自检诊断）：复用统一导航助手
+      return openUpdaterWindow(electronApp, mainPage);
     }
 
     test('用例 1：设置页触发与更新窗口弹出', async ({ page, electronApp }) => {
@@ -102,8 +91,21 @@ test.describe
 
       // 断言应用信息区渲染（单一真源 APP_INFO：应用名 + 版本行 + 资源链接导航）
       await expect(updaterPage.getByText('Snapword')).toBeVisible();
+      // #85 起资源行收敛为「开发者 + 仓库 / 更新日志 / 问题反馈」，同一 URL 只登记一次
       await expect(updaterPage.getByRole('link', { name: '仓库', exact: true })).toBeVisible();
-      await expect(updaterPage.getByRole('link', { name: '开源仓库', exact: true })).toBeVisible();
+      await expect(updaterPage.getByRole('link', { name: '更新日志', exact: true })).toBeVisible();
+      await expect(updaterPage.getByRole('link', { name: '问题反馈', exact: true })).toBeVisible();
+      const resourceHrefs = await updaterPage
+        .getByRole('navigation', { name: '相关资源' })
+        .getByRole('link')
+        .evaluateAll((links) => links.map((el) => el.getAttribute('href')));
+      expect(
+        resourceHrefs.length,
+        '资源导航须至少包含开发者与三个仓库类链接',
+      ).toBeGreaterThanOrEqual(3);
+      expect(new Set(resourceHrefs).size, '同一 URL 在同一资源行只能登记一次（#85 去重契约）').toBe(
+        resourceHrefs.length,
+      );
 
       // 断言界面成功展示版本号与更新日志文本（版本 Tag 精确匹配，排除状态标题中的 v2.0.0）
       await expect(updaterPage.getByText('v2.0.0', { exact: true })).toBeVisible();

@@ -110,7 +110,10 @@ test.describe('首次关闭确认', () => {
       await expect(dialog).toBeVisible();
       await ctx.page.locator('.ant-modal-mask').dispatchEvent('click');
       await expect(dialog).toBeVisible();
-      await ctx.page.locator('.ant-modal-close').click();
+      expect(await homeWindowExists(ctx.electronApp), '遮罩点击与 Esc 均不得关闭主窗口').toBe(true);
+      // #84 起首次关闭确认弹窗 `closable: false`：没有右上角关闭叉，只能经底栏按钮作答
+      await expect(ctx.page.locator('.ant-modal-close')).toHaveCount(0);
+      await ctx.page.getByRole('button', { name: '取消', exact: true }).click();
       await expect(ctx.page.getByRole('dialog')).toBeHidden();
       expect(await homeWindowExists(ctx.electronApp)).toBe(true);
 
