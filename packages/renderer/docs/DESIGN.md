@@ -196,7 +196,7 @@ borderRadius: 6; // 控件默认 6px；卡片/弹窗按组件 token 覆写 10/12
   - **三列对称网格**：`grid-cols-[1fr_auto_1fr]` 绝对定位铺满标题栏的 **padding box**（= 窗口全宽），因此 win32 单边 WCO 右侧避让只收窄内容盒、不再把中区推离窗口中心；容器 `pointer-events-none` 保住整条拖拽区，交互件自身 `pointer-events-auto`；左右内边距必须对称（`px-3.5`，禁单边 `pl-*`）；
   - **左区**：**完整高精度 `logo.svg`**（`26×26`）+ `Snapword` + 等宽版本号徽标（无边框 `rounded-pill` + `bg-foreground/5` 中性墨底 + `text-foreground-muted`）+ 侧栏折叠键（`Ctrl+B`，`lucide-react` 的 `PanelLeftClose` / `PanelLeftOpen` 分栏图标，禁 antd `MenuFoldOutlined`）；
   - **中区**：居中全局检索触发条（`280px`，`rounded-button` 圆角 + `1px --color-split` 发丝线 + `--color-bg-canvas` 纸面底，hover 加深为 `--color-border` + `--shadow-canvas`，尾部 `Keycap variant="weak"` 展示 `Ctrl+P`）+ 紧邻轻量按钮 **`+ 新建翻译 (Ctrl+N)`**（`--color-primary-light` 暖灰浅底 + `--color-border-accent` 边 + `--color-text-primary` 深棕字，非实心主按钮）；
-  - **右区**：Windows 11 原生 WCO 窗口控制区（`— □ ×`，关闭按钮 hover `#D9453F`，首次关闭弹出 `440px` 纸感确认弹窗（无右上角关闭叉，正文内嵌 `Alt+W` 唤回提示，底栏固定「取消 → 退出应用 → 留在托盘」，主动作自动聚焦；详见 §7「首次关闭确认弹窗」），产品侧不复刻窗口控制按钮；
+  - **右区**：Windows 11 原生 WCO 窗口控制区（`— □ ×`，关闭按钮 hover `#D9453F`；首次关闭弹出 `440px` 纸感确认弹窗（无右上角关闭叉，正文内嵌 `Alt+W` 唤回提示，底栏固定「取消 → 退出应用 → 留在托盘」，主动作自动聚焦，详见 §7「首次关闭确认弹窗」）；产品侧不复刻窗口控制按钮；
 - **左侧语境化侧栏（`244px` 展开 ↔ `56px` 窄图标轨，快捷键 `Ctrl+B`）**：
   - **上半固定 3 主导航**：`翻译` · `生词本`（带收藏总数徽标）· `设置`；激活项为**纸面抬升**：`--color-primary-light` 暖灰浅底 + `1px --color-border-accent` 发丝边 + `--color-text-primary` 深棕字 + `--shadow-canvas`（禁 `--color-bg-background-sunken` 灰盒）；
   - **收藏总数徽标两态**：展开态用行内计数胶囊（`rounded-chip` + 深棕字），折叠态一律降级为右上角 `6px` 描边圆点角标（`bg-primary` + `border-canvas`），**绝不撑开 `56px` 图标轨**；零计数两态都不渲染；
