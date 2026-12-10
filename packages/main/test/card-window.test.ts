@@ -807,5 +807,40 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
       });
       expect(electronMocks.mockClipboard.readText).toHaveBeenCalledTimes(1);
     });
+
+    it('读剪贴板抛错时回落结构化 Result error，不回显底层异常（渲染层用 clipboardReadFailedHint）', async () => {
+      registerCardControllers();
+      const handler = electronMocks.registeredIpcHandlers.get(IPC_CHANNELS.CARD_READ_CLIPBOARD);
+      electronMocks.mockClipboard.readText.mockImplementation(() => {
+        throw new Error('clipboard busy: secret-token-123');
+      });
+
+      const result = (await handler?.({}, undefined)) as {
+        success: boolean;
+        error?: string;
+        code?: string;
+      };
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('读取剪贴板失败，请重试');
+      expect(result.code).toBe('INTERNAL_ERROR');
+      // 隐私红线：剪贴板内容与底层异常详情不得随返回值（或日志）透出
+      expect(JSON.stringify(result)).not.toContain('secret-token-123');
+    });
+
+    it('超长剪贴板内容只回 charCount，不把原文整个塞进跨进程返回值', async () => {
+      registerCardControllers();
+      const handler = electronMocks.registeredIpcHandlers.get(IPC_CHANNELS.CARD_READ_CLIPBOARD);
+      electronMocks.mockClipboard.readText.mockReturnValue('a'.repeat(30_000));
+
+      const result = (await handler?.({}, undefined)) as {
+        success: boolean;
+        data: { status: string; charCount: number; text?: string };
+      };
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual({ status: 'too_long', charCount: 30_000 });
+      expect(result.data.text).toBeUndefined();
+    });
   });
 });
