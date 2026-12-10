@@ -26,8 +26,8 @@ const _UpdaterTopbar = (props: UpdaterTopbarProps) => {
 
   // ⑦ 组件渲染
   return (
-    <header className="drag-region no-wco flex h-10.5 shrink-0 items-center justify-between border-b border-split bg-shell px-4 select-none">
-      <span className="min-w-0 truncate text-13 font-medium text-foreground-secondary">
+    <header className="drag-region no-wco flex h-10.5 shrink-0 items-center justify-between border-b border-split bg-shell pl-4.5 pr-2.5 select-none">
+      <span className="min-w-0 truncate text-13 font-semibold text-foreground">
         {t`关于与软件更新`}
       </span>
       <HeaderActions autoCheck={autoCheck} isDownloading={isDownloading} onClose={onClose} />

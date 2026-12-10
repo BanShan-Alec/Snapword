@@ -1,10 +1,10 @@
 import type { Changelog, ChangelogSection } from '@app/shared/types/updater';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Button, Tag } from 'antd';
+import { Button } from 'antd';
 import type React from 'react';
 import { memo, useState } from 'react';
-import { AppCard } from '@/components/ui/AppCard';
+import { StatusTag } from '@/components/ui/StatusTag';
 
 // 私有常量
 
@@ -117,30 +117,28 @@ const _ChangelogCard = (props: ChangelogCardProps) => {
 
   // ⑦ 组件渲染
   return (
-    <AppCard
-      size="small"
-      className="bg-background-sunken"
-      title={
-        <div className="flex items-center justify-between py-1">
-          <div className="flex items-baseline gap-2">
-            <span className="text-sm font-semibold text-foreground">{t`更新日志`}</span>
-            {version && (
-              <Tag className="m-0 border-border-accent bg-canvas font-mono text-xs font-medium tabular-nums text-primary-text">
-                {`v${version}`}
-              </Tag>
-            )}
-          </div>
-          {formattedDate && (
-            <span className="font-mono text-xs font-normal tabular-nums text-foreground-secondary">
-              {formattedDate}
-            </span>
+    // 纯灰日志盒（原型 .changelog-box）：不套卡片容器——卡片是滚动区里的分区手段，
+    // 这里只需要一个安静的凹槽面把变更条目聚起来
+    <section className="rounded-card border border-border bg-background-sunken px-4 py-3.5">
+      <header className="flex items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <span className="text-sm font-semibold text-foreground">{t`更新日志`}</span>
+          {version && (
+            <StatusTag tone="neutral">
+              <span className="font-mono tabular-nums text-primary-text">{`v${version}`}</span>
+            </StatusTag>
           )}
         </div>
-      }
-    >
-      {/* 卡片跟着内容长，滚动只由外层内容区承担（DESIGN §4：链上恰好一个 overflow-auto）。
-          卡内再开一个滚动区会与页面滚动竞争，且内容会在卡的下沿被横切成半个字 —— 那看起来像 bug */}
-      <div className="flex flex-col gap-3 text-xs text-foreground-secondary select-text">
+        {formattedDate && (
+          <span className="font-mono text-xs tabular-nums text-foreground-secondary">
+            {formattedDate}
+          </span>
+        )}
+      </header>
+
+      {/* 盒子跟着内容长，滚动只由外层内容区承担（DESIGN §4：链上恰好一个 overflow-auto）。
+          盒内再开一个滚动区会与页面滚动竞争，且内容会在盒的下沿被横切成半个字 —— 那看起来像 bug */}
+      <div className="mt-2 flex flex-col gap-3 text-xs text-foreground-secondary select-text">
         <div>
           {isLoading ? (
             <p className="text-foreground-secondary italic">{t`正在获取更新日志…`}</p>
@@ -202,7 +200,7 @@ const _ChangelogCard = (props: ChangelogCardProps) => {
           </Button>
         )}
       </div>
-    </AppCard>
+    </section>
   );
 };
 
