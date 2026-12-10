@@ -1,4 +1,3 @@
-import { FileTextOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type {
@@ -7,8 +6,10 @@ import type {
   SelectBackupResult,
 } from '@shared/schemas/backup';
 import { Alert, Modal } from 'antd';
+import { FileText } from 'lucide-react';
 import { memo } from 'react';
 import { ChoiceCard } from '@/components/ui/ChoiceCard';
+import { Icon } from '@/components/ui/Icon';
 import { formatBackupFileName, summarizeBackupPreview } from '../../lib/backup-summary';
 
 // 1. 私有常量
@@ -71,7 +72,7 @@ const _BackupImportModal = (props: BackupImportModalProps) => {
                 data-testid="import-file-pill"
                 className="flex max-w-full items-center gap-1.5 self-start rounded-chip border border-split px-2.5 py-1"
               >
-                <FileTextOutlined className="shrink-0 text-foreground-muted" />
+                <Icon glyph={FileText} size="sm" className="shrink-0 text-foreground-muted" />
                 <span className="truncate font-mono text-xs text-foreground-secondary">
                   {fileName}
                 </span>

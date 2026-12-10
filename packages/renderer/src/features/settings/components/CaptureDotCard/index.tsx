@@ -1,13 +1,14 @@
-import { InfoCircleOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { AppConfig, UpdateConfigInput } from '@shared/schemas/config';
 import { Skeleton, Switch } from 'antd';
 import { clsx } from 'clsx';
+import { Info } from 'lucide-react';
 import { type KeyboardEvent, memo, useState } from 'react';
 import logoCompactUrl from '@/assets/logo-compact.svg?url';
 import { ChoiceCard } from '@/components/ui/ChoiceCard';
 import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { resolveDotPreviewAppearance } from '../../lib/sections';
 
@@ -301,7 +302,7 @@ const _CaptureDotCard = (props: CaptureDotCardProps) => {
         {/* 取词白名单与边界：一行说明，不再套三层框 */}
         <HairlineRow>
           <p className="flex items-start gap-1.5 text-13 text-foreground-muted">
-            <InfoCircleOutlined className="mt-0.5 shrink-0" />
+            <Icon glyph={Info} size="sm" className="mt-0.5 shrink-0" />
             <span>
               {t`通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同源页面优先验收），自动跳过密码框与全屏独占应用，全程不读写剪贴板。`}
             </span>

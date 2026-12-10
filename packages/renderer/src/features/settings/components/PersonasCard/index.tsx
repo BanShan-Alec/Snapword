@@ -1,11 +1,12 @@
-import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { PersonaDto, SavePersonaInput } from '@shared/schemas/personas';
 import { Button, Input, Modal, Popconfirm, Radio, Skeleton, Tooltip } from 'antd';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { memo, useState } from 'react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
 import {
@@ -100,7 +101,7 @@ const _PersonasCard = (props: PersonasCardProps) => {
         title={t`已有角色`}
         subtitle={t`单选默认角色；系统内置的「通用技术」保底不可删除`}
         extra={
-          <Button size="small" icon={<PlusOutlined />} onClick={openCreateModal}>
+          <Button size="small" icon={<Icon glyph={Plus} size="sm" />} onClick={openCreateModal}>
             {t`新增角色`}
           </Button>
         }
@@ -139,14 +140,20 @@ const _PersonasCard = (props: PersonasCardProps) => {
                 <Button
                   size="small"
                   type="text"
-                  icon={<EditOutlined />}
+                  icon={<Icon glyph={Pencil} size="sm" />}
                   onClick={() => openEditModal(persona)}
                 >
                   {t`编辑`}
                 </Button>
                 {persona.isSystem ? (
                   <Tooltip classNames={POPUP_CLASS_NAMES} title={t`系统内置保底角色不可删除`}>
-                    <Button size="small" type="text" danger disabled icon={<DeleteOutlined />}>
+                    <Button
+                      size="small"
+                      type="text"
+                      danger
+                      disabled
+                      icon={<Icon glyph={Trash2} size="sm" />}
+                    >
                       {t`删除`}
                     </Button>
                   </Tooltip>
@@ -161,7 +168,12 @@ const _PersonasCard = (props: PersonasCardProps) => {
                     cancelButtonProps={{ size: 'small' }}
                     onConfirm={() => onDelete(persona.id)}
                   >
-                    <Button size="small" type="text" danger icon={<DeleteOutlined />}>
+                    <Button
+                      size="small"
+                      type="text"
+                      danger
+                      icon={<Icon glyph={Trash2} size="sm" />}
+                    >
                       {t`删除`}
                     </Button>
                   </Popconfirm>

@@ -49,10 +49,10 @@
 
 两层边界（ADR-0010（editorial paper shell））：
 
-| 层             | 职责                                                                  | 技术选择                                                                                                                            |
-| :------------- | :-------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
-| **交互层**     | 弹层、焦点困闭、键盘导航、表单校验、虚拟滚动、消息提示、日期/下拉选择 | antd 组件（`Select` / `Input` / `Modal` / `Popover` / `Dropdown` / `message`）                                                      |
-| **视觉呈现层** | 纸面卡、列表行、状态胶囊、空态、步骤条、详情表、图标                  | 本仓微件（`AppCard` / `PaperCard` / `HairlineRow` / `StatusTag` / `EmptyState` / `ChoiceCard` / `Keycap` / `StatusDot`） + 设计令牌 |
+| 层             | 职责                                                                  | 技术选择                                                                                                                                                                             |
+| :------------- | :-------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **交互层**     | 弹层、焦点困闭、键盘导航、表单校验、虚拟滚动、消息提示、日期/下拉选择 | antd 组件（`Select` / `Input` / `Modal` / `Popover` / `Dropdown` / `message`）                                                                                                       |
+| **视觉呈现层** | 纸面卡、列表行、状态胶囊、空态、步骤条、详情表、图标                  | 本仓微件（`AppCard` / `PaperCard` / `HairlineRow` / `StatusTag` / `EmptyState` / `ChoiceCard` / `Keycap` / `StatusDot` / `Icon`） + 设计令牌（`Icon` 的图标本体来自 `lucide-react`） |
 
 硬规则：
 
@@ -65,17 +65,18 @@
 
 ### 1. 规范矩阵与查对表
 
-| 业务场景 / UI 需求      | 优先标准组件 / 规范                                                                               | 严禁的重复造轮子 Anti-Pattern                          |
-| :---------------------- | :------------------------------------------------------------------------------------------------ | :----------------------------------------------------- |
-| **状态小圆点 / 徽标**   | `<StatusDot tone="..." />`（列表行）或 `<Badge color="var(--color-*)" />`（需数字时）             | 裸手写 `<span className="size-2 rounded-full ..." />`  |
-| **状态标签 / 业务标记** | `<StatusTag tone="success\|warning\|danger\|info\|neutral" dot? />`                               | 裸手写 `div/span` 拼装背景色与文字，或业务侧自带颜色类 |
-| **交互提示 / 悬浮说明** | `<Tooltip title="...">` 或 `<Popover>`                                                            | 裸手写 CSS `hover:block` / 自定义悬浮层                |
-| **操作按钮与加载反馈**  | `<Button loading={...}>`（配合 `loadingDelay`）                                                   | 裸手写 `<button>` 并手动插入 Spinner SVG               |
-| **数据展示与空态骨架**  | 空态 `<EmptyState />`；加载 `<Skeleton />`；数值/键值表按 §视觉呈现层微件                         | 裸手写无数据提示（灰盒插画）、加载骨架占位             |
-| **卡片与容器布局**      | `<PaperCard />`（纸面分组，含 `title`/`subtitle`/`extra`）· `<AppCard />`（旧版容器）· `<Flex />` | 随意手写裸 `div.card` 并随意覆盖边框与阴影             |
-| **可选中的配置项**      | `<ChoiceCard selected onSelect />`                                                                | 手搓整卡点击 + 选中态覆写品牌色                        |
-| **列表分组分隔**        | `<HairlineRow first? />`                                                                          | 卡片套卡片、灰底块堆层级                               |
-| **快捷键提示**          | `<Keycap variant="weak\|accent" />`                                                               | 手拼 `<kbd>` 底色与边框                                |
+| 业务场景 / UI 需求      | 优先标准组件 / 规范                                                                               | 严禁的重复造轮子 Anti-Pattern                                |
+| :---------------------- | :------------------------------------------------------------------------------------------------ | :----------------------------------------------------------- |
+| **状态小圆点 / 徽标**   | `<StatusDot tone="..." />`（列表行）或 `<Badge color="var(--color-*)" />`（需数字时）             | 裸手写 `<span className="size-2 rounded-full ..." />`        |
+| **状态标签 / 业务标记** | `<StatusTag tone="success\|warning\|danger\|info\|neutral" dot? />`                               | 裸手写 `div/span` 拼装背景色与文字，或业务侧自带颜色类       |
+| **交互提示 / 悬浮说明** | `<Tooltip title="...">` 或 `<Popover>`                                                            | 裸手写 CSS `hover:block` / 自定义悬浮层                      |
+| **操作按钮与加载反馈**  | `<Button loading={...}>`（配合 `loadingDelay`）                                                   | 裸手写 `<button>` 并手动插入 Spinner SVG                     |
+| **数据展示与空态骨架**  | 空态 `<EmptyState />`；加载 `<Skeleton />`；数值/键值表按 §视觉呈现层微件                         | 裸手写无数据提示（灰盒插画）、加载骨架占位                   |
+| **卡片与容器布局**      | `<PaperCard />`（纸面分组，含 `title`/`subtitle`/`extra`）· `<AppCard />`（旧版容器）· `<Flex />` | 随意手写裸 `div.card` 并随意覆盖边框与阴影                   |
+| **可选中的配置项**      | `<ChoiceCard selected onSelect />`                                                                | 手搓整卡点击 + 选中态覆写品牌色                              |
+| **列表分组分隔**        | `<HairlineRow first? />`                                                                          | 卡片套卡片、灰底块堆层级                                     |
+| **快捷键提示**          | `<Keycap variant="weak\|accent" />`                                                               | 手拼 `<kbd>` 底色与边框                                      |
+| **图标**                | `lucide-react` 按名导入 + `<Icon glyph={X} size="sm\|md\|lg" />`（尺寸/线宽由微件兜住）           | `@ant-design/icons`、图标字体、Emoji 伪图标、手写 `size={N}` |
 
 ### 2. context7 MCP 文档即时查阅机制 (Docs-First)
 

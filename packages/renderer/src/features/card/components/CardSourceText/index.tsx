@@ -1,8 +1,9 @@
-import { CheckOutlined, CopyOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Tooltip } from 'antd';
+import { Check, Copy } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
+import { Icon } from '@/components/ui/Icon';
 
 const TOOLTIP_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
 
@@ -82,7 +83,13 @@ const _CardSourceText = (props: CardSourceTextProps) => {
           type="text"
           size="small"
           aria-label={t`复制原文`}
-          icon={copied ? <CheckOutlined className="text-success" /> : <CopyOutlined />}
+          icon={
+            copied ? (
+              <Icon glyph={Check} size="sm" className="text-success" />
+            ) : (
+              <Icon glyph={Copy} size="sm" />
+            )
+          }
           onClick={handleCopy}
           className="no-drag h-6 w-6 shrink-0 px-0"
         />

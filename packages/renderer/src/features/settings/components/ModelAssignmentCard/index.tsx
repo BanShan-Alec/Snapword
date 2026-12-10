@@ -1,4 +1,3 @@
-import { PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { AppConfig, TestConnectionResult } from '@shared/schemas/config';
@@ -7,10 +6,12 @@ import type {
   UpdateModelAssignmentsInput,
 } from '@shared/schemas/model-providers';
 import { App, Button, Divider, Select } from 'antd';
+import { Plus, Zap } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { memo } from 'react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
 import { isProviderCredentialReady } from '@/lib/model-capability';
@@ -108,7 +109,7 @@ function AssignmentRow(rowProps: AssignmentRowProps) {
             <Button
               type="text"
               size="small"
-              icon={<PlusOutlined />}
+              icon={<Icon glyph={Plus} size="sm" />}
               className="w-full justify-start"
               onMouseDown={(e) => e.preventDefault()}
               onClick={onAddProvider}
@@ -151,7 +152,7 @@ function AssignmentRow(rowProps: AssignmentRowProps) {
           <Button
             type="text"
             size="small"
-            icon={<ThunderboltOutlined />}
+            icon={<Icon glyph={Zap} size="sm" />}
             disabled={!canTest}
             loading={isTesting}
             onClick={onTest}
@@ -304,7 +305,7 @@ const _ModelAssignmentCard = (props: ModelAssignmentCardProps) => {
           description={t`离线词典不受影响；添加服务商后即可在此指派翻译模型`}
           action={
             onOpenCreateModal ? (
-              <Button icon={<PlusOutlined />} onClick={onOpenCreateModal}>
+              <Button icon={<Icon glyph={Plus} size="sm" />} onClick={onOpenCreateModal}>
                 {t`添加服务商`}
               </Button>
             ) : undefined

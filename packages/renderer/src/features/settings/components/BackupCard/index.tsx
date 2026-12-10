@@ -1,4 +1,3 @@
-import { CloudDownloadOutlined, CloudUploadOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type {
@@ -8,8 +7,10 @@ import type {
   SelectBackupResult,
 } from '@shared/schemas/backup';
 import { Button } from 'antd';
+import { CloudDownload, CloudUpload } from 'lucide-react';
 import { memo, useState } from 'react';
 import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { BackupImportModal } from '../BackupImportModal';
 
@@ -85,7 +86,7 @@ const _BackupCard = (props: BackupCardProps) => {
           <Button
             type="primary"
             size="small"
-            icon={<CloudDownloadOutlined />}
+            icon={<Icon glyph={CloudDownload} size="sm" />}
             loading={isExporting}
             onClick={handleTriggerExport}
           >
@@ -103,7 +104,7 @@ const _BackupCard = (props: BackupCardProps) => {
           </div>
           <Button
             size="small"
-            icon={<CloudUploadOutlined />}
+            icon={<Icon glyph={CloudUpload} size="sm" />}
             loading={isSelecting}
             onClick={handleOpenImportDialog}
           >

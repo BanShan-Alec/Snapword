@@ -1,8 +1,9 @@
-import { BookOutlined, DeleteOutlined, ProfileOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { clsx } from 'clsx';
+import { Book, ClipboardList, Trash2 } from 'lucide-react';
 import { memo } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import type { GlossaryActionFilter } from '@/lib/glossary';
 import type {
   VocabSortMode,
@@ -73,7 +74,7 @@ const _VocabularySidebarContext = (props: VocabularySidebarContextProps) => {
           )}
         >
           <span className="inline-flex items-center gap-2 min-w-0">
-            <BookOutlined className="shrink-0 text-xs" />
+            <Icon glyph={Book} size="sm" className="shrink-0 text-xs" />
             <span className="truncate">{t`生词本`}</span>
           </span>
           <span className="shrink-0 font-mono text-xs tabular-nums text-foreground-muted">
@@ -94,7 +95,7 @@ const _VocabularySidebarContext = (props: VocabularySidebarContextProps) => {
           )}
         >
           <span className="inline-flex items-center gap-2 min-w-0">
-            <ProfileOutlined className="shrink-0 text-xs" />
+            <Icon glyph={ClipboardList} size="sm" className="shrink-0 text-xs" />
             <span className="truncate">{t`术语表`}</span>
           </span>
           <span className="shrink-0 font-mono text-xs tabular-nums text-foreground-muted">
@@ -230,7 +231,7 @@ const _VocabularySidebarContext = (props: VocabularySidebarContextProps) => {
                   : 'border-transparent text-foreground-secondary cursor-pointer hover:border-danger-border hover:bg-danger-soft hover:text-danger',
               )}
             >
-              <DeleteOutlined className="text-xs" />
+              <Icon glyph={Trash2} size="sm" className="text-xs" />
               <span>{t`清空生词本`}</span>
             </button>
           </div>

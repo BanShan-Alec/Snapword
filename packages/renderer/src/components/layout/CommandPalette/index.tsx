@@ -1,31 +1,32 @@
-import {
-  ApiOutlined,
-  AppstoreOutlined,
-  BookOutlined,
-  CloudDownloadOutlined,
-  CloudUploadOutlined,
-  CodeOutlined,
-  FolderOpenOutlined,
-  MenuFoldOutlined,
-  PlusOutlined,
-  RobotOutlined,
-  SearchOutlined,
-  SettingOutlined,
-  SlidersOutlined,
-  TagsOutlined,
-  ToolOutlined,
-  TranslationOutlined,
-  UserOutlined,
-} from '@ant-design/icons';
 import type { UpdateConfigInput } from '@app/shared/schemas/config';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { App, Input, type InputRef } from 'antd';
+import {
+  Book,
+  Bot,
+  CloudDownload,
+  CloudUpload,
+  Code,
+  FolderOpen,
+  Languages,
+  LayoutGrid,
+  PanelLeftClose,
+  Plug,
+  Plus,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  Tags,
+  User,
+  Wrench,
+} from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { PRIMARY_NAV_ROUTES } from '@/components/layout/Sidebar/lib/sidebar';
+import { Icon } from '@/components/ui/Icon';
 import { Keycap } from '@/components/ui/Keycap';
 import { useAppStore } from '@/stores/useAppStore';
 import { CommandScopeList } from './components/CommandScopeList';
@@ -224,7 +225,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         keywords: 'translation translate workbench 翻译',
         shortcut: 'Ctrl+1',
         kind: 'navigation',
-        icon: <TranslationOutlined className="text-xs" />,
+        icon: <Icon glyph={Languages} size="sm" className="text-xs" />,
         run: () => closeAndNavigate(PRIMARY_NAV_ROUTES.translation),
       },
       {
@@ -235,7 +236,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         keywords: 'vocabulary words glossary 生词 术语表',
         shortcut: 'Ctrl+2',
         kind: 'navigation',
-        icon: <BookOutlined className="text-xs" />,
+        icon: <Icon glyph={Book} size="sm" className="text-xs" />,
         run: () => closeAndNavigate(PRIMARY_NAV_ROUTES.vocabulary),
       },
       {
@@ -246,7 +247,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         keywords: 'settings preferences config 设置 偏好',
         shortcut: 'Ctrl+3',
         kind: 'navigation',
-        icon: <SettingOutlined className="text-xs" />,
+        icon: <Icon glyph={Settings} size="sm" className="text-xs" />,
         run: () => closeAndNavigate(PRIMARY_NAV_ROUTES.settings),
       },
     ];
@@ -260,7 +261,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         keywords: 'new translation reset 新建翻译 清空',
         shortcut: 'Ctrl+N',
         kind: 'action',
-        icon: <PlusOutlined className="text-xs" />,
+        icon: <Icon glyph={Plus} size="sm" className="text-xs" />,
         run: () => {
           skipFocusRestoreRef.current = true;
           onClose();
@@ -282,7 +283,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         keywords: 'sidebar collapse expand toggle 侧栏 折叠',
         shortcut: 'Ctrl+B',
         kind: 'action',
-        icon: <MenuFoldOutlined className="text-xs" />,
+        icon: <Icon glyph={PanelLeftClose} size="sm" className="text-xs" />,
         run: () => {
           onClose();
           document.querySelector<HTMLButtonElement>('[data-testid="sidebar-toggle"]')?.click();
@@ -295,7 +296,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: actionGroup,
         keywords: 'update updater version about 更新 版本 关于',
         kind: 'action',
-        icon: <CloudDownloadOutlined className="text-xs" />,
+        icon: <Icon glyph={CloudDownload} size="sm" className="text-xs" />,
         run: () => {
           skipFocusRestoreRef.current = true;
           onClose();
@@ -311,7 +312,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: actionGroup,
         keywords: 'log logs folder diagnostics 日志 诊断',
         kind: 'action',
-        icon: <FolderOpenOutlined className="text-xs" />,
+        icon: <Icon glyph={FolderOpen} size="sm" className="text-xs" />,
         run: () => {
           skipFocusRestoreRef.current = true;
           onClose();
@@ -339,7 +340,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         kind: 'toggle',
         checked: dotShowLogoEnabled,
         keepOpen: true,
-        icon: <AppstoreOutlined className="text-xs" />,
+        icon: <Icon glyph={LayoutGrid} size="sm" className="text-xs" />,
         run: () => {
           void handleToggleConfig('toggle-dot-logo', t`圆点内显示 Logo`, !dotShowLogoEnabled, {
             dotShowLogo: !dotShowLogoEnabled,
@@ -355,7 +356,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         kind: 'toggle',
         checked: dotInvertedEnabled,
         keepOpen: true,
-        icon: <SlidersOutlined className="text-xs" />,
+        icon: <Icon glyph={SlidersHorizontal} size="sm" className="text-xs" />,
         run: () => {
           void handleToggleConfig('toggle-dot-inverted', t`圆点反色模式`, !dotInvertedEnabled, {
             dotInverted: !dotInvertedEnabled,
@@ -373,7 +374,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         kind: 'toggle',
         checked: twoPhaseEnabled,
         keepOpen: true,
-        icon: <RobotOutlined className="text-xs" />,
+        icon: <Icon glyph={Bot} size="sm" className="text-xs" />,
         run: () => {
           const nextMode = twoPhaseEnabled ? 'legacy-llm' : 'two-phase';
           void handleToggleConfig('toggle-two-phase-lookup', t`两阶段极速查词`, !twoPhaseEnabled, {
@@ -390,7 +391,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         kind: 'toggle',
         checked: minimizeToTrayEnabled,
         keepOpen: true,
-        icon: <SettingOutlined className="text-xs" />,
+        icon: <Icon glyph={Settings} size="sm" className="text-xs" />,
         run: () => {
           void handleToggleConfig(
             'toggle-minimize-tray',
@@ -412,7 +413,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         kind: 'toggle',
         checked: autoCheckUpdateEnabled,
         keepOpen: true,
-        icon: <CloudDownloadOutlined className="text-xs" />,
+        icon: <Icon glyph={CloudDownload} size="sm" className="text-xs" />,
         run: () => {
           void handleToggleConfig('toggle-auto-update', t`自动检查更新`, !autoCheckUpdateEnabled, {
             autoCheckUpdate: !autoCheckUpdateEnabled,
@@ -431,7 +432,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         checked: autoLaunchEnabled,
         disabled: !isAutoLaunchSupported,
         keepOpen: true,
-        icon: <SettingOutlined className="text-xs" />,
+        icon: <Icon glyph={Settings} size="sm" className="text-xs" />,
         run: () => {
           if (!isAutoLaunchSupported) return;
           void handleToggleConfig('toggle-auto-launch', t`开机自动启动`, !autoLaunchEnabled, {
@@ -454,7 +455,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         kind: 'persona',
         activeDefault: isDefault,
         keepOpen: true,
-        icon: <UserOutlined className="text-xs" />,
+        icon: <Icon glyph={User} size="sm" className="text-xs" />,
         run: () => {
           void handleSelectDefaultPersona(persona.id, persona.name);
         },
@@ -477,7 +478,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
               group: modelGroup,
               keywords: 'model provider empty settings primary 翻译模型 服务商',
               kind: 'action',
-              icon: <ApiOutlined className="text-xs" />,
+              icon: <Icon glyph={Plug} size="sm" className="text-xs" />,
               run: () => navigateToSettingsSection('models'),
             },
           ]
@@ -490,7 +491,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
             kind: 'model',
             activeDefault: option.isCurrent,
             keepOpen: true,
-            icon: <ApiOutlined className="text-xs" />,
+            icon: <Icon glyph={Plug} size="sm" className="text-xs" />,
             run: () => {
               void handleSelectPrimaryModel(option.providerId, option.providerName, option.modelId);
             },
@@ -504,7 +505,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings general language tray 通用 语言',
         kind: 'settings-section',
-        icon: <SettingOutlined className="text-xs" />,
+        icon: <Icon glyph={Settings} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('general'),
       },
       {
@@ -514,7 +515,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings capture dot hotkey 取词 圆点 热键',
         kind: 'settings-section',
-        icon: <AppstoreOutlined className="text-xs" />,
+        icon: <Icon glyph={LayoutGrid} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('capture'),
       },
       {
@@ -524,7 +525,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings models api key openai base url 模型 接口',
         kind: 'settings-section',
-        icon: <ApiOutlined className="text-xs" />,
+        icon: <Icon glyph={Plug} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('models'),
       },
       {
@@ -534,7 +535,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings personas roles prompt 翻译角色',
         kind: 'settings-section',
-        icon: <UserOutlined className="text-xs" />,
+        icon: <Icon glyph={User} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('personas'),
       },
       {
@@ -544,7 +545,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings glossary terms 术语表 占位符',
         kind: 'settings-section',
-        icon: <TagsOutlined className="text-xs" />,
+        icon: <Icon glyph={Tags} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('glossary'),
       },
       {
@@ -554,7 +555,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings backup export import migration 备份 迁移',
         kind: 'settings-section',
-        icon: <CloudUploadOutlined className="text-xs" />,
+        icon: <Icon glyph={CloudUpload} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('backup'),
       },
       {
@@ -564,7 +565,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings diagnostics logs update 诊断 日志 更新',
         kind: 'settings-section',
-        icon: <ToolOutlined className="text-xs" />,
+        icon: <Icon glyph={Wrench} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('diagnostics'),
       },
     ];
@@ -883,11 +884,11 @@ const _CommandPalette = (props: CommandPaletteProps) => {
             aria-label={t`检索翻译历史、生词或命令`}
             prefix={
               scope === 'commands' ? (
-                <CodeOutlined className="text-primary-text mr-1.5" />
+                <Icon glyph={Code} size="sm" className="text-primary-text mr-1.5" />
               ) : scope === 'vocabulary' ? (
-                <BookOutlined className="text-warning-icon mr-1.5" />
+                <Icon glyph={Book} size="sm" className="text-warning-icon mr-1.5" />
               ) : (
-                <SearchOutlined className="text-foreground-muted mr-1.5" />
+                <Icon glyph={Search} size="sm" className="text-foreground-muted mr-1.5" />
               )
             }
             placeholder={inputPlaceholder}

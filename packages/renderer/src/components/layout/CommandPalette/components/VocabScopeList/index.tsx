@@ -1,12 +1,13 @@
-import { ArrowRightOutlined, StarFilled } from '@ant-design/icons';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Skeleton } from 'antd';
 import { clsx } from 'clsx';
+import { ArrowRight, Star } from 'lucide-react';
 import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Icon } from '@/components/ui/Icon';
 import {
   PALETTE_LIST_CLASS,
   paletteIconBoxClass,
@@ -108,7 +109,7 @@ const _VocabScopeList = (props: VocabScopeListProps) => {
                     className={paletteRowStateClass({ isActive })}
                   >
                     <span aria-hidden="true" className={paletteIconBoxClass(isActive)}>
-                      <StarFilled className="text-xs" />
+                      <Icon glyph={Star} size="sm" fill="currentColor" className="text-xs" />
                     </span>
 
                     <div className="flex flex-1 min-w-0 flex-col gap-0.5">
@@ -135,7 +136,11 @@ const _VocabScopeList = (props: VocabScopeListProps) => {
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5">
-                      <ArrowRightOutlined className="text-xs text-foreground-muted" />
+                      <Icon
+                        glyph={ArrowRight}
+                        size="sm"
+                        className="text-xs text-foreground-muted"
+                      />
                     </div>
                   </div>
                 );

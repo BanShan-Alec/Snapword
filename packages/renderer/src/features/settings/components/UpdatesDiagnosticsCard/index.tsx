@@ -1,19 +1,12 @@
-import {
-  CheckOutlined,
-  CopyOutlined,
-  DeleteOutlined,
-  FolderOpenOutlined,
-  GithubOutlined,
-  MedicineBoxOutlined,
-  ReloadOutlined,
-} from '@ant-design/icons';
 import { APP_INFO } from '@app/shared/constants/app-info';
 import type { DiagnosticCheckItem, SelfCheckReport } from '@app/shared/types/diagnostics';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Popconfirm, Space } from 'antd';
+import { Bug, Check, Copy, FolderOpen, Pill, RotateCw, Trash2 } from 'lucide-react';
 import { memo } from 'react';
 import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
 import {
@@ -90,7 +83,7 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
               {t`遇到异常可在 GitHub Issues 附带诊断信息反馈，便于定位环境差异`}
             </span>
           </div>
-          <Button size="small" icon={<GithubOutlined />} onClick={onOpenIssues}>
+          <Button size="small" icon={<Icon glyph={Bug} size="sm" />} onClick={onOpenIssues}>
             {t`反馈问题`}
           </Button>
         </HairlineRow>
@@ -101,7 +94,7 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
         <HairlineRow first className="flex-wrap">
           <div className={ROW_LABEL_CLASS}>
             <span className={`${ROW_TITLE_CLASS} flex items-center gap-1.5`}>
-              <MedicineBoxOutlined className="text-foreground-muted" />
+              <Icon glyph={Pill} size="sm" className="text-foreground-muted" />
               {t`8 项自检诊断`}
             </span>
             <span className={ROW_DESC_CLASS}>
@@ -111,7 +104,7 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
           <Space size="small" wrap>
             <Button
               size="small"
-              icon={<ReloadOutlined />}
+              icon={<Icon glyph={RotateCw} size="sm" />}
               loading={isRunningSelfCheck}
               data-testid="run-diagnostics-btn"
               onClick={() => onRunSelfCheck(true)}
@@ -120,14 +113,20 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
             </Button>
             <Button
               size="small"
-              icon={hasCopiedReport ? <CheckOutlined /> : <CopyOutlined />}
+              icon={
+                hasCopiedReport ? <Icon glyph={Check} size="sm" /> : <Icon glyph={Copy} size="sm" />
+              }
               disabled={!report}
               data-testid="copy-diagnostics-btn"
               onClick={onCopyReport}
             >
               {hasCopiedReport ? t`已复制` : t`复制诊断信息`}
             </Button>
-            <Button size="small" icon={<FolderOpenOutlined />} onClick={onOpenLogFolder}>
+            <Button
+              size="small"
+              icon={<Icon glyph={FolderOpen} size="sm" />}
+              onClick={onOpenLogFolder}
+            >
               {t`打开日志目录`}
             </Button>
             <Popconfirm
@@ -145,7 +144,7 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
                 type="text"
                 size="small"
                 danger
-                icon={<DeleteOutlined />}
+                icon={<Icon glyph={Trash2} size="sm" />}
                 loading={isClearingLogs}
               >
                 {t`清空日志`}

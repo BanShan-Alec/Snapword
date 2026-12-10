@@ -1,11 +1,12 @@
-import { DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import type { SaveTermInput, TermAction, TermDto, TermMatchType } from '@app/shared/schemas/terms';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Input, Popconfirm, Select, Skeleton, Switch } from 'antd';
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { memo, useState } from 'react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
 import {
@@ -237,7 +238,7 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
                 type="primary"
                 data-testid="glossary-submit-btn"
                 loading={isSaving}
-                icon={editingId ? undefined : <PlusOutlined />}
+                icon={editingId ? undefined : <Icon glyph={Plus} size="sm" />}
                 onClick={() => void handleSubmit()}
               >
                 {editingId ? t`保存` : t`添加`}
@@ -264,7 +265,7 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
             <Input
               size="small"
               data-testid="glossary-search-input"
-              prefix={<SearchOutlined className="text-foreground-muted" />}
+              prefix={<Icon glyph={Search} size="sm" className="text-foreground-muted" />}
               allowClear
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
@@ -323,7 +324,7 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
                   type="text"
                   size="small"
                   data-testid={`glossary-edit-${item.id}`}
-                  icon={<EditOutlined />}
+                  icon={<Icon glyph={Pencil} size="sm" />}
                   onClick={() => handleStartEdit(item)}
                 >
                   {t`编辑`}
@@ -343,7 +344,7 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
                     size="small"
                     danger
                     data-testid={`glossary-delete-${item.id}`}
-                    icon={<DeleteOutlined />}
+                    icon={<Icon glyph={Trash2} size="sm" />}
                   >
                     {t`删除`}
                   </Button>

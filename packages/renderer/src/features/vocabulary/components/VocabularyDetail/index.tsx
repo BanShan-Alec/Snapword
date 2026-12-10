@@ -1,12 +1,13 @@
-import { CopyOutlined, DeleteOutlined, GlobalOutlined, PlusOutlined } from '@ant-design/icons';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { App, Button, Input, Tag } from 'antd';
 import { clsx } from 'clsx';
+import { Copy, Globe, Plus, Trash2 } from 'lucide-react';
 import { memo, useState } from 'react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
 import {
@@ -172,7 +173,7 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
                       type="text"
                       data-testid="vocab-add-tag-btn"
                       disabled={savingTags}
-                      icon={<PlusOutlined />}
+                      icon={<Icon glyph={Plus} size="sm" />}
                       onClick={() => setAddingTag(true)}
                       className="h-6 px-2 text-xs text-foreground-secondary"
                     >
@@ -187,7 +188,7 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
               <Button
                 size="small"
                 data-testid="vocab-copy-btn"
-                icon={<CopyOutlined />}
+                icon={<Icon glyph={Copy} size="sm" />}
                 onClick={() => void handleCopy()}
                 className="bg-paper"
               >
@@ -196,7 +197,7 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
               <Button
                 size="small"
                 data-testid="vocab-delete-btn"
-                icon={<DeleteOutlined />}
+                icon={<Icon glyph={Trash2} size="sm" />}
                 onClick={() => onRequestDelete(word)}
                 className="border-danger-border bg-danger-soft text-danger hover:bg-danger-soft-hover"
               >
@@ -215,7 +216,7 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
                 <span className="text-xs font-bold text-primary-text">{t`收藏时的语境释义`}</span>
                 {word.sourceDomain && (
                   <span className="inline-flex items-center gap-1 font-mono text-xs text-foreground-secondary">
-                    <GlobalOutlined className="text-xs" />
+                    <Icon glyph={Globe} size="sm" className="text-xs" />
                     <span>{word.sourceDomain}</span>
                   </span>
                 )}

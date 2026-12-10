@@ -1,15 +1,8 @@
-import {
-  AimOutlined,
-  ApiOutlined,
-  BookOutlined,
-  CloudDownloadOutlined,
-  SafetyOutlined,
-  SettingOutlined,
-  UserOutlined,
-} from '@ant-design/icons';
 import type { AppConfig, UpdateConfigInput } from '@shared/schemas/config';
 import type { AutoLaunchStatus } from '@shared/types/system';
+import { Book, CloudDownload, Plug, Settings, ShieldCheck, Target, User } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import type { SettingsSectionId } from '../../lib/sections';
 import { BackupCard } from '../BackupCard';
 import { CaptureDotCard } from '../CaptureDotCard';
@@ -70,7 +63,7 @@ export interface SettingsGroupEntry {
 export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
   {
     id: 'general',
-    icon: <SettingOutlined className="text-sm" />,
+    icon: <Icon glyph={Settings} size="sm" className="text-sm" />,
     render: ({ appConfig, autoLaunchStatus, isConfigLoading, onUpdateConfig, onResetConfig }) => (
       <SettingsGroupPage groupId="general">
         <GeneralSettingsCard
@@ -85,7 +78,7 @@ export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
   },
   {
     id: 'capture',
-    icon: <AimOutlined className="text-sm" />,
+    icon: <Icon glyph={Target} size="sm" className="text-sm" />,
     render: ({ appConfig, isConfigLoading, onUpdateConfig }) => (
       <SettingsGroupPage groupId="capture">
         <CaptureDotCard
@@ -98,7 +91,7 @@ export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
   },
   {
     id: 'models',
-    icon: <ApiOutlined className="text-sm" />,
+    icon: <Icon glyph={Plug} size="sm" className="text-sm" />,
     render: ({ appConfig, models }) => (
       <SettingsGroupPage groupId="models">
         <ModelConfigCard appConfig={appConfig} {...models} />
@@ -107,7 +100,7 @@ export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
   },
   {
     id: 'personas',
-    icon: <UserOutlined className="text-sm" />,
+    icon: <Icon glyph={User} size="sm" className="text-sm" />,
     render: ({ personas }) => (
       <SettingsGroupPage groupId="personas">
         <PersonasCard {...personas} />
@@ -116,7 +109,7 @@ export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
   },
   {
     id: 'glossary',
-    icon: <BookOutlined className="text-sm" />,
+    icon: <Icon glyph={Book} size="sm" className="text-sm" />,
     render: ({ glossary }) => (
       <SettingsGroupPage groupId="glossary">
         <GlossarySettingsCard {...glossary} />
@@ -125,7 +118,7 @@ export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
   },
   {
     id: 'backup',
-    icon: <SafetyOutlined className="text-sm" />,
+    icon: <Icon glyph={ShieldCheck} size="sm" className="text-sm" />,
     render: ({ backup }) => (
       <SettingsGroupPage groupId="backup">
         <BackupCard {...backup} />
@@ -134,7 +127,7 @@ export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
   },
   {
     id: 'diagnostics',
-    icon: <CloudDownloadOutlined className="text-sm" />,
+    icon: <Icon glyph={CloudDownload} size="sm" className="text-sm" />,
     render: ({ diagnostics }) => (
       <SettingsGroupPage groupId="diagnostics">
         <UpdatesDiagnosticsCard {...diagnostics} />

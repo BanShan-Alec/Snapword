@@ -1,11 +1,12 @@
-import { CheckOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { DEFAULT_PERSONA_ID, DEFAULT_PERSONA_NAME } from '@app/shared/constants/preferences';
 import type { ModelProviderDto, ModelRef } from '@app/shared/schemas/model-providers';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Input, type InputRef, Tooltip } from 'antd';
+import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import { buildModelChoices, type ModelChoice, resolveInitialModelRef } from '../../lib/retranslate';
 
 const TOOLTIP_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
@@ -226,9 +227,19 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
               {selectedPersona?.name ?? DEFAULT_PERSONA_NAME}
             </span>
             {personaMenuOpen ? (
-              <UpOutlined className="text-xs text-foreground-muted" aria-hidden="true" />
+              <Icon
+                glyph={ChevronUp}
+                size="sm"
+                className="text-xs text-foreground-muted"
+                aria-hidden="true"
+              />
             ) : (
-              <DownOutlined className="text-xs text-foreground-muted" aria-hidden="true" />
+              <Icon
+                glyph={ChevronDown}
+                size="sm"
+                className="text-xs text-foreground-muted"
+                aria-hidden="true"
+              />
             )}
           </Button>
 
@@ -260,7 +271,12 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
                         <span className="text-xs font-normal text-foreground-muted">{t`默认`}</span>
                       )}
                       {isSelected && (
-                        <CheckOutlined className="text-xs text-primary-text" aria-hidden="true" />
+                        <Icon
+                          glyph={Check}
+                          size="sm"
+                          className="text-xs text-primary-text"
+                          aria-hidden="true"
+                        />
                       )}
                     </span>
                   </button>
@@ -287,9 +303,19 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
               {selectedModelChoice?.modelId ?? t`暂无可用模型`}
             </span>
             {modelMenuOpen ? (
-              <UpOutlined className="text-xs text-foreground-muted" aria-hidden="true" />
+              <Icon
+                glyph={ChevronUp}
+                size="sm"
+                className="text-xs text-foreground-muted"
+                aria-hidden="true"
+              />
             ) : (
-              <DownOutlined className="text-xs text-foreground-muted" aria-hidden="true" />
+              <Icon
+                glyph={ChevronDown}
+                size="sm"
+                className="text-xs text-foreground-muted"
+                aria-hidden="true"
+              />
             )}
           </Button>
 
@@ -327,7 +353,12 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
                       </span>
                     </span>
                     {isSelected && (
-                      <CheckOutlined className="text-xs text-primary-text" aria-hidden="true" />
+                      <Icon
+                        glyph={Check}
+                        size="sm"
+                        className="text-xs text-primary-text"
+                        aria-hidden="true"
+                      />
                     )}
                   </button>
                 );

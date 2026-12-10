@@ -1,16 +1,11 @@
-import {
-  CloseOutlined,
-  ExpandAltOutlined,
-  HolderOutlined,
-  PushpinFilled,
-  PushpinOutlined,
-} from '@ant-design/icons';
 import { DEFAULT_PERSONA_NAME } from '@app/shared/constants/preferences';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Tooltip } from 'antd';
+import { GripVertical, Maximize2, Pin, X } from 'lucide-react';
 import type React from 'react';
 import { memo } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import { StatusTag } from '@/components/ui/StatusTag';
 
 const TOOLTIP_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
@@ -46,7 +41,12 @@ const _CardHeader = (props: CardHeaderProps) => {
     >
       {/* 左侧可拖拽握把 + 模式标识 + 只读翻译角色徽标 */}
       <div className="flex min-w-0 items-center gap-1.5 cursor-move">
-        <HolderOutlined className="shrink-0 text-xs text-foreground-muted" aria-hidden="true" />
+        <Icon
+          glyph={GripVertical}
+          size="sm"
+          className="shrink-0 text-xs text-foreground-muted"
+          aria-hidden="true"
+        />
         <StatusTag tone={mode === 'word' ? 'info' : 'success'}>
           {mode === 'word' ? t`词典` : t`翻译`}
         </StatusTag>
@@ -77,7 +77,13 @@ const _CardHeader = (props: CardHeaderProps) => {
             size="small"
             aria-label={isPinned ? t`取消防误关` : t`防误关`}
             aria-pressed={isPinned}
-            icon={isPinned ? <PushpinFilled className="text-primary" /> : <PushpinOutlined />}
+            icon={
+              isPinned ? (
+                <Icon glyph={Pin} size="sm" fill="currentColor" className="text-primary" />
+              ) : (
+                <Icon glyph={Pin} size="sm" />
+              )
+            }
             onClick={onTogglePin}
             className={`no-drag flex h-6.5 w-6.5 items-center justify-center p-0 ${
               isPinned ? 'bg-background-hover' : ''
@@ -90,7 +96,7 @@ const _CardHeader = (props: CardHeaderProps) => {
             type="text"
             size="small"
             aria-label={t`在主窗口打开`}
-            icon={<ExpandAltOutlined />}
+            icon={<Icon glyph={Maximize2} size="sm" />}
             onClick={onOpenInHome}
             className="no-drag flex h-6.5 w-6.5 items-center justify-center p-0"
           />
@@ -101,7 +107,7 @@ const _CardHeader = (props: CardHeaderProps) => {
             type="text"
             size="small"
             aria-label={t`关闭卡片`}
-            icon={<CloseOutlined className="text-xs" />}
+            icon={<Icon glyph={X} size="sm" className="text-xs" />}
             onClick={onClose}
             className="no-drag flex h-6.5 w-6.5 items-center justify-center p-0 hover:text-danger"
           />

@@ -1,18 +1,11 @@
-import {
-  CheckOutlined,
-  CopyOutlined,
-  PauseCircleOutlined,
-  RedoOutlined,
-  RetweetOutlined,
-  StarFilled,
-  StarOutlined,
-} from '@ant-design/icons';
 import type { ModelProviderDto, ModelRef } from '@app/shared/schemas/model-providers';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Popover, Tooltip } from 'antd';
+import { Check, CirclePause, Copy, Redo2, Repeat2, Star } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import { CardEditBubble } from '../CardEditBubble';
 
 const OVERLAY_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
@@ -105,7 +98,7 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
             type="text"
             size="small"
             danger
-            icon={<PauseCircleOutlined />}
+            icon={<Icon glyph={CirclePause} size="sm" />}
             onClick={onStop}
             className="no-drag h-7 px-2 text-xs font-semibold"
           >
@@ -116,7 +109,7 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
           <Button
             type="text"
             size="small"
-            icon={<RedoOutlined />}
+            icon={<Icon glyph={Redo2} size="sm" />}
             onClick={onRetry}
             className="no-drag h-7 px-2 text-xs font-semibold text-primary-text"
           >
@@ -137,7 +130,7 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
             data-retranslate-trigger="true"
             aria-expanded={retranslateOpen}
             aria-haspopup="dialog"
-            icon={<RetweetOutlined />}
+            icon={<Icon glyph={Repeat2} size="sm" />}
             onClick={() => setRetranslateOpen((prev) => !prev)}
             className={`no-drag h-7 px-2 text-xs font-medium ${
               retranslateOpen ? 'bg-background-hover text-primary-text' : ''
@@ -154,7 +147,13 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
           <Button
             type="text"
             size="small"
-            icon={copied ? <CheckOutlined className="text-success" /> : <CopyOutlined />}
+            icon={
+              copied ? (
+                <Icon glyph={Check} size="sm" className="text-success" />
+              ) : (
+                <Icon glyph={Copy} size="sm" />
+              )
+            }
             onClick={handleCopy}
             className="no-drag h-7 px-2 text-xs font-medium"
           >
@@ -206,7 +205,14 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
                   type="text"
                   size="small"
                   aria-label={t`已收藏`}
-                  icon={<StarFilled className="text-warning-icon" />}
+                  icon={
+                    <Icon
+                      glyph={Star}
+                      size="sm"
+                      fill="currentColor"
+                      className="text-warning-icon"
+                    />
+                  }
                   className="no-drag h-7 border border-warning-border bg-warning-soft px-2 text-xs font-medium text-warning-text"
                 >
                   {t`已收藏`}
@@ -219,7 +225,7 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
                 type="text"
                 size="small"
                 aria-label={t`收藏`}
-                icon={<StarOutlined />}
+                icon={<Icon glyph={Star} size="sm" />}
                 onClick={onToggleFavorite}
                 className="no-drag h-7 px-2 text-xs font-medium"
               >

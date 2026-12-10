@@ -1,12 +1,13 @@
-import { SearchOutlined } from '@ant-design/icons';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Input } from 'antd';
 import { clsx } from 'clsx';
+import { Search } from 'lucide-react';
 import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Icon } from '@/components/ui/Icon';
 import type { VocabTagFilter } from '../../lib/vocabularyHelpers';
 
 // 1. 私有常量
@@ -60,7 +61,7 @@ const _VocabularyList = (props: VocabularyListProps) => {
           <Input
             size="middle"
             data-testid="vocab-search-input"
-            prefix={<SearchOutlined className="text-foreground-muted" />}
+            prefix={<Icon glyph={Search} size="sm" className="text-foreground-muted" />}
             placeholder={t`搜索生词、释义或标签...`}
             allowClear
             value={search}

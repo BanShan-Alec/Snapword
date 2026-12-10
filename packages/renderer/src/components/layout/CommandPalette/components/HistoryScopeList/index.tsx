@@ -1,17 +1,13 @@
-import {
-  AlignLeftOutlined,
-  BookOutlined,
-  DeleteOutlined,
-  ExclamationCircleOutlined,
-} from '@ant-design/icons';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Skeleton, Tooltip } from 'antd';
 import { clsx } from 'clsx';
+import { AlignLeft, Book, CircleAlert, Trash2 } from 'lucide-react';
 import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Icon } from '@/components/ui/Icon';
 import {
   extractHistoryPreview,
   formatHistoryTime,
@@ -179,7 +175,7 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
           className="no-drag shrink-0 flex items-center justify-between gap-3 border-b border-danger-border bg-danger-soft px-4 py-2"
         >
           <div className="flex min-w-0 items-center gap-2 text-xs text-danger-text">
-            <ExclamationCircleOutlined className="shrink-0 text-danger" />
+            <Icon glyph={CircleAlert} size="sm" className="shrink-0 text-danger" />
             <span className="truncate">
               {t`确认清空全部 ${total} 条翻译历史？此操作不可撤销。`}
             </span>
@@ -273,9 +269,9 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
                         >
                           <span aria-hidden="true" className={paletteIconBoxClass(isActive)}>
                             {item.mode === 'word' ? (
-                              <BookOutlined className="text-xs" />
+                              <Icon glyph={Book} size="sm" className="text-xs" />
                             ) : (
-                              <AlignLeftOutlined className="text-xs" />
+                              <Icon glyph={AlignLeft} size="sm" className="text-xs" />
                             )}
                           </span>
 
@@ -334,7 +330,7 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
                                 size="small"
                                 data-testid="history-item-delete"
                                 aria-label={t`删除此条历史`}
-                                icon={<DeleteOutlined />}
+                                icon={<Icon glyph={Trash2} size="sm" />}
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   onDeleteItem(item.id);

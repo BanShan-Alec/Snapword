@@ -373,10 +373,18 @@ borderRadius: 6; // 控件默认 6px；卡片/弹窗按组件 token 覆写 10/12
 - `accent`：唯一主按钮与命令面板激活行内（暖棕浅强调）；
 - 三者圆角均为 `5px`，字体为 `JetBrains Mono` `12px`。
 
-### 图标：`lucide-react`
+### 图标：`Icon`（`lucide-react`）
 
-- 统一从 `lucide-react` 按名导入（受益于 tree-shaking），不引入图标字体或 Emoji 伪图标；
-- 尺寸只取 `size-3.5` / `size-4` / `size-5` 三阶，`strokeWidth` 统一由 `components/ui/Icon/constants.ts` 导出，不在业务侧逐个指定；
+```tsx
+import { Copy, Plus } from 'lucide-react';
+import { Icon } from '@/components/ui/Icon';
+
+<Icon glyph={Plus} size="md" />;
+```
+
+- 图标本体一律从 `lucide-react` 按名导入（tree-shaking 友好），统一经微件 `components/ui/Icon` 渲染；禁止 `@ant-design/icons`、图标字体与 Emoji 伪图标；
+- 尺寸只走 `sm` / `md` / `lg` 三档（14 / 16 / 20px，随 13/14/18 字阶微调），线宽固定 `ICON_STROKE_WIDTH = 1.75`，两者均由 `components/ui/Icon/constants.ts` 兜住，业务侧不得手写 `size={N}` / `strokeWidth` / 任意 px；
+- `Icon` 只负责字形与尺寸，颜色继承 `currentColor`（跟随 `text-*` 语义类）；“实心”语义（收藏星、置顶钉）用 `fill="currentColor"` 区分，不另建实心图标集；
 - 纯图标按钮必须有走 `t` 宏的 `aria-label`。
 
 ### 截断文本：`EllipsisText`

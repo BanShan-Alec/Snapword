@@ -1,13 +1,14 @@
-import { PlusOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { AppConfig, TestConnectionResult } from '@shared/schemas/config';
 import type { ModelProviderDto } from '@shared/schemas/model-providers';
 import { Button } from 'antd';
+import { Plus, Settings, Zap } from 'lucide-react';
 import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
 import { isLocalEndpointUrl } from '@/lib/model-capability';
@@ -102,7 +103,7 @@ const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
           : t`密钥经系统加密，只在本机保存`
       }
       extra={
-        <Button type="primary" icon={<PlusOutlined />} onClick={onOpenCreateModal}>
+        <Button type="primary" icon={<Icon glyph={Plus} size="sm" />} onClick={onOpenCreateModal}>
           {t`添加服务商`}
         </Button>
       }
@@ -114,7 +115,7 @@ const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
           title={t`尚未配置任何模型服务商`}
           description={t`离线词典不受影响；添加服务商后即可用于翻译`}
           action={
-            <Button icon={<PlusOutlined />} onClick={onOpenCreateModal}>
+            <Button icon={<Icon glyph={Plus} size="sm" />} onClick={onOpenCreateModal}>
               {t`添加第一个服务商`}
             </Button>
           }
@@ -172,7 +173,7 @@ const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
                 <Button
                   type="text"
                   size="small"
-                  icon={<ThunderboltOutlined />}
+                  icon={<Icon glyph={Zap} size="sm" />}
                   loading={isTesting}
                   className={TEXT_ACTION_CLASS}
                   data-test-provider={provider.id}
@@ -183,7 +184,7 @@ const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
                 <Button
                   type="text"
                   size="small"
-                  icon={<SettingOutlined />}
+                  icon={<Icon glyph={Settings} size="sm" />}
                   className={TEXT_ACTION_CLASS}
                   data-edit-provider={provider.id}
                   onClick={() => onOpenEditProvider(provider.id, 0)}

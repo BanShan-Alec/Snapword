@@ -1,11 +1,12 @@
-import { WarningOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { AppConfig, UpdateConfigInput } from '@shared/schemas/config';
 import type { AutoLaunchStatus } from '@shared/types/system';
 import { Button, Popconfirm, Select, Skeleton, Switch, Tooltip } from 'antd';
+import { TriangleAlert } from 'lucide-react';
 import { memo } from 'react';
 import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 
 // 1. 私有常量
@@ -137,7 +138,7 @@ const _GeneralSettingsCard = (props: GeneralSettingsCardProps) => {
                   classNames={POPUP_CLASS_NAMES}
                   title={t`系统启动项已被禁用，请在任务管理器「启动应用」中重新启用`}
                 >
-                  <WarningOutlined className="text-warning cursor-help" />
+                  <Icon glyph={TriangleAlert} size="sm" className="text-warning cursor-help" />
                 </Tooltip>
               ) : null}
             </span>
