@@ -1,18 +1,20 @@
-import { SettingOutlined, WarningOutlined } from '@ant-design/icons';
+import { WarningOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { AppConfig, UpdateConfigInput } from '@shared/schemas/config';
 import type { AutoLaunchStatus } from '@shared/types/system';
 import { Button, Popconfirm, Select, Skeleton, Switch, Tooltip } from 'antd';
 import { memo } from 'react';
-import { AppCard } from '@/components/ui/AppCard';
-import { CardTitle } from '@/components/ui/CardTitle';
+import { HairlineRow } from '@/components/ui/HairlineRow';
+import { PaperCard } from '@/components/ui/PaperCard';
 
 // 1. 私有常量
-const ROW_CLASS =
-  'flex flex-wrap items-center justify-between gap-3 bg-background-sunken p-3 rounded-control';
 const POPUP_CLASS_NAMES = { root: 'no-drag' } as const;
 const SELECT_POPUP_CLASS_NAMES = { popup: { root: 'no-drag' } } as const;
+/** 行文案块：14px 标题 + 13px 说明，整块可点击（受控控件在右侧独立响应） */
+const ROW_LABEL_CLASS = 'flex flex-1 min-w-44 flex-col gap-0.5 select-none';
+const ROW_TITLE_CLASS = 'text-sm font-semibold text-foreground';
+const ROW_DESC_CLASS = 'text-13 text-foreground-secondary';
 
 // 2. 可抽离的纯逻辑/子渲染函数
 function resolveAutoLaunchHint(
@@ -53,9 +55,9 @@ const _GeneralSettingsCard = (props: GeneralSettingsCardProps) => {
     autoLaunchStatus?.unsupportedReason,
   );
   const languageOptions = [
-    { label: t`跟随系统 (System)`, value: 'system' },
-    { label: '简体中文 (zh-CN)', value: 'zh-CN' },
-    { label: 'English (en-US)', value: 'en-US' },
+    { label: t`跟随系统`, value: 'system' },
+    { label: t`简体中文`, value: 'zh-CN' },
+    { label: 'English', value: 'en-US' },
   ];
 
   // ⑤ 逻辑处理函数
@@ -63,134 +65,116 @@ const _GeneralSettingsCard = (props: GeneralSettingsCardProps) => {
   // ⑥ 组件 Effect
 
   // ⑦ 组件渲染
+  if (showSkeleton) {
+    return (
+      <PaperCard>
+        <Skeleton paragraph={{ rows: 3 }} />
+      </PaperCard>
+    );
+  }
+
+  if (!appConfig) {
+    return (
+      <PaperCard>
+        <p className="text-13 text-foreground-secondary">{t`正在读取偏好设置…`}</p>
+      </PaperCard>
+    );
+  }
+
   return (
-    <section
-      id="settings-section-general"
-      data-settings-section="general"
-      aria-labelledby="settings-heading-general"
-      className="scroll-mt-4"
-    >
-      <AppCard
-        title={
-          <div id="settings-heading-general">
-            <CardTitle
-              icon={<SettingOutlined />}
-              title={t`通用与语言`}
-              subtitle={t`配置界面显示语言、系统托盘常驻与开机自启（v1.0 采用浅色单主题）`}
-            />
+    <div className="flex flex-col gap-4">
+      <PaperCard flush>
+        {/* 界面语言：浅色单主题，不设主题切换入口 */}
+        <HairlineRow first>
+          <label htmlFor="lang-select" className={`${ROW_LABEL_CLASS} cursor-pointer`}>
+            <span className={ROW_TITLE_CLASS}>{t`界面语言`}</span>
+            <span className={ROW_DESC_CLASS}>
+              {t`主窗口、翻译卡片与设置页同步切换，选好即时生效`}
+            </span>
+          </label>
+          <Select
+            id="lang-select"
+            className="w-48 shrink-0"
+            classNames={SELECT_POPUP_CLASS_NAMES}
+            value={appConfig.language}
+            options={languageOptions}
+            onChange={(value) => onUpdate({ language: value as AppConfig['language'] })}
+          />
+        </HairlineRow>
+
+        {/* 关闭主窗口行为 */}
+        <HairlineRow>
+          <label htmlFor="tray-switch" className={`${ROW_LABEL_CLASS} cursor-pointer`}>
+            <span className={ROW_TITLE_CLASS}>{t`关闭后保留在系统托盘`}</span>
+            <span className={ROW_DESC_CLASS}>
+              {t`点关闭按钮时收进右下角托盘，点托盘图标可重新打开`}
+            </span>
+          </label>
+          <Switch
+            id="tray-switch"
+            checked={appConfig.minimizeToTray}
+            onChange={(checked) =>
+              onUpdate({
+                minimizeToTray: checked,
+                closeBehaviorConfirmed: true,
+              })
+            }
+          />
+        </HairlineRow>
+
+        {/* 开机自启 */}
+        <HairlineRow>
+          <label
+            htmlFor="open-at-login-switch"
+            className={`${ROW_LABEL_CLASS} ${isAutoLaunchSupported ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+          >
+            <span className={`${ROW_TITLE_CLASS} flex items-center gap-1.5`}>
+              <span>{t`开机自动启动`}</span>
+              {isAutoLaunchSupported &&
+              appConfig.autoLaunch &&
+              autoLaunchStatus?.isBlockedBySystem ? (
+                <Tooltip
+                  classNames={POPUP_CLASS_NAMES}
+                  title={t`系统启动项已被禁用，请在任务管理器「启动应用」中重新启用`}
+                >
+                  <WarningOutlined className="text-warning cursor-help" />
+                </Tooltip>
+              ) : null}
+            </span>
+            <span className={ROW_DESC_CLASS}>{autoLaunchHint}</span>
+          </label>
+          <Switch
+            id="open-at-login-switch"
+            checked={isAutoLaunchSupported && appConfig.autoLaunch}
+            disabled={!isAutoLaunchSupported}
+            onChange={(checked) => onUpdate({ autoLaunch: checked })}
+          />
+        </HairlineRow>
+      </PaperCard>
+
+      {/* 恢复默认值（二次确认） */}
+      <PaperCard flush>
+        <HairlineRow first>
+          <div className={ROW_LABEL_CLASS}>
+            <span className={ROW_TITLE_CLASS}>{t`恢复默认偏好设置`}</span>
+            <span className={ROW_DESC_CLASS}>
+              {t`重置语言、圆点、热键与模型接口配置（会清除已存 API Key），生词本、术语表与翻译角色保留`}
+            </span>
           </div>
-        }
-      >
-        {showSkeleton ? (
-          <Skeleton paragraph={{ rows: 3 }} />
-        ) : appConfig ? (
-          <div className="flex flex-col gap-3 text-xs">
-            {/* 界面语言（v1.0 浅色单主题，不设主题切换入口） */}
-            <div className={ROW_CLASS}>
-              <label htmlFor="lang-select" className="flex-1 min-w-44 pr-3 select-none">
-                <span className="block text-13 font-semibold text-foreground">{t`界面语言`}</span>
-                <span className="mt-0.5 block max-w-prose text-xs text-foreground-secondary">
-                  {t`切换主窗口与翻译卡片的界面语言，保存后即时生效`}
-                </span>
-              </label>
-              <Select
-                id="lang-select"
-                size="small"
-                className="w-48 shrink-0"
-                classNames={SELECT_POPUP_CLASS_NAMES}
-                value={appConfig.language}
-                options={languageOptions}
-                onChange={(value) => onUpdate({ language: value as AppConfig['language'] })}
-              />
-            </div>
-
-            {/* 关闭主窗口行为 */}
-            <div className={ROW_CLASS}>
-              <label
-                htmlFor="tray-switch"
-                className="flex-1 min-w-44 cursor-pointer pr-3 select-none"
-              >
-                <span className="block text-13 font-semibold text-foreground">
-                  {t`关闭后保留在系统托盘`}
-                </span>
-                <span className="mt-0.5 block max-w-prose text-xs text-foreground-secondary">
-                  {t`点击关闭按钮时最小化至右下角托盘图标，点击托盘可重新打开`}
-                </span>
-              </label>
-              <Switch
-                id="tray-switch"
-                checked={appConfig.minimizeToTray}
-                onChange={(checked) =>
-                  onUpdate({
-                    minimizeToTray: checked,
-                    closeBehaviorConfirmed: true,
-                  })
-                }
-              />
-            </div>
-
-            {/* 开机自启 */}
-            <div className={ROW_CLASS}>
-              <label
-                htmlFor="open-at-login-switch"
-                className={`flex-1 min-w-44 pr-3 select-none ${isAutoLaunchSupported ? 'cursor-pointer' : 'cursor-not-allowed'}`}
-              >
-                <span className="flex items-center gap-1.5 text-13 font-semibold text-foreground">
-                  <span>{t`开机自动启动`}</span>
-                  {isAutoLaunchSupported &&
-                  appConfig.autoLaunch &&
-                  autoLaunchStatus?.isBlockedBySystem ? (
-                    <Tooltip
-                      classNames={POPUP_CLASS_NAMES}
-                      title={t`系统启动项已被禁用，请在任务管理器「启动应用」中重新启用`}
-                    >
-                      <WarningOutlined className="text-warning cursor-help" />
-                    </Tooltip>
-                  ) : null}
-                </span>
-                <span className="mt-0.5 block max-w-prose text-xs text-foreground-secondary">
-                  {autoLaunchHint}
-                </span>
-              </label>
-              <Switch
-                id="open-at-login-switch"
-                checked={isAutoLaunchSupported && appConfig.autoLaunch}
-                disabled={!isAutoLaunchSupported}
-                onChange={(checked) => onUpdate({ autoLaunch: checked })}
-              />
-            </div>
-
-            {/* 恢复默认值（二次确认） */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-split px-3 py-2.5">
-              <div className="flex-1 min-w-44">
-                <span className="block text-13 font-semibold text-foreground">
-                  {t`恢复默认偏好设置`}
-                </span>
-                <span className="mt-0.5 block max-w-prose text-xs text-foreground-secondary">
-                  {t`重置语言、圆点、热键与模型接口配置（会清除已存 API Key），保留生词本、术语表与翻译角色`}
-                </span>
-              </div>
-              <Popconfirm
-                classNames={POPUP_CLASS_NAMES}
-                title={t`确认恢复默认偏好设置？`}
-                description={t`将重置常规偏好、圆点样式、热键与模型接口配置并清除本地 API Key，生词本与术语表会保留。`}
-                okText={t`确认恢复`}
-                cancelText={t`取消`}
-                okButtonProps={{ size: 'small', danger: true }}
-                cancelButtonProps={{ size: 'small' }}
-                onConfirm={onReset}
-              >
-                <Button size="small" loading={isLoading}>
-                  {t`恢复默认值`}
-                </Button>
-              </Popconfirm>
-            </div>
-          </div>
-        ) : (
-          <div className="p-4 text-xs text-foreground-secondary">{t`正在读取偏好设置...`}</div>
-        )}
-      </AppCard>
-    </section>
+          <Popconfirm
+            classNames={POPUP_CLASS_NAMES}
+            title={t`确认恢复默认偏好设置？`}
+            description={t`将重置常规偏好、圆点样式、热键与模型接口配置并清除本地 API Key，生词本与术语表会保留。`}
+            okText={t`确认恢复`}
+            cancelText={t`取消`}
+            okButtonProps={{ danger: true }}
+            onConfirm={onReset}
+          >
+            <Button loading={isLoading}>{t`恢复默认值`}</Button>
+          </Popconfirm>
+        </HairlineRow>
+      </PaperCard>
+    </div>
   );
 };
 

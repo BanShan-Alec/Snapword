@@ -1,39 +1,22 @@
-import {
-  AimOutlined,
-  ApiOutlined,
-  BookOutlined,
-  CloudDownloadOutlined,
-  SafetyOutlined,
-  SettingOutlined,
-  UserOutlined,
-} from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { clsx } from 'clsx';
-import type { ReactNode } from 'react';
 import { memo } from 'react';
 import { SidebarSlot } from '@/components/layout/Sidebar/SidebarSlotContext';
 import type { SettingsSectionId } from '../../lib/sections';
+import { settingsGroupTestIds, settingsGroupTitle } from '../../lib/settings-groups';
+import { SETTINGS_GROUP_ENTRIES } from '../SettingsGroupRegistry';
 
-// 1. 私有常量
-interface SettingsNavItemConfig {
-  id: SettingsSectionId;
-  icon: ReactNode;
-}
+// 私有常量
 
-const SETTINGS_NAV_ITEMS: readonly SettingsNavItemConfig[] = [
-  { id: 'general', icon: <SettingOutlined className="text-sm" /> },
-  { id: 'capture', icon: <AimOutlined className="text-sm" /> },
-  { id: 'models', icon: <ApiOutlined className="text-sm" /> },
-  { id: 'personas', icon: <UserOutlined className="text-sm" /> },
-  { id: 'glossary', icon: <BookOutlined className="text-sm" /> },
-  { id: 'backup', icon: <SafetyOutlined className="text-sm" /> },
-  { id: 'diagnostics', icon: <CloudDownloadOutlined className="text-sm" /> },
-];
+// 可抽离的纯逻辑/子渲染函数
 
-// 2. 可抽离的纯逻辑/子渲染函数
-
-// 3. 组件本体
+/**
+ * 设置分组目录：7 项全部来自分组注册表，顺序、图标、标题与内容区同源。
+ *
+ * 选中态与主窗口侧栏语境区一致「抬升纸面」（纯白底 + 发丝线 + `shadow-raised`），
+ * 用 `aria-current="page"` 暴露当前位置（7 选 1 单页，不是页内锚点）。
+ */
 const _SettingsSidebarNav = (props: SettingsSidebarNavProps) => {
   useLingui();
 
@@ -45,15 +28,6 @@ const _SettingsSidebarNav = (props: SettingsSidebarNavProps) => {
   // ③ 网络IO
 
   // ④ 数据转换 / 派生
-  const sectionLabels: Record<SettingsSectionId, string> = {
-    general: t`通用与语言`,
-    capture: t`取词与圆点`,
-    models: t`模型与接口`,
-    personas: t`翻译角色`,
-    glossary: t`术语表`,
-    backup: t`备份与迁移`,
-    diagnostics: t`软件更新与自检诊断`,
-  };
 
   // ⑤ 逻辑处理函数
 
@@ -75,27 +49,26 @@ const _SettingsSidebarNav = (props: SettingsSidebarNavProps) => {
           aria-label={t`设置分组`}
           className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-0.5 pr-0.5"
         >
-          {SETTINGS_NAV_ITEMS.map((item) => {
-            const label = sectionLabels[item.id];
-            const isActive = activeSection === item.id;
+          {SETTINGS_GROUP_ENTRIES.map((entry) => {
+            const isActive = activeSection === entry.id;
             return (
               <button
-                key={item.id}
+                key={entry.id}
                 type="button"
-                data-testid={`settings-nav-${item.id}`}
+                data-testid={settingsGroupTestIds(entry.id).nav}
                 data-active={isActive ? 'true' : 'false'}
-                aria-current={isActive ? 'location' : undefined}
-                onClick={() => onSelectSection(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onSelectSection(entry.id)}
                 className={clsx(
-                  'flex h-8 w-full items-center gap-2 rounded-control px-2.5 text-left text-13 transition-[background-color,color] duration-150 ease-out cursor-pointer',
+                  'flex h-8 w-full items-center gap-2 rounded-row border px-2.5 text-left text-13 transition-[background-color,border-color,box-shadow,color] duration-150 ease-out cursor-pointer',
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
                   isActive
-                    ? 'bg-background-sunken text-primary-text font-semibold'
-                    : 'text-foreground-secondary hover:bg-background-hover hover:text-foreground font-medium',
+                    ? 'bg-paper border-split shadow-raised text-primary-text font-semibold'
+                    : 'border-transparent text-foreground-secondary hover:bg-background-hover hover:text-foreground font-medium',
                 )}
               >
-                <span className="shrink-0 flex items-center justify-center">{item.icon}</span>
-                <span className="flex-1 truncate">{label}</span>
+                <span className="shrink-0 flex items-center justify-center">{entry.icon}</span>
+                <span className="flex-1 truncate">{settingsGroupTitle(entry.id)}</span>
               </button>
             );
           })}
