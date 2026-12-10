@@ -5,9 +5,38 @@ import type {
   SelectBackupResult,
 } from '@shared/schemas/backup';
 import { App } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useIpc } from '@/hooks/useIpc';
 import { type BackupExportCounts, resolveExportSummary } from '../lib/backup-summary';
+
+// 2. 可抽离的纯逻辑/子渲染函数
+/**
+ * 拉一次三路导出口径的条数。
+ *
+ * 任何一路失败都返回 `null`（摘要整块隐藏），不阻塞导出；
+ * 定义在组件外是为了让挂载 / focus / 导入后三处调用共享同一份逻辑，
+ * 而不必在手写 `useCallback` 里维持稳定引用（renderer 已由 React Compiler 接管记忆化）。
+ */
+async function fetchExportCounts(
+  countVocabulary: () => Promise<{ count: number }>,
+  listTerms: () => Promise<readonly unknown[]>,
+  listPersonas: () => Promise<readonly unknown[]>,
+): Promise<BackupExportCounts | null> {
+  try {
+    const [vocabulary, terms, personas] = await Promise.all([
+      countVocabulary(),
+      listTerms(),
+      listPersonas(),
+    ]);
+    return {
+      vocabulary: vocabulary.count,
+      terms: terms.length,
+      personas: personas.length,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export function useBackup() {
   const { message } = App.useApp();
@@ -40,24 +69,6 @@ export function useBackup() {
       message.error(t`导入备份失败: ${detail}`);
     },
   });
-
-  /** 重算「当前可导出条数」：计数任一失败则摘要整块隐藏，绝不阻塞导出 */
-  const refreshExportCounts = useCallback(async () => {
-    try {
-      const [vocabulary, terms, personas] = await Promise.all([
-        countVocabularyAsync(),
-        listTermsAsync(),
-        listPersonasAsync(),
-      ]);
-      setExportCounts({
-        vocabulary: vocabulary.count,
-        terms: terms.length,
-        personas: personas.length,
-      });
-    } catch {
-      setExportCounts(null);
-    }
-  }, [countVocabularyAsync, listTermsAsync, listPersonasAsync]);
 
   const handleExportBackup = async (): Promise<boolean> => {
     try {
@@ -96,7 +107,9 @@ export function useBackup() {
         t`导入成功（应用生词 ${res.applied.vocabulary} · 角色 ${res.applied.personas} · 设置 ${res.applied.settings}）`,
       );
       // 导入会改写生词本 / 术语表 / 角色，立即重算导出摘要
-      void refreshExportCounts();
+      void fetchExportCounts(countVocabularyAsync, listTermsAsync, listPersonasAsync).then(
+        setExportCounts,
+      );
       return res;
     } catch {
       return null;
@@ -105,14 +118,17 @@ export function useBackup() {
 
   // 挂载时算一次；窗口重新获得焦点时再算（其他页签或外部导入可能已经改变条数）
   useEffect(() => {
-    // biome-ignore lint/nursery/useReactCompiler: 首帧向主进程拉一次条数，结果才是导出摘要的唯一来源，没有可派生值
-    refreshExportCounts();
+    fetchExportCounts(countVocabularyAsync, listTermsAsync, listPersonasAsync).then(
+      setExportCounts,
+    );
     const handleFocus = () => {
-      refreshExportCounts();
+      fetchExportCounts(countVocabularyAsync, listTermsAsync, listPersonasAsync).then(
+        setExportCounts,
+      );
     };
     window.addEventListener('focus', handleFocus);
     return () => window.removeEventListener('focus', handleFocus);
-  }, [refreshExportCounts]);
+  }, [countVocabularyAsync, listTermsAsync, listPersonasAsync]);
 
   return {
     exportSummary: resolveExportSummary(exportCounts),
