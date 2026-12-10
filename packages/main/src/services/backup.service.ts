@@ -658,10 +658,10 @@ export class BackupService {
 
     // 3. 数据库事务提交后回填内存态
     this.afterImportSync();
-    // 备份导入绕过 TermService 直接写入 term 表，需主动推进术语表版本号以失效翻译缓存
-    if (appliedTerms > 0) {
-      bumpGlossaryRevision();
-    }
+    // 备份导入绕过 TermService 直接写入 term 表，需主动推进术语表版本号以失效翻译缓存。
+    // 无条件推进：口径为「事务已提交」，不依赖 `appliedTerms` 计数与写入范围严格一致
+    // （该计数既要用于回执也要覆盖 merge / 部分回填分支，漏一条就会留下未失效的缓存）
+    bumpGlossaryRevision();
 
     return {
       mode: options.mode,

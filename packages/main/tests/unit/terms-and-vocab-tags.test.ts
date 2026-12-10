@@ -206,4 +206,25 @@ describe('TermService & VocabularyService updateTags (Issue #54)', () => {
     backupService.importBackupSnapshot(snapshot, { mode: 'merge' });
     expect(termService.getRevision()).toBeGreaterThan(beforeImport);
   });
+
+  it('导入快照未实际改写术语表也无条件推进版本号（幂等且成本极低）', () => {
+    const { db } = initDatabase({ dbPath, migrationsFolder });
+    const termService = new TermService(new TermRepository(db), () => 'test-device');
+    termService.saveTerm({ term: 'KEEP_ME', matchType: 'exact', action: 'keep' });
+
+    const backupService = new BackupService({
+      database: db,
+      getDeviceId: () => 'device-b',
+      createPreImportBackups: () => ({}),
+      afterImportSync: vi.fn(),
+    });
+
+    // 同一份快照（术语均已存在，appliedTerms 为 0）再导一次：不得留下「写入了表但缓存未失效」的口子
+    const snapshot = backupService.buildBackupSnapshot();
+    const beforeImport = termService.getRevision();
+    const result = backupService.importBackupSnapshot(snapshot, { mode: 'merge' });
+
+    expect(result.applied.terms).toBe(0);
+    expect(termService.getRevision()).toBeGreaterThan(beforeImport);
+  });
 });
