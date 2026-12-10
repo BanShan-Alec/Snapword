@@ -1,0 +1,405 @@
+import crypto from 'node:crypto';
+import { ErrorCode } from '@app/shared/constants/error-codes';
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
+import {
+  TRANSLATION_CACHE_MAX_ITEMS,
+  type WordLookupMode,
+} from '@app/shared/constants/preferences';
+import type { HistoryAbortReason, TranslationHistoryItem } from '@app/shared/schemas/history';
+import type { TranslationInput } from '@app/shared/schemas/translate';
+import type {
+  TranslationAbortedEvent,
+  TranslationChunkEvent,
+  TranslationDecidedEvent,
+  TranslationErrorEvent,
+  TranslationFinishEvent,
+  TranslationLocalReadyEvent,
+  TranslationResult,
+} from '@app/shared/types/translate';
+import { AppError } from '../errors/AppError';
+import type { StreamCallbacks } from '../services/translation.service';
+
+/**
+ * 解析完成的翻译目标（语义指纹的四个「解析后」维度来源）：
+ * 由 Controller 注入的 `resolveTarget` 依当前配置、角色库与术语表版本实时解析，
+ * 协调器自身不感知 `configService` / `termService`，保证可无头单测。
+ */
+export interface ResolvedTranslationTarget {
+  persona: { id: string | null; name: string | null; prompt: string };
+  /** null = 主翻译模型未配置 */
+  primaryModel: { providerId: string | null; modelId: string } | null;
+  /** null = 跟随主模型 / 未配置 */
+  judgeModel: { providerId: string | null; modelId: string } | null;
+  lookupMode: WordLookupMode;
+  /** 术语表内存版本号（仅句子模式纳入指纹） */
+  glossaryRevision: number;
+}
+
+/** 指纹分隔符：不可见控制字符，避免用户文本与字段边界混淆 */
+const KEY_SEPARATOR = '\u0000';
+
+function normalizeText(value: string): string {
+  return value.trim();
+}
+
+function formatModel(model: { providerId: string | null; modelId: string } | null): string {
+  if (!model) return '';
+  return `${model.providerId ?? ''}/${model.modelId}`;
+}
+
+/**
+ * 计算翻译请求的语义指纹（spec #93 §5）：
+ * `mode` + 归一化 `text` + 归一化 `context`（仅 word）+ 解析后 `personaPrompt` +
+ * 解析后主模型 + 解析后 judge 模型（仅 word 且 two-phase）+ `lookupMode` +
+ * 术语表版本号（仅 sentence）。
+ *
+ * 纯函数：同样的入参与解析结果恒定产出同一键，跨圆点 / Alt+W / 剪贴板 / 主窗口共享。
+ */
+export function buildTranslationDedupeKey(
+  input: Pick<TranslationInput, 'mode' | 'text' | 'context'>,
+  target: ResolvedTranslationTarget,
+): string {
+  const isWord = input.mode === 'word';
+  const judgeParticipates = isWord && target.lookupMode === 'two-phase';
+
+  return [
+    input.mode,
+    normalizeText(input.text),
+    isWord ? normalizeText(input.context ?? '') : '',
+    normalizeText(target.persona.prompt),
+    formatModel(target.primaryModel),
+    judgeParticipates ? formatModel(target.judgeModel) : '',
+    target.lookupMode,
+    input.mode === 'sentence' ? String(target.glossaryRevision) : '',
+  ].join(KEY_SEPARATOR);
+}
+/** 中止原因：窗口可发起的两类显式终止 + 应用退出 / 内部静默中止（后两者不落库） */
+export type TranslationAbortInternalReason = HistoryAbortReason | 'app_quit' | 'discarded';
+
+/** 协调器对外依赖（全部可注入，保证无头单测不触碰 Electron / 数据库） */
+export interface TranslationCoordinatorDeps {
+  translate(input: TranslationInput, callbacks: StreamCallbacks): Promise<TranslationResult>;
+  /** 按当前配置 / 角色库 / 术语表版本解析语义指纹所需的四个「解析后」维度 */
+  resolveTarget(input: TranslationInput): ResolvedTranslationTarget;
+  /** 多窗口广播（生产实现向存活的 CARD / HOME 窗口派发） */
+  emit(channel: string, payload: unknown): void;
+  /** 写入一条翻译历史（完成 / 终止各一次） */
+  persistHistory(item: TranslationHistoryItem): void;
+  now(): number;
+  maxCacheItems?: number;
+  logger?: { info(message: string): void; warn(message: string): void };
+}
+
+interface ActiveRequestRecord {
+  requestId: string;
+  dedupeKey: string;
+  input: TranslationInput;
+  persona: { id: string | null; name: string | null };
+  controller: AbortController;
+  /** 句模式：边收边累积的已输出片段（终止时作为部分结果落库） */
+  accumulatedChunks: string;
+  localReady?: TranslationLocalReadyEvent;
+  decided?: TranslationDecidedEvent;
+  /** 非空即表示本条已被终止，后续成功路径一律不再落库 / 写缓存 / 推 finish */
+  abortReason?: TranslationAbortInternalReason;
+}
+
+/**
+ * 主进程翻译请求协调器（spec #93 §5）：
+ * - 语义指纹去重 → Single-Flight 在途合并（同一指纹只发一次上游请求）
+ * - 本次运行 200 条纯内存 LRU 缓存（命中 0ms 静默回放，不写重复历史）
+ * - 一停全停：任一窗口中止即广播，附着同一 requestId 的窗口同步进入已停止态
+ * - 终止落库：`user_stopped` / `superseded` 写 `status:'aborted'` 历史，`app_quit` 不落库
+ */
+export class TranslationCoordinator {
+  private readonly deps: TranslationCoordinatorDeps;
+  private readonly maxCacheItems: number;
+  private readonly activeRequests = new Map<string, ActiveRequestRecord>();
+  private readonly inFlightByKey = new Map<string, string>();
+  private readonly completedCache = new Map<string, TranslationResult>();
+
+  constructor(deps: TranslationCoordinatorDeps) {
+    this.deps = deps;
+    this.maxCacheItems = Math.max(1, deps.maxCacheItems ?? TRANSLATION_CACHE_MAX_ITEMS);
+  }
+
+  /**
+   * 处理一次翻译请求：命中在途 / 缓存即复用，否则发起新上游请求。
+   * 同步返回 `{ requestId }`，事件经 `emit` 异步广播（缓存命中与在途回放走 queueMicrotask）。
+   */
+  start(input: TranslationInput): { requestId: string } {
+    const target = this.deps.resolveTarget(input);
+    const dedupeKey = buildTranslationDedupeKey(input, target);
+
+    if (!input.bypassCache) {
+      const existing = this.activeRequests.get(this.inFlightByKey.get(dedupeKey) ?? '');
+      if (existing) {
+        // Single-Flight：不发起上游请求，回放快照后续接实时事件，完成后由原任务统一落一条历史
+        queueMicrotask(() => this.replaySnapshot(existing));
+        return { requestId: existing.requestId };
+      }
+
+      const cached = this.completedCache.get(dedupeKey);
+      if (cached) {
+        // 本次运行 LRU 缓存命中：刷新活跃度，异步推一次 FINISH（静默无感渲染），不写重复历史
+        this.touchCache(dedupeKey, cached);
+        const cacheHitRequestId = input.requestId || crypto.randomUUID();
+        const event: TranslationFinishEvent = { requestId: cacheHitRequestId, result: cached };
+        queueMicrotask(() => this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_FINISH, event));
+        return { requestId: cacheHitRequestId };
+      }
+    }
+
+    const requestId = input.requestId || crypto.randomUUID();
+    const controller = new AbortController();
+    const record: ActiveRequestRecord = {
+      requestId,
+      dedupeKey,
+      input,
+      persona: { id: target.persona.id, name: target.persona.name },
+      controller,
+      accumulatedChunks: '',
+    };
+    this.activeRequests.set(requestId, record);
+    this.inFlightByKey.set(dedupeKey, requestId);
+    void this.run(record, target);
+    return { requestId };
+  }
+
+  private async run(record: ActiveRequestRecord, target: ResolvedTranslationTarget): Promise<void> {
+    const startedAt = this.deps.now();
+    let firstChunkAt: number | null = null;
+
+    try {
+      const result = await this.deps.translate(
+        { ...record.input, persona: target.persona.prompt },
+        {
+          signal: record.controller.signal,
+          lookupMode: target.lookupMode,
+          onLocalReady: ({ entry, contextSnippet }) => {
+            if (firstChunkAt === null) firstChunkAt = this.deps.now();
+            const event: TranslationLocalReadyEvent = {
+              requestId: record.requestId,
+              entry,
+              contextSnippet,
+            };
+            record.localReady = event;
+            this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY, event);
+          },
+          onDecided: ({ contextSense, matchedIndex, offline, confidence, contextSnippet }) => {
+            const event: TranslationDecidedEvent = {
+              requestId: record.requestId,
+              contextSense,
+              matchedIndex,
+              offline,
+              confidence,
+              contextSnippet,
+            };
+            record.decided = event;
+            this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED, event);
+          },
+          onChunk: (chunk: string) => {
+            if (firstChunkAt === null) firstChunkAt = this.deps.now();
+            // 句子模式流式推送；单词模式在完成时一次性渲染结构化结果
+            if (record.input.mode !== 'sentence') return;
+            record.accumulatedChunks += chunk;
+            const event: TranslationChunkEvent = { requestId: record.requestId, chunk };
+            this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, event);
+          },
+        },
+      );
+
+      if (record.abortReason) return;
+      this.finish(record, result, startedAt, firstChunkAt);
+    } catch (err: unknown) {
+      this.fail(record, err, startedAt);
+    }
+  }
+
+  /**
+   * 中止单个在途请求（窗口「停止」或「发起新翻译取代旧任务」）：
+   * 立即 abort 上游、清理两个在途 Map、广播 ABORTED，并按原因落一条 `status:'aborted'` 历史。
+   * 返回 true 表示确实中止了一条在途请求；已完成 / 未知 requestId 返回 false。
+   */
+  abort(requestId: string, reason: HistoryAbortReason = 'user_stopped'): boolean {
+    const record = this.activeRequests.get(requestId);
+    if (!record) return false;
+    this.terminate(record, reason);
+    return true;
+  }
+
+  /** 全量中止（应用退出）：`app_quit` 静默收尾，不广播、不落库 */
+  abortAll(reason: TranslationAbortInternalReason = 'app_quit'): void {
+    for (const record of [...this.activeRequests.values()]) {
+      this.terminate(record, reason);
+    }
+  }
+
+  /**
+   * 按触发来源中止（过渡期兼容：`hideCard()` 旧链路专用，不落库也不广播）。
+   * spec #93 后卡片关闭不再中止请求，此接口随调用方一并下线。
+   */
+  abortBySource(source: 'card' | 'home'): void {
+    for (const record of [...this.activeRequests.values()]) {
+      if (record.input.source === source) {
+        this.terminate(record, 'discarded');
+      }
+    }
+  }
+
+  private terminate(record: ActiveRequestRecord, reason: TranslationAbortInternalReason): void {
+    record.abortReason = reason;
+    this.dropActive(record);
+    record.controller.abort();
+
+    // app_quit / discarded 为内部静默中止：无窗口需要通知，也不留历史痕迹
+    if (reason === 'app_quit' || reason === 'discarded') return;
+
+    const event: TranslationAbortedEvent = { requestId: record.requestId, reason };
+    this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_ABORTED, event);
+    this.persistHistory(record, buildAbortedResult(record), {
+      status: 'aborted',
+      abortReason: reason,
+    });
+  }
+
+  private finish(
+    record: ActiveRequestRecord,
+    result: TranslationResult,
+    startedAt: number,
+    firstChunkAt: number | null,
+  ): void {
+    this.dropActive(record);
+    if (record.abortReason) return;
+
+    this.deps.logger?.info(
+      `Translation completed: id=${record.requestId}, mode=${result.mode}, total=${this.deps.now() - startedAt}ms, ttfb=${firstChunkAt === null ? this.deps.now() - startedAt : firstChunkAt - startedAt}ms`,
+    );
+
+    this.persistHistory(record, result, { status: 'completed' });
+    this.touchCache(record.dedupeKey, result);
+
+    const event: TranslationFinishEvent = { requestId: record.requestId, result };
+    this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_FINISH, event);
+  }
+
+  private fail(record: ActiveRequestRecord, err: unknown, startedAt: number): void {
+    this.dropActive(record);
+    // 已被显式终止：ABORTED 已广播且终止记录已落库，此处静默收尾
+    if (record.abortReason) return;
+
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    this.deps.logger?.warn(
+      `Translation failed: id=${record.requestId}, mode=${record.input.mode}, elapsed=${this.deps.now() - startedAt}ms, error=${errorMsg}`,
+    );
+
+    const event: TranslationErrorEvent = {
+      requestId: record.requestId,
+      error: errorMsg,
+      code: err instanceof AppError ? err.code : ErrorCode.INTERNAL_ERROR,
+    };
+    this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_ERROR, event);
+  }
+
+  private persistHistory(
+    record: ActiveRequestRecord,
+    result: TranslationResult,
+    extra: { status: 'completed' } | { status: 'aborted'; abortReason: HistoryAbortReason },
+  ): void {
+    try {
+      this.deps.persistHistory({
+        id: record.requestId,
+        timestamp: this.deps.now(),
+        source: record.input.source ?? 'home',
+        mode: result.mode,
+        text: record.input.text,
+        context: record.input.context,
+        personaId: record.persona.id,
+        personaName: record.persona.name,
+        result,
+        ...extra,
+      });
+    } catch (historyErr: unknown) {
+      this.deps.logger?.warn(
+        `Failed to persist translation history: id=${record.requestId}, error=${historyErr instanceof Error ? historyErr.message : String(historyErr)}`,
+      );
+    }
+  }
+
+  /** 写入 / 刷新 LRU：命中或完成时 delete + set 刷新插入序，超上限淘汰最老条目 */
+  private touchCache(dedupeKey: string, result: TranslationResult): void {
+    this.completedCache.delete(dedupeKey);
+    this.completedCache.set(dedupeKey, result);
+    while (this.completedCache.size > this.maxCacheItems) {
+      const oldest = this.completedCache.keys().next();
+      if (oldest.done) break;
+      this.completedCache.delete(oldest.value);
+    }
+  }
+
+  /** 从两个在途 Map 中移除（inFlight 仅当仍指向本条时才移除，避免挤掉更新的在途） */
+  private dropActive(record: ActiveRequestRecord): void {
+    this.activeRequests.delete(record.requestId);
+    if (this.inFlightByKey.get(record.dedupeKey) === record.requestId) {
+      this.inFlightByKey.delete(record.dedupeKey);
+    }
+  }
+
+  /** 在途合并时的进度快照回放：localReady → decided → 已累积片段 */
+  private replaySnapshot(record: ActiveRequestRecord): void {
+    if (record.localReady) {
+      this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY, record.localReady);
+    }
+    if (record.decided) {
+      this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED, record.decided);
+    }
+    if (record.accumulatedChunks) {
+      const event: TranslationChunkEvent = {
+        requestId: record.requestId,
+        chunk: record.accumulatedChunks,
+      };
+      this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, event);
+    }
+  }
+}
+
+/**
+ * 终止记录的合法结构化结果（满足 `ck_translation_history_result_json`）：
+ * - 句子模式：已累积片段，未收到首包则为空串；
+ * - 单词模式：已收到本地词典则保存本地词典快照，否则按规格给的空骨架落库。
+ */
+function buildAbortedResult(record: ActiveRequestRecord): TranslationResult {
+  if (record.input.mode === 'sentence') {
+    return { mode: 'sentence', data: { text: record.accumulatedChunks } };
+  }
+
+  const entry = record.localReady?.entry;
+  if (!entry) {
+    return {
+      mode: 'word',
+      data: {
+        word: record.input.text.trim(),
+        phonetic_us: '',
+        phonetic_uk: null,
+        context_sense: null,
+        context_snippet: null,
+        senses: [],
+        matched_index: null,
+      },
+    };
+  }
+
+  return {
+    mode: 'word',
+    data: {
+      word: entry.word,
+      phonetic_us: entry.phoneticUs,
+      phonetic_uk: entry.phoneticUk ?? null,
+      context_sense: record.decided?.contextSense ?? null,
+      context_snippet: record.decided?.contextSnippet ?? record.localReady?.contextSnippet ?? null,
+      senses: entry.senses.map((sense) => ({ pos: sense.pos, def: sense.def })),
+      matched_index: record.decided?.matchedIndex ?? null,
+      source: 'local_dict',
+    },
+  };
+}
