@@ -1,6 +1,3 @@
-import { ApiOutlined, PlusOutlined } from '@ant-design/icons';
-import { t } from '@lingui/core/macro';
-import { useLingui } from '@lingui/react';
 import type { AppConfig, TestConnectionResult } from '@shared/schemas/config';
 import type {
   CreateProviderInput,
@@ -12,10 +9,7 @@ import type {
   UpdateModelAssignmentsInput,
   UpdateProviderInput,
 } from '@shared/schemas/model-providers';
-import { Button } from 'antd';
 import { memo, useState } from 'react';
-import { AppCard } from '@/components/ui/AppCard';
-import { CardTitle } from '@/components/ui/CardTitle';
 import { ModelAssignmentCard } from '../ModelAssignmentCard';
 import { ProviderPoolCard } from '../ProviderPoolCard';
 import { ProviderWizardModal } from '../ProviderWizardModal';
@@ -29,15 +23,12 @@ type WizardSession =
 
 // 3. 组件本体
 /**
- * 「模型与接口」设置卡片（方案 A · Magpie 路由表 + 分步 Modal 向导）：
- * - 顶部统一 AppCard 头部 + 唯一主按钮「添加服务商」；
- * - 上半区：场景路由表（主翻译模型 + 阶段 2 语境决策模型，改选即持久化）；
- * - 下半区：已接入服务商单行列表；
+ * 「模型与接口」分组正文（ADR-0013：服务商池 + 场景指派）：
+ * - 两张平级纯白纸卡：「当前模型指派」（改选即持久化）+「模型服务商」（含唯一主按钮）；
+ * - 页头标题/描述与 settings-group-models 锚点由设置页单页骨架（#80）统一提供；
  * - 配置与添加收敛至 3 步 ProviderWizardModal（连接信息 → 密钥与验证 → 模型列表）。
  */
 const _ModelConfigCard = (props: ModelConfigCardProps) => {
-  useLingui();
-
   // ① 变量声明、解构
   const {
     appConfig,
@@ -100,57 +91,27 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
 
   // ⑦ 组件渲染
   return (
-    <section
-      id="settings-section-models"
-      data-settings-section="models"
-      aria-labelledby="settings-heading-models"
-      className="scroll-mt-4 no-drag"
-    >
-      <AppCard
-        title={
-          <div id="settings-heading-models">
-            <CardTitle
-              icon={<ApiOutlined />}
-              title={t`模型与接口`}
-              subtitle={t`上方指派各翻译场景使用的模型，下方管理服务商连接与密钥`}
-            />
-          </div>
+    <div className="no-drag flex flex-col gap-4">
+      <ModelAssignmentCard
+        appConfig={appConfig}
+        testingProviderId={testingProviderId}
+        testResults={testResults}
+        onUpdateAssignments={(input) =>
+          onUpdateAssignments(input satisfies UpdateModelAssignmentsInput)
         }
-        extra={
-          <Button
-            type="primary"
-            size="small"
-            icon={<PlusOutlined />}
-            data-action="add-provider"
-            onClick={handleOpenCreateModal}
-          >
-            {t`添加服务商`}
-          </Button>
-        }
-      >
-        <div className="flex flex-col gap-5">
-          <ModelAssignmentCard
-            appConfig={appConfig}
-            testingProviderId={testingProviderId}
-            testResults={testResults}
-            onUpdateAssignments={(input) =>
-              onUpdateAssignments(input satisfies UpdateModelAssignmentsInput)
-            }
-            onTestProvider={handleQuickTestProvider}
-            onOpenCreateModal={handleOpenCreateModal}
-            onOpenEditProvider={handleOpenEditProvider}
-          />
+        onTestProvider={handleQuickTestProvider}
+        onOpenCreateModal={handleOpenCreateModal}
+        onOpenEditProvider={handleOpenEditProvider}
+      />
 
-          <ProviderPoolCard
-            appConfig={appConfig}
-            testingProviderId={testingProviderId}
-            testResults={testResults}
-            onOpenCreateModal={handleOpenCreateModal}
-            onOpenEditProvider={handleOpenEditProvider}
-            onTestProvider={handleQuickTestProvider}
-          />
-        </div>
-      </AppCard>
+      <ProviderPoolCard
+        appConfig={appConfig}
+        testingProviderId={testingProviderId}
+        testResults={testResults}
+        onOpenCreateModal={handleOpenCreateModal}
+        onOpenEditProvider={handleOpenEditProvider}
+        onTestProvider={handleQuickTestProvider}
+      />
 
       {wizard ? (
         <ProviderWizardModal
@@ -180,7 +141,7 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
           onRecordTestResult={handleRecordTestResult}
         />
       ) : null}
-    </section>
+    </div>
   );
 };
 

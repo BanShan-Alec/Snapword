@@ -2,10 +2,18 @@ import { ArrowRightOutlined, StarFilled } from '@ant-design/icons';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Empty, Skeleton } from 'antd';
+import { Skeleton } from 'antd';
 import { clsx } from 'clsx';
 import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
+import { EmptyState } from '@/components/ui/EmptyState';
+import {
+  PALETTE_LIST_CLASS,
+  paletteIconBoxClass,
+  paletteRowDescriptionClass,
+  paletteRowStateClass,
+  paletteRowTitleClass,
+} from '../../lib/palette-visual';
 
 // 1. 私有常量
 
@@ -40,7 +48,7 @@ const _VocabScopeList = (props: VocabScopeListProps) => {
       {total > 0 && (
         <div
           data-testid="vocab-scope-header"
-          className="no-drag shrink-0 flex items-center justify-between border-b border-split bg-canvas px-4 py-1.5 text-xs text-foreground-muted"
+          className="no-drag shrink-0 flex items-center justify-between border-b border-split bg-background-sunken px-3.5 py-2 text-xs text-foreground-muted"
         >
           <span>{t`已收藏生词`}</span>
           <span className="font-mono tabular-nums">
@@ -54,23 +62,24 @@ const _VocabScopeList = (props: VocabScopeListProps) => {
           id="palette-listbox"
           role="listbox"
           aria-label={t`生词本检索列表`}
-          className="no-drag flex-1 min-h-0 overflow-y-auto stable-scrollbar px-2.5 py-2"
+          className={PALETTE_LIST_CLASS}
         >
           {loading && total === 0 ? (
             <div className="px-2 py-3">
               <Skeleton active={false} title={false} paragraph={{ rows: 5 }} />
             </div>
           ) : total === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center py-10 text-center">
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t`生词本暂无收藏`} />
-              <p className="mt-1 max-w-sm text-xs text-foreground-muted">
-                {t`在划词卡片或翻译工作台收藏单词后，可在此快速检索定位。`}
-              </p>
-            </div>
+            <EmptyState
+              className="h-full justify-center"
+              title={t`生词本暂无收藏`}
+              description={t`在划词卡片或翻译工作台收藏单词后，可在此快速检索定位。`}
+            />
           ) : items.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center py-10">
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t`未找到匹配的生词`} />
-            </div>
+            <EmptyState
+              className="h-full justify-center"
+              title={t`未找到匹配的生词`}
+              description={t`试试更短的关键词，或按 # 重新检索。`}
+            />
           ) : (
             <div className="flex flex-col gap-0.5 pb-4">
               {items.map((record, index) => {
@@ -96,48 +105,36 @@ const _VocabScopeList = (props: VocabScopeListProps) => {
                         onSelectWord(record);
                       }
                     }}
-                    className={clsx(
-                      'no-drag flex items-center gap-2.5 rounded-control px-2.5 py-2 transition-[background-color,border-color] duration-150 cursor-pointer',
-                      isActive
-                        ? 'bg-background-sunken ring-1 ring-inset ring-border-accent'
-                        : 'hover:bg-background-hover',
-                    )}
+                    className={paletteRowStateClass({ isActive })}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={clsx(
-                        'flex h-7 w-7 shrink-0 items-center justify-center rounded-control border',
-                        isActive
-                          ? 'border-border-accent bg-canvas text-warning-icon'
-                          : 'border-split bg-background-sunken text-warning-icon',
-                      )}
-                    >
+                    <span aria-hidden="true" className={paletteIconBoxClass(isActive)}>
                       <StarFilled className="text-xs" />
                     </span>
 
                     <div className="flex flex-1 min-w-0 flex-col gap-0.5">
-                      <EllipsisText
-                        tooltip={record.word}
-                        className="truncate text-13 font-semibold text-foreground"
-                      >
-                        {record.word}
-                      </EllipsisText>
+                      {/* 单词与标签同行：标签紧跟词后，不再单独占一行右侧栏 */}
+                      <div className="flex items-baseline gap-1.5 min-w-0">
+                        <EllipsisText
+                          tooltip={record.word}
+                          className={clsx(paletteRowTitleClass(isActive), 'flex-1')}
+                        >
+                          {record.word}
+                        </EllipsisText>
+                        {visibleTags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="shrink-0 rounded-chip bg-background-sunken px-1.5 py-0.5 text-xs leading-none text-foreground-secondary"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
                       {preview && (
-                        <span className="truncate text-xs text-foreground-secondary">
-                          {preview}
-                        </span>
+                        <span className={paletteRowDescriptionClass(isActive)}>{preview}</span>
                       )}
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {visibleTags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-chip border border-split bg-background-sunken px-1.5 py-0.5 text-xs text-foreground-secondary"
-                        >
-                          {tag}
-                        </span>
-                      ))}
                       <ArrowRightOutlined className="text-xs text-foreground-muted" />
                     </div>
                   </div>
@@ -146,7 +143,6 @@ const _VocabScopeList = (props: VocabScopeListProps) => {
             </div>
           )}
         </div>
-        <div aria-hidden="true" className="usb-scroll-fade usb-scroll-fade-bottom" />
       </div>
     </div>
   );
