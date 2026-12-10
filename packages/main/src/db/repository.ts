@@ -1181,7 +1181,7 @@ export class TranslationHistoryRepository {
   }
 
   countRecords(
-    options?: Pick<ListHistoryInput, 'search' | 'mode' | 'source' | 'personaId'>,
+    options?: Pick<ListHistoryInput, 'id' | 'search' | 'mode' | 'source' | 'personaId'>,
   ): number {
     const conditions = buildHistoryWhereConditions(options);
     const query = this.database.select({ count: sql<number>`count(*)` }).from(translationHistory);
