@@ -1,7 +1,8 @@
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Badge } from 'antd';
 import { memo } from 'react';
+import { Keycap } from '@/components/ui/Keycap';
+import { StatusDot } from '@/components/ui/StatusDot';
 
 // 1. 私有常量
 
@@ -18,11 +19,12 @@ const _HintBar = () => {
   // ③ 网络IO
 
   // ④ 数据转换 / 派生
+  // 顺序沿用原型：检索补全 → 新建 → 折叠 → 提交 → 划词
   const shortcuts = [
     { keycap: 'Ctrl+P', label: t`检索历史与命令` },
-    { keycap: 'Ctrl+↵', label: t`立即翻译` },
     { keycap: 'Ctrl+N', label: t`新建翻译` },
     { keycap: 'Ctrl+B', label: t`折叠侧栏` },
+    { keycap: 'Ctrl+↵', label: t`立即翻译` },
     { keycap: 'Alt+W', label: t`全局划词` },
   ];
 
@@ -34,22 +36,20 @@ const _HintBar = () => {
   return (
     <footer
       data-testid="hint-bar"
-      className="flex h-8 shrink-0 items-center justify-between gap-4 bg-shell px-4 text-xs text-foreground-secondary select-none"
+      className="flex h-8 shrink-0 items-center justify-between gap-4 bg-shell px-3.5 text-xs text-foreground-muted select-none"
     >
-      <div className="flex min-w-0 items-center gap-3 overflow-hidden">
+      <div className="flex min-w-0 items-center gap-3.5 overflow-hidden">
         {shortcuts.map((item) => (
           <span key={item.keycap} className="inline-flex shrink-0 items-center gap-1.5">
-            <kbd className="kbd">{item.keycap}</kbd>
+            <Keycap variant="weak">{item.keycap}</Keycap>
             <span className="truncate">{item.label}</span>
           </span>
         ))}
       </div>
 
-      <div data-testid="shell-ready-indicator" className="shrink-0 flex items-center">
-        <Badge
-          color="var(--color-success-icon)"
-          text={<span className="text-xs text-foreground-secondary">{t`就绪`}</span>}
-        />
+      <div data-testid="shell-ready-indicator" className="flex shrink-0 items-center gap-1.5">
+        <StatusDot tone="success" />
+        <span className="truncate text-foreground-muted">{t`本地词典已就绪`}</span>
       </div>
     </footer>
   );
