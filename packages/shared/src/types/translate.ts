@@ -1,6 +1,7 @@
 import type {
   DictEntry,
   SentenceTranslationResult,
+  TranslationAbortReason,
   WordTranslationResult,
 } from '../schemas/translate';
 
@@ -41,7 +42,8 @@ export interface TranslationFinishEvent {
  */
 export interface TranslationAbortedEvent {
   requestId: string;
-  reason: 'user_stopped' | 'superseded';
+  /** 与 `translationAbortReasonSchema` / 「translation.abort」入参同一枚举真源 */
+  reason: TranslationAbortReason;
 }
 
 export interface TranslationErrorEvent {

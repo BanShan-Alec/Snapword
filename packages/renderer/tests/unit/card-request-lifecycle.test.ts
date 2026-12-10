@@ -40,17 +40,32 @@ describe('卡片请求生命周期（spec #93 §3 / §5.5 / #98）', () => {
       ).toBe(false);
     });
 
-    it('空白差异（首尾空格 / 连续空格 / 换行）不构成新任务', () => {
+    it('首尾空白不构成新任务（与主进程 dedupeKey 的 trim 同口径）', () => {
       expect(
         shouldSupersedeActiveRequest({
           active,
           next: {
             text: '  ephemeral ',
-            context: 'Ephemeral   state disappears after reload.\n',
+            context: 'Ephemeral state disappears after reload.\n',
             mode: 'word',
           },
         }),
       ).toBe(false);
+    });
+
+    it('内部空白不同即构成新任务：口径必须与主进程指纹一致，否则造出孤儿请求', () => {
+      // 主进程 dedupeKey 只 trim：'Ephemeral   state' 与 'Ephemeral state' 指纹不同、不合并，
+      // 因此卡片也必须先中止旧请求，否则旧请求会在后台白跑到底。
+      expect(
+        shouldSupersedeActiveRequest({
+          active,
+          next: {
+            text: 'ephemeral',
+            context: 'Ephemeral   state disappears after reload.',
+            mode: 'word',
+          },
+        }),
+      ).toBe(true);
     });
 
     it('文本、语境、模式任一维度变化即取代旧任务（省额度、避免双跑）', () => {
