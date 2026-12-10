@@ -2,7 +2,6 @@ import { useLingui } from '@lingui/react';
 import { useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { SidebarSlot } from '@/components/layout/Sidebar/SidebarSlotContext';
-import { AppCard } from '@/components/ui/AppCard';
 import { useAppStore } from '@/stores/useAppStore';
 import { RecentTranslations } from './components/RecentTranslations';
 import { TranslationInput } from './components/TranslationInput';
@@ -27,7 +26,8 @@ function triggerCommandPaletteShortcut(): void {
 // 3. 组件本体
 /**
  * 翻译工作台功能域入口（feature 唯一公开面）：
- * - 右侧内浮纸面画布承载输入卡 + 单词/句子结果舞台
+ * - 输入区自成一张纯白纸卡，结果直接排在内浮画布上（消除 AppCard 套娃）
+ * - 阅读列收敛至 720px，滚动交给外壳（本层不新增 overflow 容器）
  * - 通过 <SidebarSlot> 向主窗口左侧语境侧栏注入精简「最近翻译」速览（6–8 条）
  */
 function TranslationFeature() {
@@ -114,29 +114,27 @@ function TranslationFeature() {
 
       <div
         data-testid="translation-workbench"
-        className="mx-auto flex w-full max-w-3xl flex-col gap-5"
+        className="mx-auto flex w-full min-w-0 max-w-[720px] flex-col gap-6"
       >
-        <AppCard>
-          <TranslationInput
-            text={text}
-            onTextChange={handleTextChange}
-            mode={mode}
-            onModeChange={setMode}
-            effectiveMode={effectiveMode}
-            longTextEstimate={longTextEstimate}
-            personas={personas}
-            activePersona={activePersona}
-            isLocalPersonaOverride={isLocalPersonaOverride}
-            onSelectPersona={handleSelectLocalPersona}
-            isLoading={isLoading}
-            hasResultOrError={hasResultOrError}
-            onTranslate={handleTranslate}
-            onAbort={handleAbort}
-            onClear={handleClear}
-          />
-        </AppCard>
+        <TranslationInput
+          text={text}
+          onTextChange={handleTextChange}
+          mode={mode}
+          onModeChange={setMode}
+          effectiveMode={effectiveMode}
+          longTextEstimate={longTextEstimate}
+          personas={personas}
+          activePersona={activePersona}
+          isLocalPersonaOverride={isLocalPersonaOverride}
+          onSelectPersona={handleSelectLocalPersona}
+          isLoading={isLoading}
+          hasResultOrError={hasResultOrError}
+          onTranslate={handleTranslate}
+          onAbort={handleAbort}
+          onClear={handleClear}
+        />
 
-        <AppCard>
+        <div data-testid="translation-result-stage">
           <TranslationResult
             sourceText={text}
             capturedContext={capturedContext}
@@ -157,7 +155,7 @@ function TranslationFeature() {
             onRetry={handleTranslate}
             onOpenSettings={handleOpenSettings}
           />
-        </AppCard>
+        </div>
       </div>
     </>
   );
