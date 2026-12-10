@@ -52,3 +52,24 @@
 
 - 通用验证门禁与命令见根 [AGENTS.md](../../AGENTS.md) §5。
 - 修改主进程生产依赖或 Vite 配置时，按根 AGENTS.md §5 的预构建检查项执行。
+
+## 7. 卡片窗口驻留、置顶与取词失败兜底（spec #93）
+
+- **永不自动关窗**：卡片只由用户主动关闭（关闭按钮 / `Esc`）或被新内容替换；主进程**不再**注册由外部点击、前台应用切换、主窗口获焦、窗口 `blur` 触发 `hideCard()` 的任何监听，也废除了「拖离 6 DIP 自动防误关」副作用（`moved` 仅记忆 `lastDraggedPosition`）。删除 `card-anti-close.ts` 状态机后，卡片自身只剩 `isPinned` 一个驻留状态。
+- **`alwaysOnTop` 由图钉独占**：创建窗口默认 `alwaysOnTop: false`；`setPin(pinned)` 是唯一的持久改写入口（同步内存态 + `win.setAlwaysOnTop`）；`showCard()` 在未置顶态执行瞬态抬升（`setAlwaysOnTop(true)` → `showInactive()` → 复位 `false`），不夺焦地浮现于前台窗口之上，切去其他应用后自然退居底层。
+- **关窗 / 切主窗不中止请求**：`hideCard()` 与 `openInHome()` 不中止任何在途请求（协调器不提供按来源中止能力）；请求生命周期归请求协调器，跨窗口交接靠 `requestId` 续接。
+- **热键节流**：`handleHotkey()` 入口按 `HOTKEY_DEDUPE_WINDOW_MS`（300ms，`@app/shared` 单点真源）节流，窗口内连按直接忽略。
+- **取词失败结构化**：`capture-supervisor.module.ts` 的 `capture_error` 分支统一 reject `CaptureProbeError`（携带 `code: CaptureErrorCode` / `processName` / `retryable`），非枚举码窄化为 `Internal`；调用方用 `CaptureProbeError.fromUnknown(err)` 归一化任意抛出物。
+- **可译性判据链单点**：`card-shortcut.ts` 的 `assessTranslatableText(text, minRatio?)` 是「空 → 超长 → 非英文 → 可译（word/sentence）」的唯一实现，`resolveSelectionDispatch` 与 `evaluateClipboardFallback` 只做结果映射；长度判定**先于**英文占比（超长已是终态，避免对数十 KB 文本先跑 `replace(/\s+/g)` + `match(/[a-zA-Z]/g)` 的全量分配）。引导态文案一律由渲染层产出，主进程只下发结构化 `clipboardFallback`，不得再维护文案表。
+- **剪贴板兜底判定**：`card-shortcut.ts` 的纯函数 `evaluateClipboardFallback(rawText, mode, minRatio?)` 承担 empty / non_english / too_long / auto_translate / ready_preview 全分支判定（`MAX_TRANSLATABLE_CHARS` / `MAX_TRANSLATABLE_CHARS_LABEL` 均来自 `@app/shared/constants/preferences`，与选区 schema 校验同源，`card-shortcut.ts` 不再自定义常量）；`PasswordField` 安全硬拦截**绝不** `clipboard.readText()`，其余失败单次只读并经评估器路由为自动开译（`inputSource: 'clipboard'`）或引导态。
+- **隐私铁律**：剪贴板与选中原文严禁入日志，只允许记录 `status` / `charCount` / `code` / `processName` 等元数据；`CARD_READ_CLIPBOARD` 同样是用户显式触发的一次性只读，不得改为后台监听。
+
+## 8. 翻译请求协调器（去重合并 / LRU 缓存 / 一停全停）
+
+- **唯一入口**：`controllers/translation-coordinator.ts` 导出 `TranslationCoordinator` 与纯函数 `buildTranslationDedupeKey`；`translation.controller.ts` 只做「解析语义目标 → 委托协调器 → 广播事件」的装配，不得在控制器内重写请求生命周期。
+- **语义指纹**：`mode` + `normalizeDedupeText(text)` + `normalizeDedupeText(context)`（仅 word）+ 解析后 `personaPrompt` + 解析后主模型 `providerId/modelId` + 解析后 judge 模型（仅 word 且 `two-phase`）+ `lookupMode` + `termService.getRevision()`（仅 sentence）。改动任一维度都会令在途合并与缓存失效，禁止精简维度。文本归一化统一引用 `@app/shared/utils/text` 的 `normalizeDedupeText`（仅 `trim()`），与渲染层「是否同一任务」判据同源——两侧口径分叉会造出孤儿请求。键体对规范化元组取 `sha256` 后返回固定 64 位 hex，禁止把原文 / 角色 prompt 全文内联成 Map 键（200 条 LRU 会常驻数 MB 纯文本）。
+- **三层去重**：`inFlightByKey` 在途 Single-Flight（复用同一 `requestId` 并 `queueMicrotask` 回放 `localReady → decided → accumulatedChunks` 快照）→ `completedCache` 本次运行 200 条纯内存 LRU（`TRANSLATION_CACHE_MAX_ITEMS`，命中异步推一次 `FINISH`，不写重复历史）→ `bypassCache: true` 强制新请求并覆盖缓存。
+- **落库唯一**：每次上游请求只写一条 `translation_history`（在途合并的第二个调用方不再写）；只有完整成功结果入缓存，失败 / 中止绝不入缓存。
+- **多窗口广播与定向单播**：实时 chunk / finish / error / aborted 统一经 `emitTranslationEvent(channel, payload, requester)` 双播到存活的 `CARD` 与 `HOME`（卡片 → 主窗口接管依赖它），渲染层各自按 `requestId` 过滤。**唯一例外是「异步向 `event.sender` 回放快照」与「缓存命中 FINISH」**：这两类必须经协调器的 `emitToRequester(requester, …)` 单播给发起方窗口，否则另一窗口在「等待 requestId 返回」的窗口期会认领任意 `requestId`，把别人的结果渲染到自己卡片上；定向目标窗口已销毁时静默丢弃，不得退回广播。
+- **发起方标识必须容得下未注册窗口**：`requester` 由 `translation.controller.ts` 的 `resolveTranslationRequester(ctx)` 产出——注册窗口取 `ctx.windowName`，注册表之外的窗口（主进程直建的卡片窗口 / 未来动态窗口）退回 `win#<BrowserWindow.id>`。广播只覆盖注册窗口，这类窗口的事件必须在双播之外再直投其 `webContents`；否则它发起的请求会「主进程跑完、页面永远收不到」，退化为永久骨架屏（`e2e/helpers/card.ts` 即此路径）。注册窗口名已在双播中覆盖，不得重复派发。
+- **终止语义**：`translation.abort({ requestId, reason })` → 中止上游 + 清 `activeRequests`/`inFlightByKey` + 广播 `TRANSLATION_EVENT_ABORTED`；`user_stopped` / `superseded` 落 `status:'aborted'` 历史（未收到首包时写结构化空结果），`app_quit`（`before-quit` 全量中止）不落库。按来源中止的旧接口已随调用方下线一并删除。

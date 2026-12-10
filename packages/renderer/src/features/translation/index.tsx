@@ -66,9 +66,11 @@ function TranslationFeature() {
     sentenceResult,
     error,
     errorCode,
+    abortReason,
     resultFavorite,
     toggleResultFavorite,
     handleTranslate,
+    handleRetranslate,
     handleAbort,
     handleClear,
     handleReplay,
@@ -150,9 +152,10 @@ function TranslationFeature() {
             lookupPhase={lookupPhase}
             error={error}
             errorCode={errorCode}
+            abortReason={abortReason}
             isFavorite={resultFavorite}
             onToggleFavorite={toggleResultFavorite}
-            onRetry={handleTranslate}
+            onRetry={handleRetranslate}
             onOpenSettings={handleOpenSettings}
           />
         </div>

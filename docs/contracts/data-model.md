@@ -1,4 +1,4 @@
-# Snapword 数据库 Schema 与迁移契约 v2.3（B-03）
+# Snapword 数据库 Schema 与迁移契约 v2.4（B-03）
 
 > 文档状态：**已定稿，可据此实现**
 > 数据库：SQLite（Node 内置 `node:sqlite` / `DatabaseSync`；JSON1）
@@ -10,6 +10,7 @@
 > 本版变更（v2.1，2026-12-02）：补 `personas` 表（翻译角色）字段字典与索引，回写 P5 已实装但未入契约的表。
 > 本版变更（v2.2，2026-12-02）：① 新增 `translation_history` 持久化历史表契约（本地上限 500 条、按创建时间 FIFO 自动淘汰最旧记录，不进备份包与云同步）；② 登记 CSV/JSON 导出与音标（IPA）/TTS 展示已转入待规划 Backlog（`vocabulary.phonetic_us` / `phonetic_uk` 列为保持兼容迁移保留）。
 > 本版变更（v2.3，2026-12-08，ADR-0013）：① 从 `setting` 表可同步白名单移出所有模型与高级参数键（`api.model`、`api.temperature`、`api.timeoutMs`、`judge.provider`、`judge.model`），服务商池与场景模型指派单归口本地 `config.json`；② 明确本机 `secrets.json` 演进为按 `providerId` 索引的 DPAPI 密文映射，且备份快照绝不包含 API Key 或加密凭据区块。
+> 本版变更（v2.4，2026-12-10，spec #93）：`translation_history` 新增 `status`（`'completed' | 'aborted'`，缺省 `'completed'`）与 `abort_reason`（`'user_stopped' | 'superseded'`，可空）两列及对应 CHECK 约束；由 `drizzle-kit generate` 产出增量迁移（建新表 + 拷数据 + 改名，旧库既有记录自动补齐为 `status='completed', abort_reason=NULL`）；新增「终止记录落库不变量」与 §4.6a 缓存语义澄清。
 
 ---
 
@@ -423,19 +424,29 @@ CREATE TABLE `setting` (
 
 承载划词卡片与主窗口翻译台生成的本地历史记录，在主窗口 `Ctrl+P` 统一历史检索面板与翻译页侧栏「最近翻译」速览视图消费。完整列定义与 DDL 以 `packages/main/src/db/schema.ts` 及对应 Drizzle 迁移为准（ADR-0008 §3）。
 
-| 字段           | 类型 | 空  | 说明                                                                  |
-| -------------- | ---- | --- | --------------------------------------------------------------------- |
-| `id`           | TEXT | 否  | 主键（UUID）                                                          |
-| `source`       | TEXT | 否  | `'card' \| 'home'`（来源：划词卡片 / 主窗口手动）                     |
-| `mode`         | TEXT | 否  | `'word' \| 'sentence'`                                                |
-| `text`         | TEXT | 否  | 原文输入文本（单词或句子）                                            |
-| `context`      | TEXT | 是  | 可选上下文语境或所在句片段                                            |
-| `persona_id`   | TEXT | 是  | 产出该结果时使用的翻译角色 ID                                         |
-| `persona_name` | TEXT | 是  | 产出该结果时使用的翻译角色名称快照                                    |
-| `result_json`  | TEXT | 否  | 译文/词典结果 JSON 快照（`json_valid` 约束）                          |
-| `created_at`   | TEXT | 否  | ISO 8601 UTC 创建时间；建降序索引 `ix_translation_history_created_at` |
+| 字段           | 类型 | 空  | 说明                                                                                                    |
+| -------------- | ---- | --- | ------------------------------------------------------------------------------------------------------- |
+| `id`           | TEXT | 否  | 主键（UUID）                                                                                            |
+| `source`       | TEXT | 否  | `'card' \| 'home'`（来源：划词卡片 / 主窗口手动）                                                       |
+| `mode`         | TEXT | 否  | `'word' \| 'sentence'`                                                                                  |
+| `text`         | TEXT | 否  | 原文输入文本（单词或句子）                                                                              |
+| `context`      | TEXT | 是  | 可选上下文语境或所在句片段                                                                              |
+| `persona_id`   | TEXT | 是  | 产出该结果时使用的翻译角色 ID                                                                           |
+| `persona_name` | TEXT | 是  | 产出该结果时使用的翻译角色名称快照                                                                      |
+| `result_json`  | TEXT | 否  | 译文/词典结果 JSON 快照（`json_valid` 约束）                                                            |
+| `status`       | TEXT | 否  | `'completed' \| 'aborted'`，缺省 `'completed'`；终止请求（`user_stopped` / `superseded`）写 `'aborted'` |
+| `abort_reason` | TEXT | 是  | `'user_stopped' \| 'superseded'`；仅 `status='aborted'` 时有值，其余为 NULL                             |
+| `created_at`   | TEXT | 否  | ISO 8601 UTC 创建时间；建降序索引 `ix_translation_history_created_at`                                   |
 
 - **500 条 FIFO 淘汰不变量**：每次在事务内插入新历史后，若总行数 `> 500`，同事务按 `(created_at ASC, rowid ASC)` 删除最旧超出部分，确保库内始终最多保留最近 500 条。
+- **终止记录不变量**：`status = 'aborted'` 的记录必须满足
+  ① `abort_reason` 非空且属 `('user_stopped','superseded')`；
+  ② `result_json` 仍是**合法结构化空结果**（句子模式 `{"mode":"sentence","data":{"text":""}}`；单词模式若已收到本地词典则保存词典快照，否则保存 `{"mode":"word","data":{"word":<原文>,"phonetic_us":"","phonetic_uk":null,"context_sense":null,"context_snippet":null,"senses":[],"matched_index":null}}`），以满足既有 `ck_translation_history_result_json`（`json_valid` + `json_type='object'`）；
+  ③ 该记录**绝不写入**主进程本次运行 LRU 缓存（缓存仅存完整成功结果）。
+  仓储层配套：`TranslationHistoryRepository.addRecord` 对 `status='aborted'` 但缺少 `abortReason` 的写入直接抛错，`status='completed'` 时 `abort_reason` 归一化为 NULL。
+- **`app_quit` 不落库**：应用彻底退出时全量中止在途请求，但**不写** `translation_history`（无 `app_quit` 枚举值，避免脏记录）。
+- **运行期缓存与本表解耦**：本次运行 200 条 LRU 缓存（`TRANSLATION_CACHE_MAX_ITEMS`）是主进程**纯内存**结构，不落盘、不进本表，应用退出即清空；它只决定「是否复用已完成结果」，不改变本表的落库语义（每条真正完成的请求仍写 1 条记录）。
+- **单条读回契约**：`history.get` 入参 `listHistoryInputSchema` 支持可选 `id`（即发起翻译的 `requestId`），命中返回长度 0/1 的数组，供主窗口在对话交接时按 `requestId` 幂等回填历史（含 `status` / `abortReason`）。
 - **备份与同步隔离**：`translation_history` 属于过程性本地档案，**不进入**设置页数据备份导出/导入，亦不参与 v1.1 云盘同步，不设软删除墓碑。
 - **音标列兼容说明**：`vocabulary.phonetic_us` / `phonetic_uk` 列仍保留在表结构中以维持向后迁移兼容；本期界面暂不展示音标与朗读入口（见 PRD §2.5 Backlog）。
 
@@ -468,23 +479,24 @@ CREATE TABLE `setting` (
 
 ### 4.8 索引与约束清单
 
-| 名称                            | 解决什么                                                                  |
-| ------------------------------- | ------------------------------------------------------------------------- |
-| `ux_vocabulary_word_norm`       | A-03 去重；upsert 冲突目标；复活墓碑；同步合并键稳定                      |
-| `ix_vocabulary_created_at_live` | 生词本默认按收藏时间倒序，只索引存活行                                    |
-| `ix_vocabulary_updated_at_live` | 最近更新列表；只索引存活行                                                |
-| `ix_vocabulary_deleted_at`      | 清理任务按 `deleted_at` 扫描                                              |
-| `ux_term_norm_match`            | 同一词不同匹配方式可共存；同一匹配方式不重复                              |
-| `ix_term_enabled_live`          | 启动时加载 `enabled=1` 的存活术语                                         |
-| `ix_term_updated_at_live`       | 术语列表按更新时间倒序                                                    |
-| `ix_term_deleted_at`            | 清理任务                                                                  |
-| `ck_*_json`                     | 防手写 SQL/导入写坏 JSON；`json_valid` 不够，必须再加 `json_type='array'` |
-| `ck_*_len`                      | 防模型输出超长撑爆 UI/导出                                                |
-| `ck_term_translation_pair`      | 数据库层面保证 keep/translate 配对，不写半成品                            |
-| `ix_personas_sort_live`         | 角色列表按 `sort_order` 升序，只索引存活行                                |
-| `ix_personas_deleted_at`        | 清理任务按 `deleted_at` 扫描                                              |
-| `ck_personas_name_len`          | 角色名 1–12 字符，防撑爆卡片顶部标签                                      |
-| `ck_personas_prompt_len`        | 角色提示词 1–300 字符，防挤占 `word-judge-v1` 的上下文预算                |
+| 名称                                                                    | 解决什么                                                                                                |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `ux_vocabulary_word_norm`                                               | A-03 去重；upsert 冲突目标；复活墓碑；同步合并键稳定                                                    |
+| `ix_vocabulary_created_at_live`                                         | 生词本默认按收藏时间倒序，只索引存活行                                                                  |
+| `ix_vocabulary_updated_at_live`                                         | 最近更新列表；只索引存活行                                                                              |
+| `ix_vocabulary_deleted_at`                                              | 清理任务按 `deleted_at` 扫描                                                                            |
+| `ux_term_norm_match`                                                    | 同一词不同匹配方式可共存；同一匹配方式不重复                                                            |
+| `ix_term_enabled_live`                                                  | 启动时加载 `enabled=1` 的存活术语                                                                       |
+| `ix_term_updated_at_live`                                               | 术语列表按更新时间倒序                                                                                  |
+| `ix_term_deleted_at`                                                    | 清理任务                                                                                                |
+| `ck_*_json`                                                             | 防手写 SQL/导入写坏 JSON；`json_valid` 不够，必须再加 `json_type='array'`                               |
+| `ck_*_len`                                                              | 防模型输出超长撑爆 UI/导出                                                                              |
+| `ck_term_translation_pair`                                              | 数据库层面保证 keep/translate 配对，不写半成品                                                          |
+| `ix_personas_sort_live`                                                 | 角色列表按 `sort_order` 升序，只索引存活行                                                              |
+| `ix_personas_deleted_at`                                                | 清理任务按 `deleted_at` 扫描                                                                            |
+| `ck_personas_name_len`                                                  | 角色名 1–12 字符，防撑爆卡片顶部标签                                                                    |
+| `ck_personas_prompt_len`                                                | 角色提示词 1–300 字符，防挤占 `word-judge-v1` 的上下文预算                                              |
+| `ck_translation_history_status` / `ck_translation_history_abort_reason` | 数据库层面保证 `status` 与 `abort_reason` 只在合法枚举内取值（drizzle `text({ enum })` 不生成 DB 约束） |
 
 ---
 
@@ -918,7 +930,7 @@ word,phonetic_us,phonetic_uk,context_sense,context_snippet,senses_json,source_ti
 - 生成物提交入库；迁移是用户数据的契约，必须 code review。
 - 运行时绝不生成迁移；`drizzle-kit` 只作 devDependency。
 - `packages/main/drizzle/`（迁移产物归 main 包所有）随安装包分发（`extraResources`）；开发期用 `app.getAppPath()/packages/main/drizzle` 定位，打包后用 `process.resourcesPath/drizzle`。`migrate()` 用 `fs` 读盘，目录缺失会直接失败；asar 内也能读，但必须确保目录真的被拷进包。
-- **唯一允许手改生成 SQL 的场景**：rc.5 的 #6165 会让 `setting.key` 这种 TEXT 主键丢掉 `NOT NULL`。初始迁移生成后手工补 `NOT NULL`，并在迁移目录注释里记录原因；snapshot 会把两边归一化，不会产生漂移；CI 用 `PRAGMA table_info(setting)` 断言 `notnull=1`。除此之外禁止手改。
+- **唯一允许手改生成 SQL 的场景**：rc.5 的 #6165 会让 TEXT 主键丢掉 `NOT NULL`。**新建迁移（初始建表或带表重建的增量迁移）** 生成后手工补 `NOT NULL`，并在迁移目录注释里记录原因；snapshot 会把两边归一化，不会产生漂移；CI 用 `PRAGMA table_info(setting)` / `PRAGMA table_info(translation_history)` 断言 `notnull=1`。除此之外禁止手改。
 
 ### 10.2 运行时
 
@@ -989,7 +1001,7 @@ if (missing.length > 0) {
 - 每个迁移目录必须有非空 `migration.sql`；禁止空文件（Drizzle 会向驱动传空语句导致崩溃）。
 - 禁止尾部 `--> statement-breakpoint` 或空白语句；手写/自定义迁移的每条语句之间必须有 `--> statement-breakpoint`，否则 `prepare()` 只执行第一条，后面的静默丢失。
 - 迁移目录名严格递增；禁止删除/重命名已提交的迁移目录。
-- 已有迁移文件只允许新增，不允许修改/删除（`git diff --name-status` 检查 `M`/`D`）；唯一例外是 #6165 的 `setting.key` NOT NULL 补丁，需在迁移目录注释中记录。
+- 已有迁移文件只允许新增，不允许修改/删除（`git diff --name-status` 检查 `M`/`D`）；唯一例外是 #6165 的 TEXT 主键 `NOT NULL` 补丁（仅限提交前对新生成的迁移文件打补丁），需在迁移目录注释中记录。
 - 迁移后跑 `PRAGMA table_info(setting)`，断言 `key` 的 `notnull=1`。
 - `*.sql` 强制 LF（`.gitattributes`），避免 CRLF 改变 hash。
 - `drizzle-kit` 在 Node 环境/CI 运行，不在 Electron 运行时运行：它是 CLI + esbuild，不是应用依赖；node:sqlite 下不存在 better-sqlite3 的 ABI 问题，但把 kit 打进运行时仍然会引入不必要的体积与攻击面。
@@ -1050,18 +1062,19 @@ if (missing.length > 0) {
 
 ## 14. 测试与 CI
 
-| 测试         | 内容                                                                                                           |
-| ------------ | -------------------------------------------------------------------------------------------------------------- |
-| 迁移测试     | 内存库跑真实 `migrate()`；断言表/索引/约束；不用 `push` 建测试库                                               |
-| 迁移安全测试 | 迁移连接外键关闭；构造带 `ON DELETE CASCADE` 的表重建迁移，断言子表数据仍在（#5782/#6621）                     |
-| 主键测试     | `PRAGMA table_info(setting)` 断言 `key` 的 `notnull=1`（#6165 补丁生效）                                       |
-| 仓储测试     | 收藏 upsert、复活、标签合并、搜索、标签筛选、术语 CHECK                                                        |
-| 撤销测试     | 删除 → 5 秒内撤销；超时 → 内容清空；保留期 → 硬删除；重复收藏 → 撤销条失效                                     |
-| 同步测试     | 双/三设备快照、LWW、墓碑、缺席不删除、冲突副本、schemaVersion、时钟偏差                                        |
-| 打包冒烟     | Electron 主进程 `require('node:sqlite')`；`migrate()` 从 asar/extraResources 读迁移；`node:sqlite` 被 external |
-| DDL 快照     | 迁移后的 `sqlite_master` 规范化快照；schema 变更必须显式更新                                                   |
-| 恢复测试     | 损坏文件、迁移失败、库比代码新、磁盘满                                                                         |
-| 性能         | 单条查询 <5ms；搜索 <50ms（<10k 行）；导出 1000 条 ≤2s                                                         |
+| 测试         | 内容                                                                                                                                                                           |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 迁移测试     | 内存库跑真实 `migrate()`；断言表/索引/约束；不用 `push` 建测试库                                                                                                               |
+| 迁移安全测试 | 迁移连接外键关闭；构造带 `ON DELETE CASCADE` 的表重建迁移，断言子表数据仍在（#5782/#6621）                                                                                     |
+| 主键测试     | `PRAGMA table_info(setting)` 断言 `key` 的 `notnull=1`（#6165 补丁生效）                                                                                                       |
+| 历史状态列   | `PRAGMA table_info(translation_history)` 断言 `status` 非空且默认 `'completed'`、`abort_reason` 可空；旧库升级后既有行 `status='completed'`；非法枚举被 CHECK 拒绝（spec #93） |
+| 仓储测试     | 收藏 upsert、复活、标签合并、搜索、标签筛选、术语 CHECK                                                                                                                        |
+| 撤销测试     | 删除 → 5 秒内撤销；超时 → 内容清空；保留期 → 硬删除；重复收藏 → 撤销条失效                                                                                                     |
+| 同步测试     | 双/三设备快照、LWW、墓碑、缺席不删除、冲突副本、schemaVersion、时钟偏差                                                                                                        |
+| 打包冒烟     | Electron 主进程 `require('node:sqlite')`；`migrate()` 从 asar/extraResources 读迁移；`node:sqlite` 被 external                                                                 |
+| DDL 快照     | 迁移后的 `sqlite_master` 规范化快照；schema 变更必须显式更新                                                                                                                   |
+| 恢复测试     | 损坏文件、迁移失败、库比代码新、磁盘满                                                                                                                                         |
+| 性能         | 单条查询 <5ms；搜索 <50ms（<10k 行）；导出 1000 条 ≤2s                                                                                                                         |
 
 ---
 
@@ -1112,6 +1125,26 @@ WHERE v.deleted_at IS NULL
 
 -- 8. 迁移记录
 SELECT name FROM __drizzle_migrations ORDER BY name;
+
+-- 9. translation_history 新增列存在且默认值正确（spec #93）
+PRAGMA table_info('translation_history');
+-- 断言：status 存在、notnull=1、dflt_value="'completed'"
+-- 断言：abort_reason 存在、notnull=0
+
+-- 10. 终止记录可写入并精确回读
+INSERT INTO translation_history
+  (id, source, mode, text, context, result_json, created_at, status, abort_reason)
+VALUES
+  ('t-abort-1','card','sentence','hello world',NULL,'{"mode":"sentence","data":{"text":""}}',
+   '2026-12-10T00:00:00.000Z','aborted','superseded');
+SELECT status, abort_reason FROM translation_history WHERE id = 't-abort-1';
+-- 期望：aborted | superseded
+
+-- 11. 非法枚举被 CHECK 拒绝（应失败）
+INSERT INTO translation_history
+  (id, source, mode, text, result_json, created_at, status)
+VALUES ('t-bad-1','card','word','x','{"mode":"word","data":{}}','2026-12-10T00:00:00.000Z','bogus');
+-- 期望：CHECK constraint failed
 ```
 
 ---

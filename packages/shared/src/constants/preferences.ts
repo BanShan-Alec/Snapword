@@ -28,6 +28,41 @@ export const WORD_LOOKUP_MODES = ['two-phase', 'legacy-llm'] as const;
 export type WordLookupMode = (typeof WORD_LOOKUP_MODES)[number];
 export const DEFAULT_WORD_LOOKUP_MODE: WordLookupMode = 'two-phase';
 
+/**
+ * 单次可翻译文本硬上限（字符）的**单一真源**。
+ *
+ * 共用方：`selectionPayloadSchema.text` / `translationInputSchema.text` 的 Zod `.max()`、
+ * `captureConfigSchema.maxTextChars` 默认值、主进程剪贴板兜底评估
+ * （`resolveSelectionDispatch` / `evaluateClipboardFallback`）、渲染层字数上限判定与提示文案。
+ * 任何地方都**禁止**再手写 `20000` 字面量。
+ */
+export const MAX_TRANSLATABLE_CHARS = 20000;
+
+/** 上述上限的千分位展示串（`20,000`）：仅用于面向用户的告警文案与日志，不参与数值判定 */
+export const MAX_TRANSLATABLE_CHARS_LABEL = MAX_TRANSLATABLE_CHARS.toLocaleString('en-US');
+
+/**
+ * 划词失效（Alt+W 取词失败且非密码框）时的剪贴板兜底策略：
+ * - `preview`：单次读取剪贴板并展示摘要，由用户确认后再翻译（默认）；
+ * - `auto`：剪贴板文本通过英文占比与长度校验时直接开译。
+ * 存根于本机 config.json，不参与跨设备同步。
+ */
+export const CLIPBOARD_FALLBACK_MODES = ['preview', 'auto'] as const;
+export type ClipboardFallbackMode = (typeof CLIPBOARD_FALLBACK_MODES)[number];
+export const DEFAULT_CLIPBOARD_FALLBACK_MODE: ClipboardFallbackMode = 'preview';
+
+/** 自动开译防呆上限（字符）：超出即回落预览确认，避免整篇日志/代码盲发消耗额度 */
+export const CLIPBOARD_AUTO_TRANSLATE_MAX_CHARS = 2000;
+
+/** 卡片内剪贴板摘要预览的截断展示上限（字符） */
+export const CLIPBOARD_PREVIEW_MAX_CHARS = 160;
+
+/** 全局热键连按/长按节流窗口（毫秒），防止重复 UIA 探针与卡片刷新 */
+export const HOTKEY_DEDUPE_WINDOW_MS = 300;
+
+/** 本次运行内存 LRU 翻译结果缓存容量上限（仅进程内存，退出即清空） */
+export const TRANSLATION_CACHE_MAX_ITEMS = 200;
+
 /** 环境变量语境决策协议覆盖（SNAPWORD_JUDGE_PROVIDER）：typesafe / openai */
 export const JUDGE_PROVIDERS = ['typesafe', 'openai'] as const;
 export type JudgeProviderMode = (typeof JUDGE_PROVIDERS)[number];

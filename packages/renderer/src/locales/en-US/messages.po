@@ -198,6 +198,10 @@ msgstr "Applies only to the next translation; global default stays unchanged"
 msgid "仅保留本次运行（上限 20 条），退出后清空"
 msgstr "Memory only this session (max 20), cleared on exit"
 
+#: src/features/settings/components/CaptureDotCard/index.tsx
+msgid "仅在热键取词失败时单次只读剪贴板，不会后台监听，也不会模拟按键"
+msgstr "Reads the clipboard once, only when hotkey capture fails — no background monitoring, no key simulation"
+
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "仅安装版支持开机自启，当前为免安装便携副本"
 msgstr "Launch at login is only supported in the installed build; current copy is portable"
@@ -313,6 +317,10 @@ msgstr "Preferences"
 msgid "停止"
 msgstr "Stop"
 
+#: src/features/settings/components/CaptureDotCard/index.tsx
+msgid "先在卡片中展示剪贴板摘要，点击确认后再翻译，避免误发敏感内容"
+msgstr "Show a clipboard summary in the card and translate only after you confirm, so nothing sensitive is sent by accident"
+
 #: src/features/updater/components/DistributionBoundaryBar/index.tsx
 msgid "免安装 / 便携版"
 msgstr "Portable"
@@ -411,6 +419,11 @@ msgstr "Close the update window?"
 msgid "关闭窗口"
 msgstr "Close window"
 
+#. placeholder {0}: CLIPBOARD_AUTO_TRANSLATE_MAX_CHARS.toLocaleString('en-US')
+#: src/features/card/components/CardNotice/index.tsx
+msgid "内容超过 {0} 字，已改为先预览确认"
+msgstr "Over {0} characters, so it switched to preview and confirm"
+
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "内置本地词典先给出基础释义，再由语境模型结合原句挑选语境义；未收录的词自动回退主模型"
 msgstr "The built-in dictionary gives base definitions first, then the context model picks the contextual sense from the source sentence; unknown words fall back to the primary model"
@@ -431,6 +444,10 @@ msgstr "Conflict Resolution Mode"
 #: src/features/updater/status-mapping.ts
 msgid "准备好后可以重新开始下载。"
 msgstr "Start the download again when you are ready."
+
+#: src/features/card/lib/notice-copy.ts
+msgid "出于隐私保护，不会读取密码框内容，也不会读取剪贴板。"
+msgstr "For privacy, password fields are never read — neither their content nor the clipboard."
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "切回翻译工作台并开始一次全新翻译"
@@ -474,13 +491,13 @@ msgstr "Failed to switch default persona. Try again."
 msgid "划词"
 msgstr "Selection"
 
-#: src/features/translation/hooks/useTranslation.ts
-msgid "划词卡片中的翻译请求已中止"
-msgstr "The translation request from the floating card was aborted"
-
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 msgid "划词取词或在工作台翻译后，最近 {maxItems} 条记录将自动留存于此。"
 msgstr "The latest {maxItems} translations from selection capture or the workbench appear here."
+
+#: src/features/settings/components/CaptureDotCard/index.tsx
+msgid "划词失效时剪贴板兜底"
+msgstr "Clipboard fallback when selection capture fails"
 
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
@@ -551,6 +568,48 @@ msgstr "Open Settings"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "前往设置配置"
 msgstr "Configure in Settings"
+
+#: src/features/card/components/CardHeader/index.tsx
+msgid "剪贴板"
+msgstr "Clipboard"
+
+#: src/features/card/lib/notice-copy.ts
+msgid "剪贴板为空，复制英文原文后再试"
+msgstr "The clipboard is empty. Copy the English source text and try again."
+
+#: src/features/card/lib/notice-copy.ts
+msgid "剪贴板为空，复制英文原文后点击「读取剪贴板」或再按一次热键"
+msgstr "The clipboard is empty. Copy the English source text, then click \"Read clipboard\" or press the hotkey again."
+
+#. placeholder {0}: CLIPBOARD_AUTO_TRANSLATE_MAX_CHARS.toLocaleString()
+#: src/features/settings/components/CaptureDotCard/index.tsx
+msgid "剪贴板为英文且不超过 {0} 字时直接翻译，超长或非英文仍回落预览引导"
+msgstr "Translate immediately when the clipboard holds English up to {0} characters; longer or non-English text still falls back to the preview prompt"
+
+#: src/features/card/lib/notice-copy.ts
+msgid "剪贴板内容已就绪"
+msgstr "Clipboard content is ready"
+
+#: src/features/card/lib/notice-copy.ts
+msgid "剪贴板内容超过 {MAX_TRANSLATABLE_CHARS_LABEL} 字，请重新复制较短片段后再试"
+msgstr "The clipboard content exceeds {MAX_TRANSLATABLE_CHARS_LABEL} characters. Copy a shorter passage and try again."
+
+#: src/features/card/lib/notice-copy.ts
+msgid "剪贴板内容过长，请重新复制较短片段后再试"
+msgstr "The clipboard content is too long. Copy a shorter passage and try again."
+
+#: src/features/card/lib/notice-copy.ts
+msgid "剪贴板里没有可翻译的英文"
+msgstr "No translatable English in the clipboard"
+
+#: src/features/card/lib/notice-copy.ts
+msgid "剪贴板里没有可翻译的英文，复制英文原文后再试"
+msgstr "No translatable English in the clipboard. Copy the English source text and try again."
+
+#. placeholder {0}: clipboardFallback?.charCount ?? 0
+#: src/features/card/components/CardNotice/index.tsx
+msgid "剪贴板预览 · {0} 字"
+msgstr "Clipboard preview · {0} characters"
 
 #: src/features/card/components/CardBottomBar/index.tsx
 #: src/features/history/index.tsx
@@ -650,8 +709,8 @@ msgid "取消下载"
 msgstr "Cancel download"
 
 #: src/features/card/components/CardHeader/index.tsx
-msgid "取消防误关"
-msgstr "Unpin"
+msgid "取消置顶"
+msgstr "Unpin card"
 
 #: src/features/settings/lib/settings-groups.ts
 msgid "取词与圆点"
@@ -660,6 +719,10 @@ msgstr "Capture & Dot"
 #: src/features/settings/lib/diagnostic-status.ts
 msgid "取词范围与隐私保护"
 msgstr "Capture Scope & Privacy"
+
+#: src/features/card/lib/notice-copy.ts
+msgid "取词超时或取词服务暂不可用"
+msgstr "Capture timed out or the capture service is unavailable"
 
 #: src/features/translation/components/RecentTranslations/index.tsx
 msgid "句"
@@ -683,9 +746,13 @@ msgstr "{0} more not shown here."
 msgid "另有 {hiddenCount} 项文档与重构变更"
 msgstr "Show {hiddenCount} more docs and refactor changes"
 
-#: src/features/card/components/CardHeader/index.tsx
-msgid "只防止点击外部关闭；切换应用仍会关闭，新划词会替换内容"
-msgstr "Keeps card open on outside click; switching apps still closes it"
+#: src/features/card/lib/notice-copy.ts
+msgid "可切回原窗口（{processName}）再按热键，或改用下方方案。"
+msgstr "Switch back to {processName} and press the hotkey again, or use an option below."
+
+#: src/features/card/lib/notice-copy.ts
+msgid "可切回原窗口再按热键，或改用下方方案。"
+msgstr "Switch back to the original window and press the hotkey again, or use an option below."
 
 #. placeholder {0}: draft.models.length
 #: src/features/settings/components/ProviderWizardModal/index.tsx
@@ -741,6 +808,10 @@ msgstr "Load in workbench"
 msgid "回车重新翻译"
 msgstr "Press Enter to retranslate"
 
+#: src/lib/history-abort-copy.ts
+msgid "因发起新翻译已终止"
+msgstr "Stopped because a new translation started"
+
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "固定译法"
 msgstr "Fixed translation"
@@ -753,6 +824,10 @@ msgstr "Fixed: \"{0}\""
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "固定译法最多 {MAX_TERM_TRANSLATION_LENGTH} 个字符"
 msgstr "Fixed translation must be at most {MAX_TERM_TRANSLATION_LENGTH} characters"
+
+#: src/features/card/lib/notice-copy.ts
+msgid "图片、画布或特殊控件无法直接读取选区，可改用剪贴板或等待 OCR 能力上线。"
+msgstr "Images, canvases and custom controls cannot expose their selection yet — use the clipboard, or wait for OCR support."
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "圆点内显示 Logo"
@@ -860,6 +935,10 @@ msgstr "Copy failed. Please check clipboard permissions."
 msgid "复制失败，请重试"
 msgstr "Copy failed. Please try again."
 
+#: src/features/card/lib/notice-copy.ts
+msgid "复制英文原文后，点击「读取剪贴板」或再按一次热键"
+msgstr "Copy the English source text, then click \"Read clipboard\" or press the hotkey again"
+
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "复制诊断信息"
 msgstr "Copy Diagnostics"
@@ -931,6 +1010,10 @@ msgstr "Live Preference Toggles"
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "实际请求"
 msgstr "Endpoint"
+
+#: src/features/card/lib/notice-copy.ts
+msgid "密码输入框已跳过，保护隐私"
+msgstr "Password field skipped to protect your privacy"
 
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "密钥与验证"
@@ -1111,11 +1194,6 @@ msgstr "Source copied"
 msgid "已复制脱敏诊断信息到剪贴板"
 msgstr "Sanitized diagnostic report copied to clipboard"
 
-#. placeholder {0}: items.length
-#: src/features/translation/components/RecentTranslations/index.tsx
-msgid "已存 {0}/{HISTORY_MAX_ITEMS} 条"
-msgstr "{0}/{HISTORY_MAX_ITEMS} saved"
-
 #: src/components/layout/CommandPalette/index.tsx
 msgid "已将主翻译模型切换为「{providerName} · {modelId}」"
 msgstr "Primary translation model switched to \"{providerName} · {modelId}\""
@@ -1139,10 +1217,6 @@ msgstr "Restored deleted term rules"
 #: src/features/vocabulary/hooks/useUndoBar.ts
 msgid "已恢复已删除的生词"
 msgstr "Restored deleted words"
-
-#: src/features/card/index.tsx
-msgid "已拖离原位 · 自动开启防误关"
-msgstr "Moved · Auto keep-open enabled"
 
 #: src/features/card/components/CardBottomBar/index.tsx
 msgid "已收藏"
@@ -1201,6 +1275,11 @@ msgstr "Removed \"{subjectLabel}\""
 msgid "已移除该生词"
 msgstr "Removed word"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "已终止"
+msgstr "Aborted"
+
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "已设为阶段 2 语境决策模型"
 msgstr "Set as Stage 2 context decision model"
@@ -1225,7 +1304,7 @@ msgid "已输入 {0} 字 · 预计分 {1} 段处理，预估消耗约 {2} tokens
 msgstr "{0} chars · ~{1} segments, est. ~{2} tokens"
 
 #. placeholder {0}: formatCount(trimmedLength)
-#. placeholder {1}: formatCount(MAX_TRANSLATION_LENGTH)
+#. placeholder {1}: formatCount(MAX_TRANSLATABLE_CHARS)
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "已输入 {0} 字，超过 {1} 字上限。请精简内容或分段粘贴后再翻译。"
 msgstr "{0} chars exceeds the {1}-char limit. Shorten or split the text before translating."
@@ -1290,6 +1369,10 @@ msgstr "In use"
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "当前凭据状态"
 msgstr "Credential Status"
+
+#: src/features/card/lib/notice-copy.ts
+msgid "当前区域不支持直接取词"
+msgstr "This area does not support direct capture"
 
 #: src/features/settings/lib/backup-summary.ts
 msgid "当前可导出：{vocabulary} 条生词、{terms} 条术语、{personas} 个角色及偏好设置"
@@ -1379,6 +1462,10 @@ msgstr "Restore default preferences"
 #: src/features/settings/hooks/useAppConfig.ts
 msgid "恢复默认配置失败: {detail}"
 msgstr "Couldn't restore defaults: {detail}"
+
+#: src/features/card/components/CardNotice/index.tsx
+msgid "截图 OCR 取词"
+msgstr "Capture text with screenshot OCR"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/history/index.tsx
@@ -1769,6 +1856,10 @@ msgstr "Unassigned"
 msgid "未检测到可用的主翻译模型 API Key，AI 语境分析与句子翻译暂不可用。"
 msgstr "No primary model API key was detected, so AI contextual analysis and sentence translation are unavailable."
 
+#: src/features/card/lib/notice-copy.ts
+msgid "未检测到选中文字"
+msgstr "No selected text detected"
+
 #: src/features/settings/lib/diagnostic-status.ts
 msgid "未知"
 msgstr "Unknown"
@@ -1843,6 +1934,10 @@ msgstr "Once"
 msgid "本次请求在完成前被手动停止或由划词卡片切回中断。"
 msgstr "This request was stopped manually or interrupted when handing off from the floating card."
 
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "本次请求未跑完，仅保留终止前已生成的内容；可点「重新翻译」重新发起。"
+msgstr "This request stopped early, so only the content generated before it stopped is kept. Click \"Translate again\" to start over."
+
 #: src/features/settings/lib/backup-summary.ts
 #: src/features/settings/lib/settings-groups.ts
 msgid "术语表"
@@ -1913,10 +2008,6 @@ msgstr "Check your network, split long text into shorter segments, or increase t
 #: src/components/layout/CommandPalette/index.tsx
 msgid "检查软件更新"
 msgstr "Check for Updates"
-
-#: src/features/translation/components/RecentTranslations/index.tsx
-msgid "检索全部"
-msgstr "Search all"
 
 #: src/components/layout/Header/index.tsx
 #: src/components/layout/HintBar/index.tsx
@@ -2242,6 +2333,10 @@ msgstr "Vocabulary tag filters and sort controls"
 msgid "生词本检索列表"
 msgstr "Vocabulary search list"
 
+#: src/lib/history-abort-copy.ts
+msgid "用户手动停止"
+msgstr "Stopped by user"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "由 AI 结合划词上下文判断"
 msgstr "Inferred by AI from captured context"
@@ -2277,6 +2372,10 @@ msgstr "Start silently in the system tray after Windows sign-in to keep global c
 #: src/components/layout/CommandPalette/index.tsx
 msgid "登录系统后自动在后台启动 Snapword"
 msgstr "Start Snapword in the background on login"
+
+#: src/features/card/lib/notice-copy.ts
+msgid "目标内容不可选中，可复制原文后使用剪贴板翻译。"
+msgstr "The target cannot be selected — copy the source text and use clipboard translation."
 
 #: src/features/updater/components/AppInfoHeader/index.tsx
 msgid "相关资源"
@@ -2470,11 +2569,23 @@ msgstr "Network failed or timed out. Check your connection."
 msgid "网络连接异常、代理阻断，或接口 Base URL 无法访问。"
 msgstr "Network connection failed, a proxy blocked the request, or the Base URL is unreachable."
 
+#: src/features/card/components/CardHeader/index.tsx
+msgid "置顶卡片"
+msgstr "Pin card on top"
+
+#: src/features/card/components/CardHeader/index.tsx
+msgid "置顶卡片（切到其他窗口仍保持最前）"
+msgstr "Pin card on top (stays above other windows)"
+
 #: src/components/layout/Sidebar/index.tsx
 #: src/features/card/components/CardHeader/index.tsx
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "翻译"
 msgstr "Translate"
+
+#: src/features/card/components/CardNotice/index.tsx
+msgid "翻译剪贴板内容"
+msgstr "Translate clipboard content"
 
 #: src/components/layout/CommandPalette/index.tsx
 #: src/features/history/index.tsx
@@ -2522,6 +2633,10 @@ msgstr "Translation request aborted"
 msgid "翻译请求超时"
 msgstr "Translation request timed out"
 
+#: src/features/settings/components/CaptureDotCard/index.tsx
+msgid "自动开译"
+msgstr "Auto-translate"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "自动检查更新"
 msgstr "Auto-Check Updates"
@@ -2549,6 +2664,10 @@ msgstr "English → Simplified Chinese"
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "英文词条"
 msgstr "English term"
+
+#: src/features/card/components/CardNotice/index.tsx
+msgid "规划中"
+msgstr "Planned"
 
 #: src/features/card/components/CardEditBubble/index.tsx
 msgid "角色："
@@ -2745,6 +2864,14 @@ msgstr "Please enter text to translate"
 msgid "读取偏好设置失败: {detail}"
 msgstr "Couldn't read preferences: {detail}"
 
+#: src/features/card/components/CardNotice/index.tsx
+msgid "读取剪贴板"
+msgstr "Read clipboard"
+
+#: src/features/card/lib/clipboard-fallback.ts
+msgid "读取剪贴板失败，请重试"
+msgstr "Failed to read the clipboard. Please try again."
+
 #: src/hooks/useGlossary.ts
 msgid "读取术语表失败: {detail}"
 msgstr "Failed to load glossary: {detail}"
@@ -2761,9 +2888,10 @@ msgstr "Adjust the dot style, the word lookup path and the global selection hotk
 msgid "负责句子翻译、纯大模型查词与本地词典未命中自动回退"
 msgstr "Handles sentence translation, legacy LLM lookup, and fallback when local dictionary misses"
 
+#. placeholder {0}: formatCount(MAX_TRANSLATABLE_CHARS)
 #: src/features/translation/components/TranslationInput/index.tsx
-msgid "超出单次 20,000 字上限，请精简或分段后翻译"
-msgstr "Exceeds the 20,000-character limit; shorten or split before translating"
+msgid "超出单次 {0} 字上限，请精简或分段后翻译"
+msgstr "Exceeds the {0}-character limit per request; shorten or split the text before translating"
 
 #: src/features/settings/components/ModelAssignmentCard/index.tsx
 msgid "跟随主翻译模型（默认）"
@@ -2782,8 +2910,8 @@ msgid "输入内容与系统内部提示词分隔符冲突，为防指令注入�
 msgstr "The input conflicts with internal prompt delimiters and was blocked to prevent prompt injection."
 
 #: src/features/translation/hooks/useTranslation.ts
-msgid "输入内容超过 20,000 字上限，请分段后重试"
-msgstr "Input exceeds the 20,000-character limit. Please split it and retry."
+msgid "输入内容超过 {MAX_TRANSLATABLE_CHARS_LABEL} 字上限，请分段后重试"
+msgstr "Input exceeds the {MAX_TRANSLATABLE_CHARS_LABEL}-character limit; split it into parts and try again"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "输入单个英文词可立即使用内置本地词典离线查词；配置 OpenAI 兼容 API Key 后，即可启用 AI 语境决策与长句流式翻译。"
@@ -2866,8 +2994,8 @@ msgid "通用与语言"
 msgstr "General & Language"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同源页面优先验收），自动跳过密码框与全屏独占应用，全程不读写剪贴板。"
-msgstr "Reads the foreground selection through Windows UIA without injection (Chrome / Edge 138+ same-origin pages are verified first), skipping password fields and full-screen exclusive apps, and never reads or writes the clipboard."
+msgid "通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同源页面优先验收），自动跳过密码框与全屏独占应用；默认不碰剪贴板，仅在热键取词失败时按上面所选策略单次只读。"
+msgstr "Reads the foreground selection through Windows UIA without injecting into the app (Chrome / Edge 138+ on same-origin pages are the first target), automatically skipping password fields and fullscreen exclusive apps. The clipboard is untouched by default and read once — per the strategy above — only when hotkey capture fails."
 
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "遇到异常可在 GitHub Issues 附带诊断信息反馈，便于定位环境差异"
@@ -2889,6 +3017,14 @@ msgstr "Configure Provider · {0}"
 #: src/features/updater/status-mapping.ts
 msgid "重启并安装"
 msgstr "Restart and install"
+
+#: src/features/translation/components/TranslationResult/index.tsx
+msgid "重新翻译"
+msgstr "Translate again"
+
+#: src/features/card/components/CardNotice/index.tsx
+msgid "重新读取剪贴板"
+msgstr "Read clipboard again"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 msgid "重置筛选条件"
@@ -2930,10 +3066,6 @@ msgstr "Long text · ~{0} segments"
 msgid "问题反馈"
 msgstr "Report an issue"
 
-#: src/features/card/components/CardHeader/index.tsx
-msgid "防误关"
-msgstr "Pin"
-
 #: src/features/settings/components/ModelAssignmentCard/index.tsx
 msgid "阶段 2 语境决策模型"
 msgstr "Phase 2 Context Decision Model"
@@ -2949,6 +3081,10 @@ msgstr "Something went wrong~"
 #: src/components/layout/CommandPalette/index.tsx
 msgid "页面导航"
 msgstr "Navigation"
+
+#: src/features/settings/components/CaptureDotCard/index.tsx
+msgid "预览确认（推荐）"
+msgstr "Preview and confirm (recommended)"
 
 #: src/features/card/components/CardEditBubble/index.tsx
 #: src/features/translation/components/TranslationInput/index.tsx
