@@ -75,15 +75,20 @@ function SettingsFeature() {
   };
 
   // ⑤ 逻辑处理函数
+  /** 内容区回到顶部：三条切换路径（侧栏点击 / 深链事件 / 首帧深链）共用这一处 */
+  const scrollPageToTop = () => {
+    const scrollContainer = pageRef.current?.closest<HTMLElement>('.overflow-y-auto');
+    if (scrollContainer) {
+      scrollContainer.scrollTop = 0;
+    }
+  };
+
   /** 分组切换的唯一入口：迁移状态 + 需要时把内容区回到顶部 */
   const selectGroup = (next: SettingsSectionId) => {
     const transition = resolveSettingsGroupTransition(activeGroup, next);
     setActiveGroup(transition.activeGroup);
     if (!transition.shouldResetScroll) return;
-    const scrollContainer = pageRef.current?.closest<HTMLElement>('.overflow-y-auto');
-    if (scrollContainer) {
-      scrollContainer.scrollTop = 0;
-    }
+    scrollPageToTop();
   };
 
   // ⑥ 组件 Effect
@@ -111,10 +116,8 @@ function SettingsFeature() {
       const resolved = resolveSettingsSectionId(custom.detail);
       if (!resolved) return;
       setActiveGroup(resolved);
-      const scrollContainer = pageRef.current?.closest<HTMLElement>('.overflow-y-auto');
-      if (scrollContainer) {
-        scrollContainer.scrollTop = 0;
-      }
+      // 深链是一次显式跳转，同组重复跳转也归零（与侧栏切换「变组才归零」有意不同）
+      scrollPageToTop();
     };
 
     window.addEventListener(SETTINGS_SECTION_NAVIGATE_EVENT, onNavigateSection);

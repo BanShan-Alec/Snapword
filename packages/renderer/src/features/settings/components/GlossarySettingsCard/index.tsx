@@ -97,6 +97,9 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
     ? resolveValidationMessage(validation.translationError)
     : null;
 
+  /** 首屏尚未拿到任何术语时用骨架屏，已有数据（含空表）走真实空态 */
+  const showSkeleton = loading && totalCount === 0;
+
   const matchTypeOptions = [
     { label: t`完全匹配`, value: 'exact' },
     { label: t`包含匹配`, value: 'contains' },
@@ -147,7 +150,6 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
   // ⑥ 组件 Effect
 
   // ⑦ 组件渲染
-  const showSkeleton = loading && totalCount === 0;
 
   return (
     <div data-testid="glossary-settings-card" className="flex flex-col gap-4">
