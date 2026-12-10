@@ -773,7 +773,7 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
       );
     });
 
-    it('取词成功时按选区来源正常翻译，日志不泄漏原文', async () => {
+    it('取词成功时按选区来源正常翻译，且不读取剪贴板', async () => {
       const module = createModule();
       electronMocks.captureMock.captureCurrent.mockResolvedValue(
         createSelectionPayload({ text: 'electron', paragraph: 'Electron in context' }),
