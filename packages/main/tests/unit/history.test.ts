@@ -611,4 +611,48 @@ describe('TranslationHistory SQLite 500 条 FIFO 持久化与备份隔离', () =
       }),
     ).toThrow(/abort reason/i);
   });
+
+  it('终止的单词记录按规格字面落 `senses: []` 空骨架，回读不被 schema 拒绝（spec #93 §2）', () => {
+    const { db } = initDatabase({
+      dbPath: ':memory:',
+      migrationsFolder: getDefaultMigrationsFolder(),
+    });
+    const repo = new TranslationHistoryRepository(db);
+    const service = new TranslationHistoryService({ repository: repo });
+
+    // 规格逐字要求：未收到本地词典时的终止骨架就是 `senses: []`；
+    // `translation_history.result_json` 只校验 `json_valid + json_type='object'`，
+    // 因此不存在「用 wordTranslationResultSchema（senses 至少 1 条）校验已落库结果」的运行期路径。
+    const abortedWord: TranslationResult = {
+      mode: 'word',
+      data: {
+        word: 'idempotent',
+        phonetic_us: '',
+        phonetic_uk: null,
+        context_sense: null,
+        context_snippet: null,
+        senses: [],
+        matched_index: null,
+      },
+    };
+
+    service.addRecord({
+      id: 'rec-aborted-word',
+      timestamp: Date.parse('2026-12-10T05:00:00.000Z'),
+      source: 'card',
+      mode: 'word',
+      text: 'idempotent',
+      result: abortedWord,
+      status: 'aborted',
+      abortReason: 'user_stopped',
+    });
+
+    // 回读逐字保留空义项数组：渲染层按状态回退终止原因文案，不依赖占位义项
+    expect(service.getRecordById('rec-aborted-word')).toMatchObject({
+      id: 'rec-aborted-word',
+      status: 'aborted',
+      abortReason: 'user_stopped',
+      result: abortedWord,
+    });
+  });
 });
