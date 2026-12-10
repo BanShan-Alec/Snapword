@@ -8,6 +8,7 @@ import type { SettingsSectionId } from '@/lib/settings-sections';
 import { useBackup } from '../../hooks/useBackup';
 import { useDiagnostics } from '../../hooks/useDiagnostics';
 import { usePersonas } from '../../hooks/usePersonas';
+import { SETTINGS_GROUP_IDS } from '../../lib/settings-groups';
 import { BackupCard } from '../BackupCard';
 import { CaptureDotCard } from '../CaptureDotCard';
 import { GeneralSettingsCard } from '../GeneralSettingsCard';
@@ -169,13 +170,16 @@ function DiagnosticsGroup() {
 }
 
 /**
- * 7 个分组按 DESIGN.md §4.1「Tab 3 · 设置中心」顺序注册。
+ * 7 个分组的正文与图标定义（**顺序不在此处**：由 `SETTINGS_GROUP_IDS` 派生）。
  *
  * 前三组共用偏好配置（由骨架传入 `context`），其余四组自持数据、只需渲染入口。
+ * `Record<SettingsSectionId, …>` 的结构保证「新增分组必须同时补正文」编译期可查，
+ * 而目录顺序始终只有一个事实源。
  */
-export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
-  {
-    id: 'general',
+const SETTINGS_GROUP_DEFINITIONS: Readonly<
+  Record<SettingsSectionId, Omit<SettingsGroupEntry, 'id'>>
+> = {
+  general: {
     icon: <Icon glyph={Settings} size="sm" className="text-sm" />,
     render: ({ appConfig, autoLaunchStatus, isConfigLoading, onUpdateConfig, onResetConfig }) => (
       <SettingsGroupPage groupId="general">
@@ -189,8 +193,7 @@ export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
       </SettingsGroupPage>
     ),
   },
-  {
-    id: 'capture',
+  capture: {
     icon: <Icon glyph={Target} size="sm" className="text-sm" />,
     render: ({ appConfig, isConfigLoading, onUpdateConfig }) => (
       <SettingsGroupPage groupId="capture">
@@ -202,8 +205,7 @@ export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
       </SettingsGroupPage>
     ),
   },
-  {
-    id: 'models',
+  models: {
     icon: <Icon glyph={Plug} size="sm" className="text-sm" />,
     render: ({ appConfig, models }) => (
       <SettingsGroupPage groupId="models">
@@ -211,27 +213,28 @@ export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
       </SettingsGroupPage>
     ),
   },
-  {
-    id: 'personas',
+  personas: {
     icon: <Icon glyph={User} size="sm" className="text-sm" />,
     render: () => <PersonasGroup />,
   },
-  {
-    id: 'glossary',
+  glossary: {
     icon: <Icon glyph={Book} size="sm" className="text-sm" />,
     render: () => <GlossaryGroup />,
   },
-  {
-    id: 'backup',
+  backup: {
     icon: <Icon glyph={ShieldCheck} size="sm" className="text-sm" />,
     render: () => <BackupGroup />,
   },
-  {
-    id: 'diagnostics',
+  diagnostics: {
     icon: <Icon glyph={CloudDownload} size="sm" className="text-sm" />,
     render: () => <DiagnosticsGroup />,
   },
-];
+};
+
+/** 注册表顺序 = `SETTINGS_GROUP_IDS` 顺序，不再维护第三份数组字面量 */
+export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = SETTINGS_GROUP_IDS.map(
+  (id) => ({ id, ...SETTINGS_GROUP_DEFINITIONS[id] }),
+);
 
 /** 按 id 取注册项；id 越界时回落首个分组，保证内容区永不留白 */
 export function resolveSettingsGroupEntry(id: SettingsSectionId): SettingsGroupEntry {
