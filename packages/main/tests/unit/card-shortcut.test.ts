@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { isEnglishText, resolveSelectionDispatch } from '../../src/modules/window/card-shortcut';
+import {
+  evaluateClipboardFallback,
+  isEnglishText,
+  resolveSelectionDispatch,
+} from '../../src/modules/window/card-shortcut';
 
 describe('card-shortcut 快捷键与选区文本校验调度 (FR-11, IA-23/24)', () => {
   describe('isEnglishText 英文占比判定', () => {
@@ -60,6 +64,76 @@ describe('card-shortcut 快捷键与选区文本校验调度 (FR-11, IA-23/24)',
       const res = resolveSelectionDispatch('Hello world, this is a sentence.');
       expect(res.action).toBe('translate');
       expect(res.mode).toBe('sentence');
+    });
+  });
+
+  describe('evaluateClipboardFallback 剪贴板兜底评估 (spec #93 §3)', () => {
+    it('空文本或无意义空白返回 empty，且不带任何文本', () => {
+      expect(evaluateClipboardFallback('', 'preview')).toEqual({ status: 'empty', charCount: 0 });
+      expect(evaluateClipboardFallback('   \n\t  ', 'auto')).toEqual({ status: 'empty', charCount: 0 });
+    });
+
+    it('非英文文本返回 non_english 并携带字符数', () => {
+      const result = evaluateClipboardFallback('  这是一段纯中文文本  ', 'preview');
+      expect(result).toEqual({ status: 'non_english', charCount: 9 });
+    });
+
+    it('超出 20,000 字硬上限返回 too_long 而不进入翻译', () => {
+      const tooLong = 'a'.repeat(20001);
+      expect(evaluateClipboardFallback(tooLong, 'preview')).toEqual({
+        status: 'too_long',
+        charCount: 20001,
+      });
+      expect(evaluateClipboardFallback(tooLong, 'auto').status).toBe('too_long');
+    });
+
+    it('preview 模式：短文本原样预览，不带 autoDowngradedReason', () => {
+      const result = evaluateClipboardFallback('  The quick brown fox.  ', 'preview');
+      expect(result).toEqual({
+        status: 'ready_preview',
+        text: 'The quick brown fox.',
+        preview: 'The quick brown fox.',
+        charCount: 20,
+      });
+    });
+
+    it('preview 模式：长文本按 160 字截断为 1 行摘要', () => {
+      const raw = `${'the quick brown fox '.repeat(20)}`;
+      const result = evaluateClipboardFallback(raw, 'preview');
+      expect(result.status).toBe('ready_preview');
+      if (result.status !== 'ready_preview') return;
+      expect(result.text).toBe(raw.trim());
+      expect(result.charCount).toBe(raw.trim().length);
+      expect(result.preview?.endsWith('…')).toBe(true);
+      expect(result.preview).toHaveLength(161);
+      expect(result.preview).not.toContain('\n');
+      expect(result.autoDowngradedReason).toBeUndefined();
+    });
+
+    it('auto 模式：2,000 字以内自动开译，并推导 word / sentence 模式', () => {
+      const word = evaluateClipboardFallback('pipeline', 'auto');
+      expect(word).toEqual({
+        status: 'auto_translate',
+        text: 'pipeline',
+        mode: 'word',
+        charCount: 8,
+      });
+
+      const sentence = evaluateClipboardFallback('Hello world, this is a sentence.', 'auto');
+      expect(sentence.status).toBe('auto_translate');
+      if (sentence.status !== 'auto_translate') return;
+      expect(sentence.mode).toBe('sentence');
+    });
+
+    it('auto 模式：正好 2,000 字仍自动开译，2,001 字回落预览并标注 length_limit', () => {
+      const atLimit = evaluateClipboardFallback('a'.repeat(2000), 'auto');
+      expect(atLimit.status).toBe('auto_translate');
+
+      const overLimit = evaluateClipboardFallback('a'.repeat(2001), 'auto');
+      expect(overLimit.status).toBe('ready_preview');
+      if (overLimit.status !== 'ready_preview') return;
+      expect(overLimit.charCount).toBe(2001);
+      expect(overLimit.autoDowngradedReason).toBe('length_limit');
     });
   });
 });
