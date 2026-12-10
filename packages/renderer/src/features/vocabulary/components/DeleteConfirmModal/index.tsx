@@ -1,8 +1,9 @@
-import { ExclamationCircleOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Modal } from 'antd';
+import { CircleAlert } from 'lucide-react';
 import { memo } from 'react';
+import { Icon } from '@/components/ui/Icon';
 
 // 1. 私有常量
 
@@ -32,7 +33,7 @@ const _DeleteConfirmModal = (props: DeleteConfirmModalProps) => {
       open={open}
       title={
         <span className="inline-flex items-center gap-2 text-foreground">
-          <ExclamationCircleOutlined className="text-danger" />
+          <Icon glyph={CircleAlert} size="sm" className="text-danger" />
           <span>{title}</span>
         </span>
       }

@@ -183,16 +183,6 @@
 }
 
 @layer components {
-  /* 纸感内容块：10px 圆角 + 1px 发丝线 + 纯白纸面，静态零投影零悬停位移（DESIGN.md §7）。
-   * 可点击场景由业务侧自行追加 hover/focus 反应，基础卡不再无条件加深边框。
-   */
-  .app-card {
-    background: var(--color-bg-paper);
-    border: 1px solid var(--color-split);
-    border-radius: var(--radius-card);
-    box-shadow: none;
-  }
-
   /* 行内代码保护胶囊（DESIGN.md §7） */
   .code-token {
     display: inline-block;

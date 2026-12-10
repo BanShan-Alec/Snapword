@@ -1,27 +1,25 @@
-import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { PersonaDto, SavePersonaInput } from '@shared/schemas/personas';
+import { PERSONA_NAME_MAX_LENGTH, PERSONA_PROMPT_MAX_LENGTH } from '@shared/schemas/personas';
 import { Button, Input, Modal, Popconfirm, Radio, Skeleton, Tooltip } from 'antd';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { memo, useState } from 'react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
+import { type PersonaValidationErrorCode, validatePersonaDraft } from '../../lib/personas';
 import {
-  PERSONA_NAME_MAX_LENGTH,
-  PERSONA_PROMPT_MAX_LENGTH,
-  type PersonaValidationErrorCode,
-  validatePersonaDraft,
-} from '../../lib/personas';
+  SETTINGS_MODAL_CLASS_NAMES,
+  SETTINGS_POPUP_CLASS_NAMES,
+  SETTINGS_ROW_DESC_RELAXED_CLASS,
+  SETTINGS_ROW_LABEL_CLASS,
+  SETTINGS_ROW_TITLE_CLASS,
+} from '../../lib/surface-style';
 
 // 1. 私有常量
-const POPUP_CLASS_NAMES = { root: 'no-drag' } as const;
-const MODAL_CLASS_NAMES = { root: 'no-drag', wrapper: 'no-drag' } as const;
-/** 行文案块：14px 名称 + 13px 背景描述，与其它分组行保持同一节奏 */
-const ROW_LABEL_CLASS = 'flex flex-1 min-w-44 flex-col gap-0.5';
-const ROW_TITLE_CLASS = 'text-sm font-semibold text-foreground';
-const ROW_DESC_CLASS = 'text-13 leading-relaxed text-foreground-secondary';
 
 // 2. 可抽离的纯逻辑/子渲染函数
 function resolveValidationMessage(code?: PersonaValidationErrorCode): string | null {
@@ -100,7 +98,7 @@ const _PersonasCard = (props: PersonasCardProps) => {
         title={t`已有角色`}
         subtitle={t`单选默认角色；系统内置的「通用技术」保底不可删除`}
         extra={
-          <Button size="small" icon={<PlusOutlined />} onClick={openCreateModal}>
+          <Button size="small" icon={<Icon glyph={Plus} size="sm" />} onClick={openCreateModal}>
             {t`新增角色`}
           </Button>
         }
@@ -126,33 +124,42 @@ const _PersonasCard = (props: PersonasCardProps) => {
                 onChange={() => onSetDefault(persona.id)}
                 className="mt-0.5 shrink-0"
               />
-              <div className={`${ROW_LABEL_CLASS} ps-2.5`}>
+              <div className={`${SETTINGS_ROW_LABEL_CLASS} ps-2.5`}>
                 <span className="flex flex-wrap items-center gap-2">
-                  <span className={ROW_TITLE_CLASS}>{persona.name}</span>
+                  <span className={SETTINGS_ROW_TITLE_CLASS}>{persona.name}</span>
                   {persona.isDefault && <StatusTag tone="info">{t`当前默认`}</StatusTag>}
                   {persona.isSystem && <StatusTag tone="neutral">{t`系统内置`}</StatusTag>}
                 </span>
-                <span className={ROW_DESC_CLASS}>{persona.prompt}</span>
+                <span className={SETTINGS_ROW_DESC_RELAXED_CLASS}>{persona.prompt}</span>
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
                 <Button
                   size="small"
                   type="text"
-                  icon={<EditOutlined />}
+                  icon={<Icon glyph={Pencil} size="sm" />}
                   onClick={() => openEditModal(persona)}
                 >
                   {t`编辑`}
                 </Button>
                 {persona.isSystem ? (
-                  <Tooltip classNames={POPUP_CLASS_NAMES} title={t`系统内置保底角色不可删除`}>
-                    <Button size="small" type="text" danger disabled icon={<DeleteOutlined />}>
+                  <Tooltip
+                    classNames={SETTINGS_POPUP_CLASS_NAMES}
+                    title={t`系统内置保底角色不可删除`}
+                  >
+                    <Button
+                      size="small"
+                      type="text"
+                      danger
+                      disabled
+                      icon={<Icon glyph={Trash2} size="sm" />}
+                    >
                       {t`删除`}
                     </Button>
                   </Tooltip>
                 ) : (
                   <Popconfirm
-                    classNames={POPUP_CLASS_NAMES}
+                    classNames={SETTINGS_POPUP_CLASS_NAMES}
                     title={t`确认删除该角色？`}
                     description={t`若为当前默认角色，将自动回退至「通用技术」，不会删除已收藏生词。`}
                     okText={t`删除`}
@@ -161,7 +168,12 @@ const _PersonasCard = (props: PersonasCardProps) => {
                     cancelButtonProps={{ size: 'small' }}
                     onConfirm={() => onDelete(persona.id)}
                   >
-                    <Button size="small" type="text" danger icon={<DeleteOutlined />}>
+                    <Button
+                      size="small"
+                      type="text"
+                      danger
+                      icon={<Icon glyph={Trash2} size="sm" />}
+                    >
                       {t`删除`}
                     </Button>
                   </Popconfirm>
@@ -175,7 +187,7 @@ const _PersonasCard = (props: PersonasCardProps) => {
       <Modal
         open={modalOpen}
         width={440}
-        classNames={MODAL_CLASS_NAMES}
+        classNames={SETTINGS_MODAL_CLASS_NAMES}
         title={editingId ? t`编辑翻译角色` : t`新增翻译角色`}
         okText={t`保存`}
         cancelText={t`取消`}

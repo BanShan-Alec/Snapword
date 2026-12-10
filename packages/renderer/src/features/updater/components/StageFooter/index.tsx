@@ -1,11 +1,12 @@
-import { DownloadOutlined, RedoOutlined, ReloadOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { UpdaterSnapshot } from '@shared/types/updater';
 import { Button } from 'antd';
 import { clsx } from 'clsx';
+import { Download, Redo2, RotateCw } from 'lucide-react';
 import type React from 'react';
 import { memo } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import {
   getUpdaterActions,
   type UpdaterAction,
@@ -17,9 +18,9 @@ import {
 
 /** 动作图标：语义键 → antd 图标（本模块只做映射，语义键由状态映射层给出） */
 const ACTION_ICONS: Record<UpdaterActionIcon, React.ReactNode> = {
-  refresh: <ReloadOutlined />,
-  download: <DownloadOutlined />,
-  restart: <RedoOutlined />,
+  refresh: <Icon glyph={RotateCw} size="sm" />,
+  download: <Icon glyph={Download} size="sm" />,
+  restart: <Icon glyph={Redo2} size="sm" />,
 };
 
 // 可抽离的逻辑处理函数/组件

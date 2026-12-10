@@ -1,13 +1,3 @@
-import {
-  CheckOutlined,
-  CloseCircleOutlined,
-  CodeOutlined,
-  CopyOutlined,
-  RedoOutlined,
-  SettingOutlined,
-  StarFilled,
-  StarOutlined,
-} from '@ant-design/icons';
 import type {
   SentenceTranslationResult,
   WordTranslationResult,
@@ -17,16 +7,18 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { App, Button, Skeleton, Tooltip } from 'antd';
 import { clsx } from 'clsx';
+import { Check, CircleX, Code, Copy, Redo2, Settings, Star } from 'lucide-react';
 import { memo, useState } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import { StatusTag } from '@/components/ui/StatusTag';
+import { splitHighlightSegments } from '@/lib/highlight';
 import {
   buildOrderedSenses,
   classifyTranslationError,
-  extractProtectedTokens,
+  collectProtectedTokens,
   formatWordResultCopyText,
   type LongTextEstimate,
   shouldShowCapturedContext,
-  splitHighlightedSnippet,
   type TranslationErrorKind,
   tokenizeCodeProtectedText,
 } from '../../lib/translation-workbench';
@@ -151,13 +143,14 @@ const _TranslationResult = (props: TranslationResultProps) => {
   const hasContent = hasWordContent || hasSentenceContent;
 
   const sentenceSegments = hasSentenceContent ? tokenizeCodeProtectedText(displaySentenceText) : [];
-  const protectedTokens = hasSentenceContent ? extractProtectedTokens(displaySentenceText) : [];
+  // 复用同一份切分结果，避免流式更新时每 chunk 重复 tokenize 一遍
+  const protectedTokens = hasSentenceContent ? collectProtectedTokens(sentenceSegments) : [];
 
   const capturedSentence = capturedContext.trim() || wordResult?.context_snippet?.trim() || '';
   const showReadonlyQuote = shouldShowCapturedContext(resultSource, capturedSentence);
   const highlightedQuoteSegments =
     showReadonlyQuote && wordResult
-      ? splitHighlightedSnippet(capturedSentence, wordResult.word)
+      ? splitHighlightSegments(capturedSentence, wordResult.word)
       : [];
 
   // ⑤ 逻辑处理函数
@@ -198,7 +191,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
         className="flex flex-col gap-3 rounded-card border border-danger-border bg-danger-soft p-4"
       >
         <div className="flex items-start gap-2.5">
-          <CloseCircleOutlined className="mt-0.5 shrink-0 text-base text-danger" />
+          <Icon glyph={CircleX} size="md" className="mt-0.5 shrink-0 text-base text-danger" />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <h3 className="m-0 text-sm font-semibold text-danger">{copy.what}</h3>
             <p className="m-0 text-13 leading-relaxed text-danger-text">{copy.why}</p>
@@ -217,7 +210,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
           {errorInfo.canRetry && (
             <Button
               size="small"
-              icon={<RedoOutlined />}
+              icon={<Icon glyph={Redo2} size="sm" />}
               onClick={onRetry}
               data-testid="error-retry-btn"
             >
@@ -227,7 +220,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
           {errorInfo.canOpenSettings && (
             <Button
               size="small"
-              icon={<SettingOutlined />}
+              icon={<Icon glyph={Settings} size="sm" />}
               onClick={onOpenSettings}
               data-testid="error-settings-btn"
             >
@@ -237,7 +230,13 @@ const _TranslationResult = (props: TranslationResultProps) => {
           {sourceText.trim() && (
             <Button
               size="small"
-              icon={copiedTarget === 'source' ? <CheckOutlined /> : <CopyOutlined />}
+              icon={
+                copiedTarget === 'source' ? (
+                  <Icon glyph={Check} size="sm" />
+                ) : (
+                  <Icon glyph={Copy} size="sm" />
+                )
+              }
               onClick={() => handleCopy(sourceText, 'source')}
               data-testid="error-copy-source-btn"
             >
@@ -272,7 +271,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
               {t`输入单个英文词可立即使用内置本地词典离线查词；配置 OpenAI 兼容 API Key 后，即可启用 AI 语境决策与长句流式翻译。`}
             </p>
           </div>
-          <Button size="small" icon={<SettingOutlined />} onClick={onOpenSettings}>
+          <Button size="small" icon={<Icon glyph={Settings} size="sm" />} onClick={onOpenSettings}>
             {t`前往设置配置`}
           </Button>
         </div>
@@ -344,9 +343,14 @@ const _TranslationResult = (props: TranslationResultProps) => {
                 aria-pressed={isFavorite}
                 icon={
                   isFavorite ? (
-                    <StarFilled className="text-warning-icon" />
+                    <Icon
+                      glyph={Star}
+                      size="sm"
+                      fill="currentColor"
+                      className="text-warning-icon"
+                    />
                   ) : (
-                    <StarOutlined className="text-foreground-secondary" />
+                    <Icon glyph={Star} size="sm" className="text-foreground-secondary" />
                   )
                 }
                 onClick={handleFavorite}
@@ -361,7 +365,13 @@ const _TranslationResult = (props: TranslationResultProps) => {
               size="small"
               type="text"
               data-testid="word-copy-btn"
-              icon={copiedTarget === 'word' ? <CheckOutlined /> : <CopyOutlined />}
+              icon={
+                copiedTarget === 'word' ? (
+                  <Icon glyph={Check} size="sm" />
+                ) : (
+                  <Icon glyph={Copy} size="sm" />
+                )
+              }
               onClick={() => handleCopy(formatWordResultCopyText(wordResult), 'word')}
             >
               {copiedTarget === 'word' ? t`已复制` : t`复制释义`}
@@ -513,7 +523,12 @@ const _TranslationResult = (props: TranslationResultProps) => {
 
         <div className="flex items-center gap-1 shrink-0">
           {isStopped && !isLoading && (
-            <Button size="small" type="text" icon={<RedoOutlined />} onClick={onRetry}>
+            <Button
+              size="small"
+              type="text"
+              icon={<Icon glyph={Redo2} size="sm" />}
+              onClick={onRetry}
+            >
               {t`重试`}
             </Button>
           )}
@@ -521,7 +536,13 @@ const _TranslationResult = (props: TranslationResultProps) => {
             size="small"
             type="text"
             data-testid="sentence-copy-btn"
-            icon={copiedTarget === 'sentence' ? <CheckOutlined /> : <CopyOutlined />}
+            icon={
+              copiedTarget === 'sentence' ? (
+                <Icon glyph={Check} size="sm" />
+              ) : (
+                <Icon glyph={Copy} size="sm" />
+              )
+            }
             disabled={!displaySentenceText}
             onClick={() => handleCopy(displaySentenceText, 'sentence')}
           >
@@ -559,7 +580,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
           className="flex flex-wrap items-center gap-1.5 border-t border-split pt-2"
         >
           <span className="inline-flex items-center gap-1 text-xs text-foreground-muted">
-            <CodeOutlined className="text-xs" />
+            <Icon glyph={Code} size="sm" className="text-xs" />
             {t`已保护 ${protectedTokens.length} 处代码`}
           </span>
           {protectedTokens.map((token, index) => (

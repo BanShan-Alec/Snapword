@@ -1,5 +1,5 @@
 import { t } from '@lingui/core/macro';
-import { resolveSettingsSectionId, type SettingsSectionId } from './sections';
+import { resolveSettingsSectionId, type SettingsSectionId } from '@/lib/settings-sections';
 
 /**
  * 设置中心分组注册表的纯数据层（Issue #80 / spec #74 §5）。
@@ -53,11 +53,6 @@ export function settingsGroupTitle(id: SettingsSectionId): string {
 /** 分组描述（同上，渲染期求值） */
 export function settingsGroupDescription(id: SettingsSectionId): string {
   return SETTINGS_GROUP_DESCRIPTIONS[id]();
-}
-
-/** 分组在目录中的序号，越界时收敛为 0（保底落到首组而不是渲染空页） */
-export function resolveSettingsGroupIndex(id: SettingsSectionId): number {
-  return Math.max(SETTINGS_GROUP_IDS.indexOf(id), 0);
 }
 
 export interface SettingsGroupTestIds {

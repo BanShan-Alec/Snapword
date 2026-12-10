@@ -49,10 +49,10 @@
 
 两层边界（ADR-0010（editorial paper shell））：
 
-| 层             | 职责                                                                  | 技术选择                                                                                                                            |
-| :------------- | :-------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
-| **交互层**     | 弹层、焦点困闭、键盘导航、表单校验、虚拟滚动、消息提示、日期/下拉选择 | antd 组件（`Select` / `Input` / `Modal` / `Popover` / `Dropdown` / `message`）                                                      |
-| **视觉呈现层** | 纸面卡、列表行、状态胶囊、空态、步骤条、详情表、图标                  | 本仓微件（`AppCard` / `PaperCard` / `HairlineRow` / `StatusTag` / `EmptyState` / `ChoiceCard` / `Keycap` / `StatusDot`） + 设计令牌 |
+| 层             | 职责                                                                  | 技术选择                                                                                                                                                                 |
+| :------------- | :-------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **交互层**     | 弹层、焦点困闭、键盘导航、表单校验、虚拟滚动、消息提示、日期/下拉选择 | antd 组件（`Select` / `Input` / `Modal` / `Popover` / `Dropdown` / `message`）                                                                                           |
+| **视觉呈现层** | 纸面卡、列表行、状态胶囊、空态、步骤条、详情表、图标                  | 本仓微件（`PaperCard` / `HairlineRow` / `StatusTag` / `EmptyState` / `ChoiceCard` / `Keycap` / `StatusDot` / `Icon`） + 设计令牌（`Icon` 的图标本体来自 `lucide-react`） |
 
 硬规则：
 
@@ -65,17 +65,18 @@
 
 ### 1. 规范矩阵与查对表
 
-| 业务场景 / UI 需求      | 优先标准组件 / 规范                                                                               | 严禁的重复造轮子 Anti-Pattern                          |
-| :---------------------- | :------------------------------------------------------------------------------------------------ | :----------------------------------------------------- |
-| **状态小圆点 / 徽标**   | `<StatusDot tone="..." />`（列表行）或 `<Badge color="var(--color-*)" />`（需数字时）             | 裸手写 `<span className="size-2 rounded-full ..." />`  |
-| **状态标签 / 业务标记** | `<StatusTag tone="success\|warning\|danger\|info\|neutral" dot? />`                               | 裸手写 `div/span` 拼装背景色与文字，或业务侧自带颜色类 |
-| **交互提示 / 悬浮说明** | `<Tooltip title="...">` 或 `<Popover>`                                                            | 裸手写 CSS `hover:block` / 自定义悬浮层                |
-| **操作按钮与加载反馈**  | `<Button loading={...}>`（配合 `loadingDelay`）                                                   | 裸手写 `<button>` 并手动插入 Spinner SVG               |
-| **数据展示与空态骨架**  | 空态 `<EmptyState />`；加载 `<Skeleton />`；数值/键值表按 §视觉呈现层微件                         | 裸手写无数据提示（灰盒插画）、加载骨架占位             |
-| **卡片与容器布局**      | `<PaperCard />`（纸面分组，含 `title`/`subtitle`/`extra`）· `<AppCard />`（旧版容器）· `<Flex />` | 随意手写裸 `div.card` 并随意覆盖边框与阴影             |
-| **可选中的配置项**      | `<ChoiceCard selected onSelect />`                                                                | 手搓整卡点击 + 选中态覆写品牌色                        |
-| **列表分组分隔**        | `<HairlineRow first? />`                                                                          | 卡片套卡片、灰底块堆层级                               |
-| **快捷键提示**          | `<Keycap variant="weak\|accent" />`                                                               | 手拼 `<kbd>` 底色与边框                                |
+| 业务场景 / UI 需求      | 优先标准组件 / 规范                                                                      | 严禁的重复造轮子 Anti-Pattern                                                                 |
+| :---------------------- | :--------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
+| **状态小圆点 / 徽标**   | `<StatusDot tone="..." />`（列表行）或 `<Badge color="var(--color-*)" />`（需数字时）    | 裸手写 `<span className="size-2 rounded-full ..." />`                                         |
+| **状态标签 / 业务标记** | `<StatusTag tone="success\|warning\|danger\|info\|neutral" dot? />`                      | 裸手写 `div/span` 拼装背景色与文字，或业务侧自带颜色类                                        |
+| **交互提示 / 悬浮说明** | `<Tooltip title="...">` 或 `<Popover>`                                                   | 裸手写 CSS `hover:block` / 自定义悬浮层                                                       |
+| **操作按钮与加载反馈**  | `<Button loading={...}>`（配合 `loadingDelay`）                                          | 裸手写 `<button>` 并手动插入 Spinner SVG                                                      |
+| **数据展示与空态骨架**  | 空态 `<EmptyState />`；加载 `<Skeleton />`；数值/键值表按 §视觉呈现层微件                | 裸手写无数据提示（灰盒插画）、加载骨架占位                                                    |
+| **卡片与容器布局**      | `<PaperCard />`（纸面分组的唯一容器，含 `title`/`subtitle`/`extra`/`flush`）· `<Flex />` | 自造第二套卡片基座、随意手写裸 `div.card` 并覆盖边框与阴影（`AppCard` 与 `.app-card` 已删除） |
+| **可选中的配置项**      | `<ChoiceCard selected onSelect />`                                                       | 手搓整卡点击 + 选中态覆写品牌色                                                               |
+| **列表分组分隔**        | `<HairlineRow first? />`                                                                 | 卡片套卡片、灰底块堆层级                                                                      |
+| **快捷键提示**          | `<Keycap variant="weak\|accent" />`                                                      | 手拼 `<kbd>` 底色与边框                                                                       |
+| **图标**                | `lucide-react` 按名导入 + `<Icon glyph={X} size="sm\|md\|lg" />`（尺寸/线宽由微件兜住）  | `@ant-design/icons`、图标字体、Emoji 伪图标、手写 `size={N}`                                  |
 
 ### 2. context7 MCP 文档即时查阅机制 (Docs-First)
 
@@ -141,7 +142,7 @@ const _UserCard = (props: UserCardProps) => {
   useEffect(() => { ... }, [userId]);
 
   // ⑦ 组件渲染（返回单一或片段 JSX 结构）
-  return <AppCard title={title}>...</AppCard>;
+  return <PaperCard title={title}>...</PaperCard>;
 };
 
 // 4. Props 类型定义（必须具名 export interface）
@@ -179,13 +180,17 @@ export const UserCard = memo(_UserCard);
 
 ## 10. 模型服务商池与场景指派的渲染层落位（ADR-0013）
 
-- **设置中心 7 选 1 单页骨架 + 分组注册表**（`features/settings`）：左栏 7 组目录与右侧单页同源——顺序/标题/描述在 `lib/settings-groups.ts`（`SETTINGS_GROUP_IDS` / `settingsGroupTitle` / `settingsGroupDescription` / `settingsGroupTestIds`），图标与正文渲染入口在 `components/SettingsGroupRegistry`（`SETTINGS_GROUP_ENTRIES`：`id` + `icon` + `render(ctx)`；`SettingsGroupContext` 汇总全部分组入参）。后续票据只补这两处并用 `SettingsGroupPage` 包裹正文，目录高亮、深链（`snapword:settings-section`）、分组记忆（`snapword:settings-active-group`）、切换后滚动归零统一由 `index.tsx` 处理；内容区收敛 `660px`，页头「标题 + 描述 + 发丝线」，正文 1–3 张 `PaperCard`（行列表用 `flush`）+ `HairlineRow`，测试定位约定 `settings-nav-<id>` / `settings-group-<id>` / `settings-group-heading-<id>`。
+- **设置中心 7 选 1 单页骨架 + 分组注册表**（`features/settings`）：左栏 7 组目录与右侧单页同源——顺序/标题/描述在 `lib/settings-groups.ts`（`SETTINGS_GROUP_IDS` / `settingsGroupTitle` / `settingsGroupDescription` / `settingsGroupTestIds`），深链协议（7 个分组 ID / 存储键 / 事件名 / 别名归一化）在跨域层 `src/lib/settings-sections.ts`（`SETTINGS_SECTION_IDS` / `resolveSettingsSectionId` / `consumePendingSettingsSection`，命令面板与设置页共用此一份，禁止再在 `CommandPalette/lib/palette.ts` 复写），图标与正文渲染入口在 `components/SettingsGroupRegistry`（`SETTINGS_GROUP_ENTRIES`：`id` + `icon` + `render(ctx)`；`SettingsGroupContext` 只注入跨分组共用的偏好配置（`appConfig` / 自动启动状态 / 写入回调）与模型分组写入能力，角色、术语表、备份、诊断四组的 hook 由各自正文组件按需实例化，切走即卸载）。后续票据只补这两处并用 `SettingsGroupPage` 包裹正文，目录高亮、深链（`snapword:settings-section`）、分组记忆（`snapword:settings-active-group`）、切换后滚动归零统一由 `index.tsx` 处理；内容区收敛 `660px`，页头「标题 + 描述 + 发丝线」，正文 1–3 张 `PaperCard`（行列表用 `flush`）+ `HairlineRow`，测试定位约定 `settings-nav-<id>` / `settings-group-<id>` / `settings-group-heading-<id>`。
+- **设置页行排版与浮层契约**（`features/settings/lib/surface-style.ts`）：`SETTINGS_ROW_LABEL_CLASS` / `SETTINGS_ROW_TITLE_CLASS` / `SETTINGS_ROW_DESC_CLASS` 三件套与变体（`_STATIC` 不可选中 / `_STACKED` 多控件堆叠 / `_RELAXED` 长段落 / `_INLINE` 内嵌控件）加 `SETTINGS_POPUP_CLASS_NAMES` / `SETTINGS_SELECT_POPUP_CLASS_NAMES` / `SETTINGS_MODAL_CLASS_NAMES` 是唯一来源，分组卡只 import 不复写；改行距、字号或 `.no-drag` 纪律只改此文件。
 - **设置页「备份与迁移」发丝线双行 + 导入预览胶囊化**（`features/settings`）：`components/BackupCard` 为单张 `PaperCard flush` + 两行 `HairlineRow`（导出 / 导入），导出行为全组唯一实心主按钮，行内摘要文案由 `lib/backup-summary.ts` 的 `resolveExportSummary` / `formatExportSummary` 生成（三路条数由 `hooks/useBackup.ts` 经既有只读通道 `vocabulary.getCount` / `terms.list` / `personas.list` 拉取，任一路失败即整块隐藏）；`components/BackupImportModal` 宽 `540px`，用 `formatBackupFileName` 文件名胶囊 + `summarizeBackupPreview` 四枚统计胶囊（`import-stat-vocabulary|terms|personas|settings`）+ 两张 `ChoiceCard`（`import-strategy-merge|overwrite`）替代 `Descriptions` 表格，覆盖模式追加 `Alert` 警示；备份快照结构与导入合并/覆盖语义不变（ADR-0013）。
 - **设置页「软件更新与自检诊断」单框发丝线列表**（`features/settings`）：`components/UpdatesDiagnosticsCard` 两张 `PaperCard flush`——「当前版本」行（`检查更新` 为全组唯一实心主按钮，唤起 #85 更新窗）与「8 项自检诊断」行（`运行诊断` / `复制诊断信息` / `打开日志目录` 次级，`清空日志` 常态 `type="text"` 危险态 + `Popconfirm` 二次确认）；检查项语气与文案映射收敛在 `lib/diagnostic-status.ts`（`EXPECTED_DIAGNOSTIC_CHECK_IDS` / `resolveDiagnosticTone` / `diagnosticStatusLabel` / `diagnosticCheckTitle`），8 项检查项一项不裁；保留 testid `run-diagnostics-btn` / `copy-diagnostics-btn` / `diagnostics-empty-state` / `diagnostics-results-list` / `diagnostic-item-<id>` / `diagnostics-error-logs`。
-- **设置页「模型与接口」路由表 + 分步 Modal 向导**（`features/settings`）：外层统一使用 `AppCard` + `CardTitle`（右上唯一主按钮「添加服务商」）；上半区 `ModelAssignmentCard` 紧凑双行「场景路由」——「主翻译模型」与「阶段 2 语境决策模型」可搜索下拉（按服务商分组、按能力过滤，语境决策首项固定「跟随主翻译模型」空串哨兵，附单槽测速与缺密钥快捷跳转），改选即经 `config.modelProvider.updateModelAssignments` 持久化并生效；下半区 `ProviderPoolCard` 为发丝线单行服务商清单（脱敏 `apiKeyStatus` / 本机免密钥、模型计数、测速与「配置」入口）；新增与编辑收敛至三步 `ProviderWizardModal`（连接信息 → 密钥与验证 → 模型列表），服务商模板仅保留「自定义（OpenAI 兼容）」与「System One 决策模型」，支持草稿直测连接、端点路径实时预览与 `/models` 搜索勾选。零调参生效后温度滑块等高级调参控件已整体移除。
+- **设置页「模型与接口」路由表 + 分步 Modal 向导**（`features/settings`）：外层统一使用 `PaperCard` + `CardTitle`（右上唯一主按钮「添加服务商」）；上半区 `ModelAssignmentCard` 紧凑双行「场景路由」——「主翻译模型」与「阶段 2 语境决策模型」可搜索下拉（按服务商分组、按能力过滤，语境决策首项固定「跟随主翻译模型」空串哨兵，附单槽测速与缺密钥快捷跳转），改选即经 `config.modelProvider.updateModelAssignments` 持久化并生效；下半区 `ProviderPoolCard` 为发丝线单行服务商清单（脱敏 `apiKeyStatus` / 本机免密钥、模型计数、测速与「配置」入口）；新增与编辑收敛至三步 `ProviderWizardModal`（连接信息 → 密钥与验证 → 模型列表），服务商模板仅保留「自定义（OpenAI 兼容）」与「System One 决策模型」，支持草稿直测连接、端点路径实时预览与 `/models` 搜索勾选。零调参生效后温度滑块等高级调参控件已整体移除。
+- **命中词高亮切分共享纯函数**：`src/lib/highlight.ts`（跨域层）导出 `splitHighlightSegments` / `HighlightSegment`，翻译页「只读捕获原句」（`features/translation/components/TranslationResult`）与生词本「语境原句」（`features/vocabulary/components/VocabularyDetail`）共用：词边界 `\b` 全量命中优先，无边界时退回 `indexOf` 首次子串命中（CJK / 屈折 / 连字符场景），禁止再在 feature 内另写一份切分算法。
+- **翻译历史速览摘录共享纯函数**：`src/lib/history-preview.ts` 导出 `formatHistoryPreview`，侧栏「最近翻译」（`features/translation/components/RecentTranslations`）与命令面板「历史」作用域（`components/layout/CommandPalette/components/HistoryScopeList`）共用：以 `item.result.mode` 为判别式，句子取译文、词条优先语境义、否则首条词典义并保留「词性 + 释义」。
+- **文本匹配键归一化共享纯函数**：`src/lib/text-match.ts` 导出 `normalizeMatchKey`（`trim` + NFC + `toLowerCase`，有意不用 NFKC），术语去重（`lib/glossary.ts`）、生词聚焦定位（`features/vocabulary/hooks/useVocabulary.ts`）与语境义比对（`features/vocabulary/lib/vocabularyHelpers.ts` 的 `resolveMatchedSenseIndex`）共用，禁止再内联手写归一化链。
 - **能力过滤共享纯函数**：`src/lib/model-capability.ts`（跨域层）导出 `protocolSupportsCapability` / `filterProvidersByCapability`，三处「服务商×模型按 MODEL_PROTOCOL_CAPABILITIES 过滤并展平」统一复用（`features/settings/lib/model-options.ts` 的 `buildAssignmentGroups` / `buildJudgeOptions`、`features/card/lib/retranslate.ts` 的 `buildModelChoices`、`CommandPalette/lib/palette.ts` 的 `buildPrimaryModelOptions`）；`lib/` 内纯函数零 IPC、零 React，供组件与无头测试直接复用。
 - **翻译卡片重译气泡**（`features/card`）：底栏「重译」弹出的 `CardEditBubble` 内「角色」与「模型」下拉并排（向上滚动菜单）；子菜单互斥收起（开「角色」即收「模型」，反之亦然，点击气泡外部收起整个气泡，Spec §5）；`lib/retranslate.ts` 提供 `buildModelChoices`（仅 translate 能力模型，typesafe-systemone 自动过滤）/ `resolveInitialModelRef` / `buildTranslationPayload`；重译经 `translation.translate` 入参可选 `modelOverride` 仅本次生效，不写回全局 `primaryModel`。
 - **命令面板**（`components/layout/CommandPalette/lib/palette.ts`）：`buildPrimaryModelSwitchEntries` 动态生成「切换主翻译模型」候选（仅 translate 能力模型并标注当前使用），回车经 `config.modelProvider.updateModelAssignments` 更新全局指派。
 - **命令面板纸感视觉表达式**（`components/layout/CommandPalette/lib/palette-visual.ts`）：`paletteRowStateClass` / `paletteRowTitleClass` / `paletteIconBoxClass` / `paletteRightGroupClass` / `paletteScopeTabClass` / `paletteSubPillClass` / `paletteScopePrefixClass` / `paletteScopeCountClass` / `paletteToggleStateClass` 等纯函数与 `PALETTE_LIST_CLASS` 常量，供历史 / 命令 / 生词三个作用域列表共用；行内不写视觉三元表达式，新增态一律先扩此文件（单测 `tests/unit/palette-paper.test.ts` 锁定），只消费 `bg-primary-light` 等既有令牌，不引入裸 hex。
 - **密钥纪律**：渲染层仅见脱敏 `apiKeyStatus`，API Key 写入经 `config.modelProvider.setApiKey` 单向通道（null / 空串 = 清除），永不回读明文或密文。
-- **设置第 4/5 组：翻译角色与术语表**（#81）：`PersonasCard` 在第 4 组纸面化（`PaperCard` + `HairlineRow` 行列表：单选默认角色、`当前默认` / `系统内置` 胶囊，系统内置 `通用技术` 不可删；新增/编辑用 `Modal`，长度上限与校验在 `features/settings/lib/personas.ts` 的 `validatePersonaDraft`，禁止放宽）；术语表在第 5 组内联增删改，原「前往术语表管理」入口卡已删除。术语表纯逻辑（`MAX_TERM_LENGTH` / `validateTermDraft` / `filterGlossaryTerms`）与状态 hook（`useGlossary`）按「第 2 个独立消费者才上提」收敛到跨域层 `src/lib/glossary.ts` + `src/hooks/useGlossary.ts`，设置域与生词本语境各自 import，feature 之间仍零 import；术语表数据契约与备份格式未变，删除不挂撤销条（设置页即时完成并 toast）。
+- **设置第 4/5 组：翻译角色与术语表**（#81）：`PersonasCard` 在第 4 组纸面化（`PaperCard` + `HairlineRow` 行列表：单选默认角色、`当前默认` / `系统内置` 胶囊，系统内置 `通用技术` 不可删；新增/编辑用 `Modal`，长度上限真源在 `@shared/schemas/personas`（`PERSONA_NAME_MAX_LENGTH` / `PERSONA_PROMPT_MAX_LENGTH`，渲染侧 `features/settings/lib/personas.ts` 的 `validatePersonaDraft` 直接引用、禁止放宽））；术语表在第 5 组内联增删改，原「前往术语表管理」入口卡已删除。术语表纯逻辑（`validateTermDraft` / `filterGlossaryTerms`）与状态 hook（`useGlossary`）按「第 2 个独立消费者才上提」收敛到跨域层 `src/lib/glossary.ts` + `src/hooks/useGlossary.ts`，长度上限 `MAX_TERM_LENGTH` / `MAX_TERM_TRANSLATION_LENGTH` 同样直接引用 `@shared/schemas/terms`（不在渲染侧复刻字面量），设置域与生词本语境各自 import，feature 之间仍零 import；术语表数据契约与备份格式未变，删除不挂撤销条（设置页即时完成并 toast）。

@@ -1,4 +1,3 @@
-import { CloudDownloadOutlined, CloudUploadOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type {
@@ -8,16 +7,19 @@ import type {
   SelectBackupResult,
 } from '@shared/schemas/backup';
 import { Button } from 'antd';
+import { CloudDownload, CloudUpload } from 'lucide-react';
 import { memo, useState } from 'react';
 import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
+import {
+  SETTINGS_ROW_DESC_CLASS,
+  SETTINGS_ROW_LABEL_CLASS,
+  SETTINGS_ROW_TITLE_CLASS,
+} from '../../lib/surface-style';
 import { BackupImportModal } from '../BackupImportModal';
 
 // 1. 私有常量
-/** 行文案块：14px 标题 + 13px 说明，与设置页其余分组同一套行排版 */
-const ROW_LABEL_CLASS = 'flex flex-1 min-w-44 flex-col gap-0.5';
-const ROW_TITLE_CLASS = 'text-sm font-semibold text-foreground';
-const ROW_DESC_CLASS = 'text-13 text-foreground-secondary';
 
 // 2. 可抽离的纯逻辑/子渲染函数
 
@@ -68,9 +70,9 @@ const _BackupCard = (props: BackupCardProps) => {
       <PaperCard flush>
         {/* 导出备份行：导出是全组唯一实心主按钮 */}
         <HairlineRow first>
-          <div className={ROW_LABEL_CLASS}>
-            <span className={ROW_TITLE_CLASS}>{t`导出迁移备份包`}</span>
-            <span className={ROW_DESC_CLASS}>
+          <div className={SETTINGS_ROW_LABEL_CLASS}>
+            <span className={SETTINGS_ROW_TITLE_CLASS}>{t`导出迁移备份包`}</span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
               {t`生成纯业务 JSON 快照，只含生词本、术语表、角色与通用偏好，绝不含模型服务商与 API Key，换机后重填即可`}
             </span>
             {summary && (
@@ -85,7 +87,7 @@ const _BackupCard = (props: BackupCardProps) => {
           <Button
             type="primary"
             size="small"
-            icon={<CloudDownloadOutlined />}
+            icon={<Icon glyph={CloudDownload} size="sm" />}
             loading={isExporting}
             onClick={handleTriggerExport}
           >
@@ -95,15 +97,15 @@ const _BackupCard = (props: BackupCardProps) => {
 
         {/* 导入备份行 */}
         <HairlineRow>
-          <div className={ROW_LABEL_CLASS}>
-            <span className={ROW_TITLE_CLASS}>{t`导入备份迁移包`}</span>
-            <span className={ROW_DESC_CLASS}>
+          <div className={SETTINGS_ROW_LABEL_CLASS}>
+            <span className={SETTINGS_ROW_TITLE_CLASS}>{t`导入备份迁移包`}</span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
               {t`导入前先展示统计预检，并自动备份当前数据库与配置；支持智能合并与完整覆盖，全程无需口令`}
             </span>
           </div>
           <Button
             size="small"
-            icon={<CloudUploadOutlined />}
+            icon={<Icon glyph={CloudUpload} size="sm" />}
             loading={isSelecting}
             onClick={handleOpenImportDialog}
           >

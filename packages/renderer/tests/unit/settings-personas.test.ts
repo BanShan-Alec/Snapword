@@ -1,11 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { PERSONA_NAME_MAX_LENGTH, PERSONA_PROMPT_MAX_LENGTH } from '@shared/schemas/personas';
 import { describe, expect, it } from 'vitest';
-import {
-  PERSONA_NAME_MAX_LENGTH,
-  PERSONA_PROMPT_MAX_LENGTH,
-  validatePersonaDraft,
-} from '@/features/settings/lib/personas';
+import { validatePersonaDraft } from '@/features/settings/lib/personas';
 
 function readSource(relativePath: string): string {
   return readFileSync(fileURLToPath(new URL(`../../src/${relativePath}`, import.meta.url)), 'utf8');
@@ -85,6 +82,6 @@ describe('翻译角色分组纸面化（Issue #81 / spec #74 §5 第 4 组）', 
     expect(personasCardSource).toContain('EmptyState');
     expect(personasCardSource).not.toContain('PRESENTED_IMAGE_SIMPLE');
     // 弹层仍须在无边框窗口拖拽区内可命中
-    expect(personasCardSource).toContain('no-drag');
+    expect(personasCardSource).toContain('SETTINGS_MODAL_CLASS_NAMES');
   });
 });

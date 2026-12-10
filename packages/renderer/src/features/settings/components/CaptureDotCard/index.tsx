@@ -1,21 +1,23 @@
-import { InfoCircleOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { AppConfig, UpdateConfigInput } from '@shared/schemas/config';
 import { Skeleton, Switch } from 'antd';
 import { clsx } from 'clsx';
+import { Info } from 'lucide-react';
 import { type KeyboardEvent, memo, useState } from 'react';
 import logoCompactUrl from '@/assets/logo-compact.svg?url';
 import { ChoiceCard } from '@/components/ui/ChoiceCard';
 import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { resolveDotPreviewAppearance } from '../../lib/sections';
+import {
+  SETTINGS_ROW_DESC_CLASS,
+  SETTINGS_ROW_LABEL_STATIC_CLASS,
+  SETTINGS_ROW_TITLE_CLASS,
+} from '../../lib/surface-style';
 
 // 1. 私有常量
-/** 行文案块：14px 标题 + 13px 说明 */
-const ROW_LABEL_CLASS = 'flex flex-1 min-w-44 flex-col gap-0.5 select-none';
-const ROW_TITLE_CLASS = 'text-sm font-semibold text-foreground';
-const ROW_DESC_CLASS = 'text-13 text-foreground-secondary';
 
 const SPECIAL_KEY_MAP: Readonly<Record<string, string>> = {
   ' ': 'Space',
@@ -207,8 +209,8 @@ const _CaptureDotCard = (props: CaptureDotCardProps) => {
         <HairlineRow first>
           <div className="flex w-full flex-col gap-2.5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className={ROW_TITLE_CLASS}>{t`选区圆点实时预览（20×20）`}</span>
-              <span className={ROW_DESC_CLASS}>{dotPreviewModeLabel}</span>
+              <span className={SETTINGS_ROW_TITLE_CLASS}>{t`选区圆点实时预览（20×20）`}</span>
+              <span className={SETTINGS_ROW_DESC_CLASS}>{dotPreviewModeLabel}</span>
             </div>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {renderPreviewTile({
@@ -229,9 +231,12 @@ const _CaptureDotCard = (props: CaptureDotCardProps) => {
       <PaperCard flush>
         {/* 圆点内显示 Logo */}
         <HairlineRow first>
-          <label htmlFor="dot-logo-switch" className={`${ROW_LABEL_CLASS} cursor-pointer`}>
-            <span className={ROW_TITLE_CLASS}>{t`圆点内显示燕子微标`}</span>
-            <span className={ROW_DESC_CLASS}>
+          <label
+            htmlFor="dot-logo-switch"
+            className={`${SETTINGS_ROW_LABEL_STATIC_CLASS} cursor-pointer`}
+          >
+            <span className={SETTINGS_ROW_TITLE_CLASS}>{t`圆点内显示燕子微标`}</span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
               {t`开启后展示精简飞燕微标，关闭后切换为极简纯色圆点`}
             </span>
           </label>
@@ -244,9 +249,12 @@ const _CaptureDotCard = (props: CaptureDotCardProps) => {
 
         {/* 圆点反色模式 */}
         <HairlineRow>
-          <label htmlFor="dot-invert-switch" className={`${ROW_LABEL_CLASS} cursor-pointer`}>
-            <span className={ROW_TITLE_CLASS}>{t`圆点反色模式`}</span>
-            <span className={ROW_DESC_CLASS}>
+          <label
+            htmlFor="dot-invert-switch"
+            className={`${SETTINGS_ROW_LABEL_STATIC_CLASS} cursor-pointer`}
+          >
+            <span className={SETTINGS_ROW_TITLE_CLASS}>{t`圆点反色模式`}</span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
               {t`改用暖炭黑圆底与浅色描边，在纯白或暖米色网页里更醒目`}
             </span>
           </label>
@@ -262,9 +270,11 @@ const _CaptureDotCard = (props: CaptureDotCardProps) => {
         {/* 单词查词链路：整块可点击选卡 */}
         <HairlineRow first>
           <div className="flex w-full flex-col gap-2">
-            <div className={ROW_LABEL_CLASS}>
-              <span className={ROW_TITLE_CLASS}>{t`单词查词链路`}</span>
-              <span className={ROW_DESC_CLASS}>{t`单指点词时走哪条链路，只影响单词查询`}</span>
+            <div className={SETTINGS_ROW_LABEL_STATIC_CLASS}>
+              <span className={SETTINGS_ROW_TITLE_CLASS}>{t`单词查词链路`}</span>
+              <span
+                className={SETTINGS_ROW_DESC_CLASS}
+              >{t`单指点词时走哪条链路，只影响单词查询`}</span>
             </div>
             <div className="flex flex-col gap-2">
               <ChoiceCard
@@ -285,9 +295,9 @@ const _CaptureDotCard = (props: CaptureDotCardProps) => {
 
         {/* 全局划词热键：单按钮直接录制生效 */}
         <HairlineRow>
-          <div className={ROW_LABEL_CLASS}>
-            <span className={ROW_TITLE_CLASS}>{t`全局划词热键`}</span>
-            <span className={ROW_DESC_CLASS}>
+          <div className={SETTINGS_ROW_LABEL_STATIC_CLASS}>
+            <span className={SETTINGS_ROW_TITLE_CLASS}>{t`全局划词热键`}</span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
               {t`点一下按钮直接按下新组合键，松开即生效（需含 Ctrl / Alt / Shift 之一）。适用于无法弹出圆点的窗口。`}
             </span>
           </div>
@@ -301,7 +311,7 @@ const _CaptureDotCard = (props: CaptureDotCardProps) => {
         {/* 取词白名单与边界：一行说明，不再套三层框 */}
         <HairlineRow>
           <p className="flex items-start gap-1.5 text-13 text-foreground-muted">
-            <InfoCircleOutlined className="mt-0.5 shrink-0" />
+            <Icon glyph={Info} size="sm" className="mt-0.5 shrink-0" />
             <span>
               {t`通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同源页面优先验收），自动跳过密码框与全屏独占应用，全程不读写剪贴板。`}
             </span>

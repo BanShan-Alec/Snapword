@@ -1,8 +1,9 @@
-import { ExclamationCircleOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Input, Modal } from 'antd';
+import { CircleAlert } from 'lucide-react';
 import { memo, useState } from 'react';
+import { Icon } from '@/components/ui/Icon';
 
 // 1. 私有常量
 const CONFIRM_KEYWORD = 'delete';
@@ -45,7 +46,7 @@ const _ClearVocabularyModal = (props: ClearVocabularyModalProps) => {
       open={open}
       title={
         <span className="inline-flex items-center gap-2 text-foreground">
-          <ExclamationCircleOutlined className="text-danger" />
+          <Icon glyph={CircleAlert} size="sm" className="text-danger" />
           <span>{t`清空全部生词本档案？`}</span>
         </span>
       }

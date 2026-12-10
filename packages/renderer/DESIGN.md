@@ -39,7 +39,7 @@ Unified `46px` header, `244px ↔ 56px` collapsible sidebar (`Ctrl+B`), `12px`-r
 
 ## Elevation & Depth
 
-**The Flat-By-Default Rule.** Static `AppCard` blocks stay flat (`box-shadow: none`); warm-ink shadows apply only to inset canvas, card window, popovers, and modals.
+**The Flat-By-Default Rule.** Static `PaperCard` blocks stay flat (`box-shadow: none`); warm-ink shadows apply only to inset canvas, card window, popovers, and modals.
 
 ## Shapes
 
@@ -47,7 +47,7 @@ Concentric radii: `5px` chips/kbd, `6px` controls, `8px` buttons, `9px` row hove
 
 ## Components
 
-Canonical UI primitives live in [src/components/ui/](./src/components/ui/): `PaperCard`, `HairlineRow`, `StatusTag`, `StatusDot`, `EmptyState`, `ChoiceCard`, `Keycap`, `AppCard`, `CardTitle`, `CodeHighlight`, `EllipsisText`.
+Canonical UI primitives live in [src/components/ui/](./src/components/ui/): `PaperCard`, `HairlineRow`, `StatusTag`, `StatusDot`, `EmptyState`, `ChoiceCard`, `Keycap`, `CardTitle`, `CodeHighlight`, `EllipsisText`.
 
 ## Do's and Don'ts
 

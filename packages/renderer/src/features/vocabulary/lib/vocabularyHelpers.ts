@@ -1,4 +1,5 @@
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
+import { normalizeMatchKey } from '@/lib/text-match';
 
 export type VocabSubView = 'words' | 'glossary';
 export type VocabTagFilter = 'all' | 'untagged' | string;
@@ -26,11 +27,6 @@ export interface VocabTagStats {
   totalCount: number;
   untaggedCount: number;
   tagCounts: TagStatItem[];
-}
-
-export interface HighlightSegment {
-  text: string;
-  highlight: boolean;
 }
 
 export function parseVocabSubView(value: unknown): VocabSubView | null {
@@ -144,54 +140,6 @@ export function filterVocabularyWords(
   });
 }
 
-export function splitSentenceHighlightSegments(sentence: string, word: string): HighlightSegment[] {
-  const cleanWord = word.trim();
-  if (!sentence || !cleanWord) {
-    return sentence ? [{ text: sentence, highlight: false }] : [];
-  }
-
-  const escaped = cleanWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const boundaryRegex = new RegExp(`\\b(${escaped})\\b`, 'gi');
-  const segments: HighlightSegment[] = [];
-  let lastIndex = 0;
-
-  for (const match of sentence.matchAll(boundaryRegex)) {
-    const idx = match.index ?? 0;
-    if (idx > lastIndex) {
-      segments.push({ text: sentence.slice(lastIndex, idx), highlight: false });
-    }
-    segments.push({ text: match[0], highlight: true });
-    lastIndex = idx + match[0].length;
-  }
-
-  if (segments.length > 0) {
-    if (lastIndex < sentence.length) {
-      segments.push({ text: sentence.slice(lastIndex), highlight: false });
-    }
-    return segments;
-  }
-
-  const lowerSentence = sentence.toLowerCase();
-  const lowerWord = cleanWord.toLowerCase();
-  const fallbackIdx = lowerSentence.indexOf(lowerWord);
-  if (fallbackIdx < 0) {
-    return [{ text: sentence, highlight: false }];
-  }
-
-  const res: HighlightSegment[] = [];
-  if (fallbackIdx > 0) {
-    res.push({ text: sentence.slice(0, fallbackIdx), highlight: false });
-  }
-  res.push({
-    text: sentence.slice(fallbackIdx, fallbackIdx + cleanWord.length),
-    highlight: true,
-  });
-  if (fallbackIdx + cleanWord.length < sentence.length) {
-    res.push({ text: sentence.slice(fallbackIdx + cleanWord.length), highlight: false });
-  }
-  return res;
-}
-
 /**
  * 定位与收藏时语境义匹配的词典义项下标（用于详情区「语境命中」高亮）。
  *
@@ -202,9 +150,9 @@ export function resolveMatchedSenseIndex(record: VocabularyRecordDto): number | 
   const contextSense = record.contextSense?.trim();
   if (!contextSense) return null;
 
-  const normContext = contextSense.normalize('NFC').toLowerCase();
+  const normContext = normalizeMatchKey(contextSense);
   const matchedIndex = record.senses.findIndex(
-    (sense) => sense.def.trim().normalize('NFC').toLowerCase() === normContext,
+    (sense) => normalizeMatchKey(sense.def) === normContext,
   );
   return matchedIndex >= 0 ? matchedIndex : null;
 }

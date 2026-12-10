@@ -1,18 +1,12 @@
-import {
-  CheckOutlined,
-  ClearOutlined,
-  DownOutlined,
-  InfoCircleOutlined,
-  UserOutlined,
-  WarningOutlined,
-} from '@ant-design/icons';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Dropdown, Input, type MenuProps, Tooltip } from 'antd';
 import { clsx } from 'clsx';
+import { Check, ChevronDown, Eraser, Info, TriangleAlert, User } from 'lucide-react';
 import type React from 'react';
 import { memo } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import { Keycap } from '@/components/ui/Keycap';
 import {
   type LongTextEstimate,
@@ -102,7 +96,9 @@ const _TranslationInput = (props: TranslationInputProps) => {
                     {t`默认`}
                   </span>
                 )}
-                {isSelected && <CheckOutlined className="text-xs text-primary-text" />}
+                {isSelected && (
+                  <Icon glyph={Check} size="sm" className="text-xs text-primary-text" />
+                )}
               </span>
             </div>
           ),
@@ -196,14 +192,18 @@ const _TranslationInput = (props: TranslationInputProps) => {
                 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
               )}
             >
-              <UserOutlined className="shrink-0 text-xs" />
+              <Icon glyph={User} size="sm" className="shrink-0 text-xs" />
               <span className="max-w-28 truncate">{activePersona.name}</span>
               {isLocalPersonaOverride && (
                 <span className="rounded-full border border-split bg-canvas px-1 py-0.5 text-xs leading-none text-foreground-secondary">
                   {t`本次`}
                 </span>
               )}
-              <DownOutlined className="shrink-0 text-xs text-foreground-muted" />
+              <Icon
+                glyph={ChevronDown}
+                size="sm"
+                className="shrink-0 text-xs text-foreground-muted"
+              />
             </button>
           </Dropdown>
 
@@ -248,7 +248,7 @@ const _TranslationInput = (props: TranslationInputProps) => {
           data-testid="translation-over-limit-notice"
           className="flex items-center gap-2 rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger-text"
         >
-          <WarningOutlined className="shrink-0 text-danger" />
+          <Icon glyph={TriangleAlert} size="sm" className="shrink-0 text-danger" />
           <span>
             {t`已输入 ${formatCount(trimmedLength)} 字，超过 ${formatCount(MAX_TRANSLATION_LENGTH)} 字上限。请精简内容或分段粘贴后再翻译。`}
           </span>
@@ -261,7 +261,7 @@ const _TranslationInput = (props: TranslationInputProps) => {
           className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-warning-border bg-warning-soft px-3 py-2 text-xs text-warning-text"
         >
           <span className="inline-flex items-center gap-1.5">
-            <InfoCircleOutlined className="shrink-0 text-warning-icon" />
+            <Icon glyph={Info} size="sm" className="shrink-0 text-warning-icon" />
             <span>
               {t`已输入 ${formatCount(trimmedLength)} 字 · 预计分 ${longTextEstimate.chunkCount} 段处理，预估消耗约 ${formatCount(longTextEstimate.estimatedTokens)} tokens（估算）`}
             </span>
@@ -289,7 +289,7 @@ const _TranslationInput = (props: TranslationInputProps) => {
           <Button
             type="text"
             size="small"
-            icon={<ClearOutlined />}
+            icon={<Icon glyph={Eraser} size="sm" />}
             onClick={onClear}
             disabled={!canClear}
             data-testid="translation-clear-btn"

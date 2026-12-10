@@ -1,8 +1,12 @@
 import { t } from '@lingui/core/macro';
 import type { DiagnosticCheckId, DiagnosticCheckStatus } from '@shared/types/diagnostics';
+import type { StatusTone } from '@/components/ui/StatusTag/tone';
 
-/** 自检胶囊语气：与 StatusTag 的 StatusTone 对齐（unknown 归入中性信息色） */
-export type DiagnosticTone = 'success' | 'warning' | 'danger' | 'info';
+/**
+ * 自检胶囊语气：直接取 `StatusTag` 的 `StatusTone` 子集（不重定义一套字面量），
+ * 自检没有「中性」档，`unknown` 归入 info。
+ */
+export type DiagnosticTone = Exclude<StatusTone, 'neutral'>;
 
 /**
  * 8 项自检的固定 id 与顺序：既是空态预告清单，也是与主进程报告对齐的契约。

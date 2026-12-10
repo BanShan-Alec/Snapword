@@ -1,18 +1,13 @@
-import type { TermDto } from '@shared/schemas/terms';
 import { useEffect, useRef, useState } from 'react';
-import { useGlossary } from '@/hooks/useGlossary';
-import { resolveSettingsGroupEntry } from './components/SettingsGroupRegistry';
-import { SettingsSidebarNav } from './components/SettingsSidebarNav';
-import { useAppConfig } from './hooks/useAppConfig';
-import { useBackup } from './hooks/useBackup';
-import { useDiagnostics } from './hooks/useDiagnostics';
-import { usePersonas } from './hooks/usePersonas';
 import {
   consumePendingSettingsSection,
   resolveSettingsSectionId,
   SETTINGS_SECTION_NAVIGATE_EVENT,
   type SettingsSectionId,
-} from './lib/sections';
+} from '@/lib/settings-sections';
+import { resolveSettingsGroupEntry } from './components/SettingsGroupRegistry';
+import { SettingsSidebarNav } from './components/SettingsSidebarNav';
+import { useAppConfig } from './hooks/useAppConfig';
 import {
   resolveInitialSettingsGroup,
   resolveSettingsGroupTransition,
@@ -31,6 +26,9 @@ import {
  *
  * 分组状态：跨页深链（`snapword:settings-section`）> 上次停留分组（
  * `SETTINGS_ACTIVE_GROUP_STORAGE_KEY`）> 首组；切换分组时内容区滚动归零。
+ *
+ * 数据归属：本文件只实例化跨分组共用的偏好配置（`useAppConfig`）；
+ * 角色 / 术语表 / 备份 / 诊断等分组私有数据由注册表里的分组正文组件自行按需实例化。
  */
 function SettingsFeature() {
   // ① 变量声明、解构
@@ -56,41 +54,6 @@ function SettingsFeature() {
     handleFetchProviderModels,
   } = useAppConfig();
 
-  const {
-    personas,
-    isLoading: isPersonasLoading,
-    handleSavePersona,
-    handleDeletePersona,
-    handleSetDefaultPersona,
-  } = usePersonas();
-
-  const {
-    exportSummary,
-    isExporting,
-    isSelecting,
-    isImporting,
-    handleExportBackup,
-    handleSelectBackup,
-    handleImportBackup,
-  } = useBackup();
-
-  // 术语表：设置第 5 组承载内联增删改；删除即时完成（不挂撤销条，避免与撤销条 UI 跨域耦合）
-  const glossary = useGlossary();
-
-  const {
-    appVersion,
-    report,
-    isRunningSelfCheck,
-    isClearingLogs,
-    hasCopiedReport,
-    handleRunSelfCheck,
-    handleClearLogs,
-    handleOpenLogFolder,
-    handleOpenUpdaterWindow,
-    handleOpenIssues,
-    handleCopyReport,
-  } = useDiagnostics();
-
   // ④ 数据转换 / 派生
   const activeEntry = resolveSettingsGroupEntry(activeGroup);
   const groupContext = {
@@ -109,62 +72,23 @@ function SettingsFeature() {
       onFetchModels: handleFetchProviderModels,
       onTestConnection: handleTestConnection,
     },
-    personas: {
-      personas,
-      isLoading: isPersonasLoading,
-      onSave: handleSavePersona,
-      onDelete: handleDeletePersona,
-      onSetDefault: handleSetDefaultPersona,
-    },
-    glossary: {
-      terms: glossary.filteredTerms,
-      allTerms: glossary.terms,
-      totalCount: glossary.totalCount,
-      keepCount: glossary.keepCount,
-      translateCount: glossary.translateCount,
-      loading: glossary.loading,
-      isSaving: glossary.isSaving,
-      search: glossary.search,
-      onSearchChange: glossary.handleSearchChange,
-      onSaveTerm: glossary.handleSaveTerm,
-      onToggleEnabled: glossary.handleToggleEnabled,
-      onDeleteTerm: (record: TermDto) => void glossary.handleDeleteTerms(record.id, record.term),
-      onResetFilters: glossary.handleResetFilters,
-    },
-    backup: {
-      summary: exportSummary,
-      isExporting,
-      isSelecting,
-      isImporting,
-      onExport: handleExportBackup,
-      onSelectBackup: handleSelectBackup,
-      onImport: handleImportBackup,
-    },
-    diagnostics: {
-      appVersion,
-      report,
-      isRunningSelfCheck,
-      isClearingLogs,
-      hasCopiedReport,
-      onRunSelfCheck: handleRunSelfCheck,
-      onClearLogs: handleClearLogs,
-      onOpenLogFolder: handleOpenLogFolder,
-      onOpenUpdaterWindow: handleOpenUpdaterWindow,
-      onOpenIssues: handleOpenIssues,
-      onCopyReport: handleCopyReport,
-    },
   };
 
   // ⑤ 逻辑处理函数
+  /** 内容区回到顶部：三条切换路径（侧栏点击 / 深链事件 / 首帧深链）共用这一处 */
+  const scrollPageToTop = () => {
+    const scrollContainer = pageRef.current?.closest<HTMLElement>('.overflow-y-auto');
+    if (scrollContainer) {
+      scrollContainer.scrollTop = 0;
+    }
+  };
+
   /** 分组切换的唯一入口：迁移状态 + 需要时把内容区回到顶部 */
   const selectGroup = (next: SettingsSectionId) => {
     const transition = resolveSettingsGroupTransition(activeGroup, next);
     setActiveGroup(transition.activeGroup);
     if (!transition.shouldResetScroll) return;
-    const scrollContainer = pageRef.current?.closest<HTMLElement>('.overflow-y-auto');
-    if (scrollContainer) {
-      scrollContainer.scrollTop = 0;
-    }
+    scrollPageToTop();
   };
 
   // ⑥ 组件 Effect
@@ -192,10 +116,8 @@ function SettingsFeature() {
       const resolved = resolveSettingsSectionId(custom.detail);
       if (!resolved) return;
       setActiveGroup(resolved);
-      const scrollContainer = pageRef.current?.closest<HTMLElement>('.overflow-y-auto');
-      if (scrollContainer) {
-        scrollContainer.scrollTop = 0;
-      }
+      // 深链是一次显式跳转，同组重复跳转也归零（与侧栏切换「变组才归零」有意不同）
+      scrollPageToTop();
     };
 
     window.addEventListener(SETTINGS_SECTION_NAVIGATE_EVENT, onNavigateSection);

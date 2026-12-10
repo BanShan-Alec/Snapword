@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react';
 import { memo, type ReactNode } from 'react';
-import type { SettingsSectionId } from '../../lib/sections';
+import type { SettingsSectionId } from '@/lib/settings-sections';
 import {
   settingsGroupDescription,
   settingsGroupTestIds,

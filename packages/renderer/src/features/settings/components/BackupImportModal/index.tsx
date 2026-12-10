@@ -1,4 +1,3 @@
-import { FileTextOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type {
@@ -7,12 +6,14 @@ import type {
   SelectBackupResult,
 } from '@shared/schemas/backup';
 import { Alert, Modal } from 'antd';
+import { FileText } from 'lucide-react';
 import { memo } from 'react';
 import { ChoiceCard } from '@/components/ui/ChoiceCard';
+import { Icon } from '@/components/ui/Icon';
 import { formatBackupFileName, summarizeBackupPreview } from '../../lib/backup-summary';
+import { SETTINGS_MODAL_CLASS_NAMES } from '../../lib/surface-style';
 
 // 1. 私有常量
-const MODAL_CLASS_NAMES = { root: 'no-drag', wrapper: 'no-drag' } as const;
 
 // 2. 可抽离的纯逻辑/子渲染函数
 
@@ -47,7 +48,7 @@ const _BackupImportModal = (props: BackupImportModalProps) => {
     <Modal
       open={Boolean(selectedBackup && preview)}
       width={540}
-      classNames={MODAL_CLASS_NAMES}
+      classNames={SETTINGS_MODAL_CLASS_NAMES}
       title={t`确认导入备份迁移包`}
       okText={importMode === 'overwrite' ? t`确认覆盖导入` : t`开始导入`}
       cancelText={t`取消`}
@@ -71,7 +72,7 @@ const _BackupImportModal = (props: BackupImportModalProps) => {
                 data-testid="import-file-pill"
                 className="flex max-w-full items-center gap-1.5 self-start rounded-chip border border-split px-2.5 py-1"
               >
-                <FileTextOutlined className="shrink-0 text-foreground-muted" />
+                <Icon glyph={FileText} size="sm" className="shrink-0 text-foreground-muted" />
                 <span className="truncate font-mono text-xs text-foreground-secondary">
                   {fileName}
                 </span>

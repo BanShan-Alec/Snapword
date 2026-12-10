@@ -11,7 +11,6 @@ import {
   clampActiveIndex,
   cyclePaletteScope,
   detectCommandPaletteTrigger,
-  extractHistoryPreview,
   filterHistoryItems,
   filterPaletteEntries,
   filterVocabularyItems,
@@ -23,12 +22,15 @@ import {
   PALETTE_WIDTH,
   type PaletteEntry,
   parsePaletteQuery,
-  SETTINGS_SECTION_EVENT,
-  SETTINGS_SECTION_IDS,
-  SETTINGS_SECTION_STORAGE_KEY,
   VOCAB_FOCUS_EVENT,
   VOCAB_FOCUS_STORAGE_KEY,
 } from '@/components/layout/CommandPalette/lib/palette';
+import { formatHistoryPreview } from '@/lib/history-preview';
+import {
+  SETTINGS_SECTION_IDS,
+  SETTINGS_SECTION_NAVIGATE_EVENT,
+  SETTINGS_SECTION_STORAGE_KEY,
+} from '@/lib/settings-sections';
 
 const paletteSource = readFileSync(
   fileURLToPath(new URL('../../src/components/layout/CommandPalette/index.tsx', import.meta.url)),
@@ -310,7 +312,7 @@ describe('Ctrl+P 统一历史检索与命令面板（Issue #52 / ADR-0010）', (
       'diagnostics',
     ]);
     expect(SETTINGS_SECTION_STORAGE_KEY).toBe('snapword:settings-section');
-    expect(SETTINGS_SECTION_EVENT).toBe('snapword:navigate-settings-section');
+    expect(SETTINGS_SECTION_NAVIGATE_EVENT).toBe('snapword:navigate-settings-section');
     expect(VOCAB_FOCUS_STORAGE_KEY).toBe('snapword:vocab-focus');
     expect(VOCAB_FOCUS_EVENT).toBe('snapword:navigate-vocab-focus');
   });
@@ -383,8 +385,8 @@ describe('Ctrl+P 统一历史检索与命令面板（Issue #52 / ADR-0010）', (
       createWordHistory('h3', 'idempotent', 'home', t3),
     ];
 
-    expect(extractHistoryPreview(items[0])).toContain('瞬态含义');
-    expect(extractHistoryPreview(items[1])).toBe('使用指数退避策略重试。');
+    expect(formatHistoryPreview(items[0])).toContain('瞬态含义');
+    expect(formatHistoryPreview(items[1])).toBe('使用指数退避策略重试。');
     expect(formatHistoryTime(t1)).toBe('10:05');
 
     // 仅单词

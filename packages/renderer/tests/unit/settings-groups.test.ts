@@ -11,11 +11,9 @@ vi.mock('@lingui/core/macro', () => {
   return { t };
 });
 
-import { SETTINGS_SECTION_IDS } from '@/features/settings/lib/sections';
 import {
   readActiveSettingsGroup,
   resolveInitialSettingsGroup,
-  resolveSettingsGroupIndex,
   resolveSettingsGroupTransition,
   SETTINGS_ACTIVE_GROUP_STORAGE_KEY,
   SETTINGS_GROUP_IDS,
@@ -24,6 +22,7 @@ import {
   settingsGroupTitle,
   writeActiveSettingsGroup,
 } from '@/features/settings/lib/settings-groups';
+import { SETTINGS_SECTION_IDS } from '@/lib/settings-sections';
 
 const readRendererSource = (relativePath: string) =>
   readFileSync(fileURLToPath(new URL(`../../src/${relativePath}`, import.meta.url)), 'utf8');
@@ -44,6 +43,7 @@ const generalCardSource = readRendererSource(
 const captureDotSource = readRendererSource(
   'features/settings/components/CaptureDotCard/index.tsx',
 );
+const surfaceStyleSource = readRendererSource('features/settings/lib/surface-style.ts');
 
 function createMemoryStorage(initial: Record<string, string> = {}) {
   const map = new Map(Object.entries(initial));
@@ -86,9 +86,6 @@ describe('设置中心 7 选 1 单页骨架（Issue #80 / spec #74 §5）', () =
       expect(description).not.toContain('v1.0');
       expect(description).not.toMatch(/工程|阶段 \d/);
     }
-
-    expect(resolveSettingsGroupIndex('general')).toBe(0);
-    expect(resolveSettingsGroupIndex('diagnostics')).toBe(6);
   });
 
   it('分组切换过渡只在新分组上触发滚动归零', () => {
@@ -153,13 +150,14 @@ describe('设置中心 7 选 1 单页骨架（Issue #80 / spec #74 §5）', () =
     expect(settingsEntrySource).not.toContain('<GeneralSettingsCard');
     expect(settingsEntrySource).not.toContain('<PersonasCard');
 
-    // 分组注册表：id / 图标 / 顺序 / 渲染入口四要素齐全，且顺序即目录顺序
+    // 分组注册表：图标 / 渲染入口两要素齐全，7 组一个不缺；顺序由 SETTINGS_GROUP_IDS 派生
     expect(registrySource).toContain('SETTINGS_GROUP_ENTRIES');
     expect(registrySource).toContain('icon:');
     expect(registrySource).toContain('render:');
-    const entryPositions = SETTINGS_GROUP_IDS.map((id) => registrySource.indexOf(`id: '${id}'`));
-    expect(entryPositions.every((position) => position >= 0)).toBe(true);
-    expect(entryPositions).toEqual([...entryPositions].sort((a, b) => a - b));
+    expect(registrySource).toContain('SETTINGS_GROUP_IDS.map');
+    for (const id of SETTINGS_GROUP_IDS) {
+      expect(registrySource).toContain(`${id}: {`);
+    }
 
     // 页头：纯纸面标题 + 描述 + 发丝线
     expect(groupPageSource).toContain('settingsGroupTitle');
@@ -178,9 +176,11 @@ describe('设置中心 7 选 1 单页骨架（Issue #80 / spec #74 §5）', () =
   it('通用与语言：纸面卡 + 发丝线行 + 自然中文文案 + 等高中性下拉框', () => {
     expect(generalCardSource).toContain('PaperCard');
     expect(generalCardSource).toContain('HairlineRow');
-    // 行标题 14px / 说明 13px 的字阶契约
-    expect(generalCardSource).toContain('text-sm');
-    expect(generalCardSource).toContain('text-13');
+    // 行标题 14px / 说明 13px 的字阶契约（#74 复核定稿：字阶只存于 lib/surface-style.ts）
+    expect(generalCardSource).toContain('SETTINGS_ROW_TITLE_CLASS');
+    expect(generalCardSource).toContain('SETTINGS_ROW_DESC_CLASS');
+    expect(surfaceStyleSource).toContain('text-sm font-semibold text-foreground');
+    expect(surfaceStyleSource).toContain('text-13 text-foreground-secondary');
     // 彻底消除灰砖块行容器
     expect(generalCardSource).not.toContain('bg-background-sunken');
     expect(generalCardSource).not.toContain('v1.0');

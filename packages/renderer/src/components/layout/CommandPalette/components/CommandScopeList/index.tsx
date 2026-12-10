@@ -1,10 +1,11 @@
-import { ArrowRightOutlined, CheckOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Switch } from 'antd';
 import { clsx } from 'clsx';
+import { ArrowRight, Check } from 'lucide-react';
 import { memo } from 'react';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Icon } from '@/components/ui/Icon';
 import { Keycap } from '@/components/ui/Keycap';
 import type { PaletteEntry } from '../../lib/palette';
 import {
@@ -58,7 +59,7 @@ function renderDefaultBadge(
         data-testid={testId}
         className="inline-flex items-center gap-1 rounded-pill border border-border-accent bg-primary-light px-1.5 py-0.5 text-xs font-semibold text-primary-hover"
       >
-        <CheckOutlined className="text-xs" />
+        <Icon glyph={Check} size="sm" className="text-xs" />
         <span>{activeText}</span>
       </span>
     );
@@ -207,7 +208,11 @@ const _CommandScopeList = (props: CommandScopeListProps) => {
                           ) : entry.shortcut ? (
                             <Keycap variant="weak">{entry.shortcut}</Keycap>
                           ) : (
-                            <ArrowRightOutlined className="text-xs text-foreground-muted" />
+                            <Icon
+                              glyph={ArrowRight}
+                              size="sm"
+                              className="text-xs text-foreground-muted"
+                            />
                           )}
                         </div>
                       </div>

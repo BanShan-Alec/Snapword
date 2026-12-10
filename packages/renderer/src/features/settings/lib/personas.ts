@@ -1,15 +1,12 @@
+import { PERSONA_NAME_MAX_LENGTH, PERSONA_PROMPT_MAX_LENGTH } from '@shared/schemas/personas';
+
 /**
  * 翻译角色草稿校验（Issue #81 / spec #74 §5 第 4 组）。
  *
- * 名称与背景 Prompt 的长度上限来自翻译角色数据契约（`personas` 表与提示词拼装），
+ * 名称与背景 Prompt 的长度上限直接引用翻译角色数据契约（`@shared/schemas/personas`），
  * 是**业务约束而不是 UI 装饰**：表单 `maxLength` 只拦一次输入，粘贴/程序化写入
  * 仍要经过这里判定，所以校验逻辑独立成纯函数并单独单测，禁止在组件里放宽。
  */
-
-/** 角色名称上限（中文按字符计数） */
-export const PERSONA_NAME_MAX_LENGTH = 12;
-/** 角色背景 Prompt 上限 */
-export const PERSONA_PROMPT_MAX_LENGTH = 300;
 
 export type PersonaValidationErrorCode =
   | 'name_empty'

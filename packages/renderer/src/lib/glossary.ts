@@ -1,4 +1,6 @@
 import type { TermAction, TermDto, TermMatchType } from '@app/shared/schemas/terms';
+import { MAX_TERM_LENGTH, MAX_TERM_TRANSLATION_LENGTH } from '@app/shared/schemas/terms';
+import { normalizeMatchKey } from './text-match';
 
 /**
  * 术语表领域纯逻辑（Issue #81：术语表从生词本迁入设置第 5 组）。
@@ -7,12 +9,9 @@ import type { TermAction, TermDto, TermMatchType } from '@app/shared/schemas/ter
  * 规则计数/筛选**消费，按「真实出现第 2 个独立消费者才上提」的所有权原则收敛于此，
  * 两个 feature 各自 import 本文件，避免 feature 之间互相 import。
  *
- * ⚠️ 这里是术语表**数据契约的渲染侧镜像**：长度上限、校验错误码、筛选语义
- * 必须与 `@app/shared/schemas/terms` 及既有备份格式保持一致，不得为了新界面放宽。
+ * ⚠️ 长度上限不在本文件定义：`MAX_TERM_LENGTH` / `MAX_TERM_TRANSLATION_LENGTH` 直接引用
+ * `@app/shared/schemas/terms` 的导出值（数据契约真源），这里不再复刻第二份字面量。
  */
-
-export const MAX_TERM_LENGTH = 200;
-export const MAX_TERM_TRANSLATION_LENGTH = 500;
 
 /** 术语规则筛选维度：全部 / 保持不译 / 固定译法 */
 export type GlossaryActionFilter = 'all' | TermAction;
@@ -38,10 +37,6 @@ export interface TermValidationResult {
   translationError?: TermValidationErrorCode;
 }
 
-export function normalizeTermKey(value: string): string {
-  return value.trim().normalize('NFC').toLowerCase();
-}
-
 export function validateTermDraft(
   draft: TermDraft,
   existingTerms: readonly TermDto[],
@@ -64,7 +59,7 @@ export function validateTermDraft(
   }
 
   if (!termError) {
-    const norm = normalizeTermKey(trimmedTerm);
+    const norm = normalizeMatchKey(trimmedTerm);
     const duplicate = existingTerms.some(
       (item) =>
         item.id !== editingId &&

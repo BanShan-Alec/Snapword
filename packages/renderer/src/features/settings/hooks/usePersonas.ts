@@ -12,7 +12,7 @@ export function usePersonas() {
     data: personas,
     loading: isListing,
     run: fetchPersonasRun,
-    refresh: refreshPersonas,
+    mutate: setPersonas,
   } = useIpc('personas.list', {
     onError: (err) => {
       const detail = err.message;
@@ -24,14 +24,16 @@ export function usePersonas() {
     fetchPersonasRun();
   }, [fetchPersonasRun]);
 
+  // 主进程每次写入（save / delete / setDefault）都会广播最新全量列表，
+  // 直接用 payload 回填，不再为同一份数据再发一次 list 往返
   useEffect(() => {
-    const unbind = subscribeIpc('personas.onChanged', () => {
-      fetchPersonasRun();
+    const unbind = subscribeIpc('personas.onChanged', (next) => {
+      setPersonas(next);
     });
     return () => {
       unbind();
     };
-  }, [fetchPersonasRun]);
+  }, [setPersonas]);
 
   const { runAsync: saveAsync, loading: isSaving } = useIpc('personas.save', {
     onSuccess: () => {
@@ -66,7 +68,6 @@ export function usePersonas() {
   const handleSavePersona = async (input: SavePersonaInput): Promise<boolean> => {
     try {
       await saveAsync(input);
-      await refreshPersonas();
       return true;
     } catch {
       return false;
@@ -76,7 +77,6 @@ export function usePersonas() {
   const handleDeletePersona = async (id: string) => {
     try {
       await deleteAsync({ id });
-      await refreshPersonas();
     } catch {
       // 已在 onError 提示
     }
@@ -85,7 +85,6 @@ export function usePersonas() {
   const handleSetDefaultPersona = async (id: string) => {
     try {
       await setDefaultAsync({ id });
-      await refreshPersonas();
     } catch {
       // 已在 onError 提示
     }

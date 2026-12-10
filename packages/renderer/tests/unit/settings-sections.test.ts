@@ -3,14 +3,16 @@ import { fileURLToPath } from 'node:url';
 import type { SelfCheckReport } from '@app/shared/types/diagnostics';
 import { describe, expect, it } from 'vitest';
 import {
-  consumePendingSettingsSection,
   formatDiagnosticsReportText,
   resolveDotPreviewAppearance,
+} from '@/features/settings/lib/sections';
+import {
+  consumePendingSettingsSection,
   resolveSettingsSectionId,
   SETTINGS_SECTION_IDS,
   SETTINGS_SECTION_NAVIGATE_EVENT,
   SETTINGS_SECTION_STORAGE_KEY,
-} from '@/features/settings/lib/sections';
+} from '@/lib/settings-sections';
 import { PALETTE, SUPPLEMENTAL_CSS_VARS } from '@/styles/design-tokens';
 
 const settingsEntrySource = readFileSync(
@@ -72,6 +74,10 @@ const diagnosticsCardSource = readFileSync(
       import.meta.url,
     ),
   ),
+  'utf8',
+);
+const surfaceStyleSource = readFileSync(
+  fileURLToPath(new URL('../../src/features/settings/lib/surface-style.ts', import.meta.url)),
   'utf8',
 );
 
@@ -207,16 +213,25 @@ describe('主窗口设置与诊断页契约（Issue #55 / ADR-0010）', () => {
     expect(diagnosticsCardSource).toContain('打开日志目录');
     expect(diagnosticsCardSource).toContain('清空日志');
 
-    // 全部 AntD 浮层组件均声明 .no-drag（备份弹层拆分至 BackupImportModal，一并校验）
+    // 全部 AntD 浮层组件均声明 .no-drag（备份弹层拆分至 BackupImportModal，一并校验）；
+    // #74 复核定稿：no-drag 常量收敛到 lib/surface-style.ts 单一来源，各分组只引用该契约
+    expect(surfaceStyleSource).toContain("SETTINGS_POPUP_CLASS_NAMES = { root: 'no-drag' }");
+    expect(surfaceStyleSource).toContain(
+      "SETTINGS_SELECT_POPUP_CLASS_NAMES = { popup: { root: 'no-drag' } }",
+    );
+    expect(surfaceStyleSource).toContain(
+      "SETTINGS_MODAL_CLASS_NAMES = { root: 'no-drag', wrapper: 'no-drag' }",
+    );
     for (const src of [
       generalCardSource,
-      modelCardSource,
       personasCardSource,
       glossaryCardSource,
       backupModalSource,
       diagnosticsCardSource,
     ]) {
-      expect(src).toContain('no-drag');
+      expect(src).toContain('surface-style');
     }
+    // 模型分组不持浮层，只在外壳容器上直接打 .no-drag
+    expect(modelCardSource).toContain('no-drag');
   });
 });

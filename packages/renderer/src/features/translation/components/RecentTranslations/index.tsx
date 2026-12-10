@@ -6,11 +6,8 @@ import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Keycap } from '@/components/ui/Keycap';
-import {
-  extractRecentPreview,
-  pickRecentItems,
-  resolveRecentModeTone,
-} from '../../lib/translation-workbench';
+import { formatHistoryPreview } from '@/lib/history-preview';
+import { pickRecentItems, resolveRecentModeTone } from '../../lib/translation-workbench';
 
 // 1. 私有常量
 const MODE_BADGE_CLASS = Object.freeze({
@@ -73,7 +70,7 @@ const _RecentTranslations = (props: RecentTranslationsProps) => {
           <div className="flex flex-col gap-1">
             {recentItems.map((item) => {
               const isActive = activeId === item.id;
-              const preview = extractRecentPreview(item);
+              const preview = formatHistoryPreview(item);
               const tone = resolveRecentModeTone(item.mode);
 
               return (

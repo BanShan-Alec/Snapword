@@ -1,27 +1,25 @@
-import { DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import type { SaveTermInput, TermAction, TermDto, TermMatchType } from '@app/shared/schemas/terms';
+import { MAX_TERM_LENGTH, MAX_TERM_TRANSLATION_LENGTH } from '@app/shared/schemas/terms';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Input, Popconfirm, Select, Skeleton, Switch } from 'antd';
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { memo, useState } from 'react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
+import { type TermValidationErrorCode, validateTermDraft } from '@/lib/glossary';
 import {
-  MAX_TERM_LENGTH,
-  MAX_TERM_TRANSLATION_LENGTH,
-  type TermValidationErrorCode,
-  validateTermDraft,
-} from '@/lib/glossary';
+  SETTINGS_POPUP_CLASS_NAMES,
+  SETTINGS_ROW_DESC_INLINE_CLASS,
+  SETTINGS_ROW_LABEL_STACKED_CLASS,
+  SETTINGS_ROW_TITLE_CLASS,
+  SETTINGS_SELECT_POPUP_CLASS_NAMES,
+} from '../../lib/surface-style';
 
 // 1. 私有常量
-const POPUP_CLASS_NAMES = { root: 'no-drag' } as const;
-const SELECT_POPUP_CLASS_NAMES = { popup: { root: 'no-drag' } } as const;
-/** 行文案块：14px 标题 + 13px 说明，与其它分组行保持同一节奏 */
-const ROW_LABEL_CLASS = 'flex flex-1 min-w-44 flex-col gap-1';
-const ROW_TITLE_CLASS = 'text-sm font-semibold text-foreground';
-const ROW_DESC_CLASS = 'flex flex-wrap items-center gap-2 text-13 text-foreground-secondary';
 
 // 2. 可抽离的纯逻辑/子渲染函数
 function resolveValidationMessage(code?: TermValidationErrorCode): string | null {
@@ -86,20 +84,21 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
   // ③ 网络IO（由设置分组上下文注入，本组件保持纯展示）
 
   // ④ 数据转换 / 派生
-  const validation = validateTermDraft(
-    {
-      term: termDraft,
-      matchType: matchTypeDraft,
-      action: actionDraft,
-      translation: translationDraft,
-    },
-    allTerms,
-    editingId,
-  );
-  const termErrorMsg = submitted ? resolveValidationMessage(validation.termError) : null;
-  const translationErrorMsg = submitted
+  // 校验要扫全量术语表，因此只在「已尝试提交」后才跑（提交前每次击键不必为反馈扫全表）
+  const termDraftInput = {
+    term: termDraft,
+    matchType: matchTypeDraft,
+    action: actionDraft,
+    translation: translationDraft,
+  };
+  const validation = submitted ? validateTermDraft(termDraftInput, allTerms, editingId) : null;
+  const termErrorMsg = validation ? resolveValidationMessage(validation.termError) : null;
+  const translationErrorMsg = validation
     ? resolveValidationMessage(validation.translationError)
     : null;
+
+  /** 首屏尚未拿到任何术语时用骨架屏，已有数据（含空表）走真实空态 */
+  const showSkeleton = loading && totalCount === 0;
 
   const matchTypeOptions = [
     { label: t`完全匹配`, value: 'exact' },
@@ -132,7 +131,8 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
 
   const handleSubmit = async () => {
     setSubmitted(true);
-    if (!validation.valid) return;
+    const current = validateTermDraft(termDraftInput, allTerms, editingId);
+    if (!current.valid) return;
 
     const payload: SaveTermInput = {
       id: editingId,
@@ -150,7 +150,6 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
   // ⑥ 组件 Effect
 
   // ⑦ 组件渲染
-  const showSkeleton = loading && totalCount === 0;
 
   return (
     <div data-testid="glossary-settings-card" className="flex flex-col gap-4">
@@ -187,7 +186,7 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
                 data-testid="glossary-match-select"
                 value={matchTypeDraft}
                 options={matchTypeOptions}
-                classNames={SELECT_POPUP_CLASS_NAMES}
+                classNames={SETTINGS_SELECT_POPUP_CLASS_NAMES}
                 onChange={(value) => setMatchTypeDraft(value as TermMatchType)}
               />
             </div>
@@ -201,7 +200,7 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
                 data-testid="glossary-action-select"
                 value={actionDraft}
                 options={actionOptions}
-                classNames={SELECT_POPUP_CLASS_NAMES}
+                classNames={SETTINGS_SELECT_POPUP_CLASS_NAMES}
                 onChange={(value) => {
                   const nextAction = value as TermAction;
                   setActionDraft(nextAction);
@@ -237,7 +236,7 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
                 type="primary"
                 data-testid="glossary-submit-btn"
                 loading={isSaving}
-                icon={editingId ? undefined : <PlusOutlined />}
+                icon={editingId ? undefined : <Icon glyph={Plus} size="sm" />}
                 onClick={() => void handleSubmit()}
               >
                 {editingId ? t`保存` : t`添加`}
@@ -264,7 +263,7 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
             <Input
               size="small"
               data-testid="glossary-search-input"
-              prefix={<SearchOutlined className="text-foreground-muted" />}
+              prefix={<Icon glyph={Search} size="sm" className="text-foreground-muted" />}
               allowClear
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
@@ -299,9 +298,12 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
         ) : (
           terms.map((item, index) => (
             <HairlineRow key={item.id} first={index === 0}>
-              <div data-testid={`glossary-row-${item.id}`} className={ROW_LABEL_CLASS}>
-                <span className={`${ROW_TITLE_CLASS} font-mono`}>{item.term}</span>
-                <span className={ROW_DESC_CLASS}>
+              <div
+                data-testid={`glossary-row-${item.id}`}
+                className={SETTINGS_ROW_LABEL_STACKED_CLASS}
+              >
+                <span className={`${SETTINGS_ROW_TITLE_CLASS} font-mono`}>{item.term}</span>
+                <span className={SETTINGS_ROW_DESC_INLINE_CLASS}>
                   <span>{getMatchTypeLabel(item.matchType)}</span>
                   {item.action === 'keep' ? (
                     <StatusTag tone="info">{t`保持不译`}</StatusTag>
@@ -323,13 +325,13 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
                   type="text"
                   size="small"
                   data-testid={`glossary-edit-${item.id}`}
-                  icon={<EditOutlined />}
+                  icon={<Icon glyph={Pencil} size="sm" />}
                   onClick={() => handleStartEdit(item)}
                 >
                   {t`编辑`}
                 </Button>
                 <Popconfirm
-                  classNames={POPUP_CLASS_NAMES}
+                  classNames={SETTINGS_POPUP_CLASS_NAMES}
                   title={t`删除这条术语规则？`}
                   description={t`删除后不再对该词条做保留或固定译法约束`}
                   okText={t`删除`}
@@ -343,7 +345,7 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
                     size="small"
                     danger
                     data-testid={`glossary-delete-${item.id}`}
-                    icon={<DeleteOutlined />}
+                    icon={<Icon glyph={Trash2} size="sm" />}
                   >
                     {t`删除`}
                   </Button>

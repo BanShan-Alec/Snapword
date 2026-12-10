@@ -5,6 +5,7 @@ import { App } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { useIpc } from '@/hooks/useIpc';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
+import { normalizeMatchKey } from '@/lib/text-match';
 import {
   computeTagStats,
   filterVocabularyWords,
@@ -27,7 +28,7 @@ function findMatchedWordId(
   const matched = items.find((item) => {
     if (target.id !== undefined && item.id === target.id) return true;
     if (target.word) {
-      return item.wordNorm === target.word.trim().normalize('NFC').toLowerCase();
+      return item.wordNorm === normalizeMatchKey(target.word);
     }
     return false;
   });

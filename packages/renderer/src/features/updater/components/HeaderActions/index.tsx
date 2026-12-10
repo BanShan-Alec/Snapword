@@ -1,8 +1,9 @@
-import { CloseOutlined, MoreOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { App, Button, Switch } from 'antd';
+import { Ellipsis, X } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import type { UseAutoCheckSettingResult } from '../../hooks/useAutoCheckSetting';
 
 // 私有常量
@@ -91,7 +92,7 @@ const _HeaderActions = (props: HeaderActionsProps) => {
           aria-label={t`更多`}
           aria-haspopup="dialog"
           aria-expanded={moreOpen}
-          icon={<MoreOutlined />}
+          icon={<Icon glyph={Ellipsis} size="sm" />}
           onClick={() => setMoreOpen((prev) => !prev)}
           className={MORE_BUTTON_CLASS}
         />
@@ -130,7 +131,7 @@ const _HeaderActions = (props: HeaderActionsProps) => {
         type="text"
         size="small"
         aria-label={t`关闭`}
-        icon={<CloseOutlined />}
+        icon={<Icon glyph={X} size="sm" />}
         onClick={handleClose}
         className={CLOSE_BUTTON_CLASS}
       />
