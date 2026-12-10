@@ -1,4 +1,3 @@
-import { ErrorCode } from '@app/shared/constants/error-codes';
 import type { AppConfig } from '@app/shared/schemas/config';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import type { PersonaDto } from '@app/shared/schemas/personas';
@@ -268,13 +267,9 @@ export function useTranslation() {
         setWordResult(null);
         setLookupPhase('idle');
       }
-      if (payload.aborted) {
-        setError(t`划词卡片中的翻译请求已中止`);
-        setErrorCode(ErrorCode.TRANSLATION_ABORTED);
-      } else {
-        setError(null);
-        setErrorCode(undefined);
-      }
+      // spec #93：卡片交接不再中止在途请求，故此处恒为「无错误」续接态
+      setError(null);
+      setErrorCode(undefined);
     });
 
     return () => {

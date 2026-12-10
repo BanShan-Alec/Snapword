@@ -76,6 +76,8 @@ export const IPC_CHANNELS = {
   TRANSLATION_EVENT_DECIDED: 'translation:event:decided',
   TRANSLATION_EVENT_FINISH: 'translation:event:finish',
   TRANSLATION_EVENT_ERROR: 'translation:event:error',
+  // 「一停全停」终止广播（spec #93）：主进程向所有附着同一 requestId 的窗口同步已停止态
+  TRANSLATION_EVENT_ABORTED: 'translation:event:aborted',
 
   // 翻译卡片通道 (Card Window IPC Channels)
   CARD_SHOW: 'card:show',
@@ -83,6 +85,8 @@ export const IPC_CHANNELS = {
   CARD_PIN_TOGGLE: 'card:pin-toggle',
   CARD_COPY_TEXT: 'card:copy-text',
   CARD_OPEN_IN_HOME: 'card:open-in-home',
+  // 划词失效兜底：单次读取剪贴板并返回结构化评估结果（spec #93）
+  CARD_READ_CLIPBOARD: 'card:read-clipboard',
   CARD_EVENT_ACTION: 'card:event:action',
   CARD_EVENT_OPEN_IN_HOME: 'card:event:open-in-home',
 

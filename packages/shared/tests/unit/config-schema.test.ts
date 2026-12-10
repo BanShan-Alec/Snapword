@@ -118,6 +118,25 @@ describe('应用配置 Schema · 服务商池与场景指派（ADR-0013）', () 
     ).toBe(false);
   });
 
+  it('剪贴板兜底模式：旧配置缺省时静默回填 preview（spec #93）', () => {
+    expect(configSchema.parse({}).clipboardFallbackMode).toBe('preview');
+  });
+
+  it('剪贴板兜底模式：preview / auto 均被接受，非法枚举值被拒绝', () => {
+    expect(configSchema.parse({ clipboardFallbackMode: 'auto' }).clipboardFallbackMode).toBe(
+      'auto',
+    );
+    expect(configSchema.safeParse({ clipboardFallbackMode: 'always' }).success).toBe(false);
+    expect(configSchema.safeParse({ clipboardFallbackMode: '' }).success).toBe(false);
+  });
+
+  it('剪贴板兜底模式可经 updateConfigInputSchema 部分更新，未传时不出现在解析结果', () => {
+    expect(updateConfigInputSchema.parse({ clipboardFallbackMode: 'auto' })).toEqual({
+      clipboardFallbackMode: 'auto',
+    });
+    expect(updateConfigInputSchema.parse({ theme: 'dark' })).toEqual({ theme: 'dark' });
+  });
+
   it('更新入参：普通字段可部分更新，旧平铺字段与 apiKey/judgeApiKey 单向写入被剥离', () => {
     const parsed = updateConfigInputSchema.parse({
       theme: 'dark',
