@@ -11,8 +11,8 @@ import { filterModelsByCapability } from '@/lib/model-capability';
 export interface ModelChoice {
   providerId: string;
   modelId: string;
-  /** 展示文案：服务商名 · 模型 ID */
-  label: string;
+  /** 服务商展示名（气泡触发器不展示，仅作下拉内次要信息） */
+  providerName: string;
 }
 
 /**
@@ -24,7 +24,7 @@ export function buildModelChoices(providers: readonly ModelProviderDto[]): Model
   return filterModelsByCapability(providers, 'translate').map(({ provider, modelId }) => ({
     providerId: provider.id,
     modelId,
-    label: `${provider.name} · ${modelId}`,
+    providerName: provider.name,
   }));
 }
 

@@ -98,8 +98,8 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
         />
       )}
 
-      {/* 左侧瞬态控件：流式中显示停止，已停止显示重试 */}
-      <div className="flex shrink-0 items-center">
+      {/* 左侧瞬态控件：流式中显示停止，已停止显示重试（右侧对齐，不挤占常驻动作位置） */}
+      <div className="ml-auto flex shrink-0 items-center order-2">
         {isLoading && (
           <Button
             type="text"
@@ -125,8 +125,8 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
         )}
       </div>
 
-      {/* 右侧常驻动作严格收敛：重译 / 复制 / 收藏（仅单词）；已移除重复的「在主窗口展开」 */}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      {/* 常驻动作严格收敛且靠左排列：重译 / 复制 / 收藏（仅单词）；已移除重复的「在主窗口展开」 */}
+      <div className="order-1 flex shrink-0 items-center gap-1">
         <Tooltip
           title={retranslateOpen ? undefined : t`编辑文本或切换翻译角色后重译`}
           classNames={OVERLAY_NO_DRAG_CLASSNAMES}
@@ -168,10 +168,11 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
               open={duplicatePromptOpen}
               onOpenChange={setDuplicatePromptOpen}
               trigger="click"
-              placement="topRight"
+              placement="topLeft"
+              arrow={false}
               classNames={OVERLAY_NO_DRAG_CLASSNAMES}
               content={
-                <div className="no-drag flex flex-col gap-2 p-1 text-xs select-none">
+                <div className="no-drag flex flex-col gap-2 rounded-card bg-paper p-2.5 text-xs select-none">
                   <div className="font-semibold text-foreground">{t`已在生词本`}</div>
                   <div className="text-foreground-secondary">{t`是否使用当前语境更新该词条？`}</div>
                   <div className="flex items-center justify-end gap-1.5 pt-1">
@@ -206,7 +207,7 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
                   size="small"
                   aria-label={t`已收藏`}
                   icon={<StarFilled className="text-warning-icon" />}
-                  className="no-drag h-7 px-2 text-xs font-medium text-warning-text"
+                  className="no-drag h-7 border border-warning-border bg-warning-soft px-2 text-xs font-medium text-warning-text"
                 >
                   {t`已收藏`}
                 </Button>
