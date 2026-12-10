@@ -13,6 +13,7 @@ import {
   type SelectionPayload,
   type ServiceStatusMessage,
 } from '@app/shared/schemas/capture';
+import { isCaptureMockAddon } from '@app/shared/utils/capture-mock';
 import { app, type ForkOptions, nativeTheme, utilityProcess } from 'electron';
 import type { AppModule } from '../AppModule';
 import { appLifecycle } from '../lifecycle';
@@ -81,6 +82,7 @@ export class CaptureSupervisorModule implements AppModule {
 
   private isStopping = false;
   private isShutdownComplete = false;
+  private hasLoggedMockMode = false;
   private shutdownResolve: (() => void) | null = null;
 
   private handshakeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -437,10 +439,14 @@ export class CaptureSupervisorModule implements AppModule {
           this.handshakeTimer = null;
         }
 
-        if (msg.isMock || msg.addonVersion?.endsWith('-mock')) {
+        const isMock = isCaptureMockAddon(msg.isMock, msg.addonVersion);
+        if (isMock && !this.hasLoggedMockMode) {
+          this.hasLoggedMockMode = true;
           this.logger.warn(
-            `Capture service running in mock mode (addonVersion=${msg.addonVersion}); native dot disabled`,
+            `Capture service running in mock mode (addonVersion=${msg.addonVersion ?? 'unknown'}); native dot disabled`,
           );
+        } else if (!isMock) {
+          this.hasLoggedMockMode = false;
         }
 
         const currentConfig = this.options.config;

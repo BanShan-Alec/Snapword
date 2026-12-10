@@ -12,6 +12,7 @@ import {
 } from '@app/main/services/diagnostics.service';
 import { CAPTURE_PROTOCOL_VERSION } from '@app/shared/schemas/capture';
 import { DEFAULT_CONFIG } from '@app/shared/schemas/config';
+import { resolveCaptureAddonIsMock } from '@app/shared/utils/capture-mock';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 class MockUtilityProcess extends EventEmitter implements UtilityProcessLike {
@@ -402,5 +403,49 @@ describe('DiagnosticsService 8 项自检与隐私脱敏（Issue #55）', () => {
     const uiaExplicitMock = explicitMockReport.items.find((i) => i.id === 'uia');
     expect(uiaExplicitMock?.status).toBe('warn');
     expect(uiaExplicitMock?.summary).toContain('Mock');
+  });
+
+  it('resolveCaptureAddonIsMock 保留信息缺失时的 undefined 语义，且空字段在自检 detail 中兜底展示', async () => {
+    expect(resolveCaptureAddonIsMock(undefined, undefined)).toBeUndefined();
+    expect(resolveCaptureAddonIsMock(undefined, '')).toBeUndefined();
+    expect(resolveCaptureAddonIsMock(undefined, '-')).toBeUndefined();
+    expect(resolveCaptureAddonIsMock(undefined, '1.0.0')).toBe(false);
+    expect(resolveCaptureAddonIsMock(undefined, '1.0.0-mock')).toBe(true);
+    expect(resolveCaptureAddonIsMock(true, '1.0.0')).toBe(true);
+
+    const logDir = createTempLogDir();
+    const service = new DiagnosticsService({
+      getAppVersion: () => '1.0.0',
+      getLogDirectory: () => logDir,
+      getConfig: () => ({ ...DEFAULT_CONFIG }),
+      getCaptureSnapshot: async () => ({
+        state: 'ready',
+        restartCount: 0,
+        uiaAvailable: true,
+        hookInstalled: true,
+        dotVisible: false,
+        serviceVersion: '1.0.0',
+        addonVersion: '',
+        isMock: true,
+        foregroundProcess: '',
+        isFullscreen: false,
+        warnings: [],
+      }),
+      getHotkeySnapshot: () => ({
+        configuredHotkey: 'Alt+W',
+        registeredHotkey: 'Alt+W',
+        isRegistered: true,
+      }),
+      resolveProxy: async () => 'DIRECT',
+      getStorageSnapshot: () => ({ dictAvailable: true, dbReady: true }),
+    });
+
+    vi.stubEnv('SNAPWORD_NATIVE_MOCK', '');
+    const report = await service.runSelfCheck({ testConnection: false });
+    const uia = report.items.find((i) => i.id === 'uia');
+    expect(uia?.status).toBe('fail');
+    expect(uia?.detail).toContain('addon=unknown');
+    expect(uia?.detail).toContain('foreground=unknown.exe');
+    expect(uia?.detail).not.toContain('undefined');
   });
 });

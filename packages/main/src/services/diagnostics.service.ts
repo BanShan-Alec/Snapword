@@ -14,6 +14,11 @@ import type {
   DiagnosticCheckItem,
   SelfCheckReport,
 } from '@app/shared/types/diagnostics';
+import {
+  isCaptureMockAddon,
+  isExplicitCaptureMockEnv,
+  resolveCaptureAddonIsMock,
+} from '@app/shared/utils/capture-mock';
 import { app, BrowserWindow, session } from 'electron';
 import { RENDER_LOG_THROTTLE_LIMIT, RENDER_LOG_THROTTLE_WINDOW_MS } from '../constants/logging';
 import { getRawClient } from '../db/client';
@@ -177,7 +182,7 @@ async function defaultCaptureSnapshot(): Promise<CaptureDiagnosticSnapshot> {
       dotVisible: diag.dotVisible,
       serviceVersion: diag.serviceVersion,
       addonVersion: diag.addonVersion,
-      isMock: diag.isMock ?? diag.addonVersion?.endsWith('-mock'),
+      isMock: resolveCaptureAddonIsMock(diag.isMock, diag.addonVersion),
       foregroundProcess: diag.foreground.processName,
       isFullscreen: diag.foreground.isFullscreen,
       warnings: diag.warnings,
@@ -351,9 +356,11 @@ export class DiagnosticsService {
     };
 
     // 2. UIA 取词与钩子
-    const isMockAddon = Boolean(capture.isMock || capture.addonVersion?.endsWith('-mock'));
-    const isExplicitMockEnv = process.env.SNAPWORD_NATIVE_MOCK === '1';
-    const baseUiaDetail = `service=${capture.state} · restarts=${capture.restartCount} · addon=${capture.addonVersion} · uia=${capture.uiaAvailable ? 'ok' : 'unavailable'} · hook=${capture.hookInstalled ? 'ok' : 'missing'} · foreground=${capture.foregroundProcess}`;
+    const isMockAddon = isCaptureMockAddon(capture.isMock, capture.addonVersion);
+    const isExplicitMockEnv = isExplicitCaptureMockEnv(process.env);
+    const addonVersionText = capture.addonVersion || 'unknown';
+    const foregroundProcessText = capture.foregroundProcess || 'unknown.exe';
+    const baseUiaDetail = `service=${capture.state} · restarts=${capture.restartCount} · addon=${addonVersionText} · uia=${capture.uiaAvailable ? 'ok' : 'unavailable'} · hook=${capture.hookInstalled ? 'ok' : 'missing'} · foreground=${foregroundProcessText}`;
     const uiaDetail =
       capture.warnings.length > 0
         ? `${baseUiaDetail} · warnings=${capture.warnings.join('; ')}`

@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DipPoint, DipRect, SelectionPayload } from '@app/shared/schemas/capture';
+import { isExplicitCaptureMockEnv } from '@app/shared/utils/capture-mock';
 
 // 模块作用域推导单一真源：优先 import.meta.dirname，非 ESM 转译环境回落 fileURLToPath
 const currentDir =
@@ -593,7 +594,7 @@ export interface LoadNativeAddonOptions {
 export function loadNativeAddon(options?: LoadNativeAddonOptions): INativeAddon {
   if (
     options?.forceMock ||
-    process.env.SNAPWORD_NATIVE_MOCK === '1' ||
+    isExplicitCaptureMockEnv(process.env) ||
     (process.env.VITEST && !process.env.SNAPWORD_FORCE_NATIVE && options?.forceMock !== false)
   ) {
     return new MockNativeAdapter();
