@@ -6,7 +6,7 @@
 
 **Creative North Star: "Editorial Paper Dictionary"**
 
-Light-only **燕子编辑部 · 纸感版 v3**: warm paper surfaces (`#E7E5DF` / `#F7F7F4` / `#FCFCFA`), `1px` hairlines, neutralised active fills, and scoped Chestnut (`#7D553B`) accents ([ADR-0010](../../docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md)).
+Light-only **燕子编辑部 · 纸感版 v3**: warm paper surfaces (`#E7E5DF` / `#F7F7F4` / `#FCFCFA`) plus the innermost pure-white content sheet (`#FFFFFF`), `1px` hairlines, neutralised active fills, and scoped Chestnut (`#7D553B`) accents ([ADR-0010](../../docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md)).
 
 **Key Characteristics:**
 - Light-only theme; zero SVG noise layers and zero Bento shadows on static blocks.
@@ -22,7 +22,7 @@ Sole hex source: [src/styles/design-tokens.ts](./src/styles/design-tokens.ts) �
 
 ### Neutral
 
-- **Editorial Shell & Canvas** (`#E7E5DF` stage, `#F7F7F4` shell, `#FCFCFA` canvas, `#F3F2EE` sunken/active, `#EDECE7` hover, `#ECEAE4` mark, `#E6E4DF` accent border).
+- **Editorial Shell, Canvas & Paper** (`#E7E5DF` stage, `#F7F7F4` shell, `#FCFCFA` canvas, `#FFFFFF` paper, `#F3F2EE` sunken/active, `#EDECE7` hover, `#ECEAE4` mark, `#E6E4DF` accent border).
 - **Warm Inks** (`#141413` primary, `#57534E` secondary, `#8A857E` muted meta-only): Primary and secondary text meet WCAG AA (`>= 4.5:1`); `#8A857E` (`>= 3:1`) is metadata-only.
 
 **The Neutral Selection Rule.** Never use pale brown on large selected rows or context cards; use neutral `#F3F2EE` with `#66432D` text for emphasis.
@@ -43,11 +43,11 @@ Unified `46px` header, `244px ↔ 56px` collapsible sidebar (`Ctrl+B`), `12px`-r
 
 ## Shapes
 
-Concentric radii: `5px` chips/kbd, `6px` controls, `8px` native, `10px` cards, `12px` canvas/card, `14px` dialogs, `9999px` pills/dots.
+Concentric radii: `5px` chips/kbd, `6px` controls, `8px` buttons, `9px` row hover fills, `10px` cards, `12px` canvas/panels, `14px` windows/dialogs, `9999px` pills/dots.
 
 ## Components
 
-Canonical UI primitives live in [src/components/ui/](./src/components/ui/): `AppCard`, `StatusTag`, `CardTitle`, `CodeHighlight`, `EllipsisText`.
+Canonical UI primitives live in [src/components/ui/](./src/components/ui/): `PaperCard`, `HairlineRow`, `StatusTag`, `StatusDot`, `EmptyState`, `ChoiceCard`, `Keycap`, `AppCard`, `CardTitle`, `CodeHighlight`, `EllipsisText`.
 
 ## Do's and Don'ts
 

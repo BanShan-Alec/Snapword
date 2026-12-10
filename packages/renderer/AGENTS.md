@@ -43,22 +43,39 @@
 3. **高频流必须收敛**。速率可能达到每秒十次级的通道（进度、日志、字节级推送），消费侧必须节流 / 合并 / 窄选后再进状态，禁止逐事件 `setState` 引发整卡重渲染。工具：`useDebounceFn` / `useInterval`（同上一节），或自建 rAF 批量提交。
 4. **禁止绕过包装层**。业务与壳层代码不得直接手写 `window.api.*.on*`；新增通道先补 preload 包装与 `ElectronApi` 品牌类型声明，再通过 `lib/ipc.ts` 的 `subscribeIpc` 消费。
 
-## 5. UI 组件选型与组件库优先 (Component-First)
+## 5. UI 组件选型与分层边界 (Interaction vs. Presentation)
 
-实现任何 UI 功能、布局、状态指示与交互反馈时，**必须优先选用已安装的 Ant Design (antd) 组件库，严禁手写原生 HTML 标签或滥用 Tailwind 原子类拼装模拟已有组件（严禁重复造轮子）**。
+**交互由组件库做，视觉由令牌做。** 不要求每一个视觉区块都套用 antd 组件，也不允许任何业务组件手写颜色与骨架。
 
-包装组件（`AppCard` / `StatusTag` / `EllipsisText` 等）的具体用法细则另见 [docs/DESIGN.md](./docs/DESIGN.md) §7 recipes。
+两层边界（ADR-0010（editorial paper shell））：
+
+| 层             | 职责                                                                  | 技术选择                                                                                                                            |
+| :------------- | :-------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
+| **交互层**     | 弹层、焦点困闭、键盘导航、表单校验、虚拟滚动、消息提示、日期/下拉选择 | antd 组件（`Select` / `Input` / `Modal` / `Popover` / `Dropdown` / `message`）                                                      |
+| **视觉呈现层** | 纸面卡、列表行、状态胶囊、空态、步骤条、详情表、图标                  | 本仓微件（`AppCard` / `PaperCard` / `HairlineRow` / `StatusTag` / `EmptyState` / `ChoiceCard` / `Keycap` / `StatusDot`） + 设计令牌 |
+
+硬规则：
+
+1. **裸交互原语必须走 antd**：需要弹层、焦点管理、键盘导航、表单校验或虚拟滚动时，禁止手搓原生实现（例如禁止手写 `div` + `role="dialog"` 代替 `Modal`）。
+2. **呈现形态不继承组件库皮肤**：卡片、列表行、状态标签、空态、步骤条等“只负责长什么样”的位置，**不再被要求套用 `Card` / `Tag` / `Empty` / `Steps` / `Descriptions`**，改用上表微件；这些微件内不带 `--color-*` 以外的颜色，也不暴露 className 让业务侧覆写颜色。
+3. **禁止覆写 `.ant-*`**：业务组件内不得覆写 antd 类名；组件库皮肤差异只能在 `src/styles/antd-theme.ts` 的 `ConfigProvider` token 层修正。
+4. **全部颜色走令牌**：只允许 `var(--color-*)` 与 Tailwind 语义类（`bg-paper` / `text-foreground-secondary` / `border-split` …）；hex 只允许出现在 `src/styles/design-tokens.ts`（`scripts/verify-prebuild.ts` 白名单），禁止 `text-[Npx]`。
+
+包装组件的具体用法与 recipes 另见 [docs/DESIGN.md](./docs/DESIGN.md) §7。
 
 ### 1. 规范矩阵与查对表
 
-| 业务场景 / UI 需求      | 优先标准组件 / 规范                                                    | 严禁的重复造轮子 Anti-Pattern                         |
-| :---------------------- | :--------------------------------------------------------------------- | :---------------------------------------------------- |
-| **状态小圆点 / 徽标**   | `<Badge color="var(--color-*)" />` 或 `status="success\|warning\|..."` | 裸手写 `<span className="size-2 rounded-full ..." />` |
-| **状态标签 / 业务标记** | `<StatusTag tone="..." />` 或 `<Tag />`                                | 裸手写 `div/span` 拼装背景色与文字                    |
-| **交互提示 / 悬浮说明** | `<Tooltip title="...">` 或 `<Popover>`                                 | 裸手写 CSS `hover:block` / 自定义悬浮层               |
-| **操作按钮与加载反馈**  | `<Button loading={...}>`（配合 `loadingDelay`）                        | 裸手写 `<button>` 并手动插入 Spinner SVG              |
-| **数据展示与空态骨架**  | `<Empty />` · `<Skeleton />` · `<Statistic />` · `<Descriptions />`    | 裸手写无数据提示、加载骨架占位                        |
-| **卡片与容器布局**      | `<AppCard />`（统一规范）· `<Space />` · `<Flex />`                    | 随意手写裸 `div.card` 并随意覆盖边框与阴影            |
+| 业务场景 / UI 需求      | 优先标准组件 / 规范                                                                               | 严禁的重复造轮子 Anti-Pattern                          |
+| :---------------------- | :------------------------------------------------------------------------------------------------ | :----------------------------------------------------- |
+| **状态小圆点 / 徽标**   | `<StatusDot tone="..." />`（列表行）或 `<Badge color="var(--color-*)" />`（需数字时）             | 裸手写 `<span className="size-2 rounded-full ..." />`  |
+| **状态标签 / 业务标记** | `<StatusTag tone="success\|warning\|danger\|info\|neutral" dot? />`                               | 裸手写 `div/span` 拼装背景色与文字，或业务侧自带颜色类 |
+| **交互提示 / 悬浮说明** | `<Tooltip title="...">` 或 `<Popover>`                                                            | 裸手写 CSS `hover:block` / 自定义悬浮层                |
+| **操作按钮与加载反馈**  | `<Button loading={...}>`（配合 `loadingDelay`）                                                   | 裸手写 `<button>` 并手动插入 Spinner SVG               |
+| **数据展示与空态骨架**  | 空态 `<EmptyState />`；加载 `<Skeleton />`；数值/键值表按 §视觉呈现层微件                         | 裸手写无数据提示（灰盒插画）、加载骨架占位             |
+| **卡片与容器布局**      | `<PaperCard />`（纸面分组，含 `title`/`subtitle`/`extra`）· `<AppCard />`（旧版容器）· `<Flex />` | 随意手写裸 `div.card` 并随意覆盖边框与阴影             |
+| **可选中的配置项**      | `<ChoiceCard selected onSelect />`                                                                | 手搓整卡点击 + 选中态覆写品牌色                        |
+| **列表分组分隔**        | `<HairlineRow first? />`                                                                          | 卡片套卡片、灰底块堆层级                               |
+| **快捷键提示**          | `<Keycap variant="weak\|accent" />`                                                               | 手拼 `<kbd>` 底色与边框                                |
 
 ### 2. context7 MCP 文档即时查阅机制 (Docs-First)
 
