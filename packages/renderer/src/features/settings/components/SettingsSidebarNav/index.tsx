@@ -3,7 +3,7 @@ import { useLingui } from '@lingui/react';
 import { clsx } from 'clsx';
 import { memo } from 'react';
 import { SidebarSlot } from '@/components/layout/Sidebar/SidebarSlotContext';
-import type { SettingsSectionId } from '../../lib/sections';
+import type { SettingsSectionId } from '@/lib/settings-sections';
 import { settingsGroupTestIds, settingsGroupTitle } from '../../lib/settings-groups';
 import { SETTINGS_GROUP_ENTRIES } from '../SettingsGroupRegistry';
 

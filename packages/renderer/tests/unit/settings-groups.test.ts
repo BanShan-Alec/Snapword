@@ -11,7 +11,6 @@ vi.mock('@lingui/core/macro', () => {
   return { t };
 });
 
-import { SETTINGS_SECTION_IDS } from '@/features/settings/lib/sections';
 import {
   readActiveSettingsGroup,
   resolveInitialSettingsGroup,
@@ -24,6 +23,7 @@ import {
   settingsGroupTitle,
   writeActiveSettingsGroup,
 } from '@/features/settings/lib/settings-groups';
+import { SETTINGS_SECTION_IDS } from '@/lib/settings-sections';
 
 const readRendererSource = (relativePath: string) =>
   readFileSync(fileURLToPath(new URL(`../../src/${relativePath}`, import.meta.url)), 'utf8');

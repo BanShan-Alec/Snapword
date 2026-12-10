@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { resolveSettingsGroupEntry } from './components/SettingsGroupRegistry';
-import { SettingsSidebarNav } from './components/SettingsSidebarNav';
-import { useAppConfig } from './hooks/useAppConfig';
 import {
   consumePendingSettingsSection,
   resolveSettingsSectionId,
   SETTINGS_SECTION_NAVIGATE_EVENT,
   type SettingsSectionId,
-} from './lib/sections';
+} from '@/lib/settings-sections';
+import { resolveSettingsGroupEntry } from './components/SettingsGroupRegistry';
+import { SettingsSidebarNav } from './components/SettingsSidebarNav';
+import { useAppConfig } from './hooks/useAppConfig';
 import {
   resolveInitialSettingsGroup,
   resolveSettingsGroupTransition,

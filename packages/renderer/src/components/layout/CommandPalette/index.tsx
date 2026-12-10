@@ -28,6 +28,11 @@ import { useLocation } from 'wouter';
 import { PRIMARY_NAV_ROUTES } from '@/components/layout/Sidebar/lib/sidebar';
 import { Icon } from '@/components/ui/Icon';
 import { Keycap } from '@/components/ui/Keycap';
+import {
+  SETTINGS_SECTION_NAVIGATE_EVENT,
+  SETTINGS_SECTION_STORAGE_KEY,
+  type SettingsSectionId,
+} from '@/lib/settings-sections';
 import { useAppStore } from '@/stores/useAppStore';
 import { CommandScopeList } from './components/CommandScopeList';
 import { HistoryScopeList } from './components/HistoryScopeList';
@@ -51,9 +56,6 @@ import {
   type PaletteEntry,
   type PaletteScope,
   parsePaletteQuery,
-  SETTINGS_SECTION_EVENT,
-  SETTINGS_SECTION_STORAGE_KEY,
-  type SettingsSectionId,
   VOCAB_FOCUS_EVENT,
   VOCAB_FOCUS_STORAGE_KEY,
 } from './lib/palette';
@@ -164,7 +166,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
   const navigateToSettingsSection = (sectionId: SettingsSectionId) => {
     skipFocusRestoreRef.current = true;
     writeSessionStorageSafe(SETTINGS_SECTION_STORAGE_KEY, sectionId);
-    window.dispatchEvent(new CustomEvent(SETTINGS_SECTION_EVENT, { detail: sectionId }));
+    window.dispatchEvent(new CustomEvent(SETTINGS_SECTION_NAVIGATE_EVENT, { detail: sectionId }));
     navigate(PRIMARY_NAV_ROUTES.settings);
     onClose();
   };

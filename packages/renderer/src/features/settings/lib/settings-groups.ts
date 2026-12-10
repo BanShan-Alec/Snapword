@@ -1,5 +1,5 @@
 import { t } from '@lingui/core/macro';
-import { resolveSettingsSectionId, type SettingsSectionId } from './sections';
+import { resolveSettingsSectionId, type SettingsSectionId } from '@/lib/settings-sections';
 
 /**
  * 设置中心分组注册表的纯数据层（Issue #80 / spec #74 §5）。

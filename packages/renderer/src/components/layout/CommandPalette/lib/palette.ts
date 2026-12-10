@@ -33,20 +33,7 @@ export const PALETTE_SCOPE_ORDER: readonly PaletteScope[] = [
 export type HistoryModeFilter = 'all' | HistoryMode;
 export type HistorySourceFilter = 'all' | HistorySource;
 
-/** 设置页 7 分组跨页深链标准 ID（协调者 #37 统一约定） */
-export const SETTINGS_SECTION_IDS = [
-  'general',
-  'capture',
-  'models',
-  'personas',
-  'glossary',
-  'backup',
-  'diagnostics',
-] as const;
-export type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
-
-export const SETTINGS_SECTION_STORAGE_KEY = 'snapword:settings-section';
-export const SETTINGS_SECTION_EVENT = 'snapword:navigate-settings-section';
+/** 设置页深链协议（7 分组 ID / 存储键 / 事件名）真源在 `@/lib/settings-sections` */
 export const VOCAB_TAB_STORAGE_KEY = 'snapword:vocab-tab';
 export const VOCAB_TAB_EVENT = 'snapword:navigate-vocab-tab';
 export const VOCAB_FOCUS_STORAGE_KEY = 'snapword:vocab-focus';

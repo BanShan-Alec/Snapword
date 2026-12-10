@@ -4,10 +4,10 @@ import { Book, CloudDownload, Plug, Settings, ShieldCheck, Target, User } from '
 import type { ComponentProps, ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { useGlossary } from '@/hooks/useGlossary';
+import type { SettingsSectionId } from '@/lib/settings-sections';
 import { useBackup } from '../../hooks/useBackup';
 import { useDiagnostics } from '../../hooks/useDiagnostics';
 import { usePersonas } from '../../hooks/usePersonas';
-import type { SettingsSectionId } from '../../lib/sections';
 import { BackupCard } from '../BackupCard';
 import { CaptureDotCard } from '../CaptureDotCard';
 import { GeneralSettingsCard } from '../GeneralSettingsCard';

@@ -3,14 +3,16 @@ import { fileURLToPath } from 'node:url';
 import type { SelfCheckReport } from '@app/shared/types/diagnostics';
 import { describe, expect, it } from 'vitest';
 import {
-  consumePendingSettingsSection,
   formatDiagnosticsReportText,
   resolveDotPreviewAppearance,
+} from '@/features/settings/lib/sections';
+import {
+  consumePendingSettingsSection,
   resolveSettingsSectionId,
   SETTINGS_SECTION_IDS,
   SETTINGS_SECTION_NAVIGATE_EVENT,
   SETTINGS_SECTION_STORAGE_KEY,
-} from '@/features/settings/lib/sections';
+} from '@/lib/settings-sections';
 import { PALETTE, SUPPLEMENTAL_CSS_VARS } from '@/styles/design-tokens';
 
 const settingsEntrySource = readFileSync(
