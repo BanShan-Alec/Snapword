@@ -65,6 +65,10 @@ jobs:
           RAW_LLM_URL: ${{ secrets.OCR_LLM_URL }}
         run: |
           base="${RAW_LLM_URL%/}"
+          if [ -z "$base" ]; then
+            echo "::error::secrets.OCR_LLM_URL 为空或未配置，无法确定 LLM base URL"
+            exit 1
+          fi
           for suffix in /v1/messages /v1/chat/completions /messages /chat/completions /v1/insights /messages/count_tokens; do
             base="${base%$suffix}"
           done
@@ -77,6 +81,12 @@ jobs:
               *) base="$base/v1" ;;
             esac
           fi
+          # 剥完尾巴后仍可能为空（如 secret 只写了 endpoint 后缀），此时必须报错而不是
+          # 把空 llm_url 交给 action 跑出诡异结果
+          if [ -z "$base" ]; then
+            echo "::error::归一化后 LLM base URL 为空，请检查 secrets.OCR_LLM_URL 是否只填了 endpoint 路径"
+            exit 1
+          fi
           # 派生值已不是 secret，需手动脱敏，避免 host/路径进日志
           echo "::add-mask::$base"
           echo "base=$base" >> "$GITHUB_OUTPUT"
@@ -85,9 +95,9 @@ jobs:
       # exclude 命中 user_exclude 门（优先级高于 include），当前排除 packages/renderer/docs/prototypes/**
       # ——那里是近 1MB 的单文件 HTML 原型，单次请求必撞 llm_timeout 300s。
       - name: OpenCodeReview PR Review
-        # 锁定完整 SHA（v1.14.10）：第三方 Action 跟 @main 可被上游重写，而本 job 持有
-        # contents/pull-requests/issues write 权限，属于供应链高危面。升级时手动改 SHA 并跑一轮验证。
-        uses: alibaba/open-code-review@30b060606ce57d6e4bf83348f18cf165ea5b2847 # v1.14.10
+        # 跟踪上游默认分支（main）拉最新版本，不在本仓锁定 SHA；升级即自动生效。
+        # 代价：上游重写 main 会直接影响本 job（它持有 contents/pull-requests/issues write）。
+        uses: alibaba/open-code-review@main
         # 本步骤是必需门禁：worker 失败（非 0 退出 / 无可解析结果）必须让 job 变红。
         # 曾经为了免费共享池的随机 429 加过 continue-on-error，那会让“评审没跑成”伪装成绿灯，
         # 现已换到有独立配额的 provider（实测 1 文件 1m33s、无 429），故移除。
