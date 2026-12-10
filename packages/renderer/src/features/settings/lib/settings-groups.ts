@@ -38,7 +38,7 @@ const SETTINGS_GROUP_TITLES: Readonly<Record<SettingsSectionId, SettingsGroupCop
 const SETTINGS_GROUP_DESCRIPTIONS: Readonly<Record<SettingsSectionId, SettingsGroupCopy>> = {
   general: () => t`选择界面语言，决定关闭主窗口后是否留在托盘，以及登录系统后是否自动启动。`,
   capture: () => t`调整划词圆点样式、单词查词链路与全局划词热键。`,
-  models: () => t`配置主翻译模型与语境模型使用的接口、密钥与采样参数。`,
+  models: () => t`维护模型服务商与密钥，并把主翻译与语境决策指派到具体模型。`,
   personas: () => t`为不同写作场景定义翻译语气与背景，翻译时可随时切换。`,
   glossary: () => t`维护术语保护规则：哪些词保持不译，哪些词固定译法。`,
   backup: () => t`导出单文件快照，或在新设备上恢复配置、角色、术语与生词本。`,

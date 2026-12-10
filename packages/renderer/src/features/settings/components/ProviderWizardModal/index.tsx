@@ -1,9 +1,6 @@
 import {
-  ApiOutlined,
-  CheckCircleOutlined,
   CloudDownloadOutlined,
   DeleteOutlined,
-  KeyOutlined,
   PlusOutlined,
   SafetyCertificateOutlined,
   ThunderboltOutlined,
@@ -185,11 +182,8 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
       )
     : null;
 
-  const stepItems = [
-    { title: t`连接信息`, icon: <ApiOutlined /> },
-    { title: t`密钥与验证`, icon: <KeyOutlined /> },
-    { title: t`模型列表`, icon: <CheckCircleOutlined /> },
-  ];
+  // 去企业步骤条图标：只留中性标题与位置表达，当前步靠墨阶与描边区分
+  const stepItems = [{ title: t`连接信息` }, { title: t`密钥与验证` }, { title: t`模型列表` }];
 
   // ⑤ 逻辑处理函数
   const handleSelectTemplate = (kind: ProviderTemplateKind) => {
@@ -254,7 +248,10 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
   const handleClearSavedKey = async () => {
     if (!isEdit || !initialProvider) return;
     try {
-      await onSetProviderApiKey({ providerId: initialProvider.id, apiKey: null });
+      await onSetProviderApiKey({
+        providerId: initialProvider.id,
+        apiKey: null,
+      });
       message.success(t`已清除该服务商保存的 API Key`);
     } catch {
       message.error(t`清除密钥失败，请重试`);
@@ -432,7 +429,7 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
   return (
     <Modal
       open={open}
-      width={520}
+      width={540}
       destroyOnHidden
       title={modalTitle}
       classNames={MODAL_CLASS_NAMES}
@@ -446,7 +443,13 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
                 classNames={POPCONFIRM_CLASS_NAMES}
                 onConfirm={() => void handleDeleteCurrent()}
               >
-                <Button size="small" danger icon={<DeleteOutlined />} loading={isSubmitting}>
+                <Button
+                  type="text"
+                  size="small"
+                  danger
+                  icon={<DeleteOutlined />}
+                  loading={isSubmitting}
+                >
                   {t`删除服务商`}
                 </Button>
               </Popconfirm>
@@ -520,7 +523,7 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
                   onClick={() => handleSelectTemplate('custom')}
                   className={`flex flex-col gap-1 rounded-control border p-3 text-left transition-colors ${
                     draft.template === 'custom'
-                      ? 'border-primary bg-background-sunken'
+                      ? 'border-foreground bg-background-sunken'
                       : 'border-split bg-canvas hover:bg-background-sunken'
                   } ${isEdit ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
                 >
@@ -539,7 +542,7 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
                   onClick={() => handleSelectTemplate('typesafe-systemone')}
                   className={`flex flex-col gap-1 rounded-control border p-3 text-left transition-colors ${
                     draft.template === 'typesafe-systemone'
-                      ? 'border-primary bg-background-sunken'
+                      ? 'border-foreground bg-background-sunken'
                       : 'border-split bg-canvas hover:bg-background-sunken'
                   } ${isEdit ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
                 >
