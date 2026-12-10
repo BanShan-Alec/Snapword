@@ -1,7 +1,7 @@
 # Snapword 规格说明书：划词失效兜底引导、卡片驻留生命周期与翻译请求去重合并
 
 > **文档状态**：已定稿（先后经 `$brainstorming` 与 `$grill-with-docs` 三轮设计树压测，全部分支闭合确认）  
-> **状态**：待实施（2026-12-10 定稿；实现同 PR 同步回写 `docs/contracts/data-model.md`、`docs/specs/interaction-spec-v2.md`、`docs/specs/PRD.md`、`docs/specs/card-fixed-viewport-spec.md` 与 `GLOSSARY.md`）  
+> **状态**：现行（已实施，2026-12-20 收口；规格 #93 的 #94～#100 七个工单已全部落地，上游回写已完成：`docs/contracts/data-model.md`、`docs/contracts/ipc-contract.md`、`docs/specs/interaction-spec-v2.md`、`docs/specs/PRD.md`、`docs/specs/card-fixed-viewport-spec.md` 与 `GLOSSARY.md`）  
 > **适用范围**：`Alt+W` 全局热键取词失败链路、翻译卡片兜底引导态、剪贴板兜底模式配置、翻译卡片窗口驻留/置顶生命周期、跨窗口翻译请求生命周期、三层请求去重/合并/本次运行缓存，以及终止请求的历史追溯  
 > **上游依据**：`docs/specs/PRD.md`（§4.2、§5.1.2、IA-07～IA-11、IA-23～IA-25）、`docs/specs/interaction-spec-v2.md`（§3.1～§3.5、§5.5～§5.16）、`docs/specs/card-fixed-viewport-spec.md`、`docs/contracts/ipc-contract.md`、`docs/contracts/data-model.md`、`docs/adr/0008-doc-authority-chain.md`、`docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md`  
 > **领域词汇**：遵循 [GLOSSARY.md](../../GLOSSARY.md)（划词、取词、圆点、翻译卡片、固定视口、主窗口、单词模式、句子模式、翻译结果、翻译历史、重译、流式、术语表）
@@ -196,7 +196,7 @@ flowchart LR
 
 ### 4. 翻译卡片窗口驻留、置顶与 `Esc` 生命周期（`@app/main` + `@app/renderer`）
 
-- **精简窗口状态管理（`packages/main/src/modules/window/card-window.module.ts` & `card-anti-close.ts`）**：
+- **精简窗口状态管理（`packages/main/src/modules/window/card-window.module.ts`；原 `card-anti-close.ts` 状态机已整体删除）**：
   - 删除 `outside_click`、`foreground_changed`、`browser-window-focus (HOME)`、`blur` 引发 `hideCard()` 的全部监听与分发。
   - 删除 `moved` 事件中「拖离原位 6 DIP 自动开启防误关（`auto_pin`）」逻辑，仅保留 `this.lastDraggedPosition = { x, y }`。
   - 创建卡片窗口默认 `alwaysOnTop: false`。
@@ -264,7 +264,7 @@ flowchart LR
   - 其他取词错误码（`TextPatternNotSupported` / `EmptySelection` / `Timeout`）按 `clipboardFallbackMode` 路由到预览引导或 `inputSource: 'clipboard'` 自动开译。
   - **取消自动关闭**：`outside_click`、`foreground_changed`、`home_window_focused`、`raw_blur` 均不关闭卡片。
   - **置顶切换**：默认 `alwaysOnTop: false`；`setPin(true/false)` 同步切换 `win.setAlwaysOnTop`；`showCard()` 未置顶时执行瞬态置前抬升并复位。
-  - **关窗/切主窗不中止**：`hideCard()` 与 `openInHome()` 均不调用 `abortTranslationsBySource('card')`。
+  - **关窗/切主窗不中止**：`hideCard()` 与 `openInHome()` 都不触发任何中止（旧的 `abortTranslationsBySource('card')` 已随重构删除），在途请求由主进程请求协调器继续到完成。
 
 ### 3. 主进程去重合并、LRU 缓存与终止历史接缝
 
