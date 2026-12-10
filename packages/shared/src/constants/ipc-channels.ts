@@ -115,3 +115,5 @@ export const IPC_CHANNELS = {
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
+
+// [临时] OCR provider 可用性与耗时冒烟验证用途，本分支不合并
