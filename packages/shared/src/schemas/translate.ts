@@ -18,11 +18,25 @@ export const translationInputSchema = z.object({
    * 「换模重试」等即时体验使用；缺省时不覆写，走全局指派链路。
    */
   modelOverride: modelRefSchema.optional(),
+  /**
+   * 显式绕过在途合并与本次运行 LRU 缓存（spec #93）：用户主动「重译」/「重试」时置 true，
+   * 强制发起新上游请求并在成功后覆盖缓存；缺省 false 即正常享受去重与缓存。
+   */
+  bypassCache: z.boolean().optional(),
 });
 export type TranslationInput = z.infer<typeof translationInputSchema>;
 
+/**
+ * 终止原因（spec #93）：窗口可发起的两种显式终止。应用彻底退出（app_quit）由主进程内部
+ * 统一中止且不落库，不属于本枚举，也不允许由窗口入参传入。
+ */
+export const translationAbortReasonSchema = z.enum(['user_stopped', 'superseded']);
+export type TranslationAbortReason = z.infer<typeof translationAbortReasonSchema>;
+
 export const abortTranslationInputSchema = z.object({
   requestId: z.string().min(1, '请求 ID 不能为空'),
+  /** 缺省由主进程按 'user_stopped' 处理（任意窗口「停止」按钮） */
+  reason: translationAbortReasonSchema.optional(),
 });
 export type AbortTranslationInput = z.infer<typeof abortTranslationInputSchema>;
 
