@@ -744,7 +744,7 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
       );
     });
 
-    it('supervisor 抛出的纯 Error（Timeout）也按失败码透传', async () => {
+    it('supervisor 抛出的纯 Error 不参与窄化：回落 Internal 后仍走剪贴板兜底（spec #93 §3）', async () => {
       const module = createModule();
       electronMocks.captureMock.captureCurrent.mockRejectedValue(new Error('Timeout'));
       electronMocks.mockClipboard.readText.mockReturnValue('hello world');
@@ -756,7 +756,8 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
         IPC_CHANNELS.CARD_EVENT_ACTION,
         expect.objectContaining({
           action: 'notice',
-          failureCode: 'Timeout',
+          // 纯 Error 的 message 与枚举码同名属巧合，不得据此窄化
+          failureCode: 'Internal',
           inputSource: 'clipboard',
         }),
       );

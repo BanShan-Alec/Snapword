@@ -274,6 +274,30 @@ describe('Capture Subsystem (Slice-01)', () => {
     });
   });
 
+  describe('CaptureProbeError.fromUnknown 窄化边界 (spec #93 §3 / PRD §4.2)', () => {
+    it('结构化实例原样透传：capture_error 是唯一可信的失败码来源', () => {
+      const structured = new CaptureProbeError('PasswordField', {
+        processName: 'KeePass.exe',
+        retryable: true,
+      });
+      expect(CaptureProbeError.fromUnknown(structured)).toBe(structured);
+    });
+
+    it('纯 Error 的 message 恰好是枚举码也不窄化：PasswordField 必须回落 Internal', () => {
+      const probeError = CaptureProbeError.fromUnknown(new Error('PasswordField'));
+      expect(probeError).toBeInstanceOf(CaptureProbeError);
+      expect(probeError.code).toBe('Internal');
+      expect(probeError.code).not.toBe('PasswordField');
+    });
+
+    it('supervisor 自身的 Timeout / 非 Error 抛出物一律回落 Internal', () => {
+      expect(CaptureProbeError.fromUnknown(new Error('Timeout')).code).toBe('Internal');
+      expect(CaptureProbeError.fromUnknown(new Error('ServiceExited')).code).toBe('Internal');
+      expect(CaptureProbeError.fromUnknown('ServiceNotReady').code).toBe('Internal');
+      expect(CaptureProbeError.fromUnknown(undefined).code).toBe('Internal');
+    });
+  });
+
   describe('CaptureSupervisorModule (main process supervisor)', () => {
     let mockChild: MockUtilityProcess;
 

@@ -99,11 +99,19 @@ export class CaptureProbeError extends Error {
     this.retryable = init.retryable ?? false;
   }
 
-  /** 将任意抛出物归一为结构化取词错误（supervisor 自身的纯 Error 也按 code 字符串窄化） */
+  /**
+   * 将任意抛出物归一为结构化取词错误。
+   *
+   * 只信任结构化实例：`capture_error` 上报经 `toCaptureErrorCode` 窄化后构造的
+   * `CaptureProbeError` 是唯一可信的失败码来源。supervisor 自身的纯 `Error`（超时
+   * `Timeout` / 握手失败 / 子进程退出等）与底层异常一律回落 `Internal`——它们的
+   * message 与枚举码同名纯属巧合，误窄化会双向出错：
+   * - 巧合命中 `PasswordField` → 非密码场景被硬拦截，用户拿不到兜底翻译；
+   * - 结构化路径缺失时真实密码框降级成 `Internal` → 进剪贴板兜底读敏感内容（PRD §4.2）。
+   */
   static fromUnknown(err: unknown): CaptureProbeError {
     if (err instanceof CaptureProbeError) return err;
-    const raw = err instanceof Error ? err.message : undefined;
-    return new CaptureProbeError(toCaptureErrorCode(raw));
+    return new CaptureProbeError('Internal');
   }
 }
 
