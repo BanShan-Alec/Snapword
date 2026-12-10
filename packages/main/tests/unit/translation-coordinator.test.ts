@@ -544,6 +544,31 @@ describe('重复注册复用同一协调器', () => {
     expect(merged.requestId).toBe('req-2');
     expect(harness.coordinator.abort('req-1')).toBe(false);
   });
+
+  it('reset 先静默中止在途请求：旧 run() 不把结果写进刚清空的缓存', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({
+      ...sentenceInput,
+      requestId: 'req-old',
+      source: 'card',
+    });
+
+    harness.coordinator.reset();
+
+    // 与 abortAll('app_quit') 同语义：静默中止（置 signal.aborted）但不广播、不落库
+    expect(harness.calls[0]?.callbacks.signal?.aborted).toBe(true);
+    expect(harness.channels()).not.toContain(IPC_CHANNELS.TRANSLATION_EVENT_ABORTED);
+    expect(harness.history).toHaveLength(0);
+
+    // 旧 run() 随后正常 settle：不得 touchCache / 不得推 FINISH
+    await harness.resolveNext(sentenceResult('旧结果'));
+    expect(harness.channels()).not.toContain(IPC_CHANNELS.TRANSLATION_EVENT_FINISH);
+
+    // 同一指纹的新请求必须重新发起上游，而不是 0ms 命中旧结果
+    const restarted = harness.coordinator.start({ ...sentenceInput, requestId: 'req-new' });
+    expect(restarted.requestId).toBe('req-new');
+    expect(harness.translate).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('一停全停与终止落库', () => {

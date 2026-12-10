@@ -278,8 +278,13 @@ export class TranslationCoordinator {
    * 清空实例状态（三个 Map）：仅供重复注册（测试装配 / 热重载）复用同一协调器时调用。
    * 否则新一批注册会沿用上一次的在途指纹与 LRU 缓存，导致新请求被旧指纹合并、缓存污染。
    * 生产启动路径只注册一次，不会走到这里。
+   *
+   * 必须先静默中止在途请求再清 Map（与 `abortAll('app_quit')` 同语义：不广播、不落库）：
+   * 旧 `run()` 仍会 settle，回调里的 `dropActive` 虽然已成 no-op，`finish` 却会 `touchCache`
+   * 把旧结果写进刚清空的 `completedCache`，污染新一轮缓存。
    */
   reset(): void {
+    this.abortAll('app_quit');
     this.activeRequests.clear();
     this.inFlightByKey.clear();
     this.completedCache.clear();
