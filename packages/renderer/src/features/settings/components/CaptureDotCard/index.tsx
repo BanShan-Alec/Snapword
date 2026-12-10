@@ -1,5 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
+import { CLIPBOARD_AUTO_TRANSLATE_MAX_CHARS } from '@shared/constants/preferences';
 import type { AppConfig, UpdateConfigInput } from '@shared/schemas/config';
 import { Skeleton, Switch } from 'antd';
 import { clsx } from 'clsx';
@@ -308,12 +309,38 @@ const _CaptureDotCard = (props: CaptureDotCardProps) => {
           />
         </HairlineRow>
 
+        {/* 划词失效时的剪贴板兜底策略（spec #93）：单次只读 + 用户显式确认，绝不模拟按键/后台监听 */}
+        <HairlineRow>
+          <div className="flex w-full flex-col gap-2">
+            <div className={SETTINGS_ROW_LABEL_STATIC_CLASS}>
+              <span className={SETTINGS_ROW_TITLE_CLASS}>{t`划词失效时剪贴板兜底`}</span>
+              <span
+                className={SETTINGS_ROW_DESC_CLASS}
+              >{t`仅在热键取词失败时单次只读剪贴板，不会后台监听，也不会模拟按键`}</span>
+            </div>
+            <div className="flex flex-col gap-2">
+              <ChoiceCard
+                selected={appConfig.clipboardFallbackMode === 'preview'}
+                title={t`预览确认（推荐）`}
+                description={t`先在卡片中展示剪贴板摘要，点击确认后再翻译，避免误发敏感内容`}
+                onSelect={() => onUpdate({ clipboardFallbackMode: 'preview' })}
+              />
+              <ChoiceCard
+                selected={appConfig.clipboardFallbackMode === 'auto'}
+                title={t`自动开译`}
+                description={t`剪贴板为英文且不超过 ${CLIPBOARD_AUTO_TRANSLATE_MAX_CHARS.toLocaleString()} 字时直接翻译，超长或非英文仍回落预览引导`}
+                onSelect={() => onUpdate({ clipboardFallbackMode: 'auto' })}
+              />
+            </div>
+          </div>
+        </HairlineRow>
+
         {/* 取词白名单与边界：一行说明，不再套三层框 */}
         <HairlineRow>
           <p className="flex items-start gap-1.5 text-13 text-foreground-muted">
             <Icon glyph={Info} size="sm" className="mt-0.5 shrink-0" />
             <span>
-              {t`通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同源页面优先验收），自动跳过密码框与全屏独占应用，全程不读写剪贴板。`}
+              {t`通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同源页面优先验收），自动跳过密码框与全屏独占应用；默认不碰剪贴板，仅在热键取词失败时按上面所选策略单次只读。`}
             </span>
           </p>
         </HairlineRow>
