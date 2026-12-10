@@ -141,4 +141,60 @@ describe('主窗口几何骨架与统一外壳契约（Issue #51 / ADR-0010）',
 
     expect(appSource).not.toContain('HistoryFeature');
   });
+
+  it('顶栏三列对称网格落在标题栏 padding box 全宽上，使中区相对窗口居中（Issue #76 / WCO 避让补偿）', () => {
+    // 三列网格：左右等宽 1fr + 中区 auto，中区因此天然居中
+    expect(headerSource).toContain('grid-cols-[1fr_auto_1fr]');
+    // 网格绝对定位铺满标题栏 padding box（padding box = 窗口全宽），WCO 单边 padding 不再挤压中区
+    expect(headerSource).toContain('absolute inset-x-0');
+    // 左右内边距必须对称，禁止单边 pl-3.5（会被 base.css 的 win32 右侧避让放大成偏移）
+    expect(headerSource).toContain('px-3.5');
+    expect(headerSource).not.toContain('pl-3.5');
+    // 铺满全宽后不得吞掉拖拽区：容器放行指针事件，交互件自身 pointer-events-auto
+    expect(headerSource).toContain('pointer-events-none');
+    expect(headerSource).toContain('pointer-events-auto');
+    // 旧的非居中 flex 中区写法必须消失
+    expect(headerSource).not.toContain('flex-1 min-w-0 flex items-center justify-center');
+  });
+
+  it('顶栏纸感细节：无边框全圆角版本胶囊、发丝线检索条、暖灰浅底新建按钮、侧栏分栏图标', () => {
+    // 版本号：无边框全圆角胶囊 + 中性墨底 + muted 字
+    expect(headerSource).not.toContain('rounded-chip border border-split bg-background-sunken');
+    expect(headerSource).toContain('rounded-pill');
+    expect(headerSource).toContain('bg-foreground/5');
+
+    // 检索触发条：静息发丝线（--color-split）+ 悬停加深边框，圆角走 rounded-button（8px）
+    expect(headerSource).toContain('border-split');
+    expect(headerSource).toContain('hover:border-border');
+    expect(headerSource).toContain('rounded-button');
+
+    // 新建翻译：暖灰浅底 + 深棕强调字
+    expect(headerSource).toContain('bg-primary-light');
+    expect(headerSource).toContain('text-primary-text');
+
+    // 折叠键换「侧栏分栏」图标，来自 lucide-react（唯一图标来源）
+    expect(headerSource).toContain('lucide-react');
+    expect(headerSource).toContain('PanelLeft');
+    expect(headerSource).not.toContain('MenuFoldOutlined');
+
+    // 键帽统一走 #75 的 Keycap 微件
+    expect(headerSource).toContain('Keycap');
+  });
+
+  it('32px 底栏：弱墨文字 + 轻量键帽 + 纯语义绿点「本地词典已就绪」', () => {
+    expect(hintBarSource).toContain('h-8');
+    expect(hintBarSource).toContain('text-foreground-muted');
+    expect(hintBarSource).toContain('本地词典已就绪');
+    // 纯语义圆点微件替代 antd Badge 灰盒
+    expect(hintBarSource).toContain('StatusDot');
+    expect(hintBarSource).not.toContain('Badge');
+    expect(hintBarSource).toContain('Keycap');
+
+    // 原型顺序：Ctrl+P → Ctrl+N → Ctrl+B → Ctrl+↵ → Alt+W
+    const order = ['Ctrl+P', 'Ctrl+N', 'Ctrl+B', 'Ctrl+↵', 'Alt+W'].map((keycap) =>
+      hintBarSource.indexOf(keycap),
+    );
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
 });
