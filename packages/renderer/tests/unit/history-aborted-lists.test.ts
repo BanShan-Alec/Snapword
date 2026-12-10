@@ -97,12 +97,11 @@ describe('侧栏「最近翻译」已终止条目', () => {
     expect(completedSlice).not.toContain('已终止');
   });
 
-  it('源码契约：复用 <StatusTag tone="warning">，终止文案经 t 宏注入共享纯函数', () => {
+  it('源码契约：复用 <StatusTag tone="warning">，终止文案取自共享导出', () => {
     expect(recentSource).toContain("import { StatusTag } from '@/components/ui/StatusTag'");
     expect(recentSource).toContain('<StatusTag tone="warning">{t`已终止`}</StatusTag>');
-    expect(recentSource).toMatch(
-      /formatHistoryPreview\(item,\s*\{[\s\S]{0,160}?superseded: t`因发起新翻译已终止`[\s\S]{0,160}?userStopped: t`用户手动停止`/,
-    );
+    expect(recentSource).toContain('formatHistoryPreview(item, historyAbortText())');
+    expect(recentSource).not.toContain('因发起新翻译已终止');
     expect(recentSource).toContain("data-status={item.status ?? 'completed'}");
   });
 });
@@ -137,12 +136,11 @@ describe('命令面板「历史」已终止条目', () => {
     expect(html).toContain('data-status="aborted"');
   });
 
-  it('源码契约：同一份注入文案、同一档 StatusTag', () => {
+  it('源码契约：同一份共享文案、同一档 StatusTag', () => {
     expect(historyScopeSource).toContain("import { StatusTag } from '@/components/ui/StatusTag'");
     expect(historyScopeSource).toContain('<StatusTag tone="warning">{t`已终止`}</StatusTag>');
-    expect(historyScopeSource).toMatch(
-      /formatHistoryPreview\(item,\s*\{[\s\S]{0,160}?superseded: t`因发起新翻译已终止`[\s\S]{0,160}?userStopped: t`用户手动停止`/,
-    );
+    expect(historyScopeSource).toContain('formatHistoryPreview(item, historyAbortText())');
+    expect(historyScopeSource).not.toContain('因发起新翻译已终止');
     expect(historyScopeSource).toContain("data-status={item.status ?? 'completed'}");
   });
 });

@@ -13,6 +13,7 @@ import { memo, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { StatusTag } from '@/components/ui/StatusTag';
 import { splitHighlightSegments } from '@/lib/highlight';
+import { abortReasonLabel } from '@/lib/history-abort-copy';
 import {
   buildOrderedSenses,
   classifyTranslationError,
@@ -198,7 +199,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
         <Icon glyph={CircleStop} size="md" className="mt-0.5 shrink-0 text-warning-icon" />
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-sm font-semibold text-warning-text">
-            {abortReason === 'superseded' ? t`因发起新翻译已终止` : t`用户手动停止`}
+            {abortReasonLabel(abortReason)}
           </span>
           <span className="text-xs leading-relaxed text-foreground-secondary">
             {t`本次请求未跑完，仅保留终止前已生成的内容；可点「重新翻译」重新发起。`}

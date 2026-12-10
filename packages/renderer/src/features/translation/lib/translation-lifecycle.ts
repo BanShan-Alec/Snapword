@@ -5,6 +5,7 @@ import type {
   TranslationHistoryItem,
 } from '@app/shared/schemas/history';
 import type { TranslationResult } from '@app/shared/types/translate';
+import { normalizeHistoryAbortReason } from '@/lib/history-preview';
 
 /**
  * 主窗口翻译请求生命周期判定（spec #93）。
@@ -59,5 +60,6 @@ export function resolveHistoryReplayFlags(item: TranslationHistoryItem): {
   abortReason: HistoryAbortReason | null;
 } {
   if (item.status !== 'aborted') return { abortReason: null };
-  return { abortReason: item.abortReason ?? 'user_stopped' };
+  // 归一逻辑只在 `lib/history-preview.ts` 有一份：缺省旧记录按 `user_stopped` 解释
+  return { abortReason: normalizeHistoryAbortReason(item.abortReason) };
 }

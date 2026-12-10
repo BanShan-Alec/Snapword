@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assessTranslatableText,
   evaluateClipboardFallback,
   isEnglishText,
   resolveSelectionDispatch,
@@ -64,6 +65,46 @@ describe('card-shortcut 快捷键与选区文本校验调度 (FR-11, IA-23/24)',
       const res = resolveSelectionDispatch('Hello world, this is a sentence.');
       expect(res.action).toBe('translate');
       expect(res.mode).toBe('sentence');
+    });
+  });
+
+  describe('assessTranslatableText 统一判据链（选区与剪贴板共用一份）', () => {
+    it('空 → 非英文 → 超长 → 可译，四档互斥', () => {
+      expect(assessTranslatableText('   ')).toEqual({ kind: 'empty' });
+      expect(assessTranslatableText(' 这是一段中文 ')).toEqual({
+        kind: 'non_english',
+        charCount: 6,
+      });
+      expect(assessTranslatableText('a'.repeat(20_001))).toEqual({
+        kind: 'too_long',
+        charCount: 20_001,
+      });
+      expect(assessTranslatableText('  pipeline  ')).toEqual({
+        kind: 'ok',
+        text: 'pipeline',
+        charCount: 8,
+        mode: 'word',
+      });
+      const sentence = assessTranslatableText('Hello world, this is a sentence.');
+      expect(sentence.kind === 'ok' ? sentence.mode : null).toBe('sentence');
+    });
+
+    it('长度判定先于英文占比：超长且非英文的输入直接判 too_long，不白算一遍占比（F12）', () => {
+      // 规格 §3 的分支集合保持不变，但超长已是终态（用户步骤相同：重新复制更短片段），
+      // 提前拒绝可避免对数十 KB 文本先做 replace + match 全量分配。
+      expect(assessTranslatableText('中'.repeat(30_000))).toEqual({
+        kind: 'too_long',
+        charCount: 30_000,
+      });
+      expect(evaluateClipboardFallback('中'.repeat(30_000), 'preview')).toEqual({
+        status: 'too_long',
+        charCount: 30_000,
+      });
+    });
+
+    it('正好等于 20,000 字仍可译，20,001 才超限', () => {
+      expect(assessTranslatableText('a'.repeat(20_000)).kind).toBe('ok');
+      expect(assessTranslatableText('a'.repeat(20_001)).kind).toBe('too_long');
     });
   });
 

@@ -23,45 +23,69 @@ export function isEnglishText(text: string, minRatio = DEFAULT_ENGLISH_MIN_RATIO
   return englishChars.length / nonWhitespace.length >= minRatio;
 }
 
+/**
+ * 可翻译性判定结果：四档互斥。
+ * `ok` 额外携带 trim 后文本与推导出的 `word` / `sentence` 模式。
+ */
+export type TranslatableAssessment =
+  | { kind: 'empty' }
+  | { kind: 'non_english'; charCount: number }
+  | { kind: 'too_long'; charCount: number }
+  | { kind: 'ok'; text: string; charCount: number; mode: 'word' | 'sentence' };
+
+/**
+ * 「这段文本能不能译」的唯一判据链（选区调度与剪贴板兜底共用一份实现）。
+ *
+ * 顺序：空 → 超长 → 非英文 → 可译。
+ * 长度先于英文占比是刻意的：超过硬上限已是终态（用户步骤相同——重新复制更短片段），
+ * 提前拒绝可避免对数十 KB 文本先跑一遍 `replace(/\s+/g)` + `match(/[a-zA-Z]/g)` 的全量分配。
+ */
+export function assessTranslatableText(
+  text: string | null | undefined,
+  minRatio = DEFAULT_ENGLISH_MIN_RATIO,
+): TranslatableAssessment {
+  const trimmed = text?.trim() ?? '';
+  if (!trimmed) return { kind: 'empty' };
+
+  const charCount = trimmed.length;
+  if (charCount > MAX_TRANSLATABLE_CHARS) return { kind: 'too_long', charCount };
+
+  if (!isEnglishText(trimmed, minRatio)) return { kind: 'non_english', charCount };
+
+  return {
+    kind: 'ok',
+    text: trimmed,
+    charCount,
+    mode: isWordCandidate(trimmed) ? 'word' : 'sentence',
+  };
+}
+
 export interface SelectionDispatchResult {
   action: 'notice' | 'translate';
   notice?: string;
   mode?: 'word' | 'sentence';
 }
 
+/** 选区文本分发：只做「判定结果 → 卡片动作」的映射，判据全在 `assessTranslatableText` */
 export function resolveSelectionDispatch(
   text: string | null | undefined,
   minRatio = DEFAULT_ENGLISH_MIN_RATIO,
 ): SelectionDispatchResult {
-  if (!text?.trim()) {
-    return {
-      action: 'notice',
-      notice: '未获取到选中文本',
-    };
+  const assessment = assessTranslatableText(text, minRatio);
+
+  switch (assessment.kind) {
+    case 'empty':
+      return { action: 'notice', notice: '未获取到选中文本' };
+    case 'too_long':
+      return {
+        action: 'notice',
+        notice: `已选 ${assessment.charCount.toLocaleString('en-US')} 字，超过 ${MAX_TRANSLATABLE_CHARS_LABEL} 上限`,
+      };
+    case 'non_english':
+      return { action: 'notice', notice: '当前仅支持英文翻译' };
+    default:
+      return { action: 'translate', mode: assessment.mode };
   }
-
-  const trimmed = text.trim();
-
-  if (!isEnglishText(trimmed, minRatio)) {
-    return {
-      action: 'notice',
-      notice: '当前仅支持英文翻译',
-    };
-  }
-
-  if (trimmed.length > MAX_TRANSLATABLE_CHARS) {
-    return {
-      action: 'notice',
-      notice: `已选 ${trimmed.length.toLocaleString('en-US')} 字，超过 ${MAX_TRANSLATABLE_CHARS_LABEL} 上限`,
-    };
-  }
-
-  const isWord = isWordCandidate(trimmed);
-
-  return {
-    action: 'translate',
-    mode: isWord ? 'word' : 'sentence',
-  };
 }
 
 /**
@@ -84,8 +108,9 @@ function buildClipboardPreview(text: string): string {
 /**
  * 评估剪贴板文本能否进入翻译，并给出引导态快照（spec #93 §3）。
  *
- * 判定顺序：空 → 非英文 → 超硬上限 → 自动开译（仅 `auto` 且 ≤ 2,000 字）→ 预览确认。
- * `mode === 'auto'` 但超过防呆上限时回落 `ready_preview` 并标注 `length_limit`。
+ * 判据链复用 `assessTranslatableText`，本函数只做「可译 → 自动开译 / 预览确认」的映射：
+ * `mode === 'auto'` 且 ≤ 2,000 字自动开译；`auto` 但超防呆阈值回落 `ready_preview`
+ * 并标注 `length_limit`。
  *
  * 隐私红线：本函数只做纯计算，调用方严禁把 `rawText` 落日志（仅可记 `status` 与 `charCount`）。
  */
@@ -94,33 +119,27 @@ export function evaluateClipboardFallback(
   mode: ClipboardFallbackMode,
   minRatio = DEFAULT_ENGLISH_MIN_RATIO,
 ): ClipboardFallbackEvaluation {
-  const trimmed = rawText.trim();
-  if (!trimmed) {
-    return { status: 'empty', charCount: 0 };
-  }
+  const assessment = assessTranslatableText(rawText, minRatio);
 
-  if (!isEnglishText(trimmed, minRatio)) {
-    return { status: 'non_english', charCount: trimmed.length };
+  switch (assessment.kind) {
+    case 'empty':
+      return { status: 'empty', charCount: 0 };
+    case 'non_english':
+      return { status: 'non_english', charCount: assessment.charCount };
+    case 'too_long':
+      return { status: 'too_long', charCount: assessment.charCount };
+    default: {
+      const { text, charCount, mode: inferredMode } = assessment;
+      if (mode === 'auto' && charCount <= CLIPBOARD_AUTO_TRANSLATE_MAX_CHARS) {
+        return { status: 'auto_translate', text, mode: inferredMode, charCount };
+      }
+      return {
+        status: 'ready_preview',
+        text,
+        preview: buildClipboardPreview(text),
+        charCount,
+        ...(mode === 'auto' ? { autoDowngradedReason: 'length_limit' as const } : {}),
+      };
+    }
   }
-
-  if (trimmed.length > MAX_TRANSLATABLE_CHARS) {
-    return { status: 'too_long', charCount: trimmed.length };
-  }
-
-  if (mode === 'auto' && trimmed.length <= CLIPBOARD_AUTO_TRANSLATE_MAX_CHARS) {
-    return {
-      status: 'auto_translate',
-      text: trimmed,
-      mode: isWordCandidate(trimmed) ? 'word' : 'sentence',
-      charCount: trimmed.length,
-    };
-  }
-
-  return {
-    status: 'ready_preview',
-    text: trimmed,
-    preview: buildClipboardPreview(trimmed),
-    charCount: trimmed.length,
-    ...(mode === 'auto' ? { autoDowngradedReason: 'length_limit' as const } : {}),
-  };
 }
