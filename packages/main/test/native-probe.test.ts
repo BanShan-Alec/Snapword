@@ -219,10 +219,11 @@ describe('Slice-06: Native UIA Probe & Win32 Layered Dot Window', () => {
 
       const hello = testPort.postedMessages.find(
         (m: unknown) => (m as { type: string }).type === 'hello',
-      ) as { addonVersion: string; capabilities: { uia: boolean; dot: boolean } };
+      ) as { addonVersion: string; isMock?: boolean; capabilities: { uia: boolean; dot: boolean } };
 
       expect(hello).toBeDefined();
       expect(hello.addonVersion).toBe('1.0.0-mock');
+      expect(hello.isMock).toBe(true);
       expect(hello.capabilities.uia).toBe(true);
       expect(hello.capabilities.dot).toBe(true);
 
@@ -335,6 +336,7 @@ describe('Slice-06: Native UIA Probe & Win32 Layered Dot Window', () => {
         uiaAvailable: boolean;
         hookInstalled: boolean;
         dotVisible: boolean;
+        isMock?: boolean;
         foreground: { processName: string };
       };
 
@@ -342,6 +344,7 @@ describe('Slice-06: Native UIA Probe & Win32 Layered Dot Window', () => {
       expect(diagResult.requestId).toBe('req-diag-1');
       expect(diagResult.uiaAvailable).toBe(true);
       expect(diagResult.hookInstalled).toBe(true);
+      expect(diagResult.isMock).toBe(true);
       expect(diagResult.foreground.processName).toBe('chrome.exe');
 
       service.stop();

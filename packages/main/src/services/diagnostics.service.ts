@@ -14,6 +14,11 @@ import type {
   DiagnosticCheckItem,
   SelfCheckReport,
 } from '@app/shared/types/diagnostics';
+import {
+  isCaptureMockAddon,
+  isExplicitCaptureMockEnv,
+  resolveCaptureAddonIsMock,
+} from '@app/shared/utils/capture-mock';
 import { app, BrowserWindow, session } from 'electron';
 import { RENDER_LOG_THROTTLE_LIMIT, RENDER_LOG_THROTTLE_WINDOW_MS } from '../constants/logging';
 import { getRawClient } from '../db/client';
@@ -134,6 +139,7 @@ export interface CaptureDiagnosticSnapshot {
   dotVisible: boolean;
   serviceVersion: string;
   addonVersion: string;
+  isMock?: boolean;
   foregroundProcess: string;
   isFullscreen: boolean;
   warnings: string[];
@@ -176,6 +182,7 @@ async function defaultCaptureSnapshot(): Promise<CaptureDiagnosticSnapshot> {
       dotVisible: diag.dotVisible,
       serviceVersion: diag.serviceVersion,
       addonVersion: diag.addonVersion,
+      isMock: resolveCaptureAddonIsMock(diag.isMock, diag.addonVersion),
       foregroundProcess: diag.foreground.processName,
       isFullscreen: diag.foreground.isFullscreen,
       warnings: diag.warnings,
@@ -349,21 +356,61 @@ export class DiagnosticsService {
     };
 
     // 2. UIA 取词与钩子
-    const uiaOk = capture.uiaAvailable && capture.hookInstalled && capture.state === 'ready';
-    const uiaItem: DiagnosticCheckItem = {
-      id: 'uia',
-      label: 'UIA 取词能力',
-      status: uiaOk ? 'pass' : capture.state === 'degraded' ? 'fail' : 'warn',
-      summary: uiaOk
-        ? 'UIA 与鼠标钩子就绪'
-        : capture.errorMessage
+    const isMockAddon = isCaptureMockAddon(capture.isMock, capture.addonVersion);
+    const isExplicitMockEnv = isExplicitCaptureMockEnv(process.env);
+    const addonVersionText = capture.addonVersion || 'unknown';
+    const foregroundProcessText = capture.foregroundProcess || 'unknown.exe';
+    const baseUiaDetail = `service=${capture.state} · restarts=${capture.restartCount} · addon=${addonVersionText} · uia=${capture.uiaAvailable ? 'ok' : 'unavailable'} · hook=${capture.hookInstalled ? 'ok' : 'missing'} · foreground=${foregroundProcessText}`;
+    const uiaDetail =
+      capture.warnings.length > 0
+        ? `${baseUiaDetail} · warnings=${capture.warnings.join('; ')}`
+        : baseUiaDetail;
+
+    let uiaItem: DiagnosticCheckItem;
+    if (capture.state !== 'ready' || capture.errorMessage) {
+      uiaItem = {
+        id: 'uia',
+        label: 'UIA 取词能力',
+        status: capture.state === 'degraded' ? 'fail' : 'warn',
+        summary: capture.errorMessage
           ? `取词服务暂未就绪（${capture.errorMessage}）`
           : `取词服务状态：${capture.state}`,
-      detail: `service=${capture.state} · restarts=${capture.restartCount} · uia=${capture.uiaAvailable ? 'ok' : 'unavailable'} · hook=${capture.hookInstalled ? 'ok' : 'missing'} · foreground=${capture.foregroundProcess}`,
-      nextStep: uiaOk
-        ? undefined
-        : '请确认前台窗口非管理员提权进程或密码输入框；若连续重启降级，请重启应用并附上日志反馈。',
-    };
+        detail: uiaDetail,
+        nextStep:
+          '请确认前台窗口非管理员提权进程或密码输入框；若连续重启降级，请重启应用并附上日志反馈。',
+      };
+    } else if (isMockAddon) {
+      uiaItem = {
+        id: 'uia',
+        label: 'UIA 取词能力',
+        status: isExplicitMockEnv ? 'warn' : 'fail',
+        summary: isExplicitMockEnv
+          ? '当前处于 Mock 取词模式（原生 UIA 与圆点未启用）'
+          : '原生取词插件未加载（已降级为 Mock 模式）',
+        detail: uiaDetail,
+        nextStep: isExplicitMockEnv
+          ? '已启用 SNAPWORD_NATIVE_MOCK=1；如需真实划词圆点与 UIA 取词，请取消该环境变量并确认存在 uia-probe.node。'
+          : '缺少有效 uia-probe.node 原生插件，划词小圆点与 UIA 取词不可用。开发环境请执行 pnpm native:build 后重启应用；若为安装包请重新安装。',
+      };
+    } else if (!capture.uiaAvailable || !capture.hookInstalled) {
+      uiaItem = {
+        id: 'uia',
+        label: 'UIA 取词能力',
+        status: 'warn',
+        summary: `取词服务状态：${capture.state}`,
+        detail: uiaDetail,
+        nextStep:
+          '请确认前台窗口非管理员提权进程或密码输入框；若连续重启降级，请重启应用并附上日志反馈。',
+      };
+    } else {
+      uiaItem = {
+        id: 'uia',
+        label: 'UIA 取词能力',
+        status: 'pass',
+        summary: 'UIA 与鼠标钩子就绪',
+        detail: uiaDetail,
+      };
+    }
 
     // 3. 取词范围与白名单
     const whitelistItem: DiagnosticCheckItem = {
