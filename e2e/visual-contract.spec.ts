@@ -457,11 +457,12 @@ async function auditSettingsSinglePageSkeleton(page: Page): Promise<void> {
 
   const root = page.locator('[data-testid="settings-sections-root"]');
   await auditInsideViewport(page, '[data-testid="settings-sections-root"]', '设置内容区');
-  // DESIGN.md §4.1：设置正文列居中收敛 660px
-  expect(
-    Math.round((await readBox(page, '[data-testid="settings-sections-root"]')).width),
-    '设置正文列宽度',
-  ).toBe(660);
+  // DESIGN.md §4.1：设置正文列「最大宽度」收敛 660px；窗口更窄时按可用宽度收缩
+  const settingsColumnWidth = Math.round(
+    (await readBox(page, '[data-testid="settings-sections-root"]')).width,
+  );
+  expect(settingsColumnWidth, '设置正文列不得超过 660px').toBeLessThanOrEqual(660);
+  expect(settingsColumnWidth, '设置正文列在正常窗口下应接近 660px').toBeGreaterThan(560);
 
   // 目录项是「7 选 1」的选中态，不是页内锚点滚动
   for (const groupId of SETTINGS_GROUP_IDS) {

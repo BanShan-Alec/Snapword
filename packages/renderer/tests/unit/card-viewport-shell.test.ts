@@ -54,6 +54,17 @@ const headerProps = {
   onOpenInHome: vi.fn(),
 };
 
+/** 反复剥离标签直至稳定：单趟替换会残留嵌套片段，拿不到纯文本 */
+function stripTagsToText(markup: string): string {
+  let previous: string;
+  let current = markup;
+  do {
+    previous = current;
+    current = current.replace(/<[^>]+>/g, '');
+  } while (current !== previous);
+  return current;
+}
+
 describe('Card 440×320 纸感外壳与顶栏收敛（Issue #84 / spec #74 §6）', () => {
   it('顶栏 38px 保持紧凑内边距与间距，右侧三枚图标按钮收敛到 26px 且防误关激活叠加浅底', () => {
     const html = renderToStaticMarkup(createElement(CardHeader, headerProps));
@@ -124,7 +135,7 @@ describe('Card 正文纸感对齐（Issue #84 / spec #74 §6）', () => {
 
     expect(html).toContain('data-testid="context-sense-placeholder"');
     // 只读语境片段在阶段 2 决策期间仍然可见（原文内含 mark 高亮，故先剔除标签再断言）
-    expect(html.replace(/<[^>]+>/g, '')).toContain('Worker thread executes background tasks.');
+    expect(stripTagsToText(html)).toContain('Worker thread executes background tasks.');
     expect(html).toContain('原句：');
     // 独立琥珀黄胶囊（status tag warning 三件套）
     expect(html).toContain('bg-warning-soft');
