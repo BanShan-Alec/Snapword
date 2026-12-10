@@ -26,7 +26,7 @@ describe('WCO / 窗口首帧底色（纸感版 v3 浅色单主题同源校验）
     expect(getWindowBackgroundColor(WINDOW_IDS.HOME)).toBe('#F7F7F4');
     expect(getTitleBarOverlayOptions()).toEqual({
       color: '#F7F7F4',
-      symbolColor: '#141413',
+      symbolColor: '#232221',
       height: HOME_HEADER_HEIGHT,
     });
     expect(getTitleBarOverlayOptions().height).toBe(46);

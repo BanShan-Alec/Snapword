@@ -505,8 +505,9 @@ describe('主窗口翻译工作台组件渲染与规范门禁（Issue #53）', (
     expect(html).toContain('backpressure');
     expect(html).toContain('划词');
     expect(html).toContain('data-active="true"');
-    expect(html).toContain('data-testid="sidebar-open-history"');
-    expect(html).toContain('Ctrl+P');
+    // 决策 ⑥：脚注只留紧凑容量，检索入口在标题行右端（不再重复 sidebar-open-history）
+    expect(html).toContain('data-testid="recent-translations-capacity"');
+    expect(html).not.toContain('data-testid="sidebar-open-history"');
     // 顶右检索入口（Issue #76 故事 12）：标题行右端的 Search 图标按钮，中文 aria-label + 键位提示
     expect(html).toContain('data-testid="recent-translations-search"');
     expect(html).toContain('aria-label="检索历史与命令"');
@@ -586,7 +587,9 @@ describe('翻译工作台纸面重构（Issue #78 / spec #74 §4）', () => {
     expect(featureIndexSource).toContain('gap-6');
 
     expect(inputSource).toContain('bg-paper');
-    expect(inputSource).toContain('focus-within:border-border');
+    // 决策 ③：聚焦改「发丝线加深 + 3px 7% 暖晕」的软环，不再铺 2px 近黑环
+    expect(inputSource).toContain('focus-ring-soft');
+    expect(inputSource).not.toContain('focus-within:ring-focus-ring');
     expect(inputSource).toContain('variant="borderless"');
     // 模式切换走全圆角胶囊轨道，不再用 antd Segmented 的方圆角轨道
     expect(inputSource).not.toContain('Segmented');

@@ -104,45 +104,34 @@ const _Header = (props: HeaderProps) => {
 
         {/* 中区：全局检索触发条（Ctrl+P）+ 轻量「+ 新建翻译（Ctrl+N）」 */}
         <div className="flex min-w-0 items-center justify-center gap-2 px-2">
-          <Tooltip
-            placement="bottom"
-            classNames={TOOLTIP_CLASS_NAMES}
-            title={renderShortcutTooltip(t`检索历史与命令`, 'Ctrl+P')}
+          {/* 文字控件自带语义，按 DESIGN.md「工具提示」条不再叠加重复 tooltip */}
+          <button
+            type="button"
+            data-testid="command-palette-trigger"
+            aria-label={t`检索历史与命令`}
+            onClick={onOpenPalette}
+            className="no-drag pointer-events-auto flex h-8 w-[280px] cursor-pointer items-center gap-2 rounded-button border border-split bg-canvas px-2.5 text-13 text-foreground-muted transition-[background-color,border-color,color,box-shadow] duration-150 hover:border-border hover:text-foreground-secondary hover:shadow-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
-            <button
-              type="button"
-              data-testid="command-palette-trigger"
-              aria-label={t`检索历史与命令`}
-              onClick={onOpenPalette}
-              className="no-drag pointer-events-auto flex h-8 w-[280px] cursor-pointer items-center gap-2 rounded-button border border-split bg-canvas px-2.5 text-13 text-foreground-muted transition-[background-color,border-color,color,box-shadow] duration-150 hover:border-border hover:text-foreground-secondary hover:shadow-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-            >
-              <Icon glyph={Search} size="sm" />
-              <span className="flex-1 truncate text-left">{t`搜索历史、命令与设置`}</span>
-              <Keycap variant="weak" className="shrink-0">
-                Ctrl+P
-              </Keycap>
-            </button>
-          </Tooltip>
+            <Icon glyph={Search} size="sm" />
+            <span className="flex-1 truncate text-left">{t`搜索历史、命令与设置`}</span>
+            <Keycap variant="weak" className="shrink-0">
+              Ctrl+P
+            </Keycap>
+          </button>
 
-          <Tooltip
-            placement="bottom"
-            classNames={TOOLTIP_CLASS_NAMES}
-            title={renderShortcutTooltip(t`新建翻译`, 'Ctrl+N')}
+          <button
+            type="button"
+            data-testid="new-translation-btn"
+            aria-label={t`新建翻译`}
+            onClick={onNewTranslation}
+            className="no-drag pointer-events-auto inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-button border border-border-accent bg-primary-light px-2.5 text-13 font-semibold text-primary-text transition-[background-color,border-color,color] duration-150 hover:text-primary-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
-            <button
-              type="button"
-              data-testid="new-translation-btn"
-              aria-label={t`新建翻译`}
-              onClick={onNewTranslation}
-              className="no-drag pointer-events-auto inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-button border border-border-accent bg-primary-light px-2.5 text-13 font-semibold text-primary-text transition-[background-color,border-color,color] duration-150 hover:text-primary-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-            >
-              <Icon glyph={Plus} size="sm" />
-              <span>{t`新建翻译`}</span>
-              <Keycap variant="accent" className="shrink-0">
-                Ctrl+N
-              </Keycap>
-            </button>
-          </Tooltip>
+            <Icon glyph={Plus} size="sm" />
+            <span>{t`新建翻译`}</span>
+            <Keycap variant="accent" className="shrink-0">
+              Ctrl+N
+            </Keycap>
+          </button>
         </div>
 
         {/* 右区：Windows 11 原生 WCO 窗口控制区覆盖，产品不复刻窗口控制按钮 */}

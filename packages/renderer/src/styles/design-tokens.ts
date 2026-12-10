@@ -53,8 +53,8 @@ export const PALETTE = Object.freeze({
   borderAccent: '#E6E4DF',
   mask: 'rgba(20, 20, 19, 0.36)',
 
-  // 3.2 三档暖墨 + 限用档位
-  textPrimary: '#141413',
+  // 3.2 三档暖墨 + 限用档位（一级主墨 2026-12-10 由 #141413 降一档至 #232221，字重不变）
+  textPrimary: '#232221',
   textSecondary: '#57534E',
   textMuted: '#8A857E',
   textStrong: '#2A2927',
@@ -67,7 +67,12 @@ export const PALETTE = Object.freeze({
   primaryActive: '#583925',
   primaryBg: '#F3F2EE',
   primaryBorder: '#E6E4DF',
-  focusRing: '#141413',
+  /** 键盘焦点环：独立取值，不再复用一级主墨（对画布 >= 3:1） */
+  focusRing: '#57534E',
+  /** 纸面卡聚焦：边框加深 32% */
+  focusBorder: 'rgba(35, 34, 33, 0.32)',
+  /** 纸面卡聚焦：3px 极浅暖晕 7% */
+  focusHalo: 'rgba(35, 34, 33, 0.07)',
 
   // 3.4 四套校准语义辅助色（文字与浅底对比度均 >= 4.5:1）
   success: '#3E9B63',
@@ -155,6 +160,8 @@ export const SUPPLEMENTAL_CSS_VARS: Readonly<Record<string, string>> = Object.fr
   '--color-text-strong': PALETTE.textStrong,
   '--color-text-faint': PALETTE.textFaint,
   '--color-focus-ring': PALETTE.focusRing,
+  '--color-focus-border': PALETTE.focusBorder,
+  '--color-focus-halo': PALETTE.focusHalo,
   '--color-success-icon': PALETTE.success,
   '--color-warning-icon': PALETTE.warning,
   '--color-danger-text': PALETTE.dangerText,

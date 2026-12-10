@@ -75,15 +75,17 @@ describe('侧栏「最近翻译」速览（Issue #76）', () => {
     // 窄侧栏不得常驻 14px 滚动条空槽
     expect(recentSource).not.toContain('stable-scrollbar');
 
-    // 底部轻量脚注：已存 X / 500 条 + 检索全部
+    // 底部轻量脚注：`8/500` 紧凑容量 + 不换行；检索入口统一收敛在标题行右端
     expect(recentSource).toContain('HISTORY_MAX_ITEMS');
-    expect(recentSource).toContain('已存');
-    expect(recentSource).toContain('检索全部');
+    expect(recentSource).toContain('data-testid="recent-translations-capacity"');
+    expect(recentSource).toContain('whitespace-nowrap');
+    // 决策 ⑥：删除与标题行重复的「检索全部 / Ctrl+P」入口
+    expect(recentSource).not.toContain('检索全部');
+    expect(recentSource).not.toContain('data-testid="sidebar-open-history"');
 
     // 既有 e2e 测点必须保留
     expect(recentSource).toContain('data-testid="recent-translation-item"');
     expect(recentSource).toContain('data-testid="recent-translations-empty"');
-    expect(recentSource).toContain('data-testid="sidebar-open-history"');
     expect(recentSource).toContain('data-testid="translation-sidebar-recent"');
   });
 });
