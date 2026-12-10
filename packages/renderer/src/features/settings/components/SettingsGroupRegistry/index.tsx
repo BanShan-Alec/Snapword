@@ -97,7 +97,11 @@ export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
   {
     id: 'models',
     icon: <ApiOutlined className="text-sm" />,
-    render: ({ appConfig, models }) => <ModelConfigCard appConfig={appConfig} {...models} />,
+    render: ({ appConfig, models }) => (
+      <SettingsGroupPage groupId="models">
+        <ModelConfigCard appConfig={appConfig} {...models} />
+      </SettingsGroupPage>
+    ),
   },
   {
     id: 'personas',

@@ -120,6 +120,39 @@ export function previewProviderEndpoint(baseUrl: string, protocol: ModelProtocol
   return `POST ${trimmed}/chat/completions`;
 }
 
+/** 服务商在池中的服役角色（主翻译 / 语境 / 两者 / 未指派） */
+export type ProviderServiceRole = 'primary' | 'judge' | 'primaryAndJudge' | 'unassigned';
+
+export interface ProviderServiceBadges {
+  role: ProviderServiceRole;
+  /** 仅具备语境能力的专有协议（typesafe-systemone），列表里需要额外提示 */
+  protocolOnly: boolean;
+}
+
+/**
+ * 服务商单行服役标签派生（Issue #82）：把「主翻译 / 语境 / 仅语境协议」三枚并排 Tag
+ * 收敛为「一个角色 + 可选协议提示」最多两枚胶囊，避免单行标签堆叠。
+ */
+export function resolveProviderServiceBadges(
+  provider: ModelProviderDto,
+  assignment: {
+    primaryProviderId: string | null;
+    judgeProviderId: string | null;
+  },
+): ProviderServiceBadges {
+  const isPrimary = assignment.primaryProviderId === provider.id;
+  const isJudge = assignment.judgeProviderId === provider.id;
+  const role: ProviderServiceRole =
+    isPrimary && isJudge
+      ? 'primaryAndJudge'
+      : isPrimary
+        ? 'primary'
+        : isJudge
+          ? 'judge'
+          : 'unassigned';
+  return { role, protocolOnly: provider.protocol === 'typesafe-systemone' };
+}
+
 /** 提取服务商 2 字短徽标文本（用于列表微标） */
 export function getProviderMonogram(name: string): string {
   const cleaned = name.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '');
