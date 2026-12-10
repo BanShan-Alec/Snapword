@@ -8,9 +8,7 @@ import {
   filterVocabularyWords,
   formatVocabularyCopyText,
   readAndClearVocabFocus,
-  readAndClearVocabTab,
   VOCAB_FOCUS_STORAGE_KEY,
-  VOCAB_TAB_STORAGE_KEY,
 } from '@/features/vocabulary/lib/vocabularyHelpers';
 // 术语表纯逻辑已迁到跨域层（#81）：设置域内联编辑与生词本语境共用同一实现
 import { filterGlossaryTerms, validateTermDraft } from '@/lib/glossary';
@@ -128,15 +126,7 @@ function makeTerm(overrides: Partial<TermDto> = {}): TermDto {
 }
 
 describe('生词本与术语表纯逻辑单元测试 (Issue #54)', () => {
-  it('深链读取：消费并清理 snapword:vocab-tab 与 snapword:vocab-focus', () => {
-    const tabStore = createMemoryStorage({ [VOCAB_TAB_STORAGE_KEY]: 'glossary' });
-    expect(readAndClearVocabTab(tabStore)).toBe('glossary');
-    expect(tabStore.has(VOCAB_TAB_STORAGE_KEY)).toBe(false);
-    expect(readAndClearVocabTab(tabStore)).toBe('words');
-
-    const badTabStore = createMemoryStorage({ [VOCAB_TAB_STORAGE_KEY]: 'invalid' });
-    expect(readAndClearVocabTab(badTabStore)).toBe('words');
-
+  it('深链读取：消费并清理 snapword:vocab-focus（术语表二级切换协议已随 #79 删除）', () => {
     const focusStore = createMemoryStorage({
       [VOCAB_FOCUS_STORAGE_KEY]: JSON.stringify({ id: 7, word: 'reconcile' }),
     });

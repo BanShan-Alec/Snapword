@@ -100,17 +100,14 @@ test.describe('生词本单条删除：无阻断确认 + 画布底部撤销条�
       await expect(deletedRow).toBeVisible();
       await expect(undoBar).toHaveCount(0);
 
-      // 术语表二级入口已从生词本移除：点语境侧栏的术语表标签不会替换画布内容、
-      // 也不挂载术语表编辑 UI（已迁入设置第 5 组）
-      const glossaryTab = page.locator('[data-testid="vocab-tab-glossary"]');
-      if ((await glossaryTab.count()) > 0) {
-        await glossaryTab.click();
-        await expect(page.locator('[data-testid="vocabulary-view"]')).toBeVisible();
-        await expect(page.locator('[data-testid="vocab-list-col"]')).toBeVisible();
-        await expect(page.locator('[data-testid="glossary-term-input"]')).toHaveCount(0);
-        await expect(page.locator('[data-testid="glossary-settings-card"]')).toHaveCount(0);
-        await page.locator('[data-testid="vocab-tab-words"]').click();
-      }
+      // 术语表二级入口已从生词本彻底移除（#79）：语境侧栏不再有 tab 按钮，
+      // 术语表编辑 UI 只存在于设置第 5 组
+      await expect(page.locator('[data-testid="vocab-tab-glossary"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid="vocab-tab-words"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid="vocabulary-view"]')).toBeVisible();
+      await expect(page.locator('[data-testid="vocab-list-col"]')).toBeVisible();
+      await expect(page.locator('[data-testid="glossary-term-input"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid="glossary-settings-card"]')).toHaveCount(0);
     } finally {
       await page.evaluate(async () => {
         const api = (window as unknown as WindowWithElectronApi).api;
