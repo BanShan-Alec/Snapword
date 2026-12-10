@@ -81,14 +81,17 @@ jobs:
           echo "::add-mask::$base"
           echo "base=$base" >> "$GITHUB_OUTPUT"
 
+      # 审查范围由仓库根 `.opencodereview/rule.json` 控制（OCR 自动发现 project 层，无需 --rule）：
+      # exclude 命中 user_exclude 门（优先级高于 include），当前排除 packages/renderer/docs/prototypes/**
+      # ——那里是近 1MB 的单文件 HTML 原型，单次请求必撞 llm_timeout 300s。
       - name: OpenCodeReview PR Review
         # 锁定完整 SHA（v1.14.10）：第三方 Action 跟 @main 可被上游重写，而本 job 持有
         # contents/pull-requests/issues write 权限，属于供应链高危面。升级时手动改 SHA 并跑一轮验证。
         uses: alibaba/open-code-review@30b060606ce57d6e4bf83348f18cf165ea5b2847 # v1.14.10
-        # 免费共享额度模型（free_campaign_global_limit）会随机 429，配额是所有用户共享的池子，
-        # 降并发只能降低碰壁概率而不能消除；因此本条定位为“尽力而为”：失败不让 job 变红，
-        # 评审结果降为参考信息而非合并门禁。
-        continue-on-error: true
+        # 本步骤是必需门禁：worker 失败（非 0 退出 / 无可解析结果）必须让 job 变红。
+        # 曾经为了免费共享池的随机 429 加过 continue-on-error，那会让“评审没跑成”伪装成绿灯，
+        # 现已换到有独立配额的 provider（实测 1 文件 1m33s、无 429），故移除。
+        # 若再次遇到 provider 不可用，应修 provider 或显式降级，不要恢复静默放行。
         with:
           # ===== PR 元信息适配（兼容 comment 触发与 PR 触发）=====
           pr_number: ${{ steps.pr_info.outputs.pr_number }}
@@ -103,8 +106,8 @@ jobs:
           # 置错会在首个请求即 400 {"message":"Unsupported Messages request"}，文件组全挂导致 OCR_EXIT_CODE=1。
           # 值在 job 级 env.LLM_USE_ANTHROPIC 统一维护。
           llm_use_anthropic: ${{ env.LLM_USE_ANTHROPIC }}
-          # 免费共享池对瞬时并发敏感：4 个文件组同时发请求会成片 429；
-          # 压到 2 是“少碰限流”与“串行时长不超 40min 单任务上限”的折中。
+          # 文件组并行度。实测单文件评审约 90s，2 路足以在单任务 40min 上限内跑完中等规模 PR；
+          # 再调高会同步抬高瞬时 token 消耗与 provider 限流风险，暂无收益证据，维持 2。
           review_concurrency: "2"
           # 大 diff 评审单任务默认 15min 上限不够（PR #41 曾在 20min job timeout 整点被硬杀、
           # artifact 被 skip），放宽到 40，job 级 45min 兜底

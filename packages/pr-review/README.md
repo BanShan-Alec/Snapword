@@ -59,6 +59,15 @@ flowchart TD
 
 ---
 
+### 1.5 门禁定位与审查范围
+
+- **必需门禁**：`AI Code Review` 失败即让 PR 变红。workflow 不含 `continue-on-error`——“评审没跑成”不得伪装成绿灯。若 provider 不可用，应修 provider 或显式降级，而不是恢复静默放行。
+- **审查范围可配**：仓库根 `.opencodereview/rule.json` 由 OCR 自动发现（project 层），支持三个字段：`include`（绕过默认扩展名/测试文件过滤）、`exclude`（命中即不审，优先级高于 include）、`rules`（按 path 指定规则文本）。
+- **当前排除项**：`packages/renderer/docs/prototypes/**`——近 1MB 的单文件 HTML 原型与归档稿，单次请求必撞 `llm_timeout`（300s）导致该文件组超时失败。
+- **本地验证范围不花 token**：修改规则后跑 `ocr review --preview`，会直接列出 `Will review` / `Excluded from review` 及命中门（如 `user_exclude`）。
+
+---
+
 ## 2. 与 AI Agent 协同修复的最佳实践
 
 推荐采用**“本地一键拉取高优看板 ➔ 勾选/批注裁决 ➔ AI Agent 闭环修复”**的极简链路：
