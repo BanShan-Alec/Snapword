@@ -238,7 +238,8 @@ const _TranslationInput = (props: TranslationInputProps) => {
         placeholder={t`粘贴或输入英文单词、技术文档片段，按 Ctrl+Enter 立即翻译…`}
         autoSize={{ minRows: 4, maxRows: 10 }}
         variant="borderless"
-        className="text-base leading-relaxed text-foreground"
+        // 无内框文本域：不自带描边与阴影，聚焦指示统一由外层纸卡的软环/强环承担
+        className="text-base leading-relaxed text-foreground focus-visible:outline-none"
       />
 
       {/* 长文分段前置预估条 / 超限提示条 */}
