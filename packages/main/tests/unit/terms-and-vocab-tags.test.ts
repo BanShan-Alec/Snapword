@@ -2,10 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ErrorCode } from '@app/shared/constants/error-codes';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDatabase, getDefaultMigrationsFolder, initDatabase } from '../../src/db/client';
 import { TermRepository, VocabularyRepository } from '../../src/db/repository';
 import { AppError } from '../../src/errors/AppError';
+import { BackupService } from '../../src/services/backup.service';
 import { TermService } from '../../src/services/term.service';
 import { VocabularyService } from '../../src/services/vocabulary.service';
 
@@ -136,5 +137,73 @@ describe('TermService & VocabularyService updateTags (Issue #54)', () => {
     expect(restoredAll).toHaveLength(3);
     expect(restoredAll.find((item) => item.id === edited.id)?.enabled).toBe(false);
     expect(restoredAll.find((item) => item.id === edited.id)?.translation).toBe('挂钩');
+  });
+
+  it('TermService.getRevision() 在术语新增/编辑/启停/删除/撤销后严格递增，失败写入不递增', () => {
+    const { db } = initDatabase({ dbPath, migrationsFolder });
+    const termService = new TermService(new TermRepository(db), () => 'test-device');
+
+    const start = termService.getRevision();
+    expect(typeof start).toBe('number');
+
+    const created = termService.saveTerm({ term: 'RPC', matchType: 'exact', action: 'keep' });
+    expect(termService.getRevision()).toBe(start + 1);
+
+    termService.saveTerm({
+      id: created.id,
+      term: 'RPC',
+      matchType: 'exact',
+      action: 'translate',
+      translation: '远程调用',
+    });
+    expect(termService.getRevision()).toBe(start + 2);
+
+    termService.toggleEnabled(created.id, false);
+    expect(termService.getRevision()).toBe(start + 3);
+
+    const del = termService.deleteTerm(created.id);
+    expect(termService.getRevision()).toBe(start + 4);
+
+    termService.undoDelete(del.batchId);
+    expect(termService.getRevision()).toBe(start + 5);
+
+    // 失败的写入不得推进版本号，避免无意义缓存失效
+    expect(() => termService.toggleEnabled(99999, false)).toThrowError(AppError);
+    expect(() =>
+      termService.saveTerm({ term: '[unclosed', matchType: 'regex', action: 'keep' }),
+    ).toThrowError(AppError);
+    expect(termService.getRevision()).toBe(start + 5);
+  });
+
+  it('备份导入批量改写术语表时同样推进术语表版本号（同一进程内共享）', () => {
+    const { db } = initDatabase({ dbPath, migrationsFolder });
+    const termService = new TermService(new TermRepository(db), () => 'test-device');
+    termService.saveTerm({ term: 'KEEP_ME', matchType: 'exact', action: 'keep' });
+
+    const backupService = new BackupService({
+      database: db,
+      getDeviceId: () => 'device-b',
+      createPreImportBackups: () => ({}),
+      afterImportSync: vi.fn(),
+    });
+
+    const snapshot = backupService.buildBackupSnapshot();
+    snapshot.terms.push({
+      term: 'IMPORTED',
+      termNorm: 'imported',
+      matchType: 'exact',
+      action: 'translate',
+      translation: '导入术语',
+      enabled: true,
+      createdAt: '2026-12-10T00:00:00.000Z',
+      updatedAt: '2026-12-10T00:00:00.000Z',
+      rev: 1,
+      deletedAt: null,
+      originDevice: 'device-b',
+    });
+
+    const beforeImport = termService.getRevision();
+    backupService.importBackupSnapshot(snapshot, { mode: 'merge' });
+    expect(termService.getRevision()).toBeGreaterThan(beforeImport);
   });
 });
