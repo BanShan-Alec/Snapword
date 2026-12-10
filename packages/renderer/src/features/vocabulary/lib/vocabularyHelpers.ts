@@ -221,6 +221,23 @@ export function splitSentenceHighlightSegments(sentence: string, word: string): 
   return res;
 }
 
+/**
+ * 定位与收藏时语境义匹配的词典义项下标（用于详情区「语境命中」高亮）。
+ *
+ * 语境义由取词链路给出，与词典义项文本可能仅大小写/空白差异，
+ * 因此按归一化文本严格比对；命中多个时取首个，避免高亮跳动。
+ */
+export function resolveMatchedSenseIndex(record: VocabularyRecordDto): number | null {
+  const contextSense = record.contextSense?.trim();
+  if (!contextSense) return null;
+
+  const normContext = contextSense.normalize('NFC').toLowerCase();
+  const matchedIndex = record.senses.findIndex(
+    (sense) => sense.def.trim().normalize('NFC').toLowerCase() === normContext,
+  );
+  return matchedIndex >= 0 ? matchedIndex : null;
+}
+
 export function formatVocabularyCopyText(record: VocabularyRecordDto): string {
   const lines: string[] = [record.word];
   if (record.contextSense) {

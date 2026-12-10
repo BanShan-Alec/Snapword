@@ -3,6 +3,7 @@ import { AppInfoHeader } from './components/AppInfoHeader';
 import { ChangelogCard } from './components/ChangelogCard';
 import { DistributionBoundaryBar } from './components/DistributionBoundaryBar';
 import { ProgressCard } from './components/ProgressCard';
+import { StageFooter } from './components/StageFooter';
 import { StatusSection } from './components/StatusSection';
 import { UpdaterTopbar } from './components/UpdaterTopbar';
 import { useAutoCheckSetting } from './hooks/useAutoCheckSetting';
@@ -35,35 +36,42 @@ export const UpdaterFeature: React.FC = () => {
         onClose={handleClose}
       />
 
-      {/* 上半部应用信息头（bg-canvas）：64×64 完整飞燕圆标 + Snapword（22px/700）+ 版本/MIT 胶囊 + 定位语 + 外链 */}
+      {/* 上半部应用信息头（bg-canvas）：64×64 完整飞燕圆标 + Snapword（22px/700）+ 版本/MIT 胶囊 + 定位语 + 单行外链 */}
       <AppInfoHeader currentVersion={snapshot.currentVersion} onOpenExternal={handleOpenExternal} />
 
-      {/* 下半部更新状态舞台（链上唯一 overflow-y-auto，DESIGN.md §6） */}
-      <main className="min-h-0 flex-1 flex flex-col gap-3.5 overflow-y-auto px-6 py-3.5">
-        <StatusSection
-          snapshot={snapshot}
-          handlers={{
-            check: handleCheck,
-            download: handleDownload,
-            cancel: handleCancel,
-            install: handleInstall,
-            retry: handleRetry,
-          }}
-        />
+      {/* 下半部更新状态舞台（链上唯一 overflow-y-auto，DESIGN.md §6）：
+          min-h-full + justify-between 让动作行永远贴舞台右下角，内容超高时退回自然流并滚动 */}
+      <main className="min-h-0 flex-1 overflow-y-auto px-8 pt-5.5 pb-6.5">
+        <div className="flex min-h-full flex-col justify-between gap-4">
+          <div className="flex flex-col gap-3.5">
+            <StatusSection snapshot={snapshot} />
 
-        {showsProgress(snapshot) && <ProgressCard progress={snapshot.progress} />}
+            {showsProgress(snapshot) && <ProgressCard progress={snapshot.progress} />}
 
-        {showChangelog && (
-          <ChangelogCard
-            version={snapshot.version}
-            releaseDate={snapshot.releaseDate}
-            changelog={snapshot.changelog}
-            onOpenExternal={handleOpenExternal}
+            {showChangelog && (
+              <ChangelogCard
+                version={snapshot.version}
+                releaseDate={snapshot.releaseDate}
+                changelog={snapshot.changelog}
+                onOpenExternal={handleOpenExternal}
+              />
+            )}
+          </div>
+
+          <StageFooter
+            snapshot={snapshot}
+            handlers={{
+              check: handleCheck,
+              download: handleDownload,
+              cancel: handleCancel,
+              install: handleInstall,
+              retry: handleRetry,
+            }}
           />
-        )}
+        </div>
       </main>
 
-      {/* 底部能力边界说明条（bg-shell）：清晰区分安装版与便携版在开机自启与自动更新上的边界 */}
+      {/* 能力边界说明条（bg-canvas）：仅便携版/源码运行/平台受限时渲染，安装版不再常驻占位 */}
       <DistributionBoundaryBar autoLaunchStatus={autoLaunchStatus} />
     </div>
   );

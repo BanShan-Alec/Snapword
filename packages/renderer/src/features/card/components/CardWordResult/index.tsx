@@ -2,7 +2,7 @@ import type { WordTranslationResult } from '@app/shared/schemas/translate';
 import type { WordLookupPhase } from '@app/shared/types/translate';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Button, Tag, Tooltip } from 'antd';
+import { Button, Tooltip } from 'antd';
 import type React from 'react';
 import { memo, useState } from 'react';
 import { StatusTag } from '@/components/ui/StatusTag';
@@ -95,14 +95,15 @@ const _CardWordResult = (props: CardWordResultProps) => {
       data-lookup-phase={phase}
       data-lookup-source={data.source ?? 'llm'}
     >
-      {/* 1: 词头与来源标识（按 v1.0 范围不展示 IPA 音标与 TTS 朗读；基线对齐） */}
-      <div className="flex items-baseline justify-between gap-2 border-b border-split pb-2.5">
-        <h1 className="m-0 min-w-0 break-words text-xl font-bold leading-tight tracking-tight text-foreground">
+      {/* 1: 词头与来源标识（按 v1.0 范围不展示 IPA 音标与 TTS 朗读）
+          Issue #84：词头 18px 独占一行，来源标下沉次行；去掉冗余分隔线与嵌套子卡 */}
+      <div className="flex flex-col gap-1.5">
+        <h1 className="m-0 min-w-0 break-words text-lg font-bold leading-snug tracking-tight text-foreground">
           {data.word}
         </h1>
-        <Tag className="m-0 shrink-0 rounded-chip border border-border-accent bg-background-sunken text-xs font-medium text-foreground-secondary">
-          {sourceBadge}
-        </Tag>
+        <div className="flex items-center gap-1.5">
+          <StatusTag tone="neutral">{sourceBadge}</StatusTag>
+        </div>
       </div>
 
       {/* 2: 语境义（中性纸感底 + 2px 品牌栗棕左刻线；local_ready 使用静态占位禁 shimmer） */}
@@ -110,8 +111,16 @@ const _CardWordResult = (props: CardWordResultProps) => {
         <div className="text-xs font-bold text-primary-text">{t`本句含义`}</div>
         {phase === 'local_ready' ? (
           <div className="mt-1.5 flex flex-col gap-1.5" data-testid="context-sense-placeholder">
-            <div className="h-4 w-3/4 rounded-chip bg-background-hover" />
-            <div className="text-xs text-foreground-secondary">{t`正在结合语境分析…`}</div>
+            <div className="flex items-center gap-1.5">
+              {/* 复用既有词条，避免新增 msgid（新词条与翻译由 #86 统一抽取） */}
+              <StatusTag tone="warning">{t`本地词典`}</StatusTag>
+              <span className="text-xs text-foreground-secondary">{t`正在结合语境分析…`}</span>
+            </div>
+            {data.context_snippet && (
+              <div className="text-xs leading-relaxed text-foreground-secondary italic">
+                {t`原句：`}&ldquo;{renderHighlightedSnippet(data.context_snippet, data.word)}&rdquo;
+              </div>
+            )}
           </div>
         ) : data.offline_context ? (
           <div

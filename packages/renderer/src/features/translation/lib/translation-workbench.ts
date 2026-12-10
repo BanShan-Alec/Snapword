@@ -211,6 +211,17 @@ export function tokenizeCodeProtectedText(text: string): CodeTextSegment[] {
   return segments;
 }
 
+/** 提取本次译文里受占位符保护、原样保留的代码标识符（按首次出现顺序去重） */
+export function extractProtectedTokens(text: string): string[] {
+  const tokens: string[] = [];
+  for (const segment of tokenizeCodeProtectedText(text)) {
+    if (segment.kind === 'code' && !tokens.includes(segment.value)) {
+      tokens.push(segment.value);
+    }
+  }
+  return tokens;
+}
+
 /** 在只读捕获原句中按词边界/子串高亮命中单词（大小写不敏感） */
 export function splitHighlightedSnippet(snippet: string, word: string): HighlightSegment[] {
   const cleanSnippet = snippet.trim();
@@ -261,6 +272,38 @@ export function buildOrderedSenses(data: WordTranslationResult): IndexedWordSens
     ...item,
     displayNumber: idx + 1,
   }));
+}
+
+/**
+ * 组装「复制完整释义」的纯文本：
+ * 首行固定为词头，其后依次为语境义、词性与释义、缩进例句、只读捕获原句。
+ * 空字段整行省略，避免复制结果里出现空行或 `null` 字面量。
+ *
+ * 骨架与生词本 `formatVocabularyCopyText` 同构（词头 → 语境义：… → `pos def` → 「原句」），
+ * 本入口额外输出缩进的单行英文例句（`WordTranslationResult.senses[].example`）。
+ */
+export function formatWordResultCopyText(result: WordTranslationResult): string {
+  const lines: string[] = [result.word.trim()];
+
+  const contextSense = result.context_sense?.trim();
+  if (contextSense) {
+    lines.push(`语境义：${contextSense}`);
+  }
+
+  for (const sense of result.senses) {
+    lines.push(`${sense.pos} ${sense.def}`.trim());
+    const example = sense.example?.trim();
+    if (example) {
+      lines.push(`  ${example}`);
+    }
+  }
+
+  const contextSnippet = result.context_snippet?.trim();
+  if (contextSnippet) {
+    lines.push(`「${contextSnippet}」`);
+  }
+
+  return lines.join('\n');
 }
 
 /** 将主进程错误码或报错文本映射为结构化三段式排错分类 */

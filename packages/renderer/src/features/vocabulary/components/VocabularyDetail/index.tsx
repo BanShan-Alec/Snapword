@@ -2,12 +2,18 @@ import { CopyOutlined, DeleteOutlined, GlobalOutlined, PlusOutlined } from '@ant
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { App, Button, Empty, Input, Tag } from 'antd';
+import { App, Button, Input, Tag } from 'antd';
+import { clsx } from 'clsx';
 import { memo, useState } from 'react';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { HairlineRow } from '@/components/ui/HairlineRow';
+import { PaperCard } from '@/components/ui/PaperCard';
+import { StatusTag } from '@/components/ui/StatusTag';
 import {
   formatVocabularyCopyText,
   MAX_TAG_LENGTH,
   MAX_TAGS_PER_WORD,
+  resolveMatchedSenseIndex,
   splitSentenceHighlightSegments,
 } from '../../lib/vocabularyHelpers';
 
@@ -90,17 +96,10 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
   // ⑦ 组件渲染
   if (!word) {
     return (
-      <div className="flex flex-1 items-center justify-center px-8 py-12">
-        <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={
-            <div className="flex flex-col gap-1 text-13 text-foreground-secondary max-w-sm">
-              <span className="font-semibold text-foreground">{t`暂无选中的生词`}</span>
-              <span className="text-xs text-foreground-secondary">
-                {t`从左侧生词列表点选词条查看完整语境义与原句摘录，或在翻译页点击收藏图标加入新词。`}
-              </span>
-            </div>
-          }
+      <div className="flex flex-1 items-center justify-center px-8">
+        <EmptyState
+          title={t`暂无选中的生词`}
+          description={t`从左侧生词列表点选词条查看完整语境义与原句摘录，或在翻译页点击收藏图标加入新词。`}
         />
       </div>
     );
@@ -110,15 +109,16 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
   const snippetSegments = word.contextSnippet
     ? splitSentenceHighlightSegments(word.contextSnippet, word.word)
     : [];
-  const hasSourceMeta = Boolean(word.sourceTitle || word.sourceDomain);
+  const hasContextBlock = Boolean(word.contextSense || word.contextSnippet || word.sourceTitle);
+  const matchedSenseIndex = resolveMatchedSenseIndex(word);
 
   return (
     <div
       data-testid="vocab-detail-pane"
       className="relative flex-1 min-w-0 min-h-0 flex flex-col bg-canvas"
     >
-      <div className="flex-1 min-h-0 overflow-y-auto stable-scrollbar px-8 py-6 pb-14">
-        <div className="max-w-2xl flex flex-col gap-5">
+      <div className="flex-1 min-h-0 overflow-y-auto stable-scrollbar px-8 py-6 pb-16">
+        <div className="max-w-[600px] flex flex-col gap-5">
           {/* 词头与动作栏 */}
           <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col gap-2 min-w-0">
@@ -130,23 +130,24 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
                   {word.word}
                 </h1>
                 {createdDate && (
-                  <span className="rounded-full border border-split bg-background-sunken px-2.5 py-0.5 font-mono text-xs tabular-nums text-foreground-secondary">
+                  <span className="rounded-pill bg-background-sunken px-2.5 py-0.5 font-mono text-xs tabular-nums text-foreground-secondary">
                     {t`收藏于 ${createdDate}`}
                   </span>
                 )}
               </div>
 
-              {/* 标签管理 */}
+              {/* 标签管理：胶囊无边框，间距交给父级 gap */}
               <div className="flex flex-wrap items-center gap-1.5" data-testid="vocab-detail-tags">
                 {word.tags.map((tg) => (
                   <Tag
                     key={tg}
+                    bordered={false}
                     closable={!savingTags}
                     onClose={(e) => {
                       e.preventDefault();
                       void handleRemoveTag(tg);
                     }}
-                    className="m-0 text-xs"
+                    className="m-0 rounded-chip bg-background-sunken text-xs text-foreground-secondary"
                   >
                     {tg}
                   </Tag>
@@ -168,7 +169,7 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
                   word.tags.length < MAX_TAGS_PER_WORD && (
                     <Button
                       size="small"
-                      type="dashed"
+                      type="text"
                       data-testid="vocab-add-tag-btn"
                       disabled={savingTags}
                       icon={<PlusOutlined />}
@@ -188,6 +189,7 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
                 data-testid="vocab-copy-btn"
                 icon={<CopyOutlined />}
                 onClick={() => void handleCopy()}
+                className="bg-paper"
               >
                 {t`复制释义`}
               </Button>
@@ -203,11 +205,11 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
             </div>
           </div>
 
-          {/* 语境义高亮框（3px 栗棕左刻线 + 中性暖灰底） */}
-          {(word.contextSense || word.contextSnippet || hasSourceMeta) && (
+          {/* 语境义高亮框（2px 栗棕左刻线 + 中性暖灰底） */}
+          {hasContextBlock && (
             <section
               aria-label={t`语境释义`}
-              className="rounded-panel border border-border-accent border-l-[3px] border-l-primary bg-background-sunken p-4 flex flex-col gap-2.5"
+              className="rounded-panel border border-border-accent border-l-2 border-l-primary bg-background-sunken p-4 flex flex-col gap-2.5"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-primary-text">{t`收藏时的语境释义`}</span>
@@ -226,7 +228,7 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
               )}
 
               {word.contextSnippet && (
-                <div className="border-t border-split pt-2.5 flex flex-col gap-1">
+                <div className="rounded-button border-l-[3px] border-l-primary bg-paper px-3 py-2.5 flex flex-col gap-1">
                   <span className="text-xs font-medium text-foreground-muted">
                     {t`自动采集的原句上下文（只读）`}
                   </span>
@@ -257,35 +259,45 @@ const _VocabularyDetail = (props: VocabularyDetailProps) => {
             </section>
           )}
 
-          {/* 完整词典义项 */}
+          {/* 完整词典义项：纸面卡 + 发丝线分隔行，语境命中的义项单独高亮 */}
           {word.senses.length > 0 && (
-            <section aria-label={t`完整词典义项`} className="flex flex-col gap-2.5">
-              <h2 className="m-0 text-xs font-semibold uppercase tracking-wider text-foreground-muted">
-                {t`完整词典义项`}
-              </h2>
-              <div className="flex flex-col gap-2">
-                {word.senses.map((sense, idx) => (
-                  <div
+            <PaperCard
+              title={t`完整词典义项`}
+              subtitle={t`共 ${word.senses.length} 条义项`}
+              // 行内自带左右内边距与发丝线，卡体不再叠一层 padding
+              bodyClassName="gap-0 px-0! py-0!"
+            >
+              {word.senses.map((sense, idx) => {
+                const matched = idx === matchedSenseIndex;
+                return (
+                  <HairlineRow
                     key={`${sense.pos}-${idx}`}
-                    className="rounded-card border border-split bg-canvas px-4 py-3 flex flex-col gap-1.5"
-                  >
-                    <div className="flex items-baseline gap-2.5">
-                      <span className="shrink-0 rounded-chip border border-border-accent bg-background-sunken px-1.5 py-0.5 font-mono text-xs font-semibold text-foreground-secondary">
-                        {sense.pos}
-                      </span>
-                      <span className="text-sm leading-relaxed text-foreground select-text">
-                        {sense.def}
-                      </span>
-                    </div>
-                    {sense.example && (
-                      <p className="m-0 pl-1 text-xs italic leading-relaxed text-foreground-secondary select-text">
-                        {sense.example}
-                      </p>
+                    first={idx === 0}
+                    className={clsx(
+                      'items-start',
+                      matched && 'bg-canvas border-l-2 border-l-primary',
                     )}
-                  </div>
-                ))}
-              </div>
-            </section>
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <div className="flex items-baseline gap-2.5">
+                        <span className="shrink-0 rounded-chip bg-primary-light px-1.5 py-0.5 font-mono text-xs font-semibold text-primary-text">
+                          {sense.pos}
+                        </span>
+                        <span className="text-sm leading-relaxed text-foreground select-text">
+                          {sense.def}
+                        </span>
+                        {matched && <StatusTag tone="info">{t`语境命中`}</StatusTag>}
+                      </div>
+                      {sense.example && (
+                        <p className="m-0 border-l-2 border-split pl-2.5 text-13 leading-relaxed text-foreground-secondary select-text">
+                          {sense.example}
+                        </p>
+                      )}
+                    </div>
+                  </HairlineRow>
+                );
+              })}
+            </PaperCard>
           )}
         </div>
       </div>

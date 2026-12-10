@@ -15,13 +15,15 @@ import type {
 import type { WordLookupPhase } from '@app/shared/types/translate';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { App, Button, Divider, Skeleton, Tooltip } from 'antd';
+import { App, Button, Skeleton, Tooltip } from 'antd';
 import { clsx } from 'clsx';
 import { memo, useState } from 'react';
 import { StatusTag } from '@/components/ui/StatusTag';
 import {
   buildOrderedSenses,
   classifyTranslationError,
+  extractProtectedTokens,
+  formatWordResultCopyText,
   type LongTextEstimate,
   shouldShowCapturedContext,
   splitHighlightedSnippet,
@@ -149,7 +151,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
   const hasContent = hasWordContent || hasSentenceContent;
 
   const sentenceSegments = hasSentenceContent ? tokenizeCodeProtectedText(displaySentenceText) : [];
-  const protectedCodeCount = sentenceSegments.filter((seg) => seg.kind === 'code').length;
+  const protectedTokens = hasSentenceContent ? extractProtectedTokens(displaySentenceText) : [];
 
   const capturedSentence = capturedContext.trim() || wordResult?.context_snippet?.trim() || '';
   const showReadonlyQuote = shouldShowCapturedContext(resultSource, capturedSentence);
@@ -292,7 +294,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
     );
   }
 
-  // 单词模式结果区：两阶段查词 + 3px 栗棕左刻线中性语境义块 + 仅划词来源的只读原句 + 带命中标记的编号义项
+  // 单词模式结果区：词头独占一行 + 3px 栗棕左刻线中性语境义块 + 仅划词来源的只读原句 + 纯白义项卡
   // 按 v1.0 Backlog 范围，不渲染音标（IPA）、朗读（TTS）与「在悬浮卡片预览」
   if (wordResult) {
     const orderedSenses = buildOrderedSenses(wordResult);
@@ -304,44 +306,31 @@ const _TranslationResult = (props: TranslationResultProps) => {
         data-lookup-phase={lookupPhase}
         data-lookup-source={wordResult.source ?? 'llm'}
       >
-        {/* 词头行：28px/700 词头 + 来源胶囊 + 角色标（严格 items-baseline 基线对齐）+ 收藏/复制 */}
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex flex-wrap items-baseline gap-2.5 min-w-0">
-            <h2 className="m-0 text-2xl font-bold tracking-tight text-foreground break-words">
-              {wordResult.word}
-            </h2>
-            <div className="inline-flex flex-wrap items-center gap-1.5">
-              {wordResult.source === 'local_dict' ? (
-                <StatusTag
-                  tone={
-                    lookupPhase === 'local_ready'
-                      ? 'info'
-                      : wordResult.offline_context
-                        ? 'info'
-                        : 'success'
-                  }
-                >
-                  {lookupPhase === 'local_ready'
-                    ? t`本地词典 · 正在结合语境分析…`
-                    : wordResult.offline_context
-                      ? t`离线词典`
-                      : t`本地词典 · AI 语境`}
-                </StatusTag>
+        {/* 词头独占一行（28px/700），来源与阶段胶囊、动作钮排在其下一行 */}
+        <h2 className="m-0 text-2xl font-bold tracking-tight text-foreground break-words">
+          {wordResult.word}
+        </h2>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
+            {wordResult.source === 'local_dict' ? (
+              wordResult.offline_context ? (
+                <StatusTag tone="neutral">{t`离线词典`}</StatusTag>
               ) : (
-                <StatusTag tone="info">{t`AI 生成`}</StatusTag>
-              )}
-              {resultPersonaName && (
-                <span
-                  data-testid="result-persona-badge"
-                  className="rounded-chip border border-split bg-background-sunken px-2 py-0.5 text-xs text-foreground-secondary"
-                >
-                  {resultPersonaName}
-                </span>
-              )}
-            </div>
+                <StatusTag tone="info">{t`本地词典`}</StatusTag>
+              )
+            ) : (
+              <StatusTag tone="info">{t`AI 生成`}</StatusTag>
+            )}
+            {/* 阶段 2：本地词典首屏已就绪、AI 语境分析进行中以琥珀黄（warning）胶囊提示 */}
+            {lookupPhase === 'local_ready' && (
+              <span data-testid="word-analysis-pill">
+                <StatusTag tone="warning">{t`正在结合语境分析…`}</StatusTag>
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex shrink-0 items-center gap-1">
             <Tooltip
               classNames={TOOLTIP_CLASS_NAMES}
               title={isFavorite ? t`已在生词本` : t`收藏到生词本`}
@@ -350,7 +339,9 @@ const _TranslationResult = (props: TranslationResultProps) => {
                 size="small"
                 type="text"
                 data-testid="word-favorite-btn"
+                data-saved={isFavorite ? 'true' : 'false'}
                 aria-label={isFavorite ? t`已在生词本` : t`收藏到生词本`}
+                aria-pressed={isFavorite}
                 icon={
                   isFavorite ? (
                     <StarFilled className="text-warning-icon" />
@@ -360,12 +351,10 @@ const _TranslationResult = (props: TranslationResultProps) => {
                 }
                 onClick={handleFavorite}
                 className={clsx(
-                  isFavorite &&
-                    'border border-warning-border bg-warning-soft text-warning-text font-medium',
+                  'size-8 shrink-0 p-0',
+                  isFavorite && 'border border-warning-border bg-warning-soft',
                 )}
-              >
-                {isFavorite ? t`已收藏` : t`收藏`}
-              </Button>
+              />
             </Tooltip>
 
             <Button
@@ -373,9 +362,9 @@ const _TranslationResult = (props: TranslationResultProps) => {
               type="text"
               data-testid="word-copy-btn"
               icon={copiedTarget === 'word' ? <CheckOutlined /> : <CopyOutlined />}
-              onClick={() => handleCopy(wordResult.word, 'word')}
+              onClick={() => handleCopy(formatWordResultCopyText(wordResult), 'word')}
             >
-              {copiedTarget === 'word' ? t`已复制` : t`复制`}
+              {copiedTarget === 'word' ? t`已复制` : t`复制释义`}
             </Button>
           </div>
         </div>
@@ -423,7 +412,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
           {showReadonlyQuote && (
             <blockquote
               data-testid="captured-context-quote"
-              className="m-0 mt-1 border-t border-split pt-2 text-13 leading-relaxed text-foreground-secondary"
+              className="m-0 mt-1 rounded-button border-l-[3px] border-l-primary bg-canvas px-3 py-2.5 text-13 leading-relaxed text-foreground-secondary"
             >
               <span className="mr-1.5 font-medium text-foreground-muted">{t`捕获原句`}</span>
               <span>“</span>
@@ -444,9 +433,9 @@ const _TranslationResult = (props: TranslationResultProps) => {
           )}
         </section>
 
-        <Divider className="!my-0" />
+        <div aria-hidden="true" className="border-t border-split" />
 
-        {/* 带命中标记的编号义项列表 */}
+        {/* 义项纯白卡：浅底词性标签 + 无圆点命中胶囊 + 2px 左侧细竖线例句 */}
         <section
           data-testid="word-senses-list"
           aria-label={t`常用词典义项`}
@@ -456,36 +445,29 @@ const _TranslationResult = (props: TranslationResultProps) => {
             {t`常用词典义项`}
           </div>
 
-          <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
+          <ol className="m-0 flex list-none flex-col gap-2 p-0">
             {orderedSenses.map((sense) => (
               <li
                 key={`${sense.pos}-${sense.originalIndex}`}
                 data-sense-index={sense.originalIndex}
                 data-matched={sense.isMatched ? 'true' : 'false'}
                 className={clsx(
-                  'flex items-start gap-2.5 transition-[background-color,border-color] duration-150',
-                  sense.isMatched
-                    ? 'rounded-card border border-border-accent bg-background-sunken px-3 py-2.5'
-                    : 'rounded-control px-3 py-2 hover:bg-background-hover/60',
+                  'flex flex-col gap-1.5 rounded-card border px-3.5 py-3 transition-[background-color,border-color] duration-150',
+                  sense.isMatched ? 'border-border-accent bg-canvas' : 'border-split bg-paper',
                 )}
               >
-                <span className="mt-0.5 w-5 shrink-0 font-mono text-xs tabular-nums text-foreground-muted">
-                  {sense.displayNumber}.
-                </span>
-                <span className="mt-0.5 min-w-8 shrink-0 font-mono text-xs font-semibold text-primary-text">
-                  {sense.pos}
-                </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="text-sm leading-relaxed text-foreground">{sense.def}</span>
-                    {sense.isMatched && <StatusTag tone="info">{t`语境命中`}</StatusTag>}
-                  </div>
-                  {sense.example && (
-                    <p className="m-0 text-13 leading-relaxed text-foreground-secondary">
-                      {sense.example}
-                    </p>
-                  )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="shrink-0 rounded-chip border border-border-accent bg-background-sunken px-1.5 py-0.5 font-mono text-xs font-semibold leading-none text-primary-text">
+                    {sense.pos}
+                  </span>
+                  <span className="text-sm leading-relaxed text-foreground">{sense.def}</span>
+                  {sense.isMatched && <StatusTag tone="neutral">{t`语境命中`}</StatusTag>}
                 </div>
+                {sense.example && (
+                  <p className="m-0 border-l-2 border-split pl-2.5 text-13 leading-relaxed text-foreground-secondary not-italic">
+                    {sense.example}
+                  </p>
+                )}
               </li>
             ))}
           </ol>
@@ -520,15 +502,6 @@ const _TranslationResult = (props: TranslationResultProps) => {
               {t`长文 · 预计 ${longTextEstimate.chunkCount} 段`}
             </span>
           )}
-          {protectedCodeCount > 0 && !sentenceResult?.placeholder_mismatch && (
-            <span
-              data-testid="protected-code-count"
-              className="inline-flex items-center gap-1 rounded-chip border border-border-accent bg-background-sunken px-2 py-0.5 font-mono text-xs tabular-nums text-foreground-secondary"
-            >
-              <CodeOutlined className="text-xs" />
-              <span>{t`已保护 ${protectedCodeCount} 处代码`}</span>
-            </span>
-          )}
           {sentenceResult?.untranslated && <StatusTag tone="warning">{t`保留原文`}</StatusTag>}
           {sentenceResult?.length_anomaly && (
             <StatusTag tone="warning">{t`长度比例异常`}</StatusTag>
@@ -557,10 +530,10 @@ const _TranslationResult = (props: TranslationResultProps) => {
         </div>
       </div>
 
-      {/* 流式译文正文：等宽代码保护胶囊（.code-token）+ 受控可读行宽 */}
+      {/* 流式译文正文：纯白纸面 + 等宽代码保护胶囊（.code-token）+ 受控可读行宽 */}
       <div
         data-testid="sentence-translation-body"
-        className="min-h-24 rounded-panel border border-split bg-background-sunken/70 px-4 py-3.5 text-base leading-relaxed text-foreground whitespace-pre-wrap font-sans"
+        className="min-h-24 rounded-card border border-split bg-paper px-4 py-3.5 text-base leading-relaxed text-foreground whitespace-pre-wrap font-sans"
       >
         {sentenceSegments.map((segment, index) =>
           segment.kind === 'code' ? (
@@ -578,6 +551,24 @@ const _TranslationResult = (props: TranslationResultProps) => {
           />
         )}
       </div>
+
+      {/* 代码保护胶囊条：原文受保护的标识符清单（顶部分隔细线，可换行） */}
+      {!sentenceResult?.placeholder_mismatch && protectedTokens.length > 0 && (
+        <div
+          data-testid="sentence-protected-strip"
+          className="flex flex-wrap items-center gap-1.5 border-t border-split pt-2"
+        >
+          <span className="inline-flex items-center gap-1 text-xs text-foreground-muted">
+            <CodeOutlined className="text-xs" />
+            {t`已保护 ${protectedTokens.length} 处代码`}
+          </span>
+          {protectedTokens.map((token, index) => (
+            <code key={`${token}-${index}`} className="code-token break-words">
+              {token}
+            </code>
+          ))}
+        </div>
+      )}
 
       {isStopped && !isLoading && (
         <p className="m-0 text-xs text-foreground-muted">
