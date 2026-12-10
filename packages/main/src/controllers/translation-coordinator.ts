@@ -124,6 +124,14 @@ interface ActiveRequestRecord {
   decided?: TranslationDecidedEvent;
   /** 非空即表示本条已被终止，后续成功路径一律不再落库 / 写缓存 / 推 finish */
   abortReason?: TranslationAbortInternalReason;
+  /**
+   * 本条记录的最后一个终态事件（FINISH / ERROR / ABORTED）。
+   *
+   * Single-Flight 合并方可能在本条广播终态之后才绑定 requestId（它拿到 id 来自
+   * `start()` 的返回值），那条广播会被渲染层的 `shouldHandleTranslationEvent` 丢弃。
+   * 回放快照时据此补发一次同 requestId 的终态，保证合并方必然收敛，不再永久 Loading。
+   */
+  terminalEvent?: { channel: string; payload: unknown };
 }
 
 /**
@@ -157,8 +165,13 @@ export class TranslationCoordinator {
     if (!input.bypassCache) {
       const existing = this.activeRequests.get(this.inFlightByKey.get(dedupeKey) ?? '');
       if (existing) {
-        // Single-Flight：不发起上游请求，回放快照后续接实时事件，完成后由原任务统一落一条历史
-        queueMicrotask(() => this.replaySnapshot(existing, requester));
+        // Single-Flight：不发起上游请求，回放快照后续接实时事件，完成后由原任务统一落一条历史。
+        // 快照与终态补发同在微任务里执行：本轮同步代码（如合并方刚 abort）写入的终态
+        // 也必须能到达它，否则渲染层会停在 Loading。
+        queueMicrotask(() => {
+          this.replaySnapshot(existing, requester);
+          this.replayTerminal(existing, requester);
+        });
         return { requestId: existing.requestId };
       }
 
@@ -261,6 +274,17 @@ export class TranslationCoordinator {
     }
   }
 
+  /**
+   * 清空实例状态（三个 Map）：仅供重复注册（测试装配 / 热重载）复用同一协调器时调用。
+   * 否则新一批注册会沿用上一次的在途指纹与 LRU 缓存，导致新请求被旧指纹合并、缓存污染。
+   * 生产启动路径只注册一次，不会走到这里。
+   */
+  reset(): void {
+    this.activeRequests.clear();
+    this.inFlightByKey.clear();
+    this.completedCache.clear();
+  }
+
   private terminate(record: ActiveRequestRecord, reason: TranslationAbortInternalReason): void {
     record.abortReason = reason;
     this.dropActive(record);
@@ -270,6 +294,7 @@ export class TranslationCoordinator {
     if (reason === 'app_quit') return;
 
     const event: TranslationAbortedEvent = { requestId: record.requestId, reason };
+    record.terminalEvent = { channel: IPC_CHANNELS.TRANSLATION_EVENT_ABORTED, payload: event };
     this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_ABORTED, event, record.requester);
     this.persistHistory(record, buildAbortedResult(record), {
       status: 'aborted',
@@ -294,6 +319,7 @@ export class TranslationCoordinator {
     this.touchCache(record.dedupeKey, result);
 
     const event: TranslationFinishEvent = { requestId: record.requestId, result };
+    record.terminalEvent = { channel: IPC_CHANNELS.TRANSLATION_EVENT_FINISH, payload: event };
     this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_FINISH, event, record.requester);
   }
 
@@ -312,6 +338,7 @@ export class TranslationCoordinator {
       error: errorMsg,
       code: err instanceof AppError ? err.code : ErrorCode.INTERNAL_ERROR,
     };
+    record.terminalEvent = { channel: IPC_CHANNELS.TRANSLATION_EVENT_ERROR, payload: event };
     this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_ERROR, event, record.requester);
   }
 
@@ -395,6 +422,16 @@ export class TranslationCoordinator {
       };
       this.emitToRequester(requester, IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, event);
     }
+  }
+
+  /**
+   * 合并方补发终态（spec #93 §5）：本条已 FINISH / ERROR / ABORTED 时，广播早已在原
+   * 任务收尾的瞬间发出——合并方那一刻还没拿到 requestId，事件会被渲染层丢弃。
+   * 在快照回放之后单播一次同 requestId 的终态，保证它拿到一个收敛点。
+   */
+  private replayTerminal(record: ActiveRequestRecord, requester?: TranslationRequester): void {
+    if (!record.terminalEvent) return;
+    this.emitToRequester(requester, record.terminalEvent.channel, record.terminalEvent.payload);
   }
 }
 

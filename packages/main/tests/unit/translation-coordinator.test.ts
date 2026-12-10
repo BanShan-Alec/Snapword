@@ -243,6 +243,50 @@ describe('Single-Flight 在途合并', () => {
     });
   });
 
+  it('合并方绑定 requestId 之前原任务被终止：回放快照后补发同 requestId 的 ABORTED', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' }, 'card');
+    harness.calls[0]?.callbacks.onChunk?.('Hello');
+
+    harness.emits.length = 0;
+    const merged = harness.coordinator.start({ ...sentenceInput }, 'home');
+    expect(merged.requestId).toBe('req-1');
+
+    // 合并方还没拿到 requestId（invoke 未返回）时原任务被「一停全停」中止：
+    // 那条 ABORTED 广播早于合并方绑定 id，会被渲染层的 shouldHandleTranslationEvent 丢弃
+    harness.coordinator.abort('req-1', 'user_stopped');
+
+    await flush();
+
+    // 快照先到，紧接着是补发的终态：合并方必然收敛，不会永久 Loading
+    expect(harness.sentTo('home')).toEqual([
+      {
+        channel: IPC_CHANNELS.TRANSLATION_EVENT_CHUNK,
+        payload: { requestId: 'req-1', chunk: 'Hello' },
+      },
+      {
+        channel: IPC_CHANNELS.TRANSLATION_EVENT_ABORTED,
+        payload: { requestId: 'req-1', reason: 'user_stopped' },
+      },
+    ]);
+    // 补发是单播：另一个窗口只吃既有广播，不多拿一条
+    expect(harness.sentTo('card')).toEqual([]);
+  });
+
+  it('原任务仍在途时不补发任何终态：只回放快照，避免重复渲染', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' }, 'card');
+    harness.calls[0]?.callbacks.onChunk?.('Hello');
+
+    harness.emits.length = 0;
+    harness.coordinator.start({ ...sentenceInput }, 'home');
+    await flush();
+
+    expect(harness.sentTo('home').map((event) => event.channel)).toEqual([
+      IPC_CHANNELS.TRANSLATION_EVENT_CHUNK,
+    ]);
+  });
+
   it('单词模式回放 localReady → decided，且完成后只落一条历史', async () => {
     const harness = createHarness();
     harness.coordinator.start({ ...wordInput, requestId: 'req-word' });
@@ -478,6 +522,27 @@ describe('本次运行 200 条 LRU 缓存', () => {
 
     harness.coordinator.start({ ...sentenceInput, requestId: 'req-2' });
     expect(harness.translate).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('重复注册复用同一协调器', () => {
+  it('reset 清空在途 / 指纹 / 缓存：新一批请求不命中旧缓存、不被旧指纹合并', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' });
+    await harness.resolveNext(sentenceResult('你好世界'));
+    expect(harness.translate).toHaveBeenCalledTimes(1);
+
+    harness.coordinator.reset();
+
+    // 缓存已清：同指纹不再 0ms 命中，而是重新发起上游请求
+    const restarted = harness.coordinator.start({ ...sentenceInput, requestId: 'req-2' });
+    expect(restarted.requestId).toBe('req-2');
+    expect(harness.translate).toHaveBeenCalledTimes(2);
+
+    // 在途 Map 已清：新请求不与被清掉的记录合并
+    const merged = harness.coordinator.start({ ...sentenceInput, requestId: 'req-3' });
+    expect(merged.requestId).toBe('req-2');
+    expect(harness.coordinator.abort('req-1')).toBe(false);
   });
 });
 
