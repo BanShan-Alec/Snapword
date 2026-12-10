@@ -205,6 +205,10 @@ function resolveTranslationTarget(input: TranslationInput): ResolvedTranslationT
         ? { providerId: runtime.judge.providerId, modelId: runtime.judge.modelId }
         : null,
       lookupMode: input.lookupMode ?? runtime.wordLookupMode,
+      // 术语表版本号在此读一次进指纹，`translationService.translate` 内部会再读一次实际使用的版本。
+      // 两次读取之间的窗口（同一 tick 内，亚毫秒级）理论上允许「指纹用旧版本、翻译用新版本」的
+      // 语义错配，本次评估判为可接受取舍：真修需要把已解析的 revision 透传进 `translate`，
+      // 属 `translation.service` 的对外契约变更，已另立工单跟踪。
       glossaryRevision: termService.getRevision(),
     };
   } catch (err) {
