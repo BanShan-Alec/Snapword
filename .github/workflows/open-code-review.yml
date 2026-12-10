@@ -29,6 +29,10 @@ jobs:
        contains(fromJson('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
        (startsWith(github.event.comment.body, '/review') || startsWith(github.event.comment.body, '/ocr')))
     runs-on: ubuntu-latest
+    # 协议开关单一定义：normalize 步骤与 action 输入都引用它，避免两处漂移。
+    # 选值依据：provider 只实现 OpenAI 兼容，填 true 会 400 Unsupported Messages request。
+    env:
+      LLM_USE_ANTHROPIC: "false"
     steps:
       - name: Resolve PR Info
         id: pr_info
@@ -50,8 +54,41 @@ jobs:
               core.setOutput('pr_number', context.payload.pull_request.number);
             }
 
+      # 归一化 LLM base URL：两种协议对 llm_url 的期望前缀不同 ——
+      # OpenAI 模式拼 /chat/completions（要求 base 以 /v1 结尾），
+      # Anthropic 模式拼 /v1/messages（要求 base 不含 /v1）。
+      # 若 secret 自带了 /v1/messages、/chat/completions 等尾巴，拼接会得到
+      # .../v1/messages/chat/completions → nginx 405 HTML（已实际踩过）。
+      - name: Normalize LLM Base URL
+        id: llm_base
+        env:
+          RAW_LLM_URL: ${{ secrets.OCR_LLM_URL }}
+        run: |
+          base="${RAW_LLM_URL%/}"
+          for suffix in /v1/messages /v1/chat/completions /messages /chat/completions /v1/insights /messages/count_tokens; do
+            base="${base%$suffix}"
+          done
+          base="${base%/}"
+          if [ "$LLM_USE_ANTHROPIC" = "true" ]; then
+            base="${base%/v1}"
+          else
+            case "$base" in
+              */v1) ;;
+              *) base="$base/v1" ;;
+            esac
+          fi
+          # 派生值已不是 secret，需手动脱敏，避免 host/路径进日志
+          echo "::add-mask::$base"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
       - name: OpenCodeReview PR Review
-        uses: alibaba/open-code-review@main
+        # 锁定完整 SHA（v1.14.10）：第三方 Action 跟 @main 可被上游重写，而本 job 持有
+        # contents/pull-requests/issues write 权限，属于供应链高危面。升级时手动改 SHA 并跑一轮验证。
+        uses: alibaba/open-code-review@30b060606ce57d6e4bf83348f18cf165ea5b2847 # v1.14.10
+        # 免费共享额度模型（free_campaign_global_limit）会随机 429，配额是所有用户共享的池子，
+        # 降并发只能降低碰壁概率而不能消除；因此本条定位为“尽力而为”：失败不让 job 变红，
+        # 评审结果降为参考信息而非合并门禁。
+        continue-on-error: true
         with:
           # ===== PR 元信息适配（兼容 comment 触发与 PR 触发）=====
           pr_number: ${{ steps.pr_info.outputs.pr_number }}
@@ -59,13 +96,16 @@ jobs:
           head_sha: ${{ steps.pr_info.outputs.head_sha }}
 
           # ===== LLM API 配置 =====
-          llm_url: ${{ secrets.OCR_LLM_URL }}
+          llm_url: ${{ steps.llm_base.outputs.base }}
           llm_auth_token: ${{ secrets.OCR_LLM_TOKEN }}
           llm_model: ${{ secrets.OCR_LLM_MODEL }}
-          # step_plan 端点走 anthropic messages 协议（/v1/messages），显式声明避免留空被歧义解析
-          llm_use_anthropic: "true"
-          # Step Fun 按 key 限并发（limit 5），OCR 多分组并行会 429 partial，压到 4 留余量
-          review_concurrency: "4"
+          # 端点协议由 provider 决定：Anthropic Messages 置 true，OpenAI 兼容置 false。
+          # 置错会在首个请求即 400 {"message":"Unsupported Messages request"}，文件组全挂导致 OCR_EXIT_CODE=1。
+          # 值在 job 级 env.LLM_USE_ANTHROPIC 统一维护。
+          llm_use_anthropic: ${{ env.LLM_USE_ANTHROPIC }}
+          # 免费共享池对瞬时并发敏感：4 个文件组同时发请求会成片 429；
+          # 压到 2 是“少碰限流”与“串行时长不超 40min 单任务上限”的折中。
+          review_concurrency: "2"
           # 大 diff 评审单任务默认 15min 上限不够（PR #41 曾在 20min job timeout 整点被硬杀、
           # artifact 被 skip），放宽到 40，job 级 45min 兜底
           review_task_timeout: "40"
@@ -87,13 +127,16 @@ jobs:
           upload_artifacts: "false"
 
       # ===== 自定义 Artifact 保存策略（保留 1 天）=====
+      # 注意：OCR 把结果写在 $RUNNER_TEMP/ocr-review.<随机后缀>/ 下（OCR_REPORT_DIR），
+      # 不是 /tmp；旧路径恒不命中且 if-no-files-found: ignore 使其静默“成功”，
+      # 导致 `pnpm pr-review pull` 永远取不到看板（依赖 ocr-review-result-<PR>- 名称前缀）。
       - name: Upload Review Artifact (1 day retention)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ocr-review-result-${{ steps.pr_info.outputs.pr_number }}-${{ github.run_id }}
           path: |
-            /tmp/ocr-result.json
-            /tmp/ocr-stderr.log
+            ${{ runner.temp }}/ocr-review.*/ocr-result.json
+            ${{ runner.temp }}/ocr-review.*/ocr-stderr.log
           retention-days: 1
-          if-no-files-found: ignore
+          if-no-files-found: warn

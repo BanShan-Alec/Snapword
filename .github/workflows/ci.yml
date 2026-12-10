@@ -50,7 +50,9 @@ jobs:
 
   e2e:
     name: e2e
-    runs-on: ubuntu-latest
+    # 产品仅支持 Windows：WCO 标题栏、窗口几何、托盘与 Win32 取词原生模块的断言均按 Windows 校准，
+    # 在无头 Linux 上只能靠 platform 分支空转（曾导致"跑一个通过的空壳"），故固定在 windows-latest 运行。
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

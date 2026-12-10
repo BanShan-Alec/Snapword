@@ -15,7 +15,8 @@ test.describe('TitleBarOverlay (WCO) 与主窗口统一外壳 E2E 验证', () =>
     const platformClass = await html.evaluate((el) =>
       Array.from(el.classList).find((c) => c.startsWith('platform-')),
     );
-    expect(platformClass).toMatch(/^platform-(darwin|win32|linux)$/);
+    // 产品仅支持 Windows（release 只产出 .exe），平台类名固定为 platform-win32，无跳平台分支
+    expect(platformClass).toBe('platform-win32');
 
     const state = await page.evaluate(() => {
       const wco = (navigator as Navigator & { windowControlsOverlay?: WindowControlsOverlayLike })
@@ -45,15 +46,10 @@ test.describe('TitleBarOverlay (WCO) 与主窗口统一外壳 E2E 验证', () =>
     expect(state.searchRegion).toBe('no-drag');
     expect(state.newBtnRegion).toBe('no-drag');
 
-    if (platformClass === 'platform-win32') {
-      // overlay 在创建时启用 → WCO JS API 可用，右侧避让由 env(titlebar-area-width) 计算
-      expect(state.wcoVisible).toBe(true);
-      expect(state.area).not.toBeNull();
-      expect(state.paddingRight).toBeGreaterThan(0);
-    } else if (platformClass === 'platform-darwin') {
-      // macOS: overlay 仅启用 env(titlebar-area-x)，红绿灯左侧避让
-      expect(state.paddingLeft).toBeGreaterThan(0);
-    }
+    // overlay 在创建时启用 → WCO JS API 可用，右侧避让由 env(titlebar-area-width) 计算
+    expect(state.wcoVisible).toBe(true);
+    expect(state.area).not.toBeNull();
+    expect(state.paddingRight).toBeGreaterThan(0);
   });
 
   test('浅色单主题、三项主导航、内浮纸面画布与 32px 底部提示条对齐规范', async ({ page }) => {
