@@ -14,7 +14,7 @@ import { StatusTag } from '@/components/ui/StatusTag';
 import {
   buildOrderedSenses,
   classifyTranslationError,
-  extractProtectedTokens,
+  collectProtectedTokens,
   formatWordResultCopyText,
   type LongTextEstimate,
   shouldShowCapturedContext,
@@ -143,7 +143,8 @@ const _TranslationResult = (props: TranslationResultProps) => {
   const hasContent = hasWordContent || hasSentenceContent;
 
   const sentenceSegments = hasSentenceContent ? tokenizeCodeProtectedText(displaySentenceText) : [];
-  const protectedTokens = hasSentenceContent ? extractProtectedTokens(displaySentenceText) : [];
+  // 复用同一份切分结果，避免流式更新时每 chunk 重复 tokenize 一遍
+  const protectedTokens = hasSentenceContent ? collectProtectedTokens(sentenceSegments) : [];
 
   const capturedSentence = capturedContext.trim() || wordResult?.context_snippet?.trim() || '';
   const showReadonlyQuote = shouldShowCapturedContext(resultSource, capturedSentence);

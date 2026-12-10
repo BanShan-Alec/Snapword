@@ -211,15 +211,22 @@ export function tokenizeCodeProtectedText(text: string): CodeTextSegment[] {
   return segments;
 }
 
-/** 提取本次译文里受占位符保护、原样保留的代码标识符（按首次出现顺序去重） */
-export function extractProtectedTokens(text: string): string[] {
+/** 从已切分好的片段里提取受占位符保护的代码标识符（按首次出现顺序去重） */
+export function collectProtectedTokens(segments: readonly CodeTextSegment[]): string[] {
+  const seen = new Set<string>();
   const tokens: string[] = [];
-  for (const segment of tokenizeCodeProtectedText(text)) {
-    if (segment.kind === 'code' && !tokens.includes(segment.value)) {
+  for (const segment of segments) {
+    if (segment.kind === 'code' && !seen.has(segment.value)) {
+      seen.add(segment.value);
       tokens.push(segment.value);
     }
   }
   return tokens;
+}
+
+/** 提取本次译文里受占位符保护、原样保留的代码标识符（按首次出现顺序去重） */
+export function extractProtectedTokens(text: string): string[] {
+  return collectProtectedTokens(tokenizeCodeProtectedText(text));
 }
 
 /** 在只读捕获原句中按词边界/子串高亮命中单词（大小写不敏感） */
