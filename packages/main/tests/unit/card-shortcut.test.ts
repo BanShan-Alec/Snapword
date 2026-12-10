@@ -179,5 +179,28 @@ describe('card-shortcut 快捷键与选区文本校验调度 (FR-11, IA-23/24)',
       expect(overLimit.charCount).toBe(2001);
       expect(overLimit.autoDowngradedReason).toBe('length_limit');
     });
+
+    it('preview 折叠连续空白：换行 / 制表符 / 多空格归一为单空格，首尾不留空白', () => {
+      const result = evaluateClipboardFallback('  a\n\tb   c\r\n ', 'preview');
+      expect(result).toEqual({
+        status: 'ready_preview',
+        text: 'a\n\tb   c',
+        preview: 'a b c',
+        charCount: 8,
+      });
+    });
+
+    it('preview：恰好 160 字不截断，161 字才加省略号（截断边界不变）', () => {
+      const exact = evaluateClipboardFallback('a'.repeat(160), 'preview');
+      expect(exact.status).toBe('ready_preview');
+      if (exact.status !== 'ready_preview') return;
+      expect(exact.preview).toBe('a'.repeat(160));
+
+      // 前 160 字后跟空白再跟字符：折叠后超过 160，必须截断
+      const over = evaluateClipboardFallback(`${'a'.repeat(160)}  b`, 'preview');
+      expect(over.status).toBe('ready_preview');
+      if (over.status !== 'ready_preview') return;
+      expect(over.preview).toBe(`${'a'.repeat(160)}…`);
+    });
   });
 });

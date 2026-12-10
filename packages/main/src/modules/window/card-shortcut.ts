@@ -98,11 +98,47 @@ export type ClipboardFallbackEvaluation =
   | { status: 'auto_translate'; text: string; mode: 'word' | 'sentence'; charCount: number }
   | ClipboardFallbackSnapshot;
 
-/** 折叠空白并截断到 `CLIPBOARD_PREVIEW_MAX_CHARS`，供卡片内 1–2 行摘要展示 */
+/** 空白字符判定（与 `\s` 等价，仅为避免每字符跑正则对象） */
+function isWhitespaceChar(ch: string): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f' || ch === '\v';
+}
+
+/**
+ * 折叠空白并截断到 `CLIPBOARD_PREVIEW_MAX_CHARS`，供卡片内 1–2 行摘要展示。
+ *
+ * 逐字符扫描就地折叠，只累积前 `CLIPBOARD_PREVIEW_MAX_CHARS` 个字符：不先对整串做一次
+ * `replace(/\s+/g, ' ')` 全量分配（数十 KB 文本上是一次可避免的内存峰值），
+ * 输出与旧实现一致：首尾无空白、连续空白折叠为单空格、超长截断加 `…`。
+ */
 function buildClipboardPreview(text: string): string {
-  const singleLine = text.replace(/\s+/g, ' ').trim();
-  if (singleLine.length <= CLIPBOARD_PREVIEW_MAX_CHARS) return singleLine;
-  return `${singleLine.slice(0, CLIPBOARD_PREVIEW_MAX_CHARS)}…`;
+  const max = CLIPBOARD_PREVIEW_MAX_CHARS;
+  let preview = '';
+  // 已扫到空白但尚未落字：等下一个非空白字符来临时才补一个单空格（首部空白直接丢弃）
+  let pendingSpace = false;
+  let truncated = false;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const ch = text.charAt(index);
+    if (isWhitespaceChar(ch)) {
+      if (preview.length > 0) pendingSpace = true;
+      continue;
+    }
+    if (pendingSpace) {
+      if (preview.length >= max) {
+        truncated = true;
+        break;
+      }
+      preview += ' ';
+      pendingSpace = false;
+    }
+    if (preview.length >= max) {
+      truncated = true;
+      break;
+    }
+    preview += ch;
+  }
+
+  return truncated ? `${preview}…` : preview;
 }
 
 /**
