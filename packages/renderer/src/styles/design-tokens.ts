@@ -39,10 +39,11 @@ export const FONT_SIZE_SCALE = Object.freeze({
  * 燕子编辑部 · 纸感版 v3 不可变浅色色板真源（DESIGN.md §3.1–§3.5）。
  */
 export const PALETTE = Object.freeze({
-  // 3.1 三层暖灰表面与中性化派生面
+  // 3.1 四阶纸感表面（外壳 → 内浮画布 → 纯白纸面）与中性化派生面
   bgStage: '#E7E5DF',
   bgShell: '#F7F7F4',
   bgCanvas: '#FCFCFA',
+  bgPaper: '#FFFFFF',
   bgSunken: '#F3F2EE',
   bgHover: '#EDECE7',
   bgMark: '#ECEAE4',
@@ -115,6 +116,27 @@ export const PALETTE = Object.freeze({
   shadowModal: '0 22px 60px rgba(20, 20, 19, 0.13), 0 4px 16px rgba(20, 20, 19, 0.06)',
 } as const);
 
+/**
+ * 同心圆角阶梯（px，DESIGN.md §2）：由外到内单调收窄，业务侧只允许使用这八档。
+ * 与 index.css 的 @theme inline `--radius-*` 一一对应（chip/control/button/row/card/panel/window/pill）。
+ */
+export const RADIUS_SCALE = Object.freeze({
+  chip: 5,
+  control: 6,
+  button: 8,
+  row: 9,
+  card: 10,
+  panel: 12,
+  window: 14,
+  pill: 9999,
+} as const);
+
+/** 同排控件等高契约（px，DESIGN.md §2）：常规 MD 36 / 紧凑 SM 32，禁止同排混高 */
+export const CONTROL_HEIGHTS = Object.freeze({
+  regular: 36,
+  compact: 32,
+} as const);
+
 /** 各窗口首帧底色契约（与主进程 titlebar-overlay.ts 同值，防止启动白闪） */
 export const WINDOW_SURFACE_COLORS = Object.freeze({
   home: PALETTE.bgShell,
@@ -127,6 +149,7 @@ export const WINDOW_SURFACE_COLORS = Object.freeze({
  */
 export const SUPPLEMENTAL_CSS_VARS: Readonly<Record<string, string>> = Object.freeze({
   '--color-bg-stage': PALETTE.bgStage,
+  '--color-bg-paper': PALETTE.bgPaper,
   '--color-bg-mark': PALETTE.bgMark,
   '--color-control-track': PALETTE.controlTrack,
   '--color-text-strong': PALETTE.textStrong,

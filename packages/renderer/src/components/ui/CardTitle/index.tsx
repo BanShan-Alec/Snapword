@@ -4,8 +4,13 @@ import { EllipsisText } from '@/components/ui/EllipsisText';
 
 // 可抽离的逻辑处理函数/组件
 
+/**
+ * 卡片标题：安静纸面标题，不带浅棕底方块图标（品牌强调色只留给唯一主按钮）。
+ * 图标以弱化墨阶直接坐在纸面上，尺寸由父级图标组件控制。
+ */
 const TITLE_CLASS = 'text-base font-semibold text-foreground tracking-tight truncate leading-tight';
 const SUBTITLE_CLASS = 'text-xs text-foreground-secondary mt-0.5 font-normal truncate';
+const ICON_SLOT_CLASS = 'flex size-5 items-center justify-center shrink-0 text-foreground-muted';
 
 const _CardTitle = (props: CardTitleProps) => {
   // 变量声明、解构
@@ -24,11 +29,7 @@ const _CardTitle = (props: CardTitleProps) => {
   // 组件渲染
   return (
     <div className="flex items-center gap-2.5 min-w-0">
-      {icon && (
-        <div className="w-7 h-7 rounded-chip bg-primary/10 text-primary flex items-center justify-center shrink-0 text-base">
-          {icon}
-        </div>
-      )}
+      {icon && <span className={ICON_SLOT_CLASS}>{icon}</span>}
       <div className="flex flex-col min-w-0">
         <EllipsisText
           className={TITLE_CLASS}

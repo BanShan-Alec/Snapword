@@ -80,10 +80,11 @@
  * 不写 fallback：颜色链路断了应当显形（透明），而不是退回另一套品牌色。
  */
 @theme inline {
-  /* 表面与派生面 */
+  /* 表面与派生面（四阶纸感层次：外壳 → 内浮画布 → 纯白纸面，辅以凹槽/悬停） */
   --color-stage: var(--color-bg-stage);
   --color-shell: var(--color-bg-shell);
   --color-canvas: var(--color-bg-canvas);
+  --color-paper: var(--color-bg-paper);
   --color-background: var(--color-bg-shell);
   --color-background-sunken: var(--color-bg-sunken);
   --color-background-hover: var(--color-bg-hover);
@@ -170,29 +171,26 @@
   --text-2xl: 1.75rem;
   --text-2xl--line-height: 1.2;
 
-  /* 纸感版圆角阶梯（DESIGN.md §2：4-5 / 6 / 10 / 12 / 14） */
+  /* 同心圆角阶梯（DESIGN.md §2：5 / 6 / 8 / 9 / 10 / 12 / 14 / 9999） */
   --radius-chip: 5px;
   --radius-control: 6px;
-  --radius-native: 8px;
+  --radius-button: 8px;
+  --radius-row: 9px;
   --radius-card: 10px;
   --radius-panel: 12px;
   --radius-window: 14px;
+  --radius-pill: 9999px;
 }
 
 @layer components {
-  /* 纸感内容块：10px 圆角 + 1px 发丝线，静态零投影（DESIGN.md §7） */
+  /* 纸感内容块：10px 圆角 + 1px 发丝线 + 纯白纸面，静态零投影零悬停位移（DESIGN.md §7）。
+   * 可点击场景由业务侧自行追加 hover/focus 反应，基础卡不再无条件加深边框。
+   */
   .app-card {
-    background: var(--color-bg-canvas);
+    background: var(--color-bg-paper);
     border: 1px solid var(--color-split);
     border-radius: var(--radius-card);
     box-shadow: none;
-    transition:
-      background-color 140ms ease,
-      border-color 140ms ease;
-  }
-
-  .app-card-hover:hover {
-    border-color: var(--color-border);
   }
 
   /* 行内代码保护胶囊（DESIGN.md §7） */
@@ -223,6 +221,20 @@
     font-size: var(--text-xs);
     font-weight: 500;
     line-height: 1.35;
+  }
+
+  /* 弱边框半透：顶栏 / 侧栏 / 命令面板页脚等低噪声位置 */
+  .kbd-weak {
+    border-color: color-mix(in srgb, var(--color-border) 55%, transparent);
+    background: color-mix(in srgb, var(--color-bg-shell) 60%, transparent);
+    color: var(--color-text-muted);
+  }
+
+  /* 暖棕浅强调：唯一主按钮与命令面板激活行内的快捷键提示 */
+  .kbd-accent {
+    border-color: var(--color-primary-border);
+    background: var(--color-primary-light);
+    color: var(--color-primary-text);
   }
 
   .usb-scroll-fade {

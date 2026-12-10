@@ -1,5 +1,12 @@
 import type { ThemeConfig } from 'antd';
-import { CSS_VAR_KEY, FONT_FAMILY_MONO, FONT_FAMILY_SANS, PALETTE } from './design-tokens';
+import {
+  CONTROL_HEIGHTS,
+  CSS_VAR_KEY,
+  FONT_FAMILY_MONO,
+  FONT_FAMILY_SANS,
+  PALETTE,
+  RADIUS_SCALE,
+} from './design-tokens';
 
 /**
  * antd v6 浅色单主题配置（燕子编辑部 · 纸感版 v3，DESIGN.md §3.5）。
@@ -55,10 +62,14 @@ export const lightAntdTheme: ThemeConfig = {
     colorBorderSecondary: PALETTE.borderAccent,
     colorSplit: PALETTE.split,
     controlOutline: 'transparent',
-    borderRadius: 6,
-    borderRadiusSM: 4,
-    borderRadiusLG: 12,
-    borderRadiusXS: 4,
+    // 同心圆角阶梯（DESIGN.md §2）：不再出现 4px 断层
+    borderRadius: RADIUS_SCALE.control,
+    borderRadiusSM: RADIUS_SCALE.control,
+    borderRadiusLG: RADIUS_SCALE.panel,
+    borderRadiusXS: RADIUS_SCALE.chip,
+    // 同排控件等高（按钮 / 输入框 / 下拉选择器统一 36 / 32）
+    controlHeight: CONTROL_HEIGHTS.regular,
+    controlHeightSM: CONTROL_HEIGHTS.compact,
     fontFamily: FONT_FAMILY_SANS,
     fontFamilyCode: FONT_FAMILY_MONO,
     fontSize: 14,
@@ -74,28 +85,29 @@ export const lightAntdTheme: ThemeConfig = {
       primaryShadow: 'none',
       defaultShadow: 'none',
       dangerShadow: 'none',
-      borderRadius: 6,
-      borderRadiusSM: 6,
-      controlHeight: 36,
-      controlHeightSM: 32,
+      borderRadius: RADIUS_SCALE.button,
+      borderRadiusSM: RADIUS_SCALE.button,
+      controlHeight: CONTROL_HEIGHTS.regular,
+      controlHeightSM: CONTROL_HEIGHTS.compact,
     },
     Card: {
-      borderRadiusLG: 10,
+      borderRadiusLG: RADIUS_SCALE.card,
       colorBorderSecondary: PALETTE.split,
+      colorBgContainer: PALETTE.bgPaper,
     },
     Modal: {
-      borderRadiusLG: 14,
-      contentBg: PALETTE.bgCanvas,
-      headerBg: PALETTE.bgCanvas,
+      borderRadiusLG: RADIUS_SCALE.window,
+      contentBg: PALETTE.bgPaper,
+      headerBg: PALETTE.bgPaper,
     },
     Popover: {
-      borderRadiusLG: 12,
-      colorBgElevated: PALETTE.bgCanvas,
+      borderRadiusLG: RADIUS_SCALE.panel,
+      colorBgElevated: PALETTE.bgPaper,
     },
     Tooltip: {
       colorBgSpotlight: PALETTE.textPrimary,
       colorTextLightSolid: PALETTE.textOnPrimary,
-      borderRadius: 6,
+      borderRadius: RADIUS_SCALE.control,
     },
     Switch: {
       colorTextQuaternary: PALETTE.controlTrack,
@@ -104,22 +116,26 @@ export const lightAntdTheme: ThemeConfig = {
       colorPrimaryHover: PALETTE.primaryHover,
     },
     Input: {
-      borderRadius: 6,
-      borderRadiusSM: 6,
+      borderRadius: RADIUS_SCALE.control,
+      borderRadiusSM: RADIUS_SCALE.control,
+      controlHeight: CONTROL_HEIGHTS.regular,
+      controlHeightSM: CONTROL_HEIGHTS.compact,
       activeShadow: 'none',
       hoverBorderColor: PALETTE.border,
       activeBorderColor: PALETTE.textPrimary,
     },
     Select: {
-      borderRadius: 6,
-      borderRadiusSM: 6,
+      borderRadius: RADIUS_SCALE.control,
+      borderRadiusSM: RADIUS_SCALE.control,
+      controlHeight: CONTROL_HEIGHTS.regular,
+      controlHeightSM: CONTROL_HEIGHTS.compact,
       optionSelectedBg: PALETTE.bgSunken,
       optionSelectedColor: PALETTE.primaryHover,
       optionActiveBg: PALETTE.bgHover,
     },
     Segmented: {
       trackBg: PALETTE.bgSunken,
-      itemSelectedBg: PALETTE.bgCanvas,
+      itemSelectedBg: PALETTE.bgPaper,
       itemSelectedColor: PALETTE.primaryHover,
       itemColor: PALETTE.textSecondary,
       itemHoverColor: PALETTE.textPrimary,
@@ -130,7 +146,7 @@ export const lightAntdTheme: ThemeConfig = {
       remainingColor: PALETTE.bgHover,
     },
     Tag: {
-      borderRadiusSM: 6,
+      borderRadiusSM: RADIUS_SCALE.chip,
       defaultBg: PALETTE.bgSunken,
       defaultColor: PALETTE.textSecondary,
     },
