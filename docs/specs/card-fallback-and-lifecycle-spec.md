@@ -314,4 +314,3 @@ flowchart LR
 5. [GLOSSARY.md](../../GLOSSARY.md)：
    - 将「防误关」词条替换为「窗口置顶」，并更新「展示会话」中“关窗或切应用中止请求”的旧描述。
 6. 包级 `AGENTS.md`（`@app/shared` / `@app/main` / `@app/renderer`）与 i18n 词条（`pnpm i18n:extract` → 补译 `en-US/messages.po` → `pnpm i18n:check`）。
-
