@@ -9,6 +9,12 @@ import { AppError } from '../../src/errors/AppError';
 
 type RegisteredListener = (event: IpcMainInvokeEvent, rawInput: unknown) => Promise<unknown>;
 
+/** `BrowserWindow.fromId` 的替身窗口：只需支撑直投判定与 send 断言 */
+interface FakeWindow {
+  isDestroyed: () => boolean;
+  webContents: { send: (...args: unknown[]) => void };
+}
+
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, RegisteredListener>(),
   sendToWindow: vi.fn((_id: string, _channel: string, _payload?: unknown) => true),
@@ -16,6 +22,10 @@ const mocks = vi.hoisted(() => ({
   addRecord: vi.fn(),
   /** 发起 IPC 的窗口名（模拟 `BrowserWindow.fromWebContents` + `getWindowName` 解析结果） */
   senderWindowName: undefined as string | undefined,
+  /** 发起 IPC 的窗口 id：注册窗口名缺失时它决定发起方退回 `win#<id>` */
+  senderWindowId: undefined as number | undefined,
+  /** `BrowserWindow.fromId` 替身：仅未注册窗口直投路径会走到 */
+  windowFromId: vi.fn((_id: number) => undefined as FakeWindow | undefined),
 }));
 
 vi.mock('electron', async () => {
@@ -32,7 +42,10 @@ vi.mock('electron', async () => {
         mocks.handlers.set(channel, listener);
       },
     },
-    BrowserWindow: { fromWebContents: () => ({}) },
+    BrowserWindow: {
+      fromWebContents: () => ({ id: mocks.senderWindowId }),
+      fromId: (id: number) => mocks.windowFromId(id),
+    },
   };
 });
 
@@ -136,6 +149,9 @@ describe('translation.controller 多窗口广播与退出中止', () => {
     mocks.translate.mockReset();
     mocks.addRecord.mockReset();
     mocks.senderWindowName = undefined;
+    mocks.senderWindowId = undefined;
+    mocks.windowFromId.mockReset();
+    mocks.windowFromId.mockImplementation(() => undefined);
     pending.length = 0;
     registerTranslationControllers();
   });
@@ -213,6 +229,61 @@ describe('translation.controller 多窗口广播与退出中止', () => {
         { requestId: 'req-cache-2', result: sentenceResult },
       ],
     ]);
+  });
+
+  it('未注册窗口发起的请求：双播之外再直投它自己的 webContents（直建卡片窗口回归）', async () => {
+    // 无窗口名 + 有窗口 id：发起方在注册表之外（如 E2E 主进程直建的卡片窗口）
+    mocks.senderWindowName = undefined;
+    mocks.senderWindowId = 42;
+    const send = vi.fn();
+    mocks.windowFromId.mockImplementation(() => ({
+      isDestroyed: () => false,
+      webContents: { send },
+    }));
+
+    queueTranslate();
+    await invoke(IPC_CHANNELS.TRANSLATION_TRANSLATE, {
+      mode: 'sentence',
+      text: 'unregistered sender check',
+      requestId: 'req-unregistered',
+      source: 'card',
+    });
+    pending[0]?.resolve(sentenceResult);
+    await flush();
+
+    expect(mocks.windowFromId).toHaveBeenCalledWith(42);
+    // 注册窗口的 CARD + HOME 双播不变
+    expect(
+      mocks.sendToWindow.mock.calls.filter(
+        ([, channel]) => channel === IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
+      ),
+    ).toHaveLength(2);
+    // 发起方自己再收一次（否则未注册窗口永远等不到任何结果事件）
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(IPC_CHANNELS.TRANSLATION_EVENT_FINISH, {
+      requestId: 'req-unregistered',
+      result: sentenceResult,
+    });
+  });
+
+  it('注册窗口发起的请求不重复派发：不走 `BrowserWindow.fromId` 直投', async () => {
+    mocks.senderWindowName = WINDOW_IDS.CARD;
+    queueTranslate();
+    await invoke(IPC_CHANNELS.TRANSLATION_TRANSLATE, {
+      mode: 'sentence',
+      text: 'registered sender check',
+      requestId: 'req-registered',
+      source: 'card',
+    });
+    pending[0]?.resolve(sentenceResult);
+    await flush();
+
+    expect(mocks.windowFromId).not.toHaveBeenCalled();
+    expect(
+      mocks.sendToWindow.mock.calls.filter(
+        ([, channel]) => channel === IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
+      ),
+    ).toHaveLength(2);
   });
 
   it('translation.abort：中止上游、ABORTED 双播、落 aborted 历史', async () => {

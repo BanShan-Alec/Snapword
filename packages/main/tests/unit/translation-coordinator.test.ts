@@ -54,6 +54,8 @@ interface EmitRecord {
   payload: Record<string, unknown>;
   /** `BROADCAST` = 全窗口双播；其余为单一目标窗口（快照回放 / 缓存命中必须定向） */
   target: string;
+  /** 广播记录携带的发起方标识：主进程据此兜底直投未注册窗口 */
+  requester?: string;
 }
 
 /** 微任务冲刷：协调器用 queueMicrotask 回放快照、用 await 承接上游 Promise */
@@ -84,8 +86,13 @@ function createHarness(
   const coordinator = new TranslationCoordinator({
     translate,
     resolveTarget: () => target(),
-    emit: (channel, payload) => {
-      emits.push({ channel, payload: payload as Record<string, unknown>, target: BROADCAST });
+    emit: (channel, payload, requester) => {
+      emits.push({
+        channel,
+        payload: payload as Record<string, unknown>,
+        target: BROADCAST,
+        requester,
+      });
     },
     emitToRequester: (requester, channel, payload) => {
       emits.push({ channel, payload: payload as Record<string, unknown>, target: requester });
@@ -329,6 +336,28 @@ describe('单播审计：快照回放与缓存命中不得跨窗口串台（spec
       IPC_CHANNELS.TRANSLATION_EVENT_CHUNK,
       IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
     ]);
+  });
+
+  it('实时事件广播携带发起方标识，未注册窗口（win#<id>）靠自己收结果', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...wordInput, requestId: 'req-1' }, 'win#42');
+
+    harness.calls[0]?.callbacks.onLocalReady?.({
+      entry: {
+        word: 'resilient',
+        phoneticUs: 'rɪˈzɪliənt',
+        senses: [{ pos: 'adj.', def: '有韧性的' }],
+      },
+      contextSnippet: 'a resilient system',
+    });
+    await harness.resolveNext(wordResult('resilient'));
+
+    // 广播只覆盖注册窗口，发起方标识必须随事件下发，主进程才能把它直投回自己的 webContents
+    expect(
+      harness.emits
+        .filter((record) => record.target === BROADCAST)
+        .map((record) => record.requester),
+    ).toEqual(['win#42', 'win#42']);
   });
 });
 

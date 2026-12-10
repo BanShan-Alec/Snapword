@@ -90,8 +90,14 @@ export interface TranslationCoordinatorDeps {
   translate(input: TranslationInput, callbacks: StreamCallbacks): Promise<TranslationResult>;
   /** 按当前配置 / 角色库 / 术语表版本解析语义指纹所需的四个「解析后」维度 */
   resolveTarget(input: TranslationInput): ResolvedTranslationTarget;
-  /** 多窗口广播（生产实现向存活的 CARD / HOME 窗口派发） */
-  emit(channel: string, payload: unknown): void;
+  /**
+   * 多窗口广播（生产实现向存活的 CARD / HOME 窗口派发）。
+   *
+   * `requester` 为本次请求的发起方：广播只覆盖注册窗口，发起方若不在注册表内
+   * （动态窗口 / 直建卡片窗口），实现须额外把事件直投它的 webContents，否则该窗口
+   * 永远收不到自己请求的任何结果。
+   */
+  emit(channel: string, payload: unknown, requester?: TranslationRequester): void;
   /**
    * 单播至指定发起方窗口。快照回放与缓存命中 FINISH 必须走这里：
    * 广播会让另一个窗口在「等待期」认领别人的 requestId，渲染出串台结果（spec #93 §5）。
@@ -107,6 +113,8 @@ export interface TranslationCoordinatorDeps {
 interface ActiveRequestRecord {
   requestId: string;
   dedupeKey: string;
+  /** 发起方标识：实时事件广播时据此兜底直投未注册窗口 */
+  requester?: TranslationRequester;
   input: TranslationInput;
   persona: { id: string | null; name: string | null };
   controller: AbortController;
@@ -172,6 +180,7 @@ export class TranslationCoordinator {
     const record: ActiveRequestRecord = {
       requestId,
       dedupeKey,
+      requester,
       input,
       persona: { id: target.persona.id, name: target.persona.name },
       controller,
@@ -201,7 +210,7 @@ export class TranslationCoordinator {
               contextSnippet,
             };
             record.localReady = event;
-            this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY, event);
+            this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY, event, record.requester);
           },
           onDecided: ({ contextSense, matchedIndex, offline, confidence, contextSnippet }) => {
             const event: TranslationDecidedEvent = {
@@ -213,7 +222,7 @@ export class TranslationCoordinator {
               contextSnippet,
             };
             record.decided = event;
-            this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED, event);
+            this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED, event, record.requester);
           },
           onChunk: (chunk: string) => {
             if (firstChunkAt === null) firstChunkAt = this.deps.now();
@@ -221,7 +230,7 @@ export class TranslationCoordinator {
             if (record.input.mode !== 'sentence') return;
             record.accumulatedChunks += chunk;
             const event: TranslationChunkEvent = { requestId: record.requestId, chunk };
-            this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, event);
+            this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, event, record.requester);
           },
         },
       );
@@ -261,7 +270,7 @@ export class TranslationCoordinator {
     if (reason === 'app_quit') return;
 
     const event: TranslationAbortedEvent = { requestId: record.requestId, reason };
-    this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_ABORTED, event);
+    this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_ABORTED, event, record.requester);
     this.persistHistory(record, buildAbortedResult(record), {
       status: 'aborted',
       abortReason: reason,
@@ -285,7 +294,7 @@ export class TranslationCoordinator {
     this.touchCache(record.dedupeKey, result);
 
     const event: TranslationFinishEvent = { requestId: record.requestId, result };
-    this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_FINISH, event);
+    this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_FINISH, event, record.requester);
   }
 
   private fail(record: ActiveRequestRecord, err: unknown, startedAt: number): void {
@@ -303,7 +312,7 @@ export class TranslationCoordinator {
       error: errorMsg,
       code: err instanceof AppError ? err.code : ErrorCode.INTERNAL_ERROR,
     };
-    this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_ERROR, event);
+    this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_ERROR, event, record.requester);
   }
 
   private persistHistory(
