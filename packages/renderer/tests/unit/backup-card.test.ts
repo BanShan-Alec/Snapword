@@ -97,6 +97,10 @@ function createCardProps() {
   };
 }
 
+function createCardPropsWithSummary(summary: string | null) {
+  return { ...createCardProps(), summary };
+}
+
 function createModalProps(overrides?: {
   selectedBackup?: SelectBackupResult | null;
   importMode?: BackupImportMode;
@@ -213,5 +217,85 @@ describe('设置页备份与迁移卡片瘦身定稿（#68 / ADR-0013）', () =>
     expect(modal?.okText).toBe('确认覆盖导入');
     expect((modal!.okButtonProps as Record<string, unknown>).danger).toBe(true);
     expect(html).toContain('完整覆盖将清空本机现有的生词本、术语表与自定义角色');
+  });
+});
+
+describe('备份与迁移分组纸面化（Issue #83 / spec #74 §5）', () => {
+  it('导出卡突出唯一实心主按钮，其余动作为纸面次级', () => {
+    renderToStaticMarkup(createElement(BackupCard, createCardProps()));
+
+    const primaryCount = backupCardSource.split('type="primary"').length - 1;
+    expect(primaryCount).toBe(1);
+
+    // 卡内不再用灰底凹槽块套内容，改纸面卡 + 发丝线行
+    expect(backupCardSource).toContain('PaperCard');
+    expect(backupCardSource).toContain('HairlineRow');
+    expect(backupCardSource).not.toContain('bg-background-sunken');
+    expect(backupCardSource).not.toContain('AppCard');
+    // 页头由 SettingsGroupPage 提供，卡内不再重复标题
+    expect(backupCardSource).not.toContain('settings-heading-backup');
+  });
+
+  it('导出卡展示当前可导出条数动态摘要，缺数据时整块隐藏', () => {
+    const withSummary = renderToStaticMarkup(
+      createElement(
+        BackupCard,
+        createCardPropsWithSummary('当前可导出：14 条生词、4 条术语、3 个角色及偏好设置'),
+      ),
+    );
+    expect(withSummary).toContain('当前可导出：14 条生词、4 条术语、3 个角色及偏好设置');
+    expect(withSummary).toContain('data-testid="backup-export-summary"');
+
+    const withoutSummary = renderToStaticMarkup(
+      createElement(BackupCard, createCardPropsWithSummary(null)),
+    );
+    expect(withoutSummary).not.toContain('当前可导出');
+    expect(withoutSummary).not.toContain('backup-export-summary');
+  });
+
+  it('导出摘要取既有只读通道的当前条数，不新增任何 IPC 契约', () => {
+    expect(useBackupSource).toContain("useIpc('vocabulary.getCount')");
+    expect(useBackupSource).toContain("useIpc('terms.list')");
+    expect(useBackupSource).toContain("useIpc('personas.list')");
+    expect(useBackupSource).toContain('resolveExportSummary');
+    // 导出 / 导入通道名称不得变动
+    expect(useBackupSource).toContain("useIpc('backup.export'");
+    expect(useBackupSource).toContain("useIpc('backup.import'");
+  });
+
+  it('导入预览弹窗改为宽弹窗 + 文件名胶囊 + 统计胶囊，彻底去表格', () => {
+    const html = renderToStaticMarkup(createElement(BackupImportModal, createModalProps()));
+
+    expect(capturedModals.at(-1)?.width).toBe(540);
+    expect(backupModalSource).not.toContain('Descriptions');
+
+    expect(html).toContain('data-testid="import-file-pill"');
+    expect(html).toContain('snapword-backup.json');
+    for (const testId of [
+      'import-stat-vocabulary',
+      'import-stat-terms',
+      'import-stat-personas',
+      'import-stat-settings',
+    ]) {
+      expect(html).toContain(`data-testid="${testId}"`);
+    }
+    expect(html).toContain('12 条');
+    expect(html).toContain('3 条');
+  });
+
+  it('导入策略以两张整卡可点选卡承载，保留选择语义与说明文案', () => {
+    const html = renderToStaticMarkup(createElement(BackupImportModal, createModalProps()));
+
+    expect(html).toContain('data-testid="import-strategy-merge"');
+    expect(html).toContain('data-testid="import-strategy-overwrite"');
+    expect(backupModalSource).toContain('ChoiceCard');
+    // 单选语义：选中态经 aria-pressed 暴露给辅助技术
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('智能合并（推荐）');
+    expect(html).toContain('完整覆盖');
+    // 重复套嵌的 Space direction="vertical" 普通 radio 列表已移除
+    expect(backupModalSource).not.toContain('direction="vertical"');
+    // 弹窗仍必须挂在 .no-drag 上
+    expect(backupModalSource).toContain('no-drag');
   });
 });
