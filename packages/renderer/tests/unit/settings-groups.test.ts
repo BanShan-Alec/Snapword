@@ -14,7 +14,6 @@ vi.mock('@lingui/core/macro', () => {
 import {
   readActiveSettingsGroup,
   resolveInitialSettingsGroup,
-  resolveSettingsGroupIndex,
   resolveSettingsGroupTransition,
   SETTINGS_ACTIVE_GROUP_STORAGE_KEY,
   SETTINGS_GROUP_IDS,
@@ -87,9 +86,6 @@ describe('设置中心 7 选 1 单页骨架（Issue #80 / spec #74 §5）', () =
       expect(description).not.toContain('v1.0');
       expect(description).not.toMatch(/工程|阶段 \d/);
     }
-
-    expect(resolveSettingsGroupIndex('general')).toBe(0);
-    expect(resolveSettingsGroupIndex('diagnostics')).toBe(6);
   });
 
   it('分组切换过渡只在新分组上触发滚动归零', () => {

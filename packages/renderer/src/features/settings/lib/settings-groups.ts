@@ -55,11 +55,6 @@ export function settingsGroupDescription(id: SettingsSectionId): string {
   return SETTINGS_GROUP_DESCRIPTIONS[id]();
 }
 
-/** 分组在目录中的序号，越界时收敛为 0（保底落到首组而不是渲染空页） */
-export function resolveSettingsGroupIndex(id: SettingsSectionId): number {
-  return Math.max(SETTINGS_GROUP_IDS.indexOf(id), 0);
-}
-
 export interface SettingsGroupTestIds {
   /** 左侧目录项 */
   nav: string;
