@@ -64,7 +64,16 @@ const hookState = vi.hoisted(() => ({
     isStopped: false,
     isPinned: false,
     isFavorite: false,
-    autoPinNotice: false,
+    failureCode: null as string | null,
+    processName: undefined as string | undefined,
+    inputSource: 'selection' as 'selection' | 'clipboard',
+    clipboardFallback: null as {
+      status: string;
+      preview?: string;
+      text?: string;
+      charCount?: number;
+    } | null,
+    inlineHint: null as string | null,
     personas: [
       {
         id: 'sys-default',
@@ -99,12 +108,13 @@ const hookState = vi.hoisted(() => ({
     stopTranslation: vi.fn(),
     retry: vi.fn(),
     togglePin: vi.fn(),
-    dismissAutoPinNotice: vi.fn(),
     hideCard: vi.fn(),
     openInHome: vi.fn(),
     copyText: vi.fn(),
     toggleFavorite: vi.fn(),
     saveFavorite: vi.fn(),
+    translateFromClipboard: vi.fn(),
+    readClipboardAndTranslate: vi.fn(),
   },
 }));
 
@@ -195,8 +205,8 @@ describe('Card Fixed Viewport UI Seam (440x320 / ADR-0010)', () => {
     expect(cardEntryHtml).not.toContain('bg-transparent');
     expect(cardFeatureSource).not.toContain('ResizeObserver(() =>');
     expect(cardFeatureSource).not.toContain('card.resize');
-    // 刻意不响应 ESC 关闭整卡
-    expect(cardFeatureSource).not.toContain('Escape');
+    // Esc 改由「重译气泡优先、否则关窗」的共用判据裁决（spec #93 §4）
+    expect(cardFeatureSource).toContain('resolveCardEscapeAction');
   });
 
   it('短单词模式下呈现纸感排布、只读角色徽标、语境义与编号义项，且移除音标、朗读与底栏重复展开入口', () => {
@@ -303,20 +313,6 @@ describe('Card Fixed Viewport UI Seam (440x320 / ADR-0010)', () => {
       target: { closest: () => ({}) },
     });
     expect(openInHomeSpy).toHaveBeenCalledTimes(2);
-  });
-
-  it('自动防误关轻提示改为顶栏下方深墨紧凑浮条，不遮挡顶栏图标按钮（Issue #84）', () => {
-    hookState.value.autoPinNotice = true;
-
-    const html = renderToStaticMarkup(createElement(CardFeature));
-
-    const noticeClass = html.slice(html.indexOf('已拖离原位')).match(/class="([^"]*)"/)?.[1] ?? '';
-    // 浮条落在 38px 顶栏之下，不再压在右侧图标上
-    expect(html).toContain('已拖离原位 · 自动开启防误关');
-    expect(html).toContain('top-10');
-    expect(html).toContain('bg-foreground');
-    expect(html).not.toContain('top-1.5 z-40');
-    expect(noticeClass).not.toContain('bg-canvas');
   });
 
   it('错误态贴顶红字标题且保留底栏（重译/复制入口不退场；Issue #84）', () => {

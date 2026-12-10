@@ -59,6 +59,8 @@ export interface BuildTranslationPayloadInput {
   persona: string;
   /** 仅本次请求生效的模型覆写（ADR-0013）；缺省走全局场景指派 */
   modelOverride?: ModelRef;
+  /** 显式重译/重试：强制绕过在途合并与 LRU 缓存（spec #93 §4）；缺省 false */
+  bypassCache?: boolean;
 }
 
 /**
@@ -67,7 +69,8 @@ export interface BuildTranslationPayloadInput {
  * 临时重译不写回持久化指派。
  */
 export function buildTranslationPayload(input: BuildTranslationPayloadInput): TranslationInput {
-  const { text, context, mode, personaId, personaName, persona, modelOverride } = input;
+  const { text, context, mode, personaId, personaName, persona, modelOverride, bypassCache } =
+    input;
   return {
     text,
     context: context || undefined,
@@ -77,5 +80,7 @@ export function buildTranslationPayload(input: BuildTranslationPayloadInput): Tr
     personaName,
     persona,
     ...(modelOverride ? { modelOverride } : {}),
+    // 只在 true 时出现：保持「缺省无键」形状，不改变既有断言与缓存指纹输入
+    ...(bypassCache ? { bypassCache: true } : {}),
   };
 }
