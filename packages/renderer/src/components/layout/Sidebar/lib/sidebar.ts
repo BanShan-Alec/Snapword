@@ -23,6 +23,22 @@ export const SIDEBAR_STORAGE_KEY = 'snapword:sidebar-collapsed';
 export const SIDEBAR_EXPANDED_WIDTH = 244;
 export const SIDEBAR_COLLAPSED_WIDTH = 56;
 
+/** 折叠态图标轨按钮边长（px）：56 − 左右各 8px 内边距 = 40，正方形而非 36×40 */
+export const SIDEBAR_RAIL_BUTTON_SIZE = SIDEBAR_COLLAPSED_WIDTH - 16;
+
+export type NavBadgeLayout = 'none' | 'rail' | 'pill';
+
+/**
+ * 生词本收藏数角标布局裁决：
+ * - `none`：零计数不渲染；
+ * - `rail`：折叠态用绝对定位描边圆点角标，绝不撑开 56px 图标轨；
+ * - `pill`：展开态用行内计数胶囊。
+ */
+export function resolveNavBadgeLayout(collapsed: boolean, count: number): NavBadgeLayout {
+  if (count <= 0) return 'none';
+  return collapsed ? 'rail' : 'pill';
+}
+
 export type ShellShortcutAction =
   | 'open-palette'
   | 'toggle-sidebar'

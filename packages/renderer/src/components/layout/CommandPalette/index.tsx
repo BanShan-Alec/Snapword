@@ -6,7 +6,6 @@ import {
   CloudUploadOutlined,
   CodeOutlined,
   FolderOpenOutlined,
-  HistoryOutlined,
   MenuFoldOutlined,
   PlusOutlined,
   RobotOutlined,
@@ -24,10 +23,10 @@ import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { App, Input, type InputRef } from 'antd';
-import { clsx } from 'clsx';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { PRIMARY_NAV_ROUTES } from '@/components/layout/Sidebar/lib/sidebar';
+import { Keycap } from '@/components/ui/Keycap';
 import { useAppStore } from '@/stores/useAppStore';
 import { CommandScopeList } from './components/CommandScopeList';
 import { HistoryScopeList } from './components/HistoryScopeList';
@@ -57,6 +56,11 @@ import {
   VOCAB_FOCUS_EVENT,
   VOCAB_FOCUS_STORAGE_KEY,
 } from './lib/palette';
+import {
+  paletteScopeCountClass,
+  paletteScopePrefixClass,
+  paletteScopeTabClass,
+} from './lib/palette-visual';
 
 // 1. 私有常量
 const SCOPE_PREFIX_BADGES: Readonly<Record<PaletteScope, string | null>> = {
@@ -862,8 +866,8 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         }}
         className="no-drag relative flex max-w-[calc(100vw-32px)] max-h-[calc(100vh-32px)] flex-col overflow-hidden rounded-window border border-border bg-canvas shadow-modal"
       >
-        {/* 顶部检索框 */}
-        <div className="no-drag shrink-0 border-b border-split px-3.5 py-2.5">
+        {/* 顶部检索框：纯白纸面顶条 + 右侧可点击 Esc 键帽（原型 .cmd-input-row / .cmd-esc-btn） */}
+        <div className="no-drag shrink-0 flex items-center gap-2.5 border-b border-split bg-paper px-4 py-3">
           <Input
             ref={inputRef}
             allowClear
@@ -893,15 +897,24 @@ const _CommandPalette = (props: CommandPaletteProps) => {
               setActiveIndex(0);
               if (clearConfirmOpen) setClearConfirmOpen(false);
             }}
-            className="no-drag px-2.5 py-1 text-sm text-foreground"
+            className="no-drag flex-1 px-1 py-1 text-sm text-foreground"
           />
+
+          <button
+            type="button"
+            data-testid="palette-esc-btn"
+            onClick={handleDismiss}
+            className="no-drag inline-flex shrink-0 items-center rounded-control border border-border bg-background-sunken px-2 py-1 font-mono text-xs font-medium text-foreground-secondary transition-[background-color,color] duration-150 hover:bg-background-hover hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          >
+            Esc
+          </button>
         </div>
 
-        {/* 三作用域切换栏（历史 / > 命令与设置 / # 生词本） */}
+        {/* 三作用域切换栏（历史 / > 命令与设置 / # 生词本）：全圆角胶囊，激活带轻投影 */}
         <div
           role="tablist"
           aria-label={t`命令面板作用域`}
-          className="no-drag shrink-0 flex items-center justify-between gap-2 border-b border-split bg-shell px-4 py-1.5"
+          className="no-drag shrink-0 flex items-center justify-between gap-2 border-b border-split bg-shell px-3.5 py-2"
         >
           <div className="flex items-center gap-1">
             {scopeTabs.map((tab) => {
@@ -915,33 +928,19 @@ const _CommandPalette = (props: CommandPaletteProps) => {
                   data-testid={`palette-scope-${tab.key}`}
                   data-active={isSelected ? 'true' : 'false'}
                   onClick={() => handleSwitchScope(tab.key)}
-                  className={clsx(
-                    'no-drag inline-flex h-7 items-center gap-1.5 rounded-control px-2.5 text-xs transition-[background-color,color,border-color] duration-150 cursor-pointer',
-                    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
-                    isSelected
-                      ? 'border border-border-accent bg-canvas text-primary-text font-semibold'
-                      : 'border border-transparent text-foreground-secondary hover:bg-background-hover hover:text-foreground font-medium',
-                  )}
+                  className={paletteScopeTabClass(isSelected)}
                 >
-                  {tab.key === 'history' && <HistoryOutlined className="text-xs" />}
                   {tab.prefix && (
-                    <span className="font-mono text-xs text-foreground-muted">{tab.prefix}</span>
+                    <span className={paletteScopePrefixClass(isSelected)}>{tab.prefix}</span>
                   )}
                   <span>{tab.label}</span>
                   {typeof tab.count === 'number' && tab.count > 0 && (
-                    <span className="font-mono text-xs tabular-nums text-foreground-muted">
-                      {tab.count}
-                    </span>
+                    <span className={paletteScopeCountClass(isSelected)}>{tab.count}</span>
                   )}
                 </button>
               );
             })}
           </div>
-
-          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-foreground-muted">
-            <kbd className="kbd">Tab</kbd>
-            <span>{t`切换`}</span>
-          </span>
         </div>
 
         {/* 作用域内容主体 */}
@@ -996,26 +995,34 @@ const _CommandPalette = (props: CommandPaletteProps) => {
           />
         )}
 
-        {/* 底部动态键帽提示栏（随作用域联动） */}
+        {/* 底部 6 组动态键帽提示栏（随作用域联动，原型 .cmd-footer） */}
         <footer
           data-testid="command-palette-footer"
-          className="no-drag shrink-0 flex items-center justify-between gap-3 border-t border-split bg-shell px-4 py-2 text-xs text-foreground-secondary select-none"
+          className="no-drag shrink-0 flex items-center justify-between gap-3 border-t border-split bg-background-sunken px-4 py-2 text-xs text-foreground-secondary select-none"
         >
           <div className="flex min-w-0 items-center gap-3 overflow-hidden">
             <span className="inline-flex shrink-0 items-center gap-1">
-              <kbd className="kbd">↑↓</kbd>
+              <Keycap variant="weak">&gt;</Keycap>
+              <span>{t`命令`}</span>
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1">
+              <Keycap variant="weak">#</Keycap>
+              <span>{t`生词本`}</span>
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1">
+              <Keycap variant="weak">↑↓</Keycap>
               <span>{t`选择`}</span>
             </span>
             <span className="inline-flex shrink-0 items-center gap-1">
-              <kbd className="kbd">↵</kbd>
+              <Keycap variant="weak">↵</Keycap>
               <span data-testid="palette-enter-hint">{enterHintLabel}</span>
             </span>
             <span className="inline-flex shrink-0 items-center gap-1">
-              <kbd className="kbd">Tab</kbd>
+              <Keycap variant="weak">Tab</Keycap>
               <span>{t`切换作用域`}</span>
             </span>
             <span className="inline-flex shrink-0 items-center gap-1">
-              <kbd className="kbd">Esc</kbd>
+              <Keycap variant="weak">Esc</Keycap>
               <span>{t`关闭`}</span>
             </span>
           </div>
@@ -1027,9 +1034,9 @@ const _CommandPalette = (props: CommandPaletteProps) => {
                   key={otherScope}
                   type="button"
                   onClick={() => handleSwitchScope(otherScope)}
-                  className="no-drag inline-flex items-center gap-1 rounded-chip px-1 py-0.5 text-xs text-foreground-muted hover:bg-background-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring cursor-pointer"
+                  className="no-drag inline-flex items-center gap-1 rounded-chip px-1 py-0.5 text-xs text-foreground-muted transition-[background-color,color] duration-150 hover:bg-background-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring cursor-pointer"
                 >
-                  <kbd className="kbd">{SCOPE_PREFIX_BADGES[otherScope]}</kbd>
+                  <span className="font-mono text-xs">{SCOPE_PREFIX_BADGES[otherScope]}</span>
                   <span>{otherScope === 'commands' ? t`命令` : t`生词`}</span>
                 </button>
               ),

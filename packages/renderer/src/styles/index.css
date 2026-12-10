@@ -255,6 +255,18 @@
     background: linear-gradient(to top, var(--color-bg-canvas), transparent);
   }
 
+  /* 列表底部 20px 渐隐（DESIGN.md §7 命令面板）：用 mask 淡出而不是叠一层半透色，
+   * 滚动内容不会被压暗，也不占用常驻滚动条空槽。色值走语义变量，保持零硬编码。
+   */
+  .palette-scroll-mask {
+    mask-image: linear-gradient(
+      to bottom,
+      var(--color-foreground) 0%,
+      var(--color-foreground) calc(100% - 20px),
+      transparent 100%
+    );
+  }
+
   /* 骨架→内容交叉淡入（仅不透明度，无位移；120ms） */
   @keyframes card-content-fade-in {
     from {
