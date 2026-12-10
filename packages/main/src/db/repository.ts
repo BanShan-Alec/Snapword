@@ -1043,14 +1043,20 @@ function mapHistoryRow(row: typeof translationHistory.$inferSelect): Translation
     personaId: row.personaId,
     personaName: row.personaName,
     result: row.resultJson,
+    // 旧库升级后的既有行由 DEFAULT 'completed' 补齐；abort_reason 仅终止记录有值
+    status: row.status,
+    abortReason: row.abortReason,
   };
 }
 
 function buildHistoryWhereConditions(
-  options?: Pick<ListHistoryInput, 'search' | 'mode' | 'source' | 'personaId'>,
+  options?: Pick<ListHistoryInput, 'id' | 'search' | 'mode' | 'source' | 'personaId'>,
 ): SQL[] {
   const conditions: SQL[] = [];
 
+  if (options?.id?.trim()) {
+    conditions.push(eq(translationHistory.id, options.id.trim()));
+  }
   if (options?.mode) {
     conditions.push(eq(translationHistory.mode, options.mode));
   }
@@ -1091,6 +1097,12 @@ export class TranslationHistoryRepository {
       throw new Error('Translation history text must not be empty');
     }
 
+    const status = item.status ?? 'completed';
+    const abortReason = status === 'aborted' ? (item.abortReason ?? null) : null;
+    if (status === 'aborted' && !abortReason) {
+      throw new Error('Aborted translation history record requires an abort reason');
+    }
+
     const limit = Math.max(1, maxItems);
     const id = item.id.trim() || crypto.randomUUID();
     const createdAt = item.createdAt ?? new Date(item.timestamp).toISOString();
@@ -1114,6 +1126,8 @@ export class TranslationHistoryRepository {
             personaId,
             personaName,
             resultJson: item.result,
+            status,
+            abortReason,
             createdAt,
           })
           .returning()
@@ -1155,6 +1169,15 @@ export class TranslationHistoryRepository {
       .all();
 
     return rows.map(mapHistoryRow);
+  }
+
+  /** 按单条 id 精确取（#99 主窗口交接幂等回填的读取入口） */
+  getRecordById(id: string): TranslationHistoryItem | null {
+    const trimmedId = id.trim();
+    if (!trimmedId) {
+      return null;
+    }
+    return this.getRecords({ id: trimmedId, limit: 1 })[0] ?? null;
   }
 
   countRecords(

@@ -167,6 +167,10 @@ export const translationHistory = sqliteTable(
     personaId: text('persona_id'),
     personaName: text('persona_name'),
     resultJson: text('result_json', { mode: 'json' }).$type<TranslationResult>().notNull(),
+    status: text('status', { enum: ['completed', 'aborted'] })
+      .notNull()
+      .default('completed'),
+    abortReason: text('abort_reason', { enum: ['user_stopped', 'superseded'] }),
     createdAt: text('created_at').notNull(),
   },
   (t) => [
@@ -178,6 +182,11 @@ export const translationHistory = sqliteTable(
     check(
       'ck_translation_history_result_json',
       sql`json_valid(${t.resultJson}) AND json_type(${t.resultJson}) = 'object'`,
+    ),
+    check('ck_translation_history_status', sql`${t.status} IN ('completed','aborted')`),
+    check(
+      'ck_translation_history_abort_reason',
+      sql`${t.abortReason} IS NULL OR ${t.abortReason} IN ('user_stopped','superseded')`,
     ),
   ],
 );

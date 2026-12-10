@@ -19,6 +19,8 @@ export const historyAbortReasonSchema = translationAbortReasonSchema;
 export type HistoryAbortReason = z.infer<typeof historyAbortReasonSchema>;
 
 export const listHistoryInputSchema = z.object({
+  /** 按记录 id（即发起翻译的 requestId）精确取单条，命中返回长度 0/1 的数组 */
+  id: z.string().max(64).optional(),
   search: z.string().max(200).optional(),
   mode: historyModeSchema.optional(),
   source: historySourceSchema.optional(),
