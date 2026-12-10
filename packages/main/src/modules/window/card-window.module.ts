@@ -17,7 +17,11 @@ import { CaptureProbeError, getCaptureSupervisorModule } from '../capture-superv
 import { getAppConfigStore } from '../config.module';
 import { getLogManager } from '../log.module';
 import { calculateCardBounds } from './card-geometry';
-import { evaluateClipboardFallback, resolveSelectionDispatch } from './card-shortcut';
+import {
+  type ClipboardFallbackEvaluation,
+  evaluateClipboardFallback,
+  resolveSelectionDispatch,
+} from './card-shortcut';
 import { getHomeWindowModule } from './home-window.module';
 import { getWindowBackgroundColor } from './titlebar-overlay';
 import { forgetWindow, getWindow, registerWindow, sendToWindow } from './window-registry';
@@ -30,6 +34,14 @@ export interface CardWindowModuleOptions {
 
 /** 密码框安全拦截提示：绝不读取剪贴板，也不提供任何剪贴板/OCR 入口 */
 const PASSWORD_FIELD_NOTICE = '密码输入框已跳过，保护隐私';
+
+/**
+ * 失败事实的日志投影：只取 `Error.name`，绝不回显 `message` / `stack`。
+ * 卡片链路上的异常消息可能夹带剪贴板原文或选区文本，按隐私红线不得入日志。
+ */
+function describeErrorForLog(err: unknown): string {
+  return err instanceof Error ? err.name : typeof err;
+}
 
 export class CardWindowModule implements AppModule {
   private readonly preload: { path: string };
@@ -45,6 +57,16 @@ export class CardWindowModule implements AppModule {
   private currentHotkey: string | null = null;
   /** 上次热键受理时间戳，用于 300ms 连按节流 */
   private lastHotkeyAt = 0;
+  /**
+   * 热键处理在途标志：`captureCurrent` 最长 500ms，期间再次按下会与首个 `showCard` 交错，
+   * 后到动作覆盖 `pendingAction`。300ms 节流只挡「连按」，挡不住「取词耗时期间按下」，故另设此闸。
+   */
+  private hotkeyInFlight = false;
+  /**
+   * 展示意图版本号：每次 `showCard` 自增并在首帧回调里比对，`hideCard` 也自增作废。
+   * 用版本号而非 `!win.isVisible()`：首帧之前窗口本来就不可见，可见性检查会误杀正常展示。
+   */
+  private showIntentVersion = 0;
 
   constructor({ initConfig, openDevTools = false }: CardWindowModuleOptions) {
     this.preload = initConfig.preload;
@@ -237,6 +259,9 @@ export class CardWindowModule implements AppModule {
     );
     // 先写入 pendingAction，防止 createWindow() 内部 loadURL 完成触发 did-finish-load 时尚未赋值
     this.pendingAction = action;
+    // 登记本次展示意图：加载未完成时先记下版本号，首帧就绪回调据此判断是否已被后续 hide/show 作废
+    this.showIntentVersion += 1;
+    const showIntent = this.showIntentVersion;
     const win = await this.createWindow();
 
     const selectionRect = action.selection?.rects?.[0] ?? null;
@@ -265,9 +290,15 @@ export class CardWindowModule implements AppModule {
     if (win.webContents.isLoading()) {
       // 首次加载尚未完成，等待首帧渲染就绪后展示，动作由 did-finish-load 统一消费 pendingAction 派发
       win.once('ready-to-show', () => {
-        if (!win.isDestroyed()) {
-          this.revealCardWindow(win);
+        if (win.isDestroyed()) return;
+        if (showIntent !== this.showIntentVersion) {
+          // 加载期间已被 hideCard 或更新的 showCard 取代：不复用这次首帧弹出
+          this.logger.info(
+            `Card reveal skipped: intent ${showIntent} superseded by ${this.showIntentVersion}`,
+          );
+          return;
         }
+        this.revealCardWindow(win);
       });
       return;
     }
@@ -304,6 +335,8 @@ export class CardWindowModule implements AppModule {
    */
   hideCard(): void {
     this.pendingAction = null;
+    // 作废所有尚未兑现的展示意图：加载中的首帧就绪回调不得把刚隐藏的卡片重新弹出来
+    this.showIntentVersion += 1;
     const win = getWindow(WINDOW_IDS.CARD);
     if (win && !win.isDestroyed()) {
       win.hide();
@@ -352,36 +385,52 @@ export class CardWindowModule implements AppModule {
   /**
    * 处理 Alt+W 全局热键唤起 (IA-23 / IA-24 / RC-09)
    *
-   * 300ms 节流窗口内的连按/长按直接忽略；取词失败按失败码路由到剪贴板兜底。
+   * 300ms 节流窗口内的连按/长按直接忽略；「取词耗时期间再次按下」由在途标志拦截；
+   * 取词失败按失败码路由到剪贴板兜底。
+   *
+   * 兜底铁律：本方法是被全局热键回调直接调用的入口，绝不向外抛错——否则会变成
+   * unhandled rejection 打穿兜底主路径。
    */
   async handleHotkey(): Promise<void> {
+    if (this.hotkeyInFlight) {
+      this.logger.info('Hotkey ignored: previous dispatch still in flight');
+      return;
+    }
     const now = Date.now();
     if (now - this.lastHotkeyAt < HOTKEY_DEDUPE_WINDOW_MS) {
       this.logger.info('Hotkey ignored: within dedupe window');
       return;
     }
     this.lastHotkeyAt = now;
-
-    const capture = getCaptureSupervisorModule();
-    let selection: SelectionPayload | null = null;
+    this.hotkeyInFlight = true;
 
     try {
-      selection = await capture.captureCurrent('hotkey', 500);
+      const capture = getCaptureSupervisorModule();
+      let selection: SelectionPayload | null = null;
+
+      try {
+        selection = await capture.captureCurrent('hotkey', 500);
+      } catch (err) {
+        const probeError = CaptureProbeError.fromUnknown(err);
+        this.logger.warn(`Failed to capture selection from hotkey: code=${probeError.code}`);
+        await this.handleCaptureFailure(probeError);
+        return;
+      }
+
+      const text = selection.text;
+      if (!text.trim()) {
+        // 取词「成功」但没有文本，等同 EmptySelection 失败，走同一兜底路由
+        await this.handleCaptureFailure(new CaptureProbeError('EmptySelection'));
+        return;
+      }
+
+      await this.dispatchSelection(selection, text);
     } catch (err) {
-      const probeError = CaptureProbeError.fromUnknown(err);
-      this.logger.warn(`Failed to capture selection from hotkey: code=${probeError.code}`);
-      await this.handleCaptureFailure(probeError);
-      return;
+      // 展示链路（createWindow / loadURL / setPosition）失败只记录失败事实，不向外抛
+      this.logger.error(`Failed to dispatch card from hotkey: name=${describeErrorForLog(err)}`);
+    } finally {
+      this.hotkeyInFlight = false;
     }
-
-    const text = selection.text;
-    if (!text.trim()) {
-      // 取词「成功」但没有文本，等同 EmptySelection 失败，走同一兜底路由
-      await this.handleCaptureFailure(new CaptureProbeError('EmptySelection'));
-      return;
-    }
-
-    await this.dispatchSelection(selection, text);
   }
 
   /**
@@ -401,10 +450,18 @@ export class CardWindowModule implements AppModule {
       return;
     }
 
-    const evaluation = evaluateClipboardFallback(
-      await clipboard.readText(),
-      this.getClipboardFallbackMode(),
-    );
+    // 剪贴板可能被其他进程占用而抛错（文档注释已承认该场景）：读取失败降级为空引导态，
+    // 绝不让异常冒泡成 unhandled rejection 打穿兜底主路径。日志只记失败事实（Error.name）。
+    let evaluation: ClipboardFallbackEvaluation;
+    try {
+      evaluation = evaluateClipboardFallback(
+        await clipboard.readText(),
+        this.getClipboardFallbackMode(),
+      );
+    } catch (err) {
+      this.logger.warn(`Failed to read clipboard for fallback: name=${describeErrorForLog(err)}`);
+      evaluation = { status: 'empty', charCount: 0 };
+    }
     // 隐私红线：只记状态与字符数，剪贴板原文严禁入日志
     this.logger.info(
       `Clipboard fallback evaluated: status=${evaluation.status}, charCount=${

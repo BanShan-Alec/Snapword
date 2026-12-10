@@ -608,6 +608,40 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
 
       expect(instance.hide).toHaveBeenCalledTimes(1);
     });
+
+    it('加载未完成时隐藏卡片，首帧就绪不再把卡片重新弹出（展示意图版本号）', async () => {
+      const module = createModule();
+      await module.createWindow();
+      const instance = electronMocks.browserWindowInstances[0];
+      instance.webContents.isLoading.mockReturnValue(true);
+
+      await module.showCard({ action: 'translate', mode: 'word', text: 'electron' });
+      // 首帧未就绪，此刻还没展示（用可见性判定会在这里误杀正常展示）
+      expect(instance.visibilityCalls).toEqual([]);
+
+      module.hideCard();
+      instance.emit('ready-to-show');
+
+      // 只有 hide 生效：已被作废的展示意图不得调用 revealCardWindow
+      expect(instance.visibilityCalls).toEqual(['hide']);
+      expect(instance.showInactive).not.toHaveBeenCalled();
+    });
+
+    it('展示意图未被作废时首帧就绪仍正常弹出', async () => {
+      const module = createModule();
+      await module.createWindow();
+      const instance = electronMocks.browserWindowInstances[0];
+      instance.webContents.isLoading.mockReturnValue(true);
+
+      await module.showCard({ action: 'translate', mode: 'word', text: 'electron' });
+      instance.emit('ready-to-show');
+
+      expect(instance.visibilityCalls).toEqual([
+        'setAlwaysOnTop:true',
+        'showInactive',
+        'setAlwaysOnTop:false',
+      ]);
+    });
   });
 
   describe('Alt+W 取词失败路由与 300ms 节流 (spec #93 §3)', () => {
@@ -783,6 +817,68 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
         }),
       );
       expect(electronMocks.mockClipboard.readText).not.toHaveBeenCalled();
+    });
+
+    it('剪贴板读取抛错时降级为 empty 引导态：不抛未捕获异常、不回流异常详情', async () => {
+      const module = createModule();
+      electronMocks.captureMock.captureCurrent.mockRejectedValue(
+        new CaptureProbeError('TextPatternNotSupported', { processName: 'chrome.exe' }),
+      );
+      electronMocks.mockClipboard.readText.mockImplementation(() => {
+        throw new Error('clipboard busy: secret-token-123');
+      });
+
+      // 兜底主路径绝不向外 reject：reject 会沿热键注册回调冒泡成 unhandled rejection
+      await expect(module.handleHotkey()).resolves.toBeUndefined();
+
+      const instance = electronMocks.browserWindowInstances[0];
+      expect(instance.webContents.send).toHaveBeenCalledWith(
+        IPC_CHANNELS.CARD_EVENT_ACTION,
+        expect.objectContaining({
+          action: 'notice',
+          failureCode: 'TextPatternNotSupported',
+          processName: 'chrome.exe',
+          inputSource: 'clipboard',
+          clipboardFallback: { status: 'empty', charCount: 0 },
+        }),
+      );
+      // 隐私红线：底层异常详情与剪贴板内容不得随下发内容透出
+      expect(JSON.stringify(instance.webContents.send.mock.calls)).not.toContain(
+        'secret-token-123',
+      );
+    });
+
+    it('取词挂起期间再次按热键被忽略：全程只探测一次、只下发一次动作', async () => {
+      const module = createModule();
+      let resolveCapture: (payload: SelectionPayload) => void = () => {};
+      // 同一未决 promise 回给每一次调用：若在途闸失效，第二次调用会真的等到它并重复下发
+      const pendingCapture = new Promise<SelectionPayload>((resolve) => {
+        resolveCapture = resolve;
+      });
+      electronMocks.captureMock.captureCurrent.mockReturnValue(pendingCapture);
+
+      const first = module.handleHotkey();
+      await Promise.resolve();
+      expect(electronMocks.captureMock.captureCurrent).toHaveBeenCalledTimes(1);
+
+      // 把时钟推过 300ms 节流窗口：此时只有 in-flight 标志能拦下后续按下。
+      // 不 await：闸失效时它们会挂在同一未决 promise 上，用下面的同步计数断言暴露
+      vi.setSystemTime(setNow(400));
+      const second = module.handleHotkey();
+      vi.setSystemTime(setNow(800));
+      const third = module.handleHotkey();
+      await Promise.resolve();
+      expect(electronMocks.captureMock.captureCurrent).toHaveBeenCalledTimes(1);
+
+      resolveCapture(createSelectionPayload({ text: 'electron' }));
+      await Promise.all([first, second, third]);
+
+      const instance = electronMocks.browserWindowInstances[0];
+      expect(instance.webContents.send).toHaveBeenCalledTimes(1);
+      expect(instance.webContents.send).toHaveBeenCalledWith(
+        IPC_CHANNELS.CARD_EVENT_ACTION,
+        expect.objectContaining({ action: 'translate', text: 'electron' }),
+      );
     });
   });
 
