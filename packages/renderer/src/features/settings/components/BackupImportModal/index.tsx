@@ -11,9 +11,9 @@ import { memo } from 'react';
 import { ChoiceCard } from '@/components/ui/ChoiceCard';
 import { Icon } from '@/components/ui/Icon';
 import { formatBackupFileName, summarizeBackupPreview } from '../../lib/backup-summary';
+import { SETTINGS_MODAL_CLASS_NAMES } from '../../lib/surface-style';
 
 // 1. 私有常量
-const MODAL_CLASS_NAMES = { root: 'no-drag', wrapper: 'no-drag' } as const;
 
 // 2. 可抽离的纯逻辑/子渲染函数
 
@@ -48,7 +48,7 @@ const _BackupImportModal = (props: BackupImportModalProps) => {
     <Modal
       open={Boolean(selectedBackup && preview)}
       width={540}
-      classNames={MODAL_CLASS_NAMES}
+      classNames={SETTINGS_MODAL_CLASS_NAMES}
       title={t`确认导入备份迁移包`}
       okText={importMode === 'overwrite' ? t`确认覆盖导入` : t`开始导入`}
       cancelText={t`取消`}

@@ -85,6 +85,6 @@ describe('翻译角色分组纸面化（Issue #81 / spec #74 §5 第 4 组）', 
     expect(personasCardSource).toContain('EmptyState');
     expect(personasCardSource).not.toContain('PRESENTED_IMAGE_SIMPLE');
     // 弹层仍须在无边框窗口拖拽区内可命中
-    expect(personasCardSource).toContain('no-drag');
+    expect(personasCardSource).toContain('SETTINGS_MODAL_CLASS_NAMES');
   });
 });

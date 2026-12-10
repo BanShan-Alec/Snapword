@@ -15,13 +15,14 @@ import {
   EXPECTED_DIAGNOSTIC_CHECK_IDS,
   resolveDiagnosticTone,
 } from '../../lib/diagnostic-status';
+import {
+  SETTINGS_POPUP_CLASS_NAMES,
+  SETTINGS_ROW_DESC_CLASS,
+  SETTINGS_ROW_LABEL_CLASS,
+  SETTINGS_ROW_TITLE_CLASS,
+} from '../../lib/surface-style';
 
 // 1. 私有常量
-const POPUP_CLASS_NAMES = { root: 'no-drag' } as const;
-/** 行文案块：14px 标题 + 13px 说明，与设置页其余分组同一套行排版 */
-const ROW_LABEL_CLASS = 'flex flex-1 min-w-44 flex-col gap-0.5';
-const ROW_TITLE_CLASS = 'text-sm font-semibold text-foreground';
-const ROW_DESC_CLASS = 'text-13 text-foreground-secondary';
 
 // 2. 可抽离的纯逻辑/子渲染函数
 
@@ -62,9 +63,9 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
       {/* 区块 1：当前版本与更新入口——检查更新为全组唯一实心主按钮 */}
       <PaperCard flush>
         <HairlineRow first>
-          <div className={ROW_LABEL_CLASS}>
-            <span className={ROW_TITLE_CLASS}>{t`当前版本`}</span>
-            <span className={ROW_DESC_CLASS}>
+          <div className={SETTINGS_ROW_LABEL_CLASS}>
+            <span className={SETTINGS_ROW_TITLE_CLASS}>{t`当前版本`}</span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
               {t`${APP_INFO.license} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装`}
             </span>
           </div>
@@ -77,9 +78,9 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
         </HairlineRow>
 
         <HairlineRow>
-          <div className={ROW_LABEL_CLASS}>
-            <span className={ROW_TITLE_CLASS}>{t`反馈问题`}</span>
-            <span className={ROW_DESC_CLASS}>
+          <div className={SETTINGS_ROW_LABEL_CLASS}>
+            <span className={SETTINGS_ROW_TITLE_CLASS}>{t`反馈问题`}</span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
               {t`遇到异常可在 GitHub Issues 附带诊断信息反馈，便于定位环境差异`}
             </span>
           </div>
@@ -92,12 +93,12 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
       {/* 区块 2：8 项自检诊断 */}
       <PaperCard flush>
         <HairlineRow first className="flex-wrap">
-          <div className={ROW_LABEL_CLASS}>
-            <span className={`${ROW_TITLE_CLASS} flex items-center gap-1.5`}>
+          <div className={SETTINGS_ROW_LABEL_CLASS}>
+            <span className={`${SETTINGS_ROW_TITLE_CLASS} flex items-center gap-1.5`}>
               <Icon glyph={Pill} size="sm" className="text-foreground-muted" />
               {t`8 项自检诊断`}
             </span>
-            <span className={ROW_DESC_CLASS}>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
               {t`检查版本、UIA 取词、白名单保护、热键注册、模型连通、系统代理、本地词典与脱敏错误日志（绝不显示明文 Key 或原文）`}
             </span>
           </div>
@@ -130,7 +131,7 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
               {t`打开日志目录`}
             </Button>
             <Popconfirm
-              classNames={POPUP_CLASS_NAMES}
+              classNames={SETTINGS_POPUP_CLASS_NAMES}
               title={t`确认清空诊断日志文件？`}
               description={t`将清空主进程与渲染进程本地日志及历史归档文件，无法撤销。`}
               okText={t`确认清空`}
@@ -174,7 +175,7 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
               <HairlineRow key={item.id} first={index === 0} className="items-start">
                 <div className="flex flex-1 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={ROW_TITLE_CLASS}>
+                    <span className={SETTINGS_ROW_TITLE_CLASS}>
                       {diagnosticCheckTitle(item.id, item.label)}
                     </span>
                     <StatusTag tone={resolveDiagnosticTone(item.status)}>
@@ -198,7 +199,9 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
             <HairlineRow className="items-start">
               <div className="flex flex-1 flex-col gap-1.5">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className={ROW_TITLE_CLASS}>{t`最近错误日志（已脱敏，最多 50 条）`}</span>
+                  <span
+                    className={SETTINGS_ROW_TITLE_CLASS}
+                  >{t`最近错误日志（已脱敏，最多 50 条）`}</span>
                   <span className="font-mono text-xs text-foreground-muted tabular-nums">
                     {errorCount} / 50
                   </span>

@@ -29,9 +29,9 @@ import {
   previewProviderEndpoint,
   resolveCreatedProviderId,
 } from '../../lib/model-options';
+import { SETTINGS_MODAL_CLASS_NAMES } from '../../lib/surface-style';
 
 // 1. 私有常量
-const MODAL_CLASS_NAMES = { root: 'no-drag', wrapper: 'no-drag' } as const;
 const POPCONFIRM_CLASS_NAMES = { root: 'no-drag' } as const;
 const SYSTEM_ONE_PRESET = MODEL_PROVIDER_PRESETS[0];
 const LAST_STEP_INDEX = 2;
@@ -427,7 +427,7 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
       width={540}
       destroyOnHidden
       title={modalTitle}
-      classNames={MODAL_CLASS_NAMES}
+      classNames={SETTINGS_MODAL_CLASS_NAMES}
       onCancel={onClose}
       footer={
         <div className="flex items-center justify-between gap-2 pt-2">

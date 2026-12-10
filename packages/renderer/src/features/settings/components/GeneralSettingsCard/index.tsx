@@ -8,14 +8,15 @@ import { memo } from 'react';
 import { HairlineRow } from '@/components/ui/HairlineRow';
 import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
+import {
+  SETTINGS_POPUP_CLASS_NAMES,
+  SETTINGS_ROW_DESC_CLASS,
+  SETTINGS_ROW_LABEL_STATIC_CLASS,
+  SETTINGS_ROW_TITLE_CLASS,
+  SETTINGS_SELECT_POPUP_CLASS_NAMES,
+} from '../../lib/surface-style';
 
 // 1. 私有常量
-const POPUP_CLASS_NAMES = { root: 'no-drag' } as const;
-const SELECT_POPUP_CLASS_NAMES = { popup: { root: 'no-drag' } } as const;
-/** 行文案块：14px 标题 + 13px 说明，整块可点击（受控控件在右侧独立响应） */
-const ROW_LABEL_CLASS = 'flex flex-1 min-w-44 flex-col gap-0.5 select-none';
-const ROW_TITLE_CLASS = 'text-sm font-semibold text-foreground';
-const ROW_DESC_CLASS = 'text-13 text-foreground-secondary';
 
 // 2. 可抽离的纯逻辑/子渲染函数
 function resolveAutoLaunchHint(
@@ -87,16 +88,19 @@ const _GeneralSettingsCard = (props: GeneralSettingsCardProps) => {
       <PaperCard flush>
         {/* 界面语言：浅色单主题，不设主题切换入口 */}
         <HairlineRow first>
-          <label htmlFor="lang-select" className={`${ROW_LABEL_CLASS} cursor-pointer`}>
-            <span className={ROW_TITLE_CLASS}>{t`界面语言`}</span>
-            <span className={ROW_DESC_CLASS}>
+          <label
+            htmlFor="lang-select"
+            className={`${SETTINGS_ROW_LABEL_STATIC_CLASS} cursor-pointer`}
+          >
+            <span className={SETTINGS_ROW_TITLE_CLASS}>{t`界面语言`}</span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
               {t`主窗口、翻译卡片与设置页同步切换，选好即时生效`}
             </span>
           </label>
           <Select
             id="lang-select"
             className="w-48 shrink-0"
-            classNames={SELECT_POPUP_CLASS_NAMES}
+            classNames={SETTINGS_SELECT_POPUP_CLASS_NAMES}
             value={appConfig.language}
             options={languageOptions}
             onChange={(value) => onUpdate({ language: value as AppConfig['language'] })}
@@ -105,9 +109,12 @@ const _GeneralSettingsCard = (props: GeneralSettingsCardProps) => {
 
         {/* 关闭主窗口行为 */}
         <HairlineRow>
-          <label htmlFor="tray-switch" className={`${ROW_LABEL_CLASS} cursor-pointer`}>
-            <span className={ROW_TITLE_CLASS}>{t`关闭后保留在系统托盘`}</span>
-            <span className={ROW_DESC_CLASS}>
+          <label
+            htmlFor="tray-switch"
+            className={`${SETTINGS_ROW_LABEL_STATIC_CLASS} cursor-pointer`}
+          >
+            <span className={SETTINGS_ROW_TITLE_CLASS}>{t`关闭后保留在系统托盘`}</span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
               {t`点关闭按钮时收进右下角托盘，点托盘图标可重新打开`}
             </span>
           </label>
@@ -127,22 +134,22 @@ const _GeneralSettingsCard = (props: GeneralSettingsCardProps) => {
         <HairlineRow>
           <label
             htmlFor="open-at-login-switch"
-            className={`${ROW_LABEL_CLASS} ${isAutoLaunchSupported ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+            className={`${SETTINGS_ROW_LABEL_STATIC_CLASS} ${isAutoLaunchSupported ? 'cursor-pointer' : 'cursor-not-allowed'}`}
           >
-            <span className={`${ROW_TITLE_CLASS} flex items-center gap-1.5`}>
+            <span className={`${SETTINGS_ROW_TITLE_CLASS} flex items-center gap-1.5`}>
               <span>{t`开机自动启动`}</span>
               {isAutoLaunchSupported &&
               appConfig.autoLaunch &&
               autoLaunchStatus?.isBlockedBySystem ? (
                 <Tooltip
-                  classNames={POPUP_CLASS_NAMES}
+                  classNames={SETTINGS_POPUP_CLASS_NAMES}
                   title={t`系统启动项已被禁用，请在任务管理器「启动应用」中重新启用`}
                 >
                   <Icon glyph={TriangleAlert} size="sm" className="text-warning cursor-help" />
                 </Tooltip>
               ) : null}
             </span>
-            <span className={ROW_DESC_CLASS}>{autoLaunchHint}</span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>{autoLaunchHint}</span>
           </label>
           <Switch
             id="open-at-login-switch"
@@ -156,14 +163,14 @@ const _GeneralSettingsCard = (props: GeneralSettingsCardProps) => {
       {/* 恢复默认值（二次确认） */}
       <PaperCard flush>
         <HairlineRow first>
-          <div className={ROW_LABEL_CLASS}>
-            <span className={ROW_TITLE_CLASS}>{t`恢复默认偏好设置`}</span>
-            <span className={ROW_DESC_CLASS}>
+          <div className={SETTINGS_ROW_LABEL_STATIC_CLASS}>
+            <span className={SETTINGS_ROW_TITLE_CLASS}>{t`恢复默认偏好设置`}</span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
               {t`重置语言、圆点、热键与模型接口配置（会清除已存 API Key），生词本、术语表与翻译角色保留`}
             </span>
           </div>
           <Popconfirm
-            classNames={POPUP_CLASS_NAMES}
+            classNames={SETTINGS_POPUP_CLASS_NAMES}
             title={t`确认恢复默认偏好设置？`}
             description={t`将重置常规偏好、圆点样式、热键与模型接口配置并清除本地 API Key，生词本与术语表会保留。`}
             okText={t`确认恢复`}

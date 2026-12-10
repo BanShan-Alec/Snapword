@@ -15,14 +15,15 @@ import {
   type PersonaValidationErrorCode,
   validatePersonaDraft,
 } from '../../lib/personas';
+import {
+  SETTINGS_MODAL_CLASS_NAMES,
+  SETTINGS_POPUP_CLASS_NAMES,
+  SETTINGS_ROW_DESC_RELAXED_CLASS,
+  SETTINGS_ROW_LABEL_CLASS,
+  SETTINGS_ROW_TITLE_CLASS,
+} from '../../lib/surface-style';
 
 // 1. 私有常量
-const POPUP_CLASS_NAMES = { root: 'no-drag' } as const;
-const MODAL_CLASS_NAMES = { root: 'no-drag', wrapper: 'no-drag' } as const;
-/** 行文案块：14px 名称 + 13px 背景描述，与其它分组行保持同一节奏 */
-const ROW_LABEL_CLASS = 'flex flex-1 min-w-44 flex-col gap-0.5';
-const ROW_TITLE_CLASS = 'text-sm font-semibold text-foreground';
-const ROW_DESC_CLASS = 'text-13 leading-relaxed text-foreground-secondary';
 
 // 2. 可抽离的纯逻辑/子渲染函数
 function resolveValidationMessage(code?: PersonaValidationErrorCode): string | null {
@@ -127,13 +128,13 @@ const _PersonasCard = (props: PersonasCardProps) => {
                 onChange={() => onSetDefault(persona.id)}
                 className="mt-0.5 shrink-0"
               />
-              <div className={`${ROW_LABEL_CLASS} ps-2.5`}>
+              <div className={`${SETTINGS_ROW_LABEL_CLASS} ps-2.5`}>
                 <span className="flex flex-wrap items-center gap-2">
-                  <span className={ROW_TITLE_CLASS}>{persona.name}</span>
+                  <span className={SETTINGS_ROW_TITLE_CLASS}>{persona.name}</span>
                   {persona.isDefault && <StatusTag tone="info">{t`当前默认`}</StatusTag>}
                   {persona.isSystem && <StatusTag tone="neutral">{t`系统内置`}</StatusTag>}
                 </span>
-                <span className={ROW_DESC_CLASS}>{persona.prompt}</span>
+                <span className={SETTINGS_ROW_DESC_RELAXED_CLASS}>{persona.prompt}</span>
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
@@ -146,7 +147,10 @@ const _PersonasCard = (props: PersonasCardProps) => {
                   {t`编辑`}
                 </Button>
                 {persona.isSystem ? (
-                  <Tooltip classNames={POPUP_CLASS_NAMES} title={t`系统内置保底角色不可删除`}>
+                  <Tooltip
+                    classNames={SETTINGS_POPUP_CLASS_NAMES}
+                    title={t`系统内置保底角色不可删除`}
+                  >
                     <Button
                       size="small"
                       type="text"
@@ -159,7 +163,7 @@ const _PersonasCard = (props: PersonasCardProps) => {
                   </Tooltip>
                 ) : (
                   <Popconfirm
-                    classNames={POPUP_CLASS_NAMES}
+                    classNames={SETTINGS_POPUP_CLASS_NAMES}
                     title={t`确认删除该角色？`}
                     description={t`若为当前默认角色，将自动回退至「通用技术」，不会删除已收藏生词。`}
                     okText={t`删除`}
@@ -187,7 +191,7 @@ const _PersonasCard = (props: PersonasCardProps) => {
       <Modal
         open={modalOpen}
         width={440}
-        classNames={MODAL_CLASS_NAMES}
+        classNames={SETTINGS_MODAL_CLASS_NAMES}
         title={editingId ? t`编辑翻译角色` : t`新增翻译角色`}
         okText={t`保存`}
         cancelText={t`取消`}

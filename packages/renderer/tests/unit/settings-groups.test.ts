@@ -44,6 +44,7 @@ const generalCardSource = readRendererSource(
 const captureDotSource = readRendererSource(
   'features/settings/components/CaptureDotCard/index.tsx',
 );
+const surfaceStyleSource = readRendererSource('features/settings/lib/surface-style.ts');
 
 function createMemoryStorage(initial: Record<string, string> = {}) {
   const map = new Map(Object.entries(initial));
@@ -178,9 +179,11 @@ describe('设置中心 7 选 1 单页骨架（Issue #80 / spec #74 §5）', () =
   it('通用与语言：纸面卡 + 发丝线行 + 自然中文文案 + 等高中性下拉框', () => {
     expect(generalCardSource).toContain('PaperCard');
     expect(generalCardSource).toContain('HairlineRow');
-    // 行标题 14px / 说明 13px 的字阶契约
-    expect(generalCardSource).toContain('text-sm');
-    expect(generalCardSource).toContain('text-13');
+    // 行标题 14px / 说明 13px 的字阶契约（#74 复核定稿：字阶只存于 lib/surface-style.ts）
+    expect(generalCardSource).toContain('SETTINGS_ROW_TITLE_CLASS');
+    expect(generalCardSource).toContain('SETTINGS_ROW_DESC_CLASS');
+    expect(surfaceStyleSource).toContain('text-sm font-semibold text-foreground');
+    expect(surfaceStyleSource).toContain('text-13 text-foreground-secondary');
     // 彻底消除灰砖块行容器
     expect(generalCardSource).not.toContain('bg-background-sunken');
     expect(generalCardSource).not.toContain('v1.0');

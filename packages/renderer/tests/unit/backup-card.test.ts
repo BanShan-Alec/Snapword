@@ -295,7 +295,7 @@ describe('备份与迁移分组纸面化（Issue #83 / spec #74 §5）', () => {
     expect(html).toContain('完整覆盖');
     // 重复套嵌的 Space direction="vertical" 普通 radio 列表已移除
     expect(backupModalSource).not.toContain('direction="vertical"');
-    // 弹窗仍必须挂在 .no-drag 上
-    expect(backupModalSource).toContain('no-drag');
+    // 弹窗仍必须挂在 .no-drag 上（#74 复审：常量收敛到 lib/surface-style.ts 单一来源）
+    expect(backupModalSource).toContain('SETTINGS_MODAL_CLASS_NAMES');
   });
 });

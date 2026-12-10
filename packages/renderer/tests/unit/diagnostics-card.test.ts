@@ -158,7 +158,7 @@ describe('软件更新与自检诊断分组纸面化（Issue #83 / spec #74 §5�
     expect(diagnosticsCardSource).toContain('type="text"');
     expect(diagnosticsCardSource).toContain('danger');
     expect(diagnosticsCardSource).toContain('Popconfirm');
-    expect(diagnosticsCardSource).toContain('no-drag');
+    expect(diagnosticsCardSource).toContain('SETTINGS_POPUP_CLASS_NAMES');
     // 既有动作文案不回归
     for (const label of ['运行诊断', '复制诊断信息', '打开日志目录', '清空日志']) {
       expect(diagnosticsCardSource).toContain(label);

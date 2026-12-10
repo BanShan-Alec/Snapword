@@ -23,14 +23,15 @@ import {
   FOLLOW_PRIMARY_VALUE,
   parseAssignmentValue,
 } from '../../lib/model-options';
+import {
+  SETTINGS_ROW_DESC_CLASS,
+  SETTINGS_ROW_LABEL_CLASS,
+  SETTINGS_ROW_TITLE_CLASS,
+  SETTINGS_SELECT_POPUP_CLASS_NAMES,
+} from '../../lib/surface-style';
 
 // 1. 私有常量
-const SELECT_CLASS_NAMES = { popup: { root: 'no-drag' } } as const;
 const SELECT_SEARCH_CONFIG = { optionFilterProp: 'label' } as const;
-/** 行文案块：14px 标题 + 13px 说明（DESIGN.md §4.1 骨架契约） */
-const ROW_LABEL_CLASS = 'flex min-w-0 flex-1 flex-col gap-0.5';
-const ROW_TITLE_CLASS = 'text-sm font-semibold text-foreground';
-const ROW_DESC_CLASS = 'text-13 text-foreground-secondary';
 const ROW_CONTROL_CLASS = 'flex w-full shrink-0 items-center gap-2 sm:w-80';
 
 // 2. 可抽离的纯逻辑/子渲染函数
@@ -124,9 +125,9 @@ function AssignmentRow(rowProps: AssignmentRowProps) {
 
   return (
     <HairlineRow first={first} className="flex-wrap sm:flex-nowrap">
-      <div className={ROW_LABEL_CLASS}>
-        <span className={ROW_TITLE_CLASS}>{label}</span>
-        <span className={ROW_DESC_CLASS}>{description}</span>
+      <div className={SETTINGS_ROW_LABEL_CLASS}>
+        <span className={SETTINGS_ROW_TITLE_CLASS}>{label}</span>
+        <span className={SETTINGS_ROW_DESC_CLASS}>{description}</span>
         {keyHint || testResult ? (
           <div className="mt-1 flex flex-wrap items-center gap-2">
             {keyHint}
@@ -139,7 +140,7 @@ function AssignmentRow(rowProps: AssignmentRowProps) {
         <Select
           aria-label={ariaLabel}
           rootClassName="no-drag"
-          classNames={SELECT_CLASS_NAMES}
+          classNames={SETTINGS_SELECT_POPUP_CLASS_NAMES}
           showSearch={SELECT_SEARCH_CONFIG}
           value={value}
           options={options}

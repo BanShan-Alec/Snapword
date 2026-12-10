@@ -296,7 +296,7 @@ describe('生词本与术语表界面契约校验 (Issue #54)', () => {
     expect(vocabUndoBarSource).toContain('--color-undo-bg');
     expect(clearModalSource).toContain('rootClassName="no-drag"');
     expect(deleteModalSource).toContain('rootClassName="no-drag"');
-    expect(glossarySettingsSource).toContain("popup: { root: 'no-drag' }");
+    expect(glossarySettingsSource).toContain('SETTINGS_SELECT_POPUP_CLASS_NAMES');
 
     // App.tsx isSplitScrollRoute 容器已去除外层 p-5，让 300px 左栏贴合画布边缘
     expect(homeAppSource).not.toContain('overflow-hidden flex flex-col p-5');
