@@ -3,12 +3,11 @@ import {
   type ClipboardFallbackMode,
   DEFAULT_CLIPBOARD_FALLBACK_MODE,
   HOTKEY_DEDUPE_WINDOW_MS,
-  MAX_TRANSLATABLE_CHARS_LABEL,
 } from '@app/shared/constants/preferences';
 import { WINDOW_IDS } from '@app/shared/constants/windows';
 import type { SelectionPayload } from '@app/shared/schemas/capture';
 import type { CardOpenInHomeInput } from '@app/shared/schemas/card';
-import type { CardActionPayload, ClipboardFallbackStatus } from '@app/shared/types/card';
+import type { CardActionPayload } from '@app/shared/types/card';
 import { BrowserWindow, clipboard, globalShortcut, screen } from 'electron';
 import type { AppInitConfig } from '../../AppInitConfig';
 import type { AppModule } from '../../AppModule';
@@ -31,14 +30,6 @@ export interface CardWindowModuleOptions {
 
 /** 密码框安全拦截提示：绝不读取剪贴板，也不提供任何剪贴板/OCR 入口 */
 const PASSWORD_FIELD_NOTICE = '密码输入框已跳过，保护隐私';
-
-/** 剪贴板兜底各状态的引导文案（差异化由 `failureCode` + `status` 共同承担） */
-const CLIPBOARD_FALLBACK_NOTICES: Readonly<Record<ClipboardFallbackStatus, string>> = {
-  empty: '剪贴板为空，复制英文原文后再试',
-  non_english: '剪贴板里没有可翻译的英文',
-  too_long: `剪贴板内容过长（超过 ${MAX_TRANSLATABLE_CHARS_LABEL} 字），请重新复制`,
-  ready_preview: '复制英文原文后，点击「读取剪贴板」或再按一次热键',
-};
 
 export class CardWindowModule implements AppModule {
   private readonly preload: { path: string };
@@ -150,8 +141,9 @@ export class CardWindowModule implements AppModule {
    * 默认不置顶：驻留靠 `showCard()` 的瞬态抬升 + 图钉显式置顶（spec #93 §4）。
    */
   async createWindow(): Promise<BrowserWindow> {
+    // `getWindow` 已过滤已销毁实例，无需二次 isDestroyed 探测
     const existing = getWindow(WINDOW_IDS.CARD);
-    if (existing && !existing.isDestroyed()) {
+    if (existing) {
       return existing;
     }
 
@@ -295,11 +287,14 @@ export class CardWindowModule implements AppModule {
    *   切去其他应用后自然退居底层。
    */
   private revealCardWindow(win: BrowserWindow): void {
+    if (this.isPinned) {
+      // 已是置顶态：再 setAlwaysOnTop(true) 是纯冗余原生调用，直接无焦点展示
+      win.showInactive();
+      return;
+    }
     win.setAlwaysOnTop(true);
     win.showInactive();
-    if (!this.isPinned) {
-      win.setAlwaysOnTop(false);
-    }
+    win.setAlwaysOnTop(false);
   }
 
   /**
@@ -428,9 +423,10 @@ export class CardWindowModule implements AppModule {
       return;
     }
 
+    // 引导文案只在渲染层产出（`features/card/lib/notice-copy.ts`）：主进程只下发结构化快照，
+    // 否则同一句提示会分叉成两份、`too_long` 等具体原因还会在首次引导态被吞掉。
     await this.showCard({
       action: 'notice',
-      notice: CLIPBOARD_FALLBACK_NOTICES[evaluation.status],
       text: evaluation.text ?? '',
       failureCode: error.code,
       processName: error.processName,

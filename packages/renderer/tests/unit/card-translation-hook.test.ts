@@ -46,7 +46,9 @@ describe('useCardTranslation 请求生命周期与兜底承接（spec #93 §3 / 
     it('openInHome 携带 requestId + 在途快照 + 来源，供主窗口无缝续接', () => {
       const body = arrowFunctionBody(hookSource, 'openInHome');
       expect(body).toContain('requestId: activeRequestIdRef.current');
-      expect(body).toContain('inFlight: isLoading');
+      // 在途判定必须取 ref 而不是可能滞后的 state（F8）
+      expect(body).toContain('inFlight: inFlightRef.current');
+      expect(body).not.toContain('inFlight: isLoading');
       expect(body).toContain('streamingText');
       expect(body).toContain('lookupPhase');
       expect(body).toContain('inputSource');
@@ -69,9 +71,14 @@ describe('useCardTranslation 请求生命周期与兜底承接（spec #93 §3 / 
       expect(hookSource).not.toMatch(/\/\/ 中止上一请求/);
     });
 
-    it('handleAction 收到 notice 时同样以 superseded 收尾旧任务', () => {
+    it('handleAction 收到 notice 时不中止在途请求（提示态不是新翻译，不得写 superseded 历史）', () => {
       const body = arrowFunctionBody(hookSource, 'handleAction');
-      expect(body).toContain("reason: 'superseded'");
+      const noticeBranch = body.slice(0, body.indexOf("payload.action === 'translate'"));
+      expect(noticeBranch).not.toContain('translation.abort');
+      expect(noticeBranch).not.toContain("reason: 'superseded'");
+      // 但必须把卡片从旧请求上摘下来，否则迟到事件会盖掉提示态
+      expect(noticeBranch).toContain('releaseActiveRequest(activeRequestIdRef, inFlightRef)');
+      expect(noticeBranch).toContain('awaitingRequestIdRef.current = false');
     });
   });
 
@@ -91,6 +98,15 @@ describe('useCardTranslation 请求生命周期与兜底承接（spec #93 §3 / 
       expect(hookSource).toContain('setIsStopped(true)');
       // 订阅必须在 cleanup 成对释放
       expect(hookSource).toContain('unbindAborted()');
+    });
+
+    it('停止意图盖住「请求已发出但 id 未回」的窗口期（spec #93 §3）', () => {
+      const stopBody = arrowFunctionBody(hookSource, 'stopTranslation');
+      expect(stopBody).toContain('resolveStopCommand');
+      expect(stopBody).toContain('stopIntentRef.current');
+      // 迟到事件一律经 allowsResultEvent 拦下，FINISH 不得把完整结果盖到已停止态
+      expect(hookSource).toContain('allowsResultEvent(stopIntentRef.current)');
+      expect(hookSource).toContain('resolveRequestIdBinding');
     });
 
     it('等待 requestId 期间认领缓存命中 / 合并回放的推送，避免卡在骨架屏', () => {

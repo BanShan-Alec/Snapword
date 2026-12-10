@@ -21,9 +21,6 @@ const electronMocks = vi.hoisted(() => {
       captureListeners.set(event, list);
     }),
   };
-  const translationMocks = {
-    abortAllTranslations: vi.fn(),
-  };
   const mockApp = {
     getName: vi.fn(() => 'Snapword'),
     getPath: vi.fn(() => '/tmp/snapword-test'),
@@ -173,7 +170,6 @@ const electronMocks = vi.hoisted(() => {
     configState,
     captureListeners,
     captureMock,
-    translationMocks,
     mockApp,
     mockClipboard,
     mockNativeTheme,
@@ -217,10 +213,6 @@ vi.mock('../src/modules/config.module', () => ({
   getAppConfigStore: () => ({
     get: (key: string) => electronMocks.configState[key],
   }),
-}));
-
-vi.mock('../src/controllers/translation.controller', () => ({
-  abortAllTranslations: electronMocks.translationMocks.abortAllTranslations,
 }));
 
 vi.mock('../src/modules/capture-supervisor.module', async (importOriginal) => {
@@ -537,7 +529,7 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
       ]);
     });
 
-    it('已置顶时 showCard 保持 alwaysOnTop 并只做无焦点展示', async () => {
+    it('已置顶时 showCard 只做无焦点展示，不重复 setAlwaysOnTop(true)', async () => {
       const module = createModule();
       await module.createWindow();
       const instance = electronMocks.browserWindowInstances[0];
@@ -546,7 +538,8 @@ describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
       instance.visibilityCalls.length = 0;
 
       await module.showCard({ action: 'translate', mode: 'word', text: 'electron' });
-      expect(instance.visibilityCalls).toEqual(['setAlwaysOnTop:true', 'showInactive']);
+      // 窗口已是置顶态，再调一次 setAlwaysOnTop(true) 是纯冗余原生调用
+      expect(instance.visibilityCalls).toEqual(['showInactive']);
     });
 
     it('setPin 同步内存态与原生窗口 alwaysOnTop', async () => {

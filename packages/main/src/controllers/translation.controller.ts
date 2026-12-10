@@ -31,6 +31,21 @@ export function emitTranslationEvent(channel: string, payload: unknown): void {
   }
 }
 
+/**
+ * 只发给发起本次请求的窗口（spec #93 §5）。
+ *
+ * 快照回放与缓存命中 FINISH 若走双播，另一窗口在「等待 requestId 返回」的窗口期会认领
+ * 任意 requestId（`shouldHandleTranslationEvent`），把别人的结果渲染到自己卡片上。
+ * 目标窗口已销毁时静默丢弃：没有窗口需要这条定向事件，退回广播反而会造成串台。
+ */
+function emitTranslationEventToRequester(
+  requester: string,
+  channel: string,
+  payload: unknown,
+): void {
+  sendToWindow(requester as (typeof TRANSLATION_EVENT_WINDOWS)[number], channel, payload);
+}
+
 function resolveTranslationPersona(input: TranslationInput): {
   id: string | null;
   name: string | null;
@@ -116,6 +131,7 @@ function getCoordinator(): TranslationCoordinator {
     translate: (input, callbacks) => translationService.translate(input, callbacks),
     resolveTarget: resolveTranslationTarget,
     emit: emitTranslationEvent,
+    emitToRequester: emitTranslationEventToRequester,
     persistHistory: (item) => {
       translationHistoryService.addRecord(item);
     },
@@ -145,8 +161,12 @@ function registerTranslationQuitHook(): void {
 }
 
 export function registerTranslationControllers(): void {
-  handleTraced(IPC_CHANNELS.TRANSLATION_TRANSLATE, { schema: translationInputSchema }, (input) =>
-    getCoordinator().start(input),
+  handleTraced(
+    IPC_CHANNELS.TRANSLATION_TRANSLATE,
+    { schema: translationInputSchema },
+    (input, ctx) =>
+      // 发起方窗口名作为不透明标识下传：协调器据此把快照回放 / 缓存命中 FINISH 定向单播
+      getCoordinator().start(input, ctx.windowName),
   );
 
   handleTraced(

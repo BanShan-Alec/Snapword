@@ -16,6 +16,7 @@ import type {
   TranslationLocalReadyEvent,
   TranslationResult,
 } from '@app/shared/types/translate';
+import { normalizeDedupeText } from '@app/shared/utils/text';
 import { AppError } from '../errors/AppError';
 import type { StreamCallbacks } from '../services/translation.service';
 
@@ -38,10 +39,6 @@ export interface ResolvedTranslationTarget {
 /** 指纹分隔符：不可见控制字符，避免用户文本与字段边界混淆 */
 const KEY_SEPARATOR = '\u0000';
 
-function normalizeText(value: string): string {
-  return value.trim();
-}
-
 function formatModel(model: { providerId: string | null; modelId: string } | null): string {
   if (!model) return '';
   return `${model.providerId ?? ''}/${model.modelId}`;
@@ -54,6 +51,10 @@ function formatModel(model: { providerId: string | null; modelId: string } | nul
  * 术语表版本号（仅 sentence）。
  *
  * 纯函数：同样的入参与解析结果恒定产出同一键，跨圆点 / Alt+W / 剪贴板 / 主窗口共享。
+ *
+ * 键体对规范化元组取 sha256 后返回固定 64 位 hex：语义维度不变，但不再把原文全文与
+ * 角色 prompt 全文内联进 Map 键（200 条 LRU 会常驻数 MB 纯文本，且每次 get/delete/set
+ * 都要对长串重新求哈希）。
  */
 export function buildTranslationDedupeKey(
   input: Pick<TranslationInput, 'mode' | 'text' | 'context'>,
@@ -62,19 +63,27 @@ export function buildTranslationDedupeKey(
   const isWord = input.mode === 'word';
   const judgeParticipates = isWord && target.lookupMode === 'two-phase';
 
-  return [
+  const tuple = [
     input.mode,
-    normalizeText(input.text),
-    isWord ? normalizeText(input.context ?? '') : '',
-    normalizeText(target.persona.prompt),
+    normalizeDedupeText(input.text),
+    isWord ? normalizeDedupeText(input.context ?? '') : '',
+    normalizeDedupeText(target.persona.prompt),
     formatModel(target.primaryModel),
     judgeParticipates ? formatModel(target.judgeModel) : '',
     target.lookupMode,
     input.mode === 'sentence' ? String(target.glossaryRevision) : '',
   ].join(KEY_SEPARATOR);
+
+  return crypto.createHash('sha256').update(tuple).digest('hex');
 }
 /** 中止原因：窗口可发起的两类显式终止 + 应用退出（后者静默收尾） */
 export type TranslationAbortInternalReason = HistoryAbortReason | 'app_quit';
+
+/**
+ * 发起方标识（不透明）：生产实现为主进程窗口名，协调器只负责原样回传给注入的单播依赖，
+ * 自身不感知 Electron。缺省（undefined）代表无法定向，退回广播。
+ */
+export type TranslationRequester = string;
 
 /** 协调器对外依赖（全部可注入，保证无头单测不触碰 Electron / 数据库） */
 export interface TranslationCoordinatorDeps {
@@ -83,6 +92,11 @@ export interface TranslationCoordinatorDeps {
   resolveTarget(input: TranslationInput): ResolvedTranslationTarget;
   /** 多窗口广播（生产实现向存活的 CARD / HOME 窗口派发） */
   emit(channel: string, payload: unknown): void;
+  /**
+   * 单播至指定发起方窗口。快照回放与缓存命中 FINISH 必须走这里：
+   * 广播会让另一个窗口在「等待期」认领别人的 requestId，渲染出串台结果（spec #93 §5）。
+   */
+  emitToRequester(requester: TranslationRequester, channel: string, payload: unknown): void;
   /** 写入一条翻译历史（完成 / 终止各一次） */
   persistHistory(item: TranslationHistoryItem): void;
   now(): number;
@@ -125,9 +139,10 @@ export class TranslationCoordinator {
 
   /**
    * 处理一次翻译请求：命中在途 / 缓存即复用，否则发起新上游请求。
-   * 同步返回 `{ requestId }`，事件经 `emit` 异步广播（缓存命中与在途回放走 queueMicrotask）。
+   * 同步返回 `{ requestId }`，实时流式事件经 `emit` 异步广播；
+   * 缓存命中 FINISH 与在途快照回放只单播给 `requester`（发起方窗口），避免跨窗口串台。
    */
-  start(input: TranslationInput): { requestId: string } {
+  start(input: TranslationInput, requester?: TranslationRequester): { requestId: string } {
     const target = this.deps.resolveTarget(input);
     const dedupeKey = buildTranslationDedupeKey(input, target);
 
@@ -135,7 +150,7 @@ export class TranslationCoordinator {
       const existing = this.activeRequests.get(this.inFlightByKey.get(dedupeKey) ?? '');
       if (existing) {
         // Single-Flight：不发起上游请求，回放快照后续接实时事件，完成后由原任务统一落一条历史
-        queueMicrotask(() => this.replaySnapshot(existing));
+        queueMicrotask(() => this.replaySnapshot(existing, requester));
         return { requestId: existing.requestId };
       }
 
@@ -145,7 +160,9 @@ export class TranslationCoordinator {
         this.touchCache(dedupeKey, cached);
         const cacheHitRequestId = input.requestId || crypto.randomUUID();
         const event: TranslationFinishEvent = { requestId: cacheHitRequestId, result: cached };
-        queueMicrotask(() => this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_FINISH, event));
+        queueMicrotask(() =>
+          this.emitToRequester(requester, IPC_CHANNELS.TRANSLATION_EVENT_FINISH, event),
+        );
         return { requestId: cacheHitRequestId };
       }
     }
@@ -333,20 +350,41 @@ export class TranslationCoordinator {
     }
   }
 
-  /** 在途合并时的进度快照回放：localReady → decided → 已累积片段 */
-  private replaySnapshot(record: ActiveRequestRecord): void {
+  /** 单播至发起方窗口；无法定向时退回广播（未知发送者） */
+  private emitToRequester(
+    requester: TranslationRequester | undefined,
+    channel: string,
+    payload: unknown,
+  ): void {
+    if (!requester) {
+      this.deps.emit(channel, payload);
+      return;
+    }
+    this.deps.emitToRequester(requester, channel, payload);
+  }
+
+  /**
+   * 在途合并时的进度快照回放：localReady → decided → 已累积片段。
+   * 只回放给本次发起合并的窗口：原发起窗口已经实时吃过这些片段，重放会重复渲染；
+   * 另一个无关窗口更不该拿到（它的等待期会认领任意 requestId）。
+   */
+  private replaySnapshot(record: ActiveRequestRecord, requester?: TranslationRequester): void {
     if (record.localReady) {
-      this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY, record.localReady);
+      this.emitToRequester(
+        requester,
+        IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY,
+        record.localReady,
+      );
     }
     if (record.decided) {
-      this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED, record.decided);
+      this.emitToRequester(requester, IPC_CHANNELS.TRANSLATION_EVENT_DECIDED, record.decided);
     }
     if (record.accumulatedChunks) {
       const event: TranslationChunkEvent = {
         requestId: record.requestId,
         chunk: record.accumulatedChunks,
       };
-      this.deps.emit(IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, event);
+      this.emitToRequester(requester, IPC_CHANNELS.TRANSLATION_EVENT_CHUNK, event);
     }
   }
 }

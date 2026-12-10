@@ -23,6 +23,7 @@ import { App } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { callIpc, IpcError, subscribeIpc } from '@/lib/ipc';
 import { isLocalEndpointUrl } from '@/lib/model-capability';
+import { releaseActiveRequest } from '@/lib/request-release';
 import { shouldHandleTranslationEvent } from '@/lib/translation-event';
 import {
   decideHandoffBackfill,
@@ -219,10 +220,9 @@ export function useTranslation() {
 
     const unbindFinish = subscribeIpc('translation.onFinish', (event: TranslationFinishEvent) => {
       if (ownsEvent(event.requestId)) {
-        inFlightRef.current = false;
+        releaseActiveRequest(activeRequestIdRef, inFlightRef);
         setIsLoading(false);
         setIsStopped(false);
-        activeRequestIdRef.current = null;
         if (event.result.mode === 'word') {
           setWordResult(event.result.data);
           setLookupPhase(event.result.data.source === 'local_dict' ? 'decided' : 'fallback');
@@ -235,9 +235,8 @@ export function useTranslation() {
 
     const unbindError = subscribeIpc('translation.onError', (event: TranslationErrorEvent) => {
       if (ownsEvent(event.requestId)) {
-        inFlightRef.current = false;
+        releaseActiveRequest(activeRequestIdRef, inFlightRef);
         setIsLoading(false);
-        activeRequestIdRef.current = null;
         if (hasLocalWordResultRef.current) {
           setLookupPhase('decided');
           setWordResult((prev) => (prev ? { ...prev, offline_context: true } : prev));
@@ -254,8 +253,7 @@ export function useTranslation() {
         // 一停全停（spec #93）：任意窗口停止都同步切入已停止态，保留已输出片段
         // 但归属仍严格按身份匹配：不得让别的窗口刚停掉的请求把本窗口切成已停止
         if (!ownsEvent(event.requestId)) return;
-        inFlightRef.current = false;
-        activeRequestIdRef.current = null;
+        releaseActiveRequest(activeRequestIdRef, inFlightRef);
         setIsLoading(false);
         setIsStopped(true);
       },
@@ -335,8 +333,7 @@ export function useTranslation() {
             activeRequestId: activeRequestIdRef.current,
           });
           if (outcome.kind !== 'applied') return;
-          inFlightRef.current = false;
-          activeRequestIdRef.current = null;
+          releaseActiveRequest(activeRequestIdRef, inFlightRef);
           setIsLoading(false);
           if (outcome.status === 'aborted') {
             setIsStopped(true);
@@ -387,8 +384,7 @@ export function useTranslation() {
     // 同窗口发起新翻译：立即以 superseded 中止上一条未完成请求（不依赖 abort 返回值）
     if (activeRequestIdRef.current) {
       const supersededRequestId = activeRequestIdRef.current;
-      activeRequestIdRef.current = null;
-      inFlightRef.current = false;
+      releaseActiveRequest(activeRequestIdRef, inFlightRef);
       try {
         await callIpc('translation.abort', {
           requestId: supersededRequestId,
@@ -461,8 +457,7 @@ export function useTranslation() {
   const handleAbort = async () => {
     const reqId = activeRequestIdRef.current;
     if (!reqId) return;
-    activeRequestIdRef.current = null;
-    inFlightRef.current = false;
+    releaseActiveRequest(activeRequestIdRef, inFlightRef);
     setIsLoading(false);
     setIsStopped(true);
     try {
@@ -476,8 +471,7 @@ export function useTranslation() {
   const handleClear = () => {
     if (activeRequestIdRef.current) {
       const reqId = activeRequestIdRef.current;
-      activeRequestIdRef.current = null;
-      inFlightRef.current = false;
+      releaseActiveRequest(activeRequestIdRef, inFlightRef);
       void callIpc('translation.abort', { requestId: reqId, reason: 'user_stopped' }).catch(
         () => {},
       );
@@ -502,8 +496,7 @@ export function useTranslation() {
   const handleReplay = (item: TranslationHistoryItem) => {
     if (activeRequestIdRef.current) {
       const reqId = activeRequestIdRef.current;
-      activeRequestIdRef.current = null;
-      inFlightRef.current = false;
+      releaseActiveRequest(activeRequestIdRef, inFlightRef);
       void callIpc('translation.abort', { requestId: reqId, reason: 'user_stopped' }).catch(
         () => {},
       );

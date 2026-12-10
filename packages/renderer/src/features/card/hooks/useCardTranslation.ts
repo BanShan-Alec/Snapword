@@ -29,10 +29,18 @@ import type {
 import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
+import { releaseActiveRequest } from '@/lib/request-release';
 import { shouldHandleTranslationEvent } from '@/lib/translation-event';
 import { clipboardReadFailedHint, decideClipboardFallback } from '../lib/clipboard-fallback';
 import { shouldSupersedeActiveRequest } from '../lib/request-lifecycle';
 import { buildTranslationPayload } from '../lib/retranslate';
+import {
+  allowsResultEvent,
+  type CardStopIntent,
+  NO_STOP_INTENT,
+  resolveRequestIdBinding,
+  resolveStopCommand,
+} from '../lib/stop-intent';
 
 const FALLBACK_DEFAULT_PERSONA: PersonaDto = {
   id: DEFAULT_PERSONA_ID,
@@ -123,6 +131,8 @@ export function useCardTranslation() {
   const activeRequestIdRef = useRef<string | null>(null);
   // 在途镜像：主进程可能返回既有在途 id 或缓存命中的新 id，据此判定「写回 requestId 时是否已终结」
   const inFlightRef = useRef(false);
+  // 「已停止」意图：盖住「请求已发出、requestId 未返回」的窗口期，并让迟到事件不再改写结果态
+  const stopIntentRef = useRef<CardStopIntent>(NO_STOP_INTENT);
   // 正在等待 translation.translate 返回 requestId（缓存命中 / 合并回放的推送会早于它到达）
   const awaitingRequestIdRef = useRef(false);
   const hasLocalWordResultRef = useRef(false);
@@ -201,8 +211,7 @@ export function useCardTranslation() {
     ) {
       const prevReqId = activeRequestIdRef.current;
       if (prevReqId) {
-        activeRequestIdRef.current = null;
-        inFlightRef.current = false;
+        releaseActiveRequest(activeRequestIdRef, inFlightRef);
         try {
           await callIpc('translation.abort', { requestId: prevReqId, reason: 'superseded' });
         } catch {
@@ -214,6 +223,7 @@ export function useCardTranslation() {
     clearSlowTimer();
     hasLocalWordResultRef.current = false;
     inFlightRef.current = true;
+    stopIntentRef.current = NO_STOP_INTENT;
     setAction('translate');
     setNotice(null);
     setError(null);
@@ -254,9 +264,19 @@ export function useCardTranslation() {
       );
 
       // 返回值可能是既有在途请求（合并命中）或缓存命中的新 id，一律以它为准；
-      // 若等待期间已收到终止事件（缓存命中会先推 FINISH），不得把已终结的 id 写回在途引用。
-      if (data?.requestId && inFlightRef.current) {
-        activeRequestIdRef.current = data.requestId;
+      // 若等待期间用户点了「停止」，不得把已终结的 id 写回在途引用，而是补发中止。
+      if (data?.requestId) {
+        const binding = resolveRequestIdBinding(stopIntentRef.current, data.requestId);
+        stopIntentRef.current = binding.intent;
+        if (binding.bindRequestId && inFlightRef.current) {
+          activeRequestIdRef.current = binding.bindRequestId;
+        }
+        if (binding.abortRequestId) {
+          void callIpc('translation.abort', {
+            requestId: binding.abortRequestId,
+            reason: 'user_stopped',
+          }).catch(() => {});
+        }
       }
     } catch (err) {
       inFlightRef.current = false;
@@ -304,13 +324,15 @@ export function useCardTranslation() {
   }, [personas]);
 
   const stopTranslation = async () => {
-    const reqId = activeRequestIdRef.current;
-    if (reqId) {
-      activeRequestIdRef.current = null;
-      inFlightRef.current = false;
+    // 盖住「请求已发出、requestId 未返回」的窗口期：置已停止意图，id 到手后由
+    // triggerTranslate 补发 abort(user_stopped)，迟到 FINISH 不再改写结果态（spec #93 §3）
+    const { intent, abortRequestId } = resolveStopCommand(activeRequestIdRef.current);
+    stopIntentRef.current = intent;
+    if (abortRequestId) {
+      releaseActiveRequest(activeRequestIdRef, inFlightRef);
       try {
         // 显式「停止」：一停全停 + 落库 aborted(user_stopped)（spec #93 §3）
-        await callIpc('translation.abort', { requestId: reqId, reason: 'user_stopped' });
+        await callIpc('translation.abort', { requestId: abortRequestId, reason: 'user_stopped' });
       } catch {
         // ignore
       }
@@ -362,7 +384,7 @@ export function useCardTranslation() {
         wordResult: wordResult ?? undefined,
         sentenceResult: sentenceResult ?? undefined,
         requestId: activeRequestIdRef.current ?? undefined,
-        inFlight: isLoading,
+        inFlight: inFlightRef.current,
         streamingText: streamingText || undefined,
         lookupPhase,
         inputSource,
@@ -539,14 +561,11 @@ export function useCardTranslation() {
   useEffect(() => {
     const handleAction = (payload: CardActionPayload) => {
       if (payload.action === 'notice') {
-        if (activeRequestIdRef.current) {
-          const reqId = activeRequestIdRef.current;
-          activeRequestIdRef.current = null;
-          inFlightRef.current = false;
-          void callIpc('translation.abort', { requestId: reqId, reason: 'superseded' }).catch(
-            () => {},
-          );
-        }
+        // 提示态不是「新翻译」：不以 superseded 中止在途请求——那会落一条原因错误的 aborted 历史。
+        // 只把卡片从该请求上摘下来（结果态已交给提示态），主进程侧请求照常跑完、落库并进缓存。
+        releaseActiveRequest(activeRequestIdRef, inFlightRef);
+        awaitingRequestIdRef.current = false;
+        stopIntentRef.current = NO_STOP_INTENT;
         clearSlowTimer();
         hasLocalWordResultRef.current = false;
         setLookupPhase('idle');
@@ -586,6 +605,8 @@ export function useCardTranslation() {
 
     /** 事件归属判据（`@/lib/translation-event`）：缓存命中与合并回放的推送早于 requestId 返回，必须一并认领 */
     const ownsEvent = (requestId: string) =>
+      // 已点「停止」后，任何迟到事件（含等待期认领的缓存命中 FINISH）都不得再改写结果态
+      allowsResultEvent(stopIntentRef.current) &&
       shouldHandleTranslationEvent({
         eventRequestId: requestId,
         activeRequestId: activeRequestIdRef.current,
@@ -647,11 +668,10 @@ export function useCardTranslation() {
     const unbindFinish = subscribeIpc('translation.onFinish', (event: TranslationFinishEvent) => {
       if (ownsEvent(event.requestId)) {
         clearSlowTimer();
-        inFlightRef.current = false;
         setIsLoading(false);
         setIsSlow(false);
         setBubbleError(null);
-        activeRequestIdRef.current = null;
+        releaseActiveRequest(activeRequestIdRef, inFlightRef);
         if (event.result.mode === 'word') {
           setWordResult(event.result.data);
           setLookupPhase(event.result.data.source === 'local_dict' ? 'decided' : 'fallback');
@@ -666,10 +686,9 @@ export function useCardTranslation() {
     const unbindError = subscribeIpc('translation.onError', (event: TranslationErrorEvent) => {
       if (ownsEvent(event.requestId)) {
         clearSlowTimer();
-        inFlightRef.current = false;
         setIsLoading(false);
         setIsSlow(false);
-        activeRequestIdRef.current = null;
+        releaseActiveRequest(activeRequestIdRef, inFlightRef);
         // 重译气泡发起且为指派无效 / 未配置主模型：错误仅路由进气泡内联区，保留原结果
         if (
           retranslateFromBubbleRef.current &&
@@ -697,11 +716,10 @@ export function useCardTranslation() {
         // 终止广播只认身份匹配：不能被别的窗口刚停掉的请求把本卡片切成已停止
         if (event.requestId !== activeRequestIdRef.current) return;
         clearSlowTimer();
-        inFlightRef.current = false;
         setIsLoading(false);
         setIsSlow(false);
         setIsStopped(true);
-        activeRequestIdRef.current = null;
+        releaseActiveRequest(activeRequestIdRef, inFlightRef);
       },
     );
 

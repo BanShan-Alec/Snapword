@@ -104,12 +104,13 @@ describe('缓存命中 / 合并回放的推送早于 requestId 返回：主窗�
   it('等待期标记在 invoke 前后成对开关，且终态事件清空在途引用', () => {
     expect(hookSource).toMatch(/awaitingRequestIdRef\.current = true;/);
     expect(hookSource).toMatch(/finally\s*\{[\s\S]{0,120}?awaitingRequestIdRef\.current = false;/);
-    // FINISH / ERROR / ABORTED 都必须把 inFlightRef 归零，避免把已终结 id 写回在途引用
+    // FINISH / ERROR / ABORTED 都必须释放在途引用（`@/lib/request-release` 单一实现），
+    // 避免把已终结 id 写回在途引用
     const finishSlice = hookSource.slice(
       hookSource.indexOf("subscribeIpc('translation.onFinish'"),
       hookSource.indexOf("subscribeIpc('translation.onError'"),
     );
-    expect(finishSlice).toContain('inFlightRef.current = false;');
+    expect(finishSlice).toContain('releaseActiveRequest(activeRequestIdRef, inFlightRef)');
     expect(finishSlice).toContain('setIsLoading(false);');
   });
 

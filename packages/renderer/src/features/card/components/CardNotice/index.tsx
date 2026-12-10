@@ -16,7 +16,11 @@ import {
 } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
-import { captureFailureHint, captureFailureNotice } from '../../lib/notice-copy';
+import {
+  captureFailureHint,
+  captureFailureNotice,
+  clipboardFallbackGuide,
+} from '../../lib/notice-copy';
 
 const TOOLTIP_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
 
@@ -151,7 +155,8 @@ const _CardNotice = (props: CardNoticeProps) => {
           </div>
         ) : (
           <div data-testid="card-notice-clipboard-empty" className="text-xs text-foreground-muted">
-            {t`复制英文原文后，点击「读取剪贴板」或再按一次热键`}
+            {/* 引导行按评估状态差异化：empty / non_english / too_long 各有自己的原因（spec #93 §1） */}
+            {clipboardFallbackGuide(clipboardFallback?.status)}
           </div>
         )}
 

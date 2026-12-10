@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   sendToWindow: vi.fn((_id: string, _channel: string, _payload?: unknown) => true),
   translate: vi.fn(),
   addRecord: vi.fn(),
+  /** 发起 IPC 的窗口名（模拟 `BrowserWindow.fromWebContents` + `getWindowName` 解析结果） */
+  senderWindowName: undefined as string | undefined,
 }));
 
 vi.mock('electron', async () => {
@@ -30,7 +32,7 @@ vi.mock('electron', async () => {
         mocks.handlers.set(channel, listener);
       },
     },
-    BrowserWindow: { fromWebContents: () => null },
+    BrowserWindow: { fromWebContents: () => ({}) },
   };
 });
 
@@ -42,7 +44,7 @@ vi.mock('../../src/modules/log.module', () => {
 vi.mock('../../src/modules/window/window-registry', () => ({
   sendToWindow: mocks.sendToWindow,
   broadcast: vi.fn(),
-  getWindowName: () => undefined,
+  getWindowName: () => mocks.senderWindowName,
 }));
 
 vi.mock('../../src/services/translation.service', () => ({
@@ -133,6 +135,7 @@ describe('translation.controller 多窗口广播与退出中止', () => {
     mocks.sendToWindow.mockClear();
     mocks.translate.mockReset();
     mocks.addRecord.mockReset();
+    mocks.senderWindowName = undefined;
     pending.length = 0;
     registerTranslationControllers();
   });
@@ -176,6 +179,38 @@ describe('translation.controller 多窗口广播与退出中止', () => {
         WINDOW_IDS.HOME,
         IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
         { requestId: 'req-broadcast', result: sentenceResult },
+      ],
+    ]);
+  });
+
+  it('缓存命中 FINISH 只单播给发起方窗口，不再双播给另一窗口（spec #93 §5）', async () => {
+    mocks.senderWindowName = WINDOW_IDS.HOME;
+    queueTranslate();
+    await invoke(IPC_CHANNELS.TRANSLATION_TRANSLATE, {
+      mode: 'sentence',
+      text: 'cache hit sender check',
+      requestId: 'req-cache-1',
+      source: 'home',
+    });
+    pending[0]?.resolve(sentenceResult);
+    await flush();
+    mocks.sendToWindow.mockClear();
+
+    // 同指纹第二次触发 → 命中本次运行 LRU 缓存，FINISH 必须只回发起方 HOME
+    await invoke(IPC_CHANNELS.TRANSLATION_TRANSLATE, {
+      mode: 'sentence',
+      text: 'cache hit sender check',
+      requestId: 'req-cache-2',
+      source: 'home',
+    });
+    await flush();
+
+    expect(mocks.translate).toHaveBeenCalledTimes(1);
+    expect(mocks.sendToWindow.mock.calls).toEqual([
+      [
+        WINDOW_IDS.HOME,
+        IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
+        { requestId: 'req-cache-2', result: sentenceResult },
       ],
     ]);
   });
