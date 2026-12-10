@@ -106,12 +106,28 @@ jobs:
           # 置错会在首个请求即 400 {"message":"Unsupported Messages request"}，文件组全挂导致 OCR_EXIT_CODE=1。
           # 值在 job 级 env.LLM_USE_ANTHROPIC 统一维护。
           llm_use_anthropic: ${{ env.LLM_USE_ANTHROPIC }}
-          # 文件组并行度。实测单文件评审约 90s，2 路足以在单任务 40min 上限内跑完中等规模 PR；
-          # 再调高会同步抬高瞬时 token 消耗与 provider 限流风险，暂无收益证据，维持 2。
+          # 文件组并行度。注意：串行瓶颈不在组间并发，而在单组内那条串行的
+          # plan → tool loop 链路（上游 #1681/#2113 已量化：1 文件 +378 行 → 68 次串行
+          # tool call → 9m07s）。本次 2 文件 18 行的小 PR 被塌成 **1 组**（日志原文：
+          # `Skipping LLM grouping for 2 file(s), 18 changed line(s) — reviewing as one group`），
+          # 并发参数全程空转。留 2 仅作多组 PR 的温和并行。
           review_concurrency: "2"
-          # 大 diff 评审单任务默认 15min 上限不够（PR #41 曾在 20min job timeout 整点被硬杀、
-          # artifact 被 skip），放宽到 40，job 级 45min 兜底
-          review_task_timeout: "40"
+
+          # effort 决定复核轮数（low/medium/high = 1/2/3），而 --timeout 会乘以轮数。
+          # 实测本仓一次“中号”评审 37min 仍未收敛，且 98% 墙钟耗在等模型（183 次工具调用
+          # 里的 87 个 LLM 回合）。降到 low 砍掉第二轮复核，是当前版本唯一能线性缩短墙钟的开关
+          # （上游 #2117 的 --grouping per-file 能真正吃上并发，但未合并，v1.14.10 无此参数）。
+          effort: "low"
+
+          # 单任务预算 = 本值 × 轮数（effort 未设时为 medium=2）。
+          # 历史上写 40 而 effort 空⇒内部预算 80min，永远先被 job 的 45min 硬杀，OCR 自己的
+          # 超时保护从未生效（失败现场只能看到 cancelled）。现取 20×1=20min，留足 job 余量。
+          review_task_timeout: "20"
+
+          # 硬性 token 上限：每轮 LLM 请求前检查，超限的组给最后一轮提交后标记 failed(budget)，
+          # 不再派发后续组。没有它，模型可能无限循环搜库（本例 334 次 code_search 全部落空——
+          # 它在仓库里找 ocr 自己的实现）。纯预算导致的部分评审 exits 0，全失败才非 0。
+          max_tokens_budget: "2000000"
 
           # ===== 输出与语言配置 =====
           language: "Chinese"

@@ -66,6 +66,28 @@ flowchart TD
 - **当前排除项**：`packages/renderer/docs/prototypes/**`——近 1MB 的单文件 HTML 原型与归档稿，单次请求必撞 `llm_timeout`（300s）导致该文件组超时失败。
 - **本地验证范围不花 token**：修改规则后跑 `ocr review --preview`，会直接列出 `Will review` / `Excluded from review` 及命中门（如 `user_exclude`）。
 
+### 1.6 耗时模型与调速旋钮
+
+OCR 的墙钟**不由并发决定**，而由单组内那条串行的 `plan → tool loop → 复核轮` 链路决定：`--concurrency` 只在语义组之间并行，组内始终一次一个 LLM 调用（上游 #1681 量化：1 文件 +378 行 → 68 次串行 tool call → 9m07s；#2113：2 文件塌成 1 组、并发 8 仍 ~9.5min）。小 PR 尤其吃亏——文件少就分不出组。
+
+一次实测（PR #89，2 文件 / 18 行，37 分钟后人工取消）：
+
+| 指标         | 数值                                                                                                       |
+| ------------ | ---------------------------------------------------------------------------------------------------------- |
+| 分组         | 1 组（日志：`Skipping LLM grouping for 2 file(s), 18 changed line(s)`）                                    |
+| 工具调用     | 366 次（`code_search` 334 / `file_read` 22 / `file_find` 10）                                              |
+| 工具自身耗时 | 每次 2–35ms（不是瓶颈）                                                                                    |
+| 等模型耗时   | **2187s / 2224s ≈ 98%**                                                                                    |
+| 真实卡点     | 模型在仓内反复搜 `open-code-review` / `OCR_REPORT_DIR`（这些是第三方包实现，仓里没有），搜不到就换模式再搜 |
+
+因此调速只认三个旋钮：
+
+- **`effort`**（`low`/`medium`/`high` = 1/2/3 轮复核）：唯一能线性缩短墙钟的开关，现取 `low`；
+- **`review_task_timeout`**：单任务分钟数，**会乘以轮数**（`low`=×1）。写 40 而 effort 为 medium 时内部预算实为 80min，永远先被 job 的 `timeout-minutes: 45` 硬杀，OCR 自己的超时保护从未生效（现场只看到 `cancelled`）。现取 `20`；
+- **`max_tokens_budget`**：每轮请求前检查，超限的组给最后一轮提交后标 `failed(budget)`，不再派发后续组——防的就是上面那种无界搜库。纯预算导致的部分评审 `exit 0`（有可用覆盖），全失败才非 0。
+
+当前版本（v1.14.10）**没有** `--grouping per-file`（上游 #2117 未合并），所以多文件小 PR 吃不到并发；要提速只能靠上面三个旋钮，或把 PR 拆小以减少单组内上下文。
+
 ---
 
 ## 2. 与 AI Agent 协同修复的最佳实践
