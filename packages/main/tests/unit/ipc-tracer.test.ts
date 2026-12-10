@@ -237,7 +237,7 @@ describe('IPC Dispatch Seam (handleTraced)', () => {
     await invoke('card:open-in-home', undefined);
     expect(handler).toHaveBeenCalledWith(undefined, expect.anything());
 
-    // 合法：完整卡片快照
+    // 合法：完整卡片快照（spec #93：交接携带在途请求 id 与已输出快照，废弃 aborted 字段）
     const validSnapshot = {
       text: 'hello',
       mode: 'word' as const,
@@ -249,7 +249,11 @@ describe('IPC Dispatch Seam (handleTraced)', () => {
         context_snippet: null,
         senses: [{ pos: 'int.', def: '你好' }],
       },
-      aborted: false,
+      requestId: 'req-1',
+      inFlight: true,
+      streamingText: '你好',
+      lookupPhase: 'decided' as const,
+      inputSource: 'selection' as const,
     };
     await invoke('card:open-in-home', validSnapshot);
     expect(handler).toHaveBeenLastCalledWith(validSnapshot, expect.anything());

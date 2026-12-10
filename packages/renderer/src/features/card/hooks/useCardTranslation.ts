@@ -275,7 +275,7 @@ export function useCardTranslation() {
   };
 
   const openInHome = async () => {
-    const wasLoading = isLoading;
+    // spec #93：关窗/切主窗不中止在途请求，交接态不再有「已中止」语义字段
     await stopTranslation();
     try {
       await callIpc('card.openInHome', {
@@ -284,7 +284,6 @@ export function useCardTranslation() {
         mode,
         wordResult: wordResult ?? undefined,
         sentenceResult: sentenceResult ?? undefined,
-        aborted: wasLoading,
       });
     } catch {
       // ignore
