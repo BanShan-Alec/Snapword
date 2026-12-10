@@ -4,7 +4,7 @@ import {
   DEFAULT_PERSONA_NAME,
   DEFAULT_PERSONA_PROMPT,
 } from '@app/shared/constants/preferences';
-import type { HistoryMode, TranslationHistoryItem } from '@app/shared/schemas/history';
+import type { HistoryMode } from '@app/shared/schemas/history';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import { isWordCandidate, type WordTranslationResult } from '@app/shared/schemas/translate';
 
@@ -442,18 +442,6 @@ export function classifyTranslationError(rawError: string, code?: string): Trans
 }
 
 /** 提取侧栏最近翻译速览的精简摘要 */
-export function extractRecentPreview(item: TranslationHistoryItem): string {
-  if (item.mode === 'sentence' && item.result.mode === 'sentence') {
-    return item.result.data.text.trim();
-  }
-  if (item.mode === 'word' && item.result.mode === 'word') {
-    const contextSense = item.result.data.context_sense?.trim();
-    if (contextSense) return contextSense;
-    return item.result.data.senses[0]?.def?.trim() ?? '';
-  }
-  return '';
-}
-
 export type RecentModeTone = 'word' | 'neutral';
 
 /** 侧栏速览行首微徽标的语义色：词条走暖棕强调，句子走中性色 */

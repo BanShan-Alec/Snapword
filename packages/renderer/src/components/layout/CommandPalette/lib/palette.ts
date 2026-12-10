@@ -215,24 +215,6 @@ export function filterPaletteEntries(entries: PaletteEntry[], query: string): Pa
 }
 
 /**
- * 提取单条翻译历史的摘要预览（用于列表副文本展示与检索）。
- */
-export function extractHistoryPreview(item: TranslationHistoryItem): string {
-  if (item.result.mode === 'sentence') {
-    return item.result.data.text.trim();
-  }
-  const wordData = item.result.data;
-  if (wordData.context_sense?.trim()) {
-    return wordData.context_sense.trim();
-  }
-  const firstSense = wordData.senses[0];
-  if (firstSense) {
-    return firstSense.pos ? `${firstSense.pos} ${firstSense.def}` : firstSense.def;
-  }
-  return '';
-}
-
-/**
  * 过滤 500 条持久化翻译历史：支持关键词 + 词/句模式 + 划词/手动来源组合筛选。
  */
 export function filterHistoryItems(

@@ -8,8 +8,8 @@ import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Icon } from '@/components/ui/Icon';
+import { formatHistoryPreview } from '@/lib/history-preview';
 import {
-  extractHistoryPreview,
   formatHistoryTime,
   groupHistoryByDay,
   type HistoryModeFilter,
@@ -243,7 +243,7 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
                     {group.items.map((item) => {
                       const flatIndex = flatIndexById.get(item.id) ?? -1;
                       const isActive = flatIndex === activeIndex;
-                      const preview = extractHistoryPreview(item);
+                      const preview = formatHistoryPreview(item);
                       const isCapture = item.source === 'card';
                       const timeLabel = formatHistoryTime(item.timestamp);
 

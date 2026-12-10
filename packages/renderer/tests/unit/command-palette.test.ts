@@ -11,7 +11,6 @@ import {
   clampActiveIndex,
   cyclePaletteScope,
   detectCommandPaletteTrigger,
-  extractHistoryPreview,
   filterHistoryItems,
   filterPaletteEntries,
   filterVocabularyItems,
@@ -26,6 +25,7 @@ import {
   VOCAB_FOCUS_EVENT,
   VOCAB_FOCUS_STORAGE_KEY,
 } from '@/components/layout/CommandPalette/lib/palette';
+import { formatHistoryPreview } from '@/lib/history-preview';
 import {
   SETTINGS_SECTION_IDS,
   SETTINGS_SECTION_NAVIGATE_EVENT,
@@ -385,8 +385,8 @@ describe('Ctrl+P 统一历史检索与命令面板（Issue #52 / ADR-0010）', (
       createWordHistory('h3', 'idempotent', 'home', t3),
     ];
 
-    expect(extractHistoryPreview(items[0])).toContain('瞬态含义');
-    expect(extractHistoryPreview(items[1])).toBe('使用指数退避策略重试。');
+    expect(formatHistoryPreview(items[0])).toContain('瞬态含义');
+    expect(formatHistoryPreview(items[1])).toBe('使用指数退避策略重试。');
     expect(formatHistoryTime(t1)).toBe('10:05');
 
     // 仅单词

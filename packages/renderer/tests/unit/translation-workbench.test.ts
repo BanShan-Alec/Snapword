@@ -12,6 +12,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { splitHighlightSegments } from '@/lib/highlight';
+import { formatHistoryPreview } from '@/lib/history-preview';
 
 vi.mock('@lingui/core/macro', () => {
   const t = (strings: TemplateStringsArray, ...values: unknown[]) =>
@@ -34,7 +35,6 @@ import {
   classifyTranslationError,
   estimateLongTextSegmentation,
   extractProtectedTokens,
-  extractRecentPreview,
   formatRelativeAge,
   formatWordResultCopyText,
   MAX_TRANSLATION_LENGTH,
@@ -259,13 +259,26 @@ describe('主窗口翻译工作台纯逻辑契约（Issue #53）', () => {
 
   it('侧栏速览摘要与相对时间计算正确', () => {
     const wordItem = createHistoryItem({});
-    expect(extractRecentPreview(wordItem)).toBe('幂等的（多次执行结果与一次相同）');
+    expect(formatHistoryPreview(wordItem)).toBe('幂等的（多次执行结果与一次相同）');
 
     const sentenceItem = createHistoryItem({
       mode: 'sentence',
       result: { mode: 'sentence', data: { text: '这是译文摘要' } },
     });
-    expect(extractRecentPreview(sentenceItem)).toBe('这是译文摘要');
+    expect(formatHistoryPreview(sentenceItem)).toBe('这是译文摘要');
+
+    // 无语境义的词条回落到首条词典义，并保留「词性 + 释义」（命令面板与侧栏共用同一摘录）
+    const bareSenseItem = createHistoryItem({
+      result: {
+        mode: 'word',
+        data: {
+          ...mockWordResult,
+          context_sense: '',
+          senses: [{ pos: 'adj.', def: '幂等的' }],
+        } as typeof mockWordResult,
+      },
+    });
+    expect(formatHistoryPreview(bareSenseItem)).toBe('adj. 幂等的');
 
     const now = 1_700_000_000_000;
     expect(formatRelativeAge(now - 10_000, now)).toEqual({ unit: 'just_now', count: 0 });
