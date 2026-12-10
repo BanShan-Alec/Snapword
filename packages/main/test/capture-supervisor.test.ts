@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { CaptureService, type MessagePortLike, MockSelectionEmitter } from '@app/capture-service';
 import {
+  CaptureProbeError,
   CaptureSupervisorModule,
   type UtilityProcessLike,
 } from '@app/main/modules/capture-supervisor.module';
@@ -33,6 +34,41 @@ class MockPort extends EventEmitter implements MessagePortLike {
   public postMessage(message: unknown): void {
     this.postedMessages.push(message);
   }
+}
+
+/** 走完 hello → hello_ack → config_ack 三步握手，使 supervisor 进入 ready 态 */
+function completeHandshake(child: MockUtilityProcess): void {
+  child.emit('message', {
+    type: 'hello',
+    protocolVersion: CAPTURE_PROTOCOL_VERSION,
+    sentAt: new Date().toISOString(),
+    serviceVersion: '1.0.0',
+    addonVersion: '1.0.0-mock',
+    pid: 12345,
+    startedAt: new Date().toISOString(),
+    capabilities: {
+      uia: true,
+      dot: true,
+      rangeFromPoint: true,
+      fullscreenDetection: true,
+    },
+  });
+  child.emit('message', {
+    type: 'config_ack',
+    protocolVersion: CAPTURE_PROTOCOL_VERSION,
+    sentAt: new Date().toISOString(),
+    requestId: '',
+    revision: 1,
+    appliedAt: new Date().toISOString(),
+  });
+}
+
+/** 从子进程收到的消息里取出最近一次 capture_current 的 requestId */
+function takeCaptureRequestId(child: MockUtilityProcess): string {
+  const messages = child.postedMessages.filter(
+    (m: unknown) => (m as { type: string }).type === 'capture_current',
+  ) as Array<{ requestId: string }>;
+  return messages[messages.length - 1].requestId;
 }
 
 describe('Capture Subsystem (Slice-01)', () => {
@@ -553,6 +589,73 @@ describe('Capture Subsystem (Slice-01)', () => {
       const result = await capturePromise;
       expect(result.text).toBe('CaptureTest');
       expect(result.coordinateSpace).toBe('dip');
+    });
+
+    it('rejects CaptureProbeError carrying capture_error code, processName and retryable', async () => {
+      const supervisor = new CaptureSupervisorModule({
+        servicePath: '/mock/capture-service.cjs',
+        forkFn: () => mockChild,
+      });
+
+      supervisor.start();
+      completeHandshake(mockChild);
+
+      const capturePromise = supervisor.captureCurrent('hotkey', 500);
+      const requestId = takeCaptureRequestId(mockChild);
+
+      mockChild.emit('message', {
+        type: 'capture_error',
+        protocolVersion: CAPTURE_PROTOCOL_VERSION,
+        sentAt: new Date().toISOString(),
+        requestId,
+        code: 'PasswordField',
+        message: 'password field detected',
+        processName: 'KeePass.exe',
+        processId: 4321,
+        retryable: false,
+      });
+
+      const error = await capturePromise.then(
+        () => null,
+        (err: unknown) => err,
+      );
+      expect(error).toBeInstanceOf(CaptureProbeError);
+      const probeError = error as CaptureProbeError;
+      expect(probeError.code).toBe('PasswordField');
+      expect(probeError.processName).toBe('KeePass.exe');
+      expect(probeError.retryable).toBe(false);
+    });
+
+    it('narrows unknown capture_error codes to Internal instead of leaking raw strings', async () => {
+      const supervisor = new CaptureSupervisorModule({
+        servicePath: '/mock/capture-service.cjs',
+        forkFn: () => mockChild,
+      });
+
+      supervisor.start();
+      completeHandshake(mockChild);
+
+      const capturePromise = supervisor.captureCurrent('hotkey', 500);
+      const requestId = takeCaptureRequestId(mockChild);
+
+      mockChild.emit('message', {
+        type: 'capture_error',
+        protocolVersion: CAPTURE_PROTOCOL_VERSION,
+        sentAt: new Date().toISOString(),
+        requestId,
+        code: 'SomeFutureCodeNotInUnion',
+        message: 'unknown failure',
+        retryable: true,
+      });
+
+      const error = await capturePromise.then(
+        () => null,
+        (err: unknown) => err,
+      );
+      expect(error).toBeInstanceOf(CaptureProbeError);
+      const probeError = error as CaptureProbeError;
+      expect(probeError.code).toBe('Internal');
+      expect(probeError.retryable).toBe(true);
     });
 
     it('emits dot_clicked and immediately replies hide_dot command', () => {
