@@ -1,3 +1,4 @@
+import { CLIPBOARD_AUTO_TRANSLATE_MAX_CHARS } from '@app/shared/constants/preferences';
 import type { CaptureErrorCode } from '@app/shared/schemas/capture';
 import type { ClipboardFallbackSnapshot } from '@app/shared/types/card';
 import { t } from '@lingui/core/macro';
@@ -48,6 +49,8 @@ const _CardNotice = (props: CardNoticeProps) => {
   // 剪贴板有可翻译英文时展示预览盒与「翻译剪贴板内容」主按钮，否则回落单行读取引导
   const hasUsableClipboard =
     clipboardFallback?.status === 'ready_preview' && Boolean(clipboardFallback.text);
+  // 自动开译模式下超过防呆阈值会回落到预览确认（spec #93 §1），不告知会让用户误以为配置失效
+  const autoDowngradedByLength = clipboardFallback?.autoDowngradedReason === 'length_limit';
 
   // ⑤ 逻辑处理函数
   const handleCopyText = async () => {
@@ -129,6 +132,14 @@ const _CardNotice = (props: CardNoticeProps) => {
             <div className="line-clamp-2 text-xs leading-relaxed text-foreground-secondary break-words">
               {clipboardFallback?.preview}
             </div>
+            {autoDowngradedByLength && (
+              <div
+                data-testid="card-notice-auto-downgraded"
+                className="text-xs text-foreground-muted"
+              >
+                {t`内容超过 ${CLIPBOARD_AUTO_TRANSLATE_MAX_CHARS.toLocaleString('en-US')} 字，已改为先预览确认`}
+              </div>
+            )}
             <Button
               type="primary"
               size="small"

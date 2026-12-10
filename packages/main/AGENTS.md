@@ -60,7 +60,7 @@
 - **关窗 / 切主窗不中止请求**：`hideCard()` 与 `openInHome()` 不中止任何在途请求（协调器不提供按来源中止能力）；请求生命周期归请求协调器，跨窗口交接靠 `requestId` 续接。
 - **热键节流**：`handleHotkey()` 入口按 `HOTKEY_DEDUPE_WINDOW_MS`（300ms，`@app/shared` 单点真源）节流，窗口内连按直接忽略。
 - **取词失败结构化**：`capture-supervisor.module.ts` 的 `capture_error` 分支统一 reject `CaptureProbeError`（携带 `code: CaptureErrorCode` / `processName` / `retryable`），非枚举码窄化为 `Internal`；调用方用 `CaptureProbeError.fromUnknown(err)` 归一化任意抛出物。
-- **剪贴板兜底判定**：`card-shortcut.ts` 的纯函数 `evaluateClipboardFallback(rawText, mode, minRatio?)` 承担 empty / non_english / too_long / auto_translate / ready_preview 全分支判定（`MAX_TRANSLATABLE_CHARS` 与选区校验同源）；`PasswordField` 安全硬拦截**绝不** `clipboard.readText()`，其余失败单次只读并经评估器路由为自动开译（`inputSource: 'clipboard'`）或引导态。
+- **剪贴板兜底判定**：`card-shortcut.ts` 的纯函数 `evaluateClipboardFallback(rawText, mode, minRatio?)` 承担 empty / non_english / too_long / auto_translate / ready_preview 全分支判定（`MAX_TRANSLATABLE_CHARS` / `MAX_TRANSLATABLE_CHARS_LABEL` 均来自 `@app/shared/constants/preferences`，与选区 schema 校验同源，`card-shortcut.ts` 不再自定义常量）；`PasswordField` 安全硬拦截**绝不** `clipboard.readText()`，其余失败单次只读并经评估器路由为自动开译（`inputSource: 'clipboard'`）或引导态。
 - **隐私铁律**：剪贴板与选中原文严禁入日志，只允许记录 `status` / `charCount` / `code` / `processName` 等元数据；`CARD_READ_CLIPBOARD` 同样是用户显式触发的一次性只读，不得改为后台监听。
 
 ## 8. 翻译请求协调器（去重合并 / LRU 缓存 / 一停全停）

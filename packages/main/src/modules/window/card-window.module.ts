@@ -3,6 +3,7 @@ import {
   type ClipboardFallbackMode,
   DEFAULT_CLIPBOARD_FALLBACK_MODE,
   HOTKEY_DEDUPE_WINDOW_MS,
+  MAX_TRANSLATABLE_CHARS_LABEL,
 } from '@app/shared/constants/preferences';
 import { WINDOW_IDS } from '@app/shared/constants/windows';
 import type { SelectionPayload } from '@app/shared/schemas/capture';
@@ -35,7 +36,7 @@ const PASSWORD_FIELD_NOTICE = '密码输入框已跳过，保护隐私';
 const CLIPBOARD_FALLBACK_NOTICES: Readonly<Record<ClipboardFallbackStatus, string>> = {
   empty: '剪贴板为空，复制英文原文后再试',
   non_english: '剪贴板里没有可翻译的英文',
-  too_long: '剪贴板内容过长（超过 20,000 字），请重新复制',
+  too_long: `剪贴板内容过长（超过 ${MAX_TRANSLATABLE_CHARS_LABEL} 字），请重新复制`,
   ready_preview: '复制英文原文后，点击「读取剪贴板」或再按一次热键',
 };
 
