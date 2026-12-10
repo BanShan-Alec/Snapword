@@ -3,6 +3,7 @@ import {
   DEFAULT_PERSONA_NAME,
   DEFAULT_PERSONA_PROMPT,
 } from '@app/shared/constants/preferences';
+import type { CaptureErrorCode } from '@app/shared/schemas/capture';
 import type { AppConfig } from '@app/shared/schemas/config';
 import type { ModelProviderDto, ModelRef } from '@app/shared/schemas/model-providers';
 import type { PersonaDto } from '@app/shared/schemas/personas';
@@ -11,8 +12,13 @@ import {
   type SentenceTranslationResult,
   type WordTranslationResult,
 } from '@app/shared/schemas/translate';
-import type { CardActionPayload } from '@app/shared/types/card';
 import type {
+  CardActionPayload,
+  CardInputSource,
+  ClipboardFallbackSnapshot,
+} from '@app/shared/types/card';
+import type {
+  TranslationAbortedEvent,
   TranslationChunkEvent,
   TranslationDecidedEvent,
   TranslationErrorEvent,
@@ -23,6 +29,11 @@ import type {
 import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
+import { clipboardReadFailedHint, decideClipboardFallback } from '../lib/clipboard-fallback';
+import {
+  shouldHandleTranslationEvent,
+  shouldSupersedeActiveRequest,
+} from '../lib/request-lifecycle';
 import { buildTranslationPayload } from '../lib/retranslate';
 
 const FALLBACK_DEFAULT_PERSONA: PersonaDto = {
@@ -58,6 +69,25 @@ function resolvePersona(personas: readonly PersonaDto[], personaId?: string): Pe
   return findDefaultPersona(personas);
 }
 
+export interface TriggerTranslateOptions {
+  text: string;
+  context?: string;
+  mode?: 'word' | 'sentence';
+  personaId?: string;
+  /** 仅本次请求生效的模型覆写（ADR-0013） */
+  modelOverride?: ModelRef;
+  /** 显式「重译」/「重试」：绕过在途合并与 LRU 缓存（spec #93 §4） */
+  bypassCache?: boolean;
+  /** 气泡发起：INVALID_ARGUMENT / MODEL_NOT_CONFIGURED 路由进气泡内联区 */
+  fromBubble?: boolean;
+}
+
+/**
+ * 卡片侧翻译状态机：承接主进程 Card 动作与 Translation 流式事件。
+ *
+ * spec #93：关窗/切主窗不中止在途请求；只有「显式停止」（user_stopped）与
+ * 「发起另一个任务」（superseded）会中止上游，两者均由主进程落库为 aborted 历史。
+ */
 export function useCardTranslation() {
   const [action, setAction] = useState<'idle' | 'notice' | 'translate'>('idle');
   const [notice, setNotice] = useState<string | null>(null);
@@ -74,7 +104,6 @@ export function useCardTranslation() {
   const [isStopped, setIsStopped] = useState(false);
   const [isPinned, setIsPinned] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
-  const [autoPinNotice, setAutoPinNotice] = useState(false);
   const [personas, setPersonas] = useState<PersonaDto[]>([FALLBACK_DEFAULT_PERSONA]);
   const [activePersonaId, setActivePersonaId] = useState<string>(DEFAULT_PERSONA_ID);
   // 服务商池与全局主翻译指派（ADR-0013）：供重译气泡模型下拉与初始选中
@@ -82,8 +111,22 @@ export function useCardTranslation() {
   const [primaryModelRef, setPrimaryModelRef] = useState<ModelRef | null>(null);
   // 重译气泡错误（INVALID_ARGUMENT / MODEL_NOT_CONFIGURED）：仅呈现于气泡内，原结果保留
   const [bubbleError, setBubbleError] = useState<string | null>(null);
+  // 划词失效兜底（spec #93 §1）：失败原因码 + 前台进程名 + 内容来源 + 剪贴板评估快照
+  const [failureCode, setFailureCode] = useState<CaptureErrorCode | null>(null);
+  // 进程名仅承接契约字段（320px 视口文案不单独占行），供后续 OCR / 诊断复用
+  const [processName, setProcessName] = useState<string | undefined>(undefined);
+  const [inputSource, setInputSource] = useState<CardInputSource>('selection');
+  const [clipboardFallback, setClipboardFallback] = useState<ClipboardFallbackSnapshot | null>(
+    null,
+  );
+  // 「读取剪贴板」点击后的卡内联提示（不关窗、不打断引导态）
+  const [inlineHint, setInlineHint] = useState<string | null>(null);
 
   const activeRequestIdRef = useRef<string | null>(null);
+  // 在途镜像：主进程可能返回既有在途 id 或缓存命中的新 id，据此判定「写回 requestId 时是否已终结」
+  const inFlightRef = useRef(false);
+  // 正在等待 translation.translate 返回 requestId（缓存命中 / 合并回放的推送会早于它到达）
+  const awaitingRequestIdRef = useRef(false);
   const hasLocalWordResultRef = useRef(false);
   const slowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const personasRef = useRef<PersonaDto[]>([FALLBACK_DEFAULT_PERSONA]);
@@ -101,8 +144,6 @@ export function useCardTranslation() {
     }
   };
 
-  const dismissAutoPinNotice = () => setAutoPinNotice(false);
-
   const checkFavorite = async (word: string) => {
     const trimmed = word.trim();
     if (!trimmed || !window.api?.vocabulary?.getByWord) return;
@@ -114,14 +155,22 @@ export function useCardTranslation() {
     }
   };
 
-  const triggerTranslate = async (
-    targetText: string,
-    targetContext = '',
-    targetMode?: 'word' | 'sentence',
-    targetPersonaId?: string,
-    targetModelOverride?: ModelRef,
-    isBubbleRetranslate = false,
-  ) => {
+  /**
+   * 发起一次翻译（全卡片唯一入口）。
+   *
+   * spec #93 §3 / §5.5：先按 `shouldSupersedeActiveRequest` 裁决是否中止上一条，
+   * 同内容重复触发交由主进程 Single-Flight 合并（不先自杀）；用户显式「重译」/「重试」
+   * 以 `bypassCache: true` 强制绕过在途合并与 LRU 缓存。
+   */
+  const triggerTranslate = async ({
+    text: targetText,
+    context: targetContext = '',
+    mode: targetMode,
+    personaId: targetPersonaId,
+    modelOverride: targetModelOverride,
+    bypassCache = false,
+    fromBubble = false,
+  }: TriggerTranslateOptions) => {
     const trimmed = targetText.trim();
     if (!trimmed) {
       setAction('notice');
@@ -141,25 +190,39 @@ export function useCardTranslation() {
     activePersonaIdRef.current = selectedPersona.id;
     setActivePersonaId(selectedPersona.id);
     // 非气泡发起的重译/首发请求不把错误路由进气泡
-    retranslateFromBubbleRef.current = isBubbleRetranslate;
+    retranslateFromBubbleRef.current = fromBubble;
     setBubbleError(null);
 
-    // 中止上一请求
-    if (activeRequestIdRef.current) {
+    // 取代旧任务：仅当确实是另一个任务（或显式重译）时才止旧，避免白杀在途合并
+    if (
+      shouldSupersedeActiveRequest({
+        active: { requestId: activeRequestIdRef.current, text, context, mode },
+        next: { text: trimmed, context: targetContext, mode: inferredMode },
+        bypassCache,
+      })
+    ) {
       const prevReqId = activeRequestIdRef.current;
-      activeRequestIdRef.current = null;
-      try {
-        await callIpc('translation.abort', { requestId: prevReqId });
-      } catch {
-        // ignore
+      if (prevReqId) {
+        activeRequestIdRef.current = null;
+        inFlightRef.current = false;
+        try {
+          await callIpc('translation.abort', { requestId: prevReqId, reason: 'superseded' });
+        } catch {
+          // ignore
+        }
       }
     }
 
     clearSlowTimer();
     hasLocalWordResultRef.current = false;
+    inFlightRef.current = true;
     setAction('translate');
     setNotice(null);
     setError(null);
+    setFailureCode(null);
+    setProcessName(undefined);
+    setClipboardFallback(null);
+    setInlineHint(null);
     setText(trimmed);
     setContext(targetContext);
     setMode(inferredMode);
@@ -176,6 +239,7 @@ export function useCardTranslation() {
       setIsSlow(true);
     }, 3000);
 
+    awaitingRequestIdRef.current = true;
     try {
       const data = await callIpc(
         'translation.translate',
@@ -187,16 +251,22 @@ export function useCardTranslation() {
           personaName: selectedPersona.name,
           persona: selectedPersona.prompt,
           modelOverride: targetModelOverride,
+          bypassCache,
         }),
       );
 
-      if (data?.requestId) {
+      // 返回值可能是既有在途请求（合并命中）或缓存命中的新 id，一律以它为准；
+      // 若等待期间已收到终止事件（缓存命中会先推 FINISH），不得把已终结的 id 写回在途引用。
+      if (data?.requestId && inFlightRef.current) {
         activeRequestIdRef.current = data.requestId;
       }
     } catch (err) {
+      inFlightRef.current = false;
       clearSlowTimer();
       setIsLoading(false);
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      awaitingRequestIdRef.current = false;
     }
   };
 
@@ -212,14 +282,15 @@ export function useCardTranslation() {
     targetPersonaId?: string,
     targetModelOverride?: ModelRef,
   ) => {
-    void triggerTranslate(
-      targetText,
-      targetContext,
-      undefined,
-      targetPersonaId,
-      targetModelOverride,
-      true,
-    );
+    // 用户显式重译：必须真正重新请求模型，绕过在途合并与 LRU 缓存（spec #93 §4）
+    void triggerTranslate({
+      text: targetText,
+      context: targetContext,
+      personaId: targetPersonaId,
+      modelOverride: targetModelOverride,
+      bypassCache: true,
+      fromBubble: true,
+    });
   };
 
   const triggerTranslateRef = useRef(triggerTranslate);
@@ -235,11 +306,13 @@ export function useCardTranslation() {
   }, [personas]);
 
   const stopTranslation = async () => {
-    if (activeRequestIdRef.current) {
-      const reqId = activeRequestIdRef.current;
+    const reqId = activeRequestIdRef.current;
+    if (reqId) {
       activeRequestIdRef.current = null;
+      inFlightRef.current = false;
       try {
-        await callIpc('translation.abort', { requestId: reqId });
+        // 显式「停止」：一停全停 + 落库 aborted(user_stopped)（spec #93 §3）
+        await callIpc('translation.abort', { requestId: reqId, reason: 'user_stopped' });
       } catch {
         // ignore
       }
@@ -251,7 +324,14 @@ export function useCardTranslation() {
 
   const retry = () => {
     if (text) {
-      void triggerTranslate(text, context, mode, activePersonaIdRef.current);
+      // 显式重试：绕过缓存重新请求（spec #93 §4）
+      void triggerTranslate({
+        text,
+        context,
+        mode,
+        personaId: activePersonaIdRef.current,
+        bypassCache: true,
+      });
     }
   };
 
@@ -265,8 +345,8 @@ export function useCardTranslation() {
     }
   };
 
+  // spec #93 §5：关窗（隐藏）不中止在途请求——后台继续完成、落库并在本次运行缓存可命中
   const hideCard = async () => {
-    await stopTranslation();
     try {
       await callIpc('card.hide');
     } catch {
@@ -274,9 +354,8 @@ export function useCardTranslation() {
     }
   };
 
+  // 「在主窗口打开」：不中止在途请求，携带 requestId 与已输出快照交接，主窗口无缝续接
   const openInHome = async () => {
-    // spec #93：关窗/切主窗不中止在途请求，交接态不再有「已中止」语义字段
-    await stopTranslation();
     try {
       await callIpc('card.openInHome', {
         text,
@@ -284,9 +363,44 @@ export function useCardTranslation() {
         mode,
         wordResult: wordResult ?? undefined,
         sentenceResult: sentenceResult ?? undefined,
+        requestId: activeRequestIdRef.current ?? undefined,
+        inFlight: isLoading,
+        streamingText: streamingText || undefined,
+        lookupPhase,
+        inputSource,
       });
     } catch {
       // ignore
+    }
+  };
+
+  /** 剪贴板预览确认：内容已确定，直接开译并打上「剪贴板」来源徽标 */
+  const translateFromClipboard = (clipboardText: string) => {
+    setInputSource('clipboard');
+    setInlineHint(null);
+    void triggerTranslate({
+      text: clipboardText,
+      context: '',
+      personaId: activePersonaIdRef.current,
+    });
+  };
+
+  /**
+   * 兜底引导态的「读取剪贴板」：单次只读（绝不后台监听、绝不模拟按键）。
+   * 有效英文直接开译；否则只更新卡内联提示，不关窗、不改失败原因。
+   */
+  const readClipboardAndTranslate = async () => {
+    try {
+      const snapshot = await callIpc('card.readClipboard');
+      setClipboardFallback(snapshot);
+      const decision = decideClipboardFallback(snapshot);
+      if (decision.kind === 'translate') {
+        translateFromClipboard(decision.text);
+        return;
+      }
+      setInlineHint(decision.hint);
+    } catch {
+      setInlineHint(clipboardReadFailedHint());
     }
   };
 
@@ -430,7 +544,10 @@ export function useCardTranslation() {
         if (activeRequestIdRef.current) {
           const reqId = activeRequestIdRef.current;
           activeRequestIdRef.current = null;
-          void callIpc('translation.abort', { requestId: reqId }).catch(() => {});
+          inFlightRef.current = false;
+          void callIpc('translation.abort', { requestId: reqId, reason: 'superseded' }).catch(
+            () => {},
+          );
         }
         clearSlowTimer();
         hasLocalWordResultRef.current = false;
@@ -445,24 +562,40 @@ export function useCardTranslation() {
         setWordResult(null);
         setSentenceResult(null);
         setStreamingText('');
+        // 划词失效兜底：原因码与剪贴板快照决定 CardNotice 的呈现形态（spec #93 §6）
+        setFailureCode(payload.failureCode ?? null);
+        setProcessName(payload.processName);
+        setInputSource(payload.inputSource ?? 'selection');
+        setClipboardFallback(payload.clipboardFallback ?? null);
+        setInlineHint(null);
       } else if (payload.action === 'translate') {
+        setFailureCode(null);
+        setProcessName(undefined);
+        setInputSource(payload.inputSource ?? 'selection');
+        setClipboardFallback(null);
+        setInlineHint(null);
         const defaultPersona = findDefaultPersona(personasRef.current);
-        void triggerTranslateRef.current(
-          payload.text ?? '',
-          payload.context ?? '',
-          payload.mode,
-          defaultPersona.id,
-        );
-      } else if (payload.action === 'auto_pin') {
-        setIsPinned(true);
-        setAutoPinNotice(true);
+        void triggerTranslateRef.current({
+          text: payload.text ?? '',
+          context: payload.context ?? '',
+          mode: payload.mode,
+          personaId: defaultPersona.id,
+        });
       }
     };
 
     const unbindCardAction = subscribeIpc('card.onAction', handleAction);
 
+    /** 事件归属判据：缓存命中与合并回放的推送早于 requestId 返回，必须一并认领 */
+    const ownsEvent = (requestId: string) =>
+      shouldHandleTranslationEvent({
+        eventRequestId: requestId,
+        activeRequestId: activeRequestIdRef.current,
+        awaitingRequestId: awaitingRequestIdRef.current,
+      });
+
     const unbindChunk = subscribeIpc('translation.onChunk', (event: TranslationChunkEvent) => {
-      if (event.requestId === activeRequestIdRef.current) {
+      if (ownsEvent(event.requestId)) {
         clearSlowTimer();
         setIsSlow(false);
         setBubbleError(null);
@@ -473,7 +606,7 @@ export function useCardTranslation() {
     const unbindLocalReady = subscribeIpc(
       'translation.onLocalReady',
       (event: TranslationLocalReadyEvent) => {
-        if (event.requestId === activeRequestIdRef.current) {
+        if (ownsEvent(event.requestId)) {
           clearSlowTimer();
           hasLocalWordResultRef.current = true;
           setIsSlow(false);
@@ -496,7 +629,7 @@ export function useCardTranslation() {
     const unbindDecided = subscribeIpc(
       'translation.onDecided',
       (event: TranslationDecidedEvent) => {
-        if (event.requestId === activeRequestIdRef.current) {
+        if (ownsEvent(event.requestId)) {
           setLookupPhase('decided');
           setWordResult((prev) => {
             if (!prev) return prev;
@@ -514,8 +647,9 @@ export function useCardTranslation() {
     );
 
     const unbindFinish = subscribeIpc('translation.onFinish', (event: TranslationFinishEvent) => {
-      if (event.requestId === activeRequestIdRef.current) {
+      if (ownsEvent(event.requestId)) {
         clearSlowTimer();
+        inFlightRef.current = false;
         setIsLoading(false);
         setIsSlow(false);
         setBubbleError(null);
@@ -532,8 +666,9 @@ export function useCardTranslation() {
     });
 
     const unbindError = subscribeIpc('translation.onError', (event: TranslationErrorEvent) => {
-      if (event.requestId === activeRequestIdRef.current) {
+      if (ownsEvent(event.requestId)) {
         clearSlowTimer();
+        inFlightRef.current = false;
         setIsLoading(false);
         setIsSlow(false);
         activeRequestIdRef.current = null;
@@ -556,6 +691,22 @@ export function useCardTranslation() {
       }
     });
 
+    // 「一停全停」（spec #93 §3）：任意窗口点了「停止」或同窗口发起新翻译，
+    // 命中当前 requestId 即切已停止态，并保留已输出片段
+    const unbindAborted = subscribeIpc(
+      'translation.onAborted',
+      (event: TranslationAbortedEvent) => {
+        // 终止广播只认身份匹配：不能被别的窗口刚停掉的请求把本卡片切成已停止
+        if (event.requestId !== activeRequestIdRef.current) return;
+        clearSlowTimer();
+        inFlightRef.current = false;
+        setIsLoading(false);
+        setIsSlow(false);
+        setIsStopped(true);
+        activeRequestIdRef.current = null;
+      },
+    );
+
     return () => {
       clearSlowTimer();
       unbindCardAction();
@@ -564,11 +715,9 @@ export function useCardTranslation() {
       unbindDecided();
       unbindFinish();
       unbindError();
-      if (activeRequestIdRef.current) {
-        void callIpc('translation.abort', { requestId: activeRequestIdRef.current }).catch(
-          () => {},
-        );
-      }
+      unbindAborted();
+      // 不在卸载时中止在途请求：卡片窗口只 hide 不卸载，应用退出由主进程
+      // `before-quit` 统一以 app_quit 静默收尾（spec #93 §5）。
     };
   }, []);
 
@@ -588,7 +737,11 @@ export function useCardTranslation() {
     isStopped,
     isPinned,
     isFavorite,
-    autoPinNotice,
+    failureCode,
+    processName,
+    inputSource,
+    clipboardFallback,
+    inlineHint,
     personas,
     activePersonaId: activePersona.id,
     activePersonaName: activePersona.name,
@@ -597,11 +750,12 @@ export function useCardTranslation() {
     bubbleError,
     triggerTranslate,
     retranslateFromBubble,
+    translateFromClipboard,
+    readClipboardAndTranslate,
     dismissBubbleError: () => setBubbleError(null),
     stopTranslation,
     retry,
     togglePin,
-    dismissAutoPinNotice,
     hideCard,
     openInHome,
     copyText,
