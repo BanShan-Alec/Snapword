@@ -50,7 +50,7 @@ import type {
   UpdateWordTagsInput,
   VocabularyRecordDto,
 } from '../schemas/vocabulary';
-import type { CardActionPayload } from './card';
+import type { CardActionPayload, ClipboardFallbackSnapshot } from './card';
 import type {
   ActionResult,
   ClearLogsResult,
@@ -61,6 +61,7 @@ import type { Result } from './result';
 import type { AutoLaunchStatus, PingResult, SystemInfo } from './system';
 import type { IpcCallOptions } from './telemetry';
 import type {
+  TranslationAbortedEvent,
   TranslationChunkEvent,
   TranslationDecidedEvent,
   TranslationErrorEvent,
@@ -227,6 +228,8 @@ export interface ElectronApi {
     onDecided: EventChannelSubscriber<TranslationDecidedEvent>;
     onFinish: EventChannelSubscriber<TranslationFinishEvent>;
     onError: EventChannelSubscriber<TranslationErrorEvent>;
+    /** 「一停全停」终止广播：命中当前在途 requestId 即切已停止态并保留已输出片段 */
+    onAborted: EventChannelSubscriber<TranslationAbortedEvent>;
   };
   card: {
     hide: (_payload?: void, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
@@ -236,6 +239,11 @@ export interface ElectronApi {
       data?: CardOpenInHomeInput,
       options?: IpcCallOptions,
     ) => Promise<Result<{ success: boolean }>>;
+    /** 划词失效兜底：单次读取剪贴板并返回结构化评估结果（绝不后台监听、绝不模拟按键） */
+    readClipboard: (
+      _payload?: void,
+      options?: IpcCallOptions,
+    ) => Promise<Result<ClipboardFallbackSnapshot>>;
     onAction: StickyEventSubscriber<CardActionPayload>;
     onOpenInHome: EventChannelSubscriber<CardOpenInHomeInput>;
   };
