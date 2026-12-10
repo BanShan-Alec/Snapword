@@ -4,7 +4,7 @@ import {
   DEFAULT_PERSONA_NAME,
   DEFAULT_PERSONA_PROMPT,
 } from '@app/shared/constants/preferences';
-import type { TranslationHistoryItem } from '@app/shared/schemas/history';
+import type { HistoryMode } from '@app/shared/schemas/history';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import { isWordCandidate, type WordTranslationResult } from '@app/shared/schemas/translate';
 
@@ -19,6 +19,9 @@ export const LONG_TEXT_SEGMENT_THRESHOLD = 1600;
 export const LONG_TEXT_SEGMENT_SIZE = 1600;
 export const RECENT_HISTORY_LIMIT = 8;
 
+/** 侧栏「最近翻译」速览上限（DESIGN.md §4.1「最近 6–8 条」中的收敛值，原型 `slice(0, 7)`） */
+export const RECENT_SIDEBAR_LIMIT = 7;
+
 export interface LongTextEstimate {
   charCount: number;
   isLongText: boolean;
@@ -30,11 +33,6 @@ export interface LongTextEstimate {
 export interface CodeTextSegment {
   kind: 'text' | 'code';
   value: string;
-}
-
-export interface HighlightSegment {
-  text: string;
-  highlighted: boolean;
 }
 
 export interface IndexedWordSense {
@@ -208,22 +206,22 @@ export function tokenizeCodeProtectedText(text: string): CodeTextSegment[] {
   return segments;
 }
 
-/** 在只读捕获原句中按词边界/子串高亮命中单词（大小写不敏感） */
-export function splitHighlightedSnippet(snippet: string, word: string): HighlightSegment[] {
-  const cleanSnippet = snippet.trim();
-  const cleanWord = word.trim();
-  if (!cleanSnippet) return [];
-  if (!cleanWord) return [{ text: cleanSnippet, highlighted: false }];
+/** 从已切分好的片段里提取受占位符保护的代码标识符（按首次出现顺序去重） */
+export function collectProtectedTokens(segments: readonly CodeTextSegment[]): string[] {
+  const seen = new Set<string>();
+  const tokens: string[] = [];
+  for (const segment of segments) {
+    if (segment.kind === 'code' && !seen.has(segment.value)) {
+      seen.add(segment.value);
+      tokens.push(segment.value);
+    }
+  }
+  return tokens;
+}
 
-  const escaped = cleanWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regex = new RegExp(`(${escaped})`, 'gi');
-  const parts = cleanSnippet.split(regex).filter((part) => part.length > 0);
-  const lowerWord = cleanWord.toLowerCase();
-
-  return parts.map((part) => ({
-    text: part,
-    highlighted: part.toLowerCase() === lowerWord,
-  }));
+/** 提取本次译文里受占位符保护、原样保留的代码标识符（按首次出现顺序去重） */
+export function extractProtectedTokens(text: string): string[] {
+  return collectProtectedTokens(tokenizeCodeProtectedText(text));
 }
 
 /** 仅当结果来源为划词取词（card）且存在非空捕获原句时展示只读原句摘录 */
@@ -258,6 +256,38 @@ export function buildOrderedSenses(data: WordTranslationResult): IndexedWordSens
     ...item,
     displayNumber: idx + 1,
   }));
+}
+
+/**
+ * 组装「复制完整释义」的纯文本：
+ * 首行固定为词头，其后依次为语境义、词性与释义、缩进例句、只读捕获原句。
+ * 空字段整行省略，避免复制结果里出现空行或 `null` 字面量。
+ *
+ * 骨架与生词本 `formatVocabularyCopyText` 同构（词头 → 语境义：… → `pos def` → 「原句」），
+ * 本入口额外输出缩进的单行英文例句（`WordTranslationResult.senses[].example`）。
+ */
+export function formatWordResultCopyText(result: WordTranslationResult): string {
+  const lines: string[] = [result.word.trim()];
+
+  const contextSense = result.context_sense?.trim();
+  if (contextSense) {
+    lines.push(`语境义：${contextSense}`);
+  }
+
+  for (const sense of result.senses) {
+    lines.push(`${sense.pos} ${sense.def}`.trim());
+    const example = sense.example?.trim();
+    if (example) {
+      lines.push(`  ${example}`);
+    }
+  }
+
+  const contextSnippet = result.context_snippet?.trim();
+  if (contextSnippet) {
+    lines.push(`「${contextSnippet}」`);
+  }
+
+  return lines.join('\n');
 }
 
 /** 将主进程错误码或报错文本映射为结构化三段式排错分类 */
@@ -357,7 +387,13 @@ export function classifyTranslationError(rawError: string, code?: string): Trans
 
   // 无错误码时基于已知主进程文案兜底识别
   if (/认证失败|401|403|Key/i.test(normalized)) {
-    return { kind: 'auth', rawError: normalized, code, canOpenSettings: true, canRetry: true };
+    return {
+      kind: 'auth',
+      rawError: normalized,
+      code,
+      canOpenSettings: true,
+      canRetry: true,
+    };
   }
   if (/限流|额度|429/i.test(normalized)) {
     return {
@@ -369,13 +405,31 @@ export function classifyTranslationError(rawError: string, code?: string): Trans
     };
   }
   if (/超时|timeout/i.test(normalized)) {
-    return { kind: 'timeout', rawError: normalized, code, canOpenSettings: true, canRetry: true };
+    return {
+      kind: 'timeout',
+      rawError: normalized,
+      code,
+      canOpenSettings: true,
+      canRetry: true,
+    };
   }
   if (/无法连接|网络|Base URL|ENOTFOUND|ECONNREFUSED/i.test(normalized)) {
-    return { kind: 'network', rawError: normalized, code, canOpenSettings: true, canRetry: true };
+    return {
+      kind: 'network',
+      rawError: normalized,
+      code,
+      canOpenSettings: true,
+      canRetry: true,
+    };
   }
   if (/中止|取消|abort/i.test(normalized)) {
-    return { kind: 'aborted', rawError: normalized, code, canOpenSettings: false, canRetry: true };
+    return {
+      kind: 'aborted',
+      rawError: normalized,
+      code,
+      canOpenSettings: false,
+      canRetry: true,
+    };
   }
 
   return {
@@ -388,16 +442,16 @@ export function classifyTranslationError(rawError: string, code?: string): Trans
 }
 
 /** 提取侧栏最近翻译速览的精简摘要 */
-export function extractRecentPreview(item: TranslationHistoryItem): string {
-  if (item.mode === 'sentence' && item.result.mode === 'sentence') {
-    return item.result.data.text.trim();
-  }
-  if (item.mode === 'word' && item.result.mode === 'word') {
-    const contextSense = item.result.data.context_sense?.trim();
-    if (contextSense) return contextSense;
-    return item.result.data.senses[0]?.def?.trim() ?? '';
-  }
-  return '';
+export type RecentModeTone = 'word' | 'neutral';
+
+/** 侧栏速览行首微徽标的语义色：词条走暖棕强调，句子走中性色 */
+export function resolveRecentModeTone(mode: HistoryMode): RecentModeTone {
+  return mode === 'word' ? 'word' : 'neutral';
+}
+
+/** 速览只展示最近 N 条，且返回新数组（不原地裁剪入参） */
+export function pickRecentItems<T>(items: readonly T[]): T[] {
+  return items.slice(0, RECENT_SIDEBAR_LIMIT);
 }
 
 /** 将时间戳转为相对时间描述（由视图层本地化） */

@@ -1,37 +1,35 @@
-import {
-  AlignLeftOutlined,
-  BookOutlined,
-  DeleteOutlined,
-  ExclamationCircleOutlined,
-} from '@ant-design/icons';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Button, Empty, Skeleton, Tooltip } from 'antd';
+import { Button, Skeleton, Tooltip } from 'antd';
 import { clsx } from 'clsx';
+import { AlignLeft, Book, CircleAlert, Trash2 } from 'lucide-react';
 import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Icon } from '@/components/ui/Icon';
+import { formatHistoryPreview } from '@/lib/history-preview';
 import {
-  extractHistoryPreview,
   formatHistoryTime,
   groupHistoryByDay,
   type HistoryModeFilter,
   type HistorySourceFilter,
 } from '../../lib/palette';
+import {
+  PALETTE_GROUP_TITLE_CLASS,
+  PALETTE_LIST_CLASS,
+  paletteIconBoxClass,
+  paletteRightGroupClass,
+  paletteRowDescriptionClass,
+  paletteRowStateClass,
+  paletteRowTitleClass,
+  paletteSubPillClass,
+} from '../../lib/palette-visual';
 
 // 1. 私有常量
 const TOOLTIP_CLASS_NAMES = { root: 'no-drag' } as const;
 
 // 2. 可抽离的纯逻辑/子渲染函数
-function renderFilterChipClass(active: boolean): string {
-  return clsx(
-    'no-drag inline-flex h-6 items-center rounded-chip px-2 text-xs transition-[background-color,border-color,color] duration-150 cursor-pointer',
-    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
-    active
-      ? 'border border-border-accent bg-background-sunken text-primary-text font-semibold'
-      : 'border border-transparent text-foreground-secondary hover:bg-background-hover hover:text-foreground font-medium',
-  );
-}
 
 // 3. 组件本体
 const _HistoryScopeList = (props: HistoryScopeListProps) => {
@@ -65,6 +63,7 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
 
   // ④ 数据转换 / 派生
   const hasActiveFilters = modeFilter !== 'all' || sourceFilter !== 'all';
+  const hasRowActions = Boolean(onDeleteItem);
   const dayGroups = groupHistoryByDay(items, nowMs, {
     today: t`今天`,
     yesterday: t`昨天`,
@@ -107,9 +106,9 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
       {total > 0 && (
         <div
           data-testid="history-toolbar"
-          className="no-drag shrink-0 flex items-center justify-between gap-2 border-b border-split bg-canvas px-4 py-2"
+          className="no-drag shrink-0 flex items-center justify-between gap-2 border-b border-split bg-background-sunken px-3.5 py-2"
         >
-          <div className="flex min-w-0 items-center gap-1">
+          <div className="flex min-w-0 items-center gap-1.5">
             <fieldset
               aria-label={t`按类型筛选`}
               className="m-0 flex items-center gap-0.5 border-0 p-0"
@@ -121,14 +120,12 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
                   data-testid={opt.testId}
                   aria-pressed={modeFilter === opt.key}
                   onClick={() => onModeFilterChange(opt.key)}
-                  className={renderFilterChipClass(modeFilter === opt.key)}
+                  className={paletteSubPillClass(modeFilter === opt.key)}
                 >
                   {opt.label}
                 </button>
               ))}
             </fieldset>
-
-            <span aria-hidden="true" className="mx-1 h-3.5 w-px bg-split shrink-0" />
 
             <fieldset
               aria-label={t`按来源筛选`}
@@ -141,7 +138,7 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
                   data-testid={opt.testId}
                   aria-pressed={sourceFilter === opt.key}
                   onClick={() => onSourceFilterChange(opt.key)}
-                  className={renderFilterChipClass(sourceFilter === opt.key)}
+                  className={paletteSubPillClass(sourceFilter === opt.key)}
                 >
                   {opt.label}
                 </button>
@@ -154,16 +151,14 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
               data-testid="history-stats"
               className="font-mono text-xs tabular-nums text-foreground-muted"
             >
-              {items.length !== total
-                ? `${items.length} / ${total} (${maxItems})`
-                : `${total} / ${maxItems}`}
+              {items.length !== total ? `${items.length} / ${maxItems}` : `${total} / ${maxItems}`}
             </span>
             <Button
               type="text"
               size="small"
               data-testid="history-clear-btn"
               onClick={onRequestClear}
-              className="no-drag text-xs text-foreground-secondary hover:text-danger"
+              className="no-drag text-xs text-danger font-semibold hover:bg-danger-soft hover:text-danger"
             >
               {t`清空`}
             </Button>
@@ -180,7 +175,7 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
           className="no-drag shrink-0 flex items-center justify-between gap-3 border-b border-danger-border bg-danger-soft px-4 py-2"
         >
           <div className="flex min-w-0 items-center gap-2 text-xs text-danger-text">
-            <ExclamationCircleOutlined className="shrink-0 text-danger" />
+            <Icon glyph={CircleAlert} size="sm" className="shrink-0 text-danger" />
             <span className="truncate">
               {t`确认清空全部 ${total} 条翻译历史？此操作不可撤销。`}
             </span>
@@ -215,40 +210,40 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
           id="palette-listbox"
           role="listbox"
           aria-label={t`翻译历史列表`}
-          className="no-drag flex-1 min-h-0 overflow-y-auto stable-scrollbar px-2.5 py-2"
+          className={PALETTE_LIST_CLASS}
         >
           {loading && total === 0 ? (
             <div className="px-2 py-3">
               <Skeleton active={false} title={false} paragraph={{ rows: 5 }} />
             </div>
           ) : total === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center py-10 text-center">
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t`暂无翻译历史`} />
-              <p className="mt-1 max-w-sm text-xs text-foreground-muted">
-                {t`划词取词或在工作台翻译后，最近 ${maxItems} 条记录将自动留存于此。`}
-              </p>
-            </div>
+            <EmptyState
+              className="h-full justify-center"
+              title={t`暂无翻译历史`}
+              description={t`划词取词或在工作台翻译后，最近 ${maxItems} 条记录将自动留存于此。`}
+            />
           ) : dayGroups.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center py-10 text-center">
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t`未找到匹配的历史记录`} />
-              {hasActiveFilters && (
-                <Button size="small" onClick={handleResetFilters} className="no-drag mt-2">
-                  {t`重置筛选条件`}
-                </Button>
-              )}
-            </div>
+            <EmptyState
+              className="h-full justify-center"
+              title={t`未找到匹配的历史记录`}
+              action={
+                hasActiveFilters ? (
+                  <Button size="small" onClick={handleResetFilters} className="no-drag">
+                    {t`重置筛选条件`}
+                  </Button>
+                ) : undefined
+              }
+            />
           ) : (
             <div className="pb-4">
               {dayGroups.map((group) => (
                 <div key={group.key} className="mb-2 last:mb-0">
-                  <div className="px-2.5 py-1 text-xs font-semibold text-foreground-muted">
-                    {group.label}
-                  </div>
+                  <div className={PALETTE_GROUP_TITLE_CLASS}>{group.label}</div>
                   <div className="flex flex-col gap-0.5">
                     {group.items.map((item) => {
                       const flatIndex = flatIndexById.get(item.id) ?? -1;
                       const isActive = flatIndex === activeIndex;
-                      const preview = extractHistoryPreview(item);
+                      const preview = formatHistoryPreview(item);
                       const isCapture = item.source === 'card';
                       const timeLabel = formatHistoryTime(item.timestamp);
 
@@ -270,26 +265,13 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
                               onSelectItem(item);
                             }
                           }}
-                          className={clsx(
-                            'no-drag group flex items-center gap-2.5 rounded-control px-2.5 py-2 transition-[background-color,border-color] duration-150 cursor-pointer',
-                            isActive
-                              ? 'bg-background-sunken ring-1 ring-inset ring-border-accent'
-                              : 'hover:bg-background-hover',
-                          )}
+                          className={paletteRowStateClass({ isActive })}
                         >
-                          <span
-                            aria-hidden="true"
-                            className={clsx(
-                              'flex h-7 w-7 shrink-0 items-center justify-center rounded-control border',
-                              isActive
-                                ? 'border-border-accent bg-canvas text-primary-text'
-                                : 'border-split bg-background-sunken text-foreground-secondary',
-                            )}
-                          >
+                          <span aria-hidden="true" className={paletteIconBoxClass(isActive)}>
                             {item.mode === 'word' ? (
-                              <BookOutlined className="text-xs" />
+                              <Icon glyph={Book} size="sm" className="text-xs" />
                             ) : (
-                              <AlignLeftOutlined className="text-xs" />
+                              <Icon glyph={AlignLeft} size="sm" className="text-xs" />
                             )}
                           </span>
 
@@ -297,25 +279,32 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
                             <div className="flex items-baseline gap-2 min-w-0">
                               <EllipsisText
                                 tooltip={item.text}
-                                className="flex-1 truncate text-13 font-medium text-foreground"
+                                className={clsx(paletteRowTitleClass(isActive), 'flex-1')}
                               >
                                 {item.text}
                               </EllipsisText>
                             </div>
                             {preview && (
-                              <span className="truncate text-xs text-foreground-secondary">
+                              <span className={paletteRowDescriptionClass(isActive)}>
                                 {preview}
                               </span>
                             )}
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-1.5">
+                          {/* 右侧区：静息展示来源与时间，悬停/激活原地换成删除动作 */}
+                          <span
+                            className={paletteRightGroupClass({
+                              mode: 'meta',
+                              isActive,
+                              hasActions: hasRowActions,
+                            })}
+                          >
                             <span
                               className={clsx(
                                 'rounded-chip px-1.5 py-0.5 text-xs font-medium leading-none',
                                 isCapture
                                   ? 'bg-[var(--color-source-capture-bg)] text-[var(--color-source-capture-text)]'
-                                  : 'border border-split bg-background-sunken text-foreground-secondary',
+                                  : 'bg-background-sunken text-foreground-secondary',
                               )}
                             >
                               {isCapture ? t`划词` : t`手动`}
@@ -323,6 +312,14 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
                             <span className="font-mono text-xs tabular-nums text-foreground-muted">
                               {timeLabel}
                             </span>
+                          </span>
+                          <span
+                            className={paletteRightGroupClass({
+                              mode: 'actions',
+                              isActive,
+                              hasActions: hasRowActions,
+                            })}
+                          >
                             <Tooltip
                               placement="left"
                               classNames={TOOLTIP_CLASS_NAMES}
@@ -333,20 +330,15 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
                                 size="small"
                                 data-testid="history-item-delete"
                                 aria-label={t`删除此条历史`}
-                                icon={<DeleteOutlined />}
+                                icon={<Icon glyph={Trash2} size="sm" />}
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   onDeleteItem(item.id);
                                 }}
-                                className={clsx(
-                                  'no-drag text-foreground-muted hover:text-danger transition-opacity duration-150',
-                                  isActive
-                                    ? 'opacity-100'
-                                    : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
-                                )}
+                                className="no-drag text-foreground-muted hover:text-danger"
                               />
                             </Tooltip>
-                          </div>
+                          </span>
                         </div>
                       );
                     })}
@@ -356,7 +348,6 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
             </div>
           )}
         </div>
-        <div aria-hidden="true" className="usb-scroll-fade usb-scroll-fade-bottom" />
       </div>
     </div>
   );

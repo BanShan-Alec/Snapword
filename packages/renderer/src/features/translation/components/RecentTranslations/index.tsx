@@ -1,32 +1,31 @@
-import { BookOutlined, HistoryOutlined, TranslationOutlined } from '@ant-design/icons';
-import type { TranslationHistoryItem } from '@app/shared/schemas/history';
+import { HISTORY_MAX_ITEMS, type TranslationHistoryItem } from '@app/shared/schemas/history';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { clsx } from 'clsx';
+import { Search } from 'lucide-react';
 import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
-import { extractRecentPreview, formatRelativeAge } from '../../lib/translation-workbench';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Icon } from '@/components/ui/Icon';
+import { formatHistoryPreview } from '@/lib/history-preview';
+import { pickRecentItems, resolveRecentModeTone } from '../../lib/translation-workbench';
 
 // 1. 私有常量
+const MODE_BADGE_CLASS = Object.freeze({
+  word: 'border-border-accent bg-primary-light text-primary-text',
+  neutral: 'border-split bg-background-sunken text-foreground-secondary',
+});
 
 // 2. 可抽离的纯逻辑/子渲染函数
-function renderRelativeAge(timestamp: number): string {
-  const age = formatRelativeAge(timestamp);
-  switch (age.unit) {
-    case 'just_now':
-      return t`刚刚`;
-    case 'minutes':
-      return t`${age.count} 分钟前`;
-    case 'hours':
-      return t`${age.count} 小时前`;
-    case 'days':
-      return t`${age.count} 天前`;
-  }
+function renderModeBadgeText(mode: TranslationHistoryItem['mode']): string {
+  return mode === 'word' ? t`词` : t`句`;
 }
 
 // 3. 组件本体
 /**
- * 翻译页左侧语境侧栏「最近翻译」精简速览（无冗余搜索框与筛选条，展示最近 6–8 条）。
+ * 翻译页左侧语境侧栏「最近翻译」精简速览（DESIGN.md §3.2）：
+ * 两行纸片行（原文 / 译文预览）+ 选中抬升纸面，无时间戳与行内图标噪声；
+ * 标题行右端保留命令面板检索入口（`Search` 图标，`Ctrl+P` 唤起）。
  */
 const _RecentTranslations = (props: RecentTranslationsProps) => {
   useLingui();
@@ -39,6 +38,7 @@ const _RecentTranslations = (props: RecentTranslationsProps) => {
   // ③ 网络IO
 
   // ④ 数据转换 / 派生
+  const recentItems = pickRecentItems(items);
 
   // ⑤ 逻辑处理函数
 
@@ -49,129 +49,106 @@ const _RecentTranslations = (props: RecentTranslationsProps) => {
     <section
       data-testid="translation-sidebar-recent"
       aria-label={t`最近翻译`}
-      className="flex flex-1 min-h-0 flex-col overflow-hidden"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
     >
-      {/* 顶部标题行（极简，无搜索框与筛选条） */}
-      <div className="flex shrink-0 items-baseline justify-between gap-2 px-2 pb-1.5">
-        <span className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
+      {/* 顶部标题行（无搜索框与筛选条；右端保留命令面板检索入口） */}
+      <div className="flex shrink-0 items-center justify-between gap-2 px-2 pb-1.5">
+        <span className="text-xs font-semibold tracking-wider text-foreground-muted uppercase">
           {t`最近翻译`}
         </span>
-        {items.length > 0 && (
-          <span className="font-mono text-xs tabular-nums text-foreground-muted">
-            {items.length}
-          </span>
-        )}
-      </div>
-
-      {/* 可滚动精简列表 + 底部与外壳底色一致的柔和淡出遮罩 */}
-      <div className="relative flex-1 min-h-0 overflow-hidden">
-        {items.length === 0 ? (
-          <div
-            data-testid="recent-translations-empty"
-            className="flex flex-col gap-1 px-2 py-3 text-xs text-foreground-secondary"
-          >
-            <span>{t`暂无最近翻译`}</span>
-            <span className="text-foreground-muted">{t`完成翻译或划词后将在此展示`}</span>
-          </div>
-        ) : (
-          <>
-            <div className="h-full overflow-y-auto stable-scrollbar pr-0.5 pb-5">
-              <div className="flex flex-col gap-0.5">
-                {items.map((item) => {
-                  const isWord = item.mode === 'word';
-                  const isActive = activeId === item.id;
-                  const preview = extractRecentPreview(item);
-                  const ageLabel = renderRelativeAge(item.timestamp);
-
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      data-testid="recent-translation-item"
-                      data-active={isActive ? 'true' : 'false'}
-                      data-source={item.source}
-                      onClick={() => onSelect(item)}
-                      className={clsx(
-                        'group flex w-full flex-col gap-0.5 rounded-control px-2 py-1.5 text-left transition-[background-color,color] duration-150 cursor-pointer',
-                        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
-                        isActive
-                          ? 'bg-background-sunken text-primary-text'
-                          : 'text-foreground hover:bg-background-hover',
-                      )}
-                    >
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {isWord ? (
-                          <BookOutlined
-                            className={clsx(
-                              'shrink-0 text-xs',
-                              isActive ? 'text-primary-text' : 'text-foreground-secondary',
-                            )}
-                          />
-                        ) : (
-                          <TranslationOutlined
-                            className={clsx(
-                              'shrink-0 text-xs',
-                              isActive ? 'text-primary-text' : 'text-foreground-secondary',
-                            )}
-                          />
-                        )}
-                        <EllipsisText
-                          tooltip={item.text}
-                          className={clsx(
-                            'flex-1 truncate text-13',
-                            isActive
-                              ? 'font-semibold text-primary-text'
-                              : 'font-medium text-foreground',
-                          )}
-                        >
-                          {item.text}
-                        </EllipsisText>
-                        {item.source === 'card' && (
-                          <span className="shrink-0 rounded-chip border border-split bg-background-sunken px-1 py-0.5 text-xs leading-none text-foreground-secondary">
-                            {t`划词`}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-baseline justify-between gap-2 pl-4 min-w-0">
-                        <EllipsisText
-                          tooltip={preview || undefined}
-                          className="flex-1 truncate text-xs text-foreground-secondary"
-                        >
-                          {preview || t`点击回看详情`}
-                        </EllipsisText>
-                        <span className="shrink-0 font-mono text-xs tabular-nums text-foreground-muted">
-                          {ageLabel}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            {/* 底部 20px 柔和淡出遮罩（止色与侧栏真实底色 --color-bg-shell 一致） */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-gradient-to-t from-shell to-transparent"
-            />
-          </>
-        )}
-      </div>
-
-      {/* 底部打开 Ctrl+P 统一历史检索面板入口 */}
-      <div className="pt-2 shrink-0">
         <button
           type="button"
-          data-testid="sidebar-open-history"
+          data-testid="recent-translations-search"
+          aria-label={t`检索历史与命令`}
+          title={t`检索历史与命令（Ctrl+P）`}
           onClick={onOpenHistoryPalette}
-          className="flex h-8 w-full items-center justify-between gap-2 rounded-control border border-split bg-canvas px-2.5 text-xs text-foreground-secondary transition-[background-color,border-color,color] duration-150 hover:border-border hover:bg-background-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring cursor-pointer"
+          className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-chip text-foreground-muted transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >
-          <span className="inline-flex min-w-0 items-center gap-1.5">
-            <HistoryOutlined className="shrink-0 text-xs" />
-            <span className="truncate">{t`检索翻译历史`}</span>
-          </span>
-          <kbd className="kbd shrink-0">Ctrl+P</kbd>
+          <Icon glyph={Search} size="md" />
         </button>
+      </div>
+
+      {/* 两行纸片速览列表 */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-2">
+        {recentItems.length === 0 ? (
+          <div data-testid="recent-translations-empty">
+            <EmptyState
+              className="py-3"
+              title={t`暂无最近翻译`}
+              description={t`完成翻译或划词后将在此展示`}
+            />
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1">
+            {recentItems.map((item) => {
+              const isActive = activeId === item.id;
+              const preview = formatHistoryPreview(item);
+              const tone = resolveRecentModeTone(item.mode);
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid="recent-translation-item"
+                  data-active={isActive ? 'true' : 'false'}
+                  data-source={item.source}
+                  onClick={() => onSelect(item)}
+                  className={clsx(
+                    'group flex w-full cursor-pointer flex-col gap-1 rounded-row border px-2.5 py-2 text-left transition-[background-color,border-color,box-shadow,color] duration-150',
+                    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
+                    isActive
+                      ? 'border-border-accent bg-canvas text-primary-text shadow-canvas'
+                      : 'border-transparent text-foreground hover:border-split hover:bg-background-hover',
+                  )}
+                >
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      className={clsx(
+                        'shrink-0 rounded-chip border px-1 py-0.5 font-mono text-xs leading-none',
+                        MODE_BADGE_CLASS[tone],
+                      )}
+                    >
+                      {renderModeBadgeText(item.mode)}
+                    </span>
+                    <EllipsisText
+                      tooltip={item.text}
+                      className={clsx(
+                        'flex-1 truncate text-13',
+                        isActive
+                          ? 'font-semibold text-primary-text'
+                          : 'font-medium text-foreground',
+                      )}
+                    >
+                      {item.text}
+                    </EllipsisText>
+                    {item.source === 'card' && (
+                      <span className="shrink-0 rounded-chip border border-split bg-background-sunken px-1 py-0.5 text-xs leading-none text-foreground-secondary">
+                        {t`划词`}
+                      </span>
+                    )}
+                  </div>
+
+                  <EllipsisText
+                    tooltip={preview || undefined}
+                    className="min-w-0 truncate text-xs text-foreground-secondary"
+                  >
+                    {preview || t`点击回看详情`}
+                  </EllipsisText>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 底部轻量脚注：已存条数 / 容量；检索入口统一收敛在标题行右端，此处不再重复 */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-split px-2 pt-2">
+        <span
+          data-testid="recent-translations-capacity"
+          className="font-mono text-xs whitespace-nowrap tabular-nums text-foreground-muted"
+        >
+          {`${items.length}/${HISTORY_MAX_ITEMS}`}
+        </span>
       </div>
     </section>
   );

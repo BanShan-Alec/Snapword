@@ -1,18 +1,11 @@
-import {
-  CheckOutlined,
-  CopyOutlined,
-  PauseCircleOutlined,
-  RedoOutlined,
-  RetweetOutlined,
-  StarFilled,
-  StarOutlined,
-} from '@ant-design/icons';
 import type { ModelProviderDto, ModelRef } from '@app/shared/schemas/model-providers';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Popover, Tooltip } from 'antd';
+import { Check, CirclePause, Copy, Redo2, Repeat2, Star } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import { CardEditBubble } from '../CardEditBubble';
 
 const OVERLAY_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
@@ -98,14 +91,14 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
         />
       )}
 
-      {/* 左侧瞬态控件：流式中显示停止，已停止显示重试 */}
-      <div className="flex shrink-0 items-center">
+      {/* 左侧瞬态控件：流式中显示停止，已停止显示重试（右侧对齐，不挤占常驻动作位置） */}
+      <div className="ml-auto flex shrink-0 items-center order-2">
         {isLoading && (
           <Button
             type="text"
             size="small"
             danger
-            icon={<PauseCircleOutlined />}
+            icon={<Icon glyph={CirclePause} size="sm" />}
             onClick={onStop}
             className="no-drag h-7 px-2 text-xs font-semibold"
           >
@@ -116,7 +109,7 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
           <Button
             type="text"
             size="small"
-            icon={<RedoOutlined />}
+            icon={<Icon glyph={Redo2} size="sm" />}
             onClick={onRetry}
             className="no-drag h-7 px-2 text-xs font-semibold text-primary-text"
           >
@@ -125,8 +118,8 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
         )}
       </div>
 
-      {/* 右侧常驻动作严格收敛：重译 / 复制 / 收藏（仅单词）；已移除重复的「在主窗口展开」 */}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      {/* 常驻动作严格收敛且靠左排列：重译 / 复制 / 收藏（仅单词）；已移除重复的「在主窗口展开」 */}
+      <div className="order-1 flex shrink-0 items-center gap-1">
         <Tooltip
           title={retranslateOpen ? undefined : t`编辑文本或切换翻译角色后重译`}
           classNames={OVERLAY_NO_DRAG_CLASSNAMES}
@@ -137,7 +130,7 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
             data-retranslate-trigger="true"
             aria-expanded={retranslateOpen}
             aria-haspopup="dialog"
-            icon={<RetweetOutlined />}
+            icon={<Icon glyph={Repeat2} size="sm" />}
             onClick={() => setRetranslateOpen((prev) => !prev)}
             className={`no-drag h-7 px-2 text-xs font-medium ${
               retranslateOpen ? 'bg-background-hover text-primary-text' : ''
@@ -154,7 +147,13 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
           <Button
             type="text"
             size="small"
-            icon={copied ? <CheckOutlined className="text-success" /> : <CopyOutlined />}
+            icon={
+              copied ? (
+                <Icon glyph={Check} size="sm" className="text-success" />
+              ) : (
+                <Icon glyph={Copy} size="sm" />
+              )
+            }
             onClick={handleCopy}
             className="no-drag h-7 px-2 text-xs font-medium"
           >
@@ -168,10 +167,11 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
               open={duplicatePromptOpen}
               onOpenChange={setDuplicatePromptOpen}
               trigger="click"
-              placement="topRight"
+              placement="topLeft"
+              arrow={false}
               classNames={OVERLAY_NO_DRAG_CLASSNAMES}
               content={
-                <div className="no-drag flex flex-col gap-2 p-1 text-xs select-none">
+                <div className="no-drag flex flex-col gap-2 rounded-card bg-paper p-2.5 text-xs select-none">
                   <div className="font-semibold text-foreground">{t`已在生词本`}</div>
                   <div className="text-foreground-secondary">{t`是否使用当前语境更新该词条？`}</div>
                   <div className="flex items-center justify-end gap-1.5 pt-1">
@@ -205,8 +205,15 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
                   type="text"
                   size="small"
                   aria-label={t`已收藏`}
-                  icon={<StarFilled className="text-warning-icon" />}
-                  className="no-drag h-7 px-2 text-xs font-medium text-warning-text"
+                  icon={
+                    <Icon
+                      glyph={Star}
+                      size="sm"
+                      fill="currentColor"
+                      className="text-warning-icon"
+                    />
+                  }
+                  className="no-drag h-7 border border-warning-border bg-warning-soft px-2 text-xs font-medium text-warning-text"
                 >
                   {t`已收藏`}
                 </Button>
@@ -218,7 +225,7 @@ const _CardBottomBar = (props: CardBottomBarProps) => {
                 type="text"
                 size="small"
                 aria-label={t`收藏`}
-                icon={<StarOutlined />}
+                icon={<Icon glyph={Star} size="sm" />}
                 onClick={onToggleFavorite}
                 className="no-drag h-7 px-2 text-xs font-medium"
               >

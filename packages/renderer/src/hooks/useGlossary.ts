@@ -3,16 +3,30 @@ import { t } from '@lingui/core/macro';
 import { useDebounceFn } from 'ahooks';
 import { App } from 'antd';
 import { useEffect, useState } from 'react';
-import { useIpc } from '@/hooks/useIpc';
+import { filterGlossaryTerms, type GlossaryActionFilter } from '@/lib/glossary';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
-import { filterGlossaryTerms, type GlossaryActionFilter } from '../lib/vocabularyHelpers';
-import type { StartUndoParams } from './useUndoBar';
+import { useIpc } from './useIpc';
 
-export interface UseGlossaryOptions {
-  onUndoStarted: (params: StartUndoParams) => void;
+/**
+ * 术语表状态 hook（Issue #81：从生词本上提到跨域层）。
+ *
+ * 当前唯一消费者是设置第 5 组（`SettingsGroupRegistry` → `GlossarySettingsCard`），
+ * 承载**内联增删改**；生词本语境侧栏已不再消费术语规则计数与筛选（#79 拆除二级切换）。
+ * 数据契约（通道名、入参、返回）保持原样，迁移不改备份格式。
+ */
+
+/** 删除后可撤销的批次信息；不传则不提供撤销条，由调用方决定 */
+export interface GlossaryUndoParams {
+  batchId: string;
+  affectedCount: number;
+  subjectLabel?: string;
 }
 
-export function useGlossary(options: UseGlossaryOptions) {
+export interface UseGlossaryOptions {
+  onUndoStarted?: (params: GlossaryUndoParams) => void;
+}
+
+export function useGlossary(options: UseGlossaryOptions = {}) {
   const { message } = App.useApp();
   const { onUndoStarted } = options;
 
@@ -120,12 +134,12 @@ export function useGlossary(options: UseGlossaryOptions) {
       const res = await callIpc('terms.deleteTerm', { id: ids });
       setTerms((prev) => prev.filter((item) => !idList.includes(item.id)));
       setSelectedIds((prev) => prev.filter((id) => !idList.includes(id)));
-      onUndoStarted({
-        domain: 'glossary',
-        batchId: res.batchId,
-        affectedCount: res.affectedCount,
-        subjectLabel,
-      });
+      if (onUndoStarted) {
+        // 调用方自带撤销条时由撤销条承载反馈，不再叠加 toast
+        onUndoStarted({ batchId: res.batchId, affectedCount: res.affectedCount, subjectLabel });
+      } else {
+        message.success(t`已删除术语规则`);
+      }
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
       message.error(t`删除术语规则失败: ${detail}`);

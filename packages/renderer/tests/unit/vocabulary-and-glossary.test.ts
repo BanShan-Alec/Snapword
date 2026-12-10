@@ -5,16 +5,15 @@ import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { describe, expect, it } from 'vitest';
 import {
   computeTagStats,
-  filterGlossaryTerms,
   filterVocabularyWords,
   formatVocabularyCopyText,
   readAndClearVocabFocus,
-  readAndClearVocabTab,
-  splitSentenceHighlightSegments,
   VOCAB_FOCUS_STORAGE_KEY,
-  VOCAB_TAB_STORAGE_KEY,
-  validateTermDraft,
 } from '@/features/vocabulary/lib/vocabularyHelpers';
+// 术语表纯逻辑已迁到跨域层（#81）：设置域内联编辑与生词本语境共用同一实现
+import { filterGlossaryTerms, validateTermDraft } from '@/lib/glossary';
+// 命中词高亮切分已收敛到跨域层单一实现（#74 复审）：翻译页与生词本共用
+import { splitHighlightSegments } from '@/lib/highlight';
 
 const vocabIndexSource = readFileSync(
   fileURLToPath(new URL('../../src/features/vocabulary/index.tsx', import.meta.url)),
@@ -59,9 +58,12 @@ const deleteModalSource = readFileSync(
   ),
   'utf8',
 );
-const glossaryPanelSource = readFileSync(
+const glossarySettingsSource = readFileSync(
   fileURLToPath(
-    new URL('../../src/features/vocabulary/components/GlossaryPanel/index.tsx', import.meta.url),
+    new URL(
+      '../../src/features/settings/components/GlossarySettingsCard/index.tsx',
+      import.meta.url,
+    ),
   ),
   'utf8',
 );
@@ -124,15 +126,7 @@ function makeTerm(overrides: Partial<TermDto> = {}): TermDto {
 }
 
 describe('生词本与术语表纯逻辑单元测试 (Issue #54)', () => {
-  it('深链读取：消费并清理 snapword:vocab-tab 与 snapword:vocab-focus', () => {
-    const tabStore = createMemoryStorage({ [VOCAB_TAB_STORAGE_KEY]: 'glossary' });
-    expect(readAndClearVocabTab(tabStore)).toBe('glossary');
-    expect(tabStore.has(VOCAB_TAB_STORAGE_KEY)).toBe(false);
-    expect(readAndClearVocabTab(tabStore)).toBe('words');
-
-    const badTabStore = createMemoryStorage({ [VOCAB_TAB_STORAGE_KEY]: 'invalid' });
-    expect(readAndClearVocabTab(badTabStore)).toBe('words');
-
+  it('深链读取：消费并清理 snapword:vocab-focus（术语表二级切换协议已随 #79 删除）', () => {
     const focusStore = createMemoryStorage({
       [VOCAB_FOCUS_STORAGE_KEY]: JSON.stringify({ id: 7, word: 'reconcile' }),
     });
@@ -202,11 +196,8 @@ describe('生词本与术语表纯逻辑单元测试 (Issue #54)', () => {
   });
 
   it('语境句子词高亮分段与复制文本（不含音标）', () => {
-    const segments = splitSentenceHighlightSegments(
-      'We reconcile state during reconcile.',
-      'Reconcile',
-    );
-    expect(segments.filter((s) => s.highlight).map((s) => s.text)).toEqual([
+    const segments = splitHighlightSegments('We reconcile state during reconcile.', 'Reconcile');
+    expect(segments.filter((s) => s.highlighted).map((s) => s.text)).toEqual([
       'reconcile',
       'reconcile',
     ]);
@@ -279,7 +270,7 @@ describe('生词本与术语表界面契约校验 (Issue #54)', () => {
     expect(vocabListSource).not.toContain('phoneticUs');
     expect(vocabListSource).not.toContain('phoneticUk');
 
-    expect(vocabDetailSource).toContain('border-l-[3px]');
+    expect(vocabDetailSource).toContain('border-l-2');
     expect(vocabDetailSource).toContain('border-l-primary');
     expect(vocabDetailSource).not.toContain('phoneticUs');
     expect(vocabDetailSource).not.toContain('phoneticUk');
@@ -293,7 +284,7 @@ describe('生词本与术语表界面契约校验 (Issue #54)', () => {
     expect(vocabUndoBarSource).toContain('--color-undo-bg');
     expect(clearModalSource).toContain('rootClassName="no-drag"');
     expect(deleteModalSource).toContain('rootClassName="no-drag"');
-    expect(glossaryPanelSource).toContain("popup: { root: 'no-drag' }");
+    expect(glossarySettingsSource).toContain('SETTINGS_SELECT_POPUP_CLASS_NAMES');
 
     // App.tsx isSplitScrollRoute 容器已去除外层 p-5，让 300px 左栏贴合画布边缘
     expect(homeAppSource).not.toContain('overflow-hidden flex flex-col p-5');

@@ -11,6 +11,8 @@ import type {
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { splitHighlightSegments } from '@/lib/highlight';
+import { formatHistoryPreview } from '@/lib/history-preview';
 
 vi.mock('@lingui/core/macro', () => {
   const t = (strings: TemplateStringsArray, ...values: unknown[]) =>
@@ -32,14 +34,14 @@ import {
   buildOrderedSenses,
   classifyTranslationError,
   estimateLongTextSegmentation,
-  extractRecentPreview,
+  extractProtectedTokens,
   formatRelativeAge,
+  formatWordResultCopyText,
   MAX_TRANSLATION_LENGTH,
   RECENT_HISTORY_LIMIT,
   resolveEffectiveMode,
   resolveWorkbenchPersona,
   shouldShowCapturedContext,
-  splitHighlightedSnippet,
   tokenizeCodeProtectedText,
 } from '@/features/translation/lib/translation-workbench';
 
@@ -220,7 +222,7 @@ describe('主窗口翻译工作台纯逻辑契约（Issue #53）', () => {
     expect(shouldShowCapturedContext('home', 'Make requests idempotent.')).toBe(false);
     expect(shouldShowCapturedContext(null, 'Make requests idempotent.')).toBe(false);
 
-    const highlighted = splitHighlightedSnippet(
+    const highlighted = splitHighlightSegments(
       'HTTP PUT requests must remain Idempotent across retries.',
       'idempotent',
     );
@@ -257,13 +259,26 @@ describe('主窗口翻译工作台纯逻辑契约（Issue #53）', () => {
 
   it('侧栏速览摘要与相对时间计算正确', () => {
     const wordItem = createHistoryItem({});
-    expect(extractRecentPreview(wordItem)).toBe('幂等的（多次执行结果与一次相同）');
+    expect(formatHistoryPreview(wordItem)).toBe('幂等的（多次执行结果与一次相同）');
 
     const sentenceItem = createHistoryItem({
       mode: 'sentence',
       result: { mode: 'sentence', data: { text: '这是译文摘要' } },
     });
-    expect(extractRecentPreview(sentenceItem)).toBe('这是译文摘要');
+    expect(formatHistoryPreview(sentenceItem)).toBe('这是译文摘要');
+
+    // 无语境义的词条回落到首条词典义，并保留「词性 + 释义」（命令面板与侧栏共用同一摘录）
+    const bareSenseItem = createHistoryItem({
+      result: {
+        mode: 'word',
+        data: {
+          ...mockWordResult,
+          context_sense: '',
+          senses: [{ pos: 'adj.', def: '幂等的' }],
+        } as typeof mockWordResult,
+      },
+    });
+    expect(formatHistoryPreview(bareSenseItem)).toBe('adj. 幂等的');
 
     const now = 1_700_000_000_000;
     expect(formatRelativeAge(now - 10_000, now)).toEqual({ unit: 'just_now', count: 0 });
@@ -306,7 +321,8 @@ describe('主窗口翻译工作台组件渲染与规范门禁（Issue #53）', (
     expect(html).toContain('data-testid="translation-char-count"');
     expect(html).toContain('data-testid="long-text-estimate-banner"');
     expect(html).toContain('预计分 2 段处理');
-    expect(html).toContain('Ctrl+↵');
+    expect(html).toContain('kbd kbd-weak');
+    expect(html).toContain('立即翻译，自动保护代码标识符');
     expect(html).toContain('data-testid="translation-submit-btn"');
 
     // 严禁可编辑语境输入框
@@ -358,8 +374,8 @@ describe('主窗口翻译工作台组件渲染与规范门禁（Issue #53）', (
     expect(fromCardHtml).toContain('data-testid="captured-context-quote"');
     expect(fromCardHtml).toContain('<mark');
     expect(fromCardHtml).toContain('语境命中');
-    expect(fromCardHtml).toContain('1.');
-    expect(fromCardHtml).toContain('2.');
+    expect(fromCardHtml).toContain('data-sense-index="0"');
+    expect(fromCardHtml).toContain('data-sense-index="1"');
 
     // Backlog 裁减项严禁出现：音标（IPA）、朗读（TTS）、「在悬浮卡片预览」
     expect(fromCardHtml).not.toContain(mockWordResult.phonetic_us);
@@ -393,7 +409,9 @@ describe('主窗口翻译工作台组件渲染与规范门禁（Issue #53）', (
       }),
     );
     expect(fromHomeHtml).not.toContain('data-testid="captured-context-quote"');
-    expect(fromHomeHtml).toContain('已收藏');
+    // 收藏态以图标钮的 data-saved / aria-pressed 表达，不再回写正文文案
+    expect(fromHomeHtml).toContain('data-saved="true"');
+    expect(fromHomeHtml).toContain('aria-pressed="true"');
   });
 
   it('TranslationResult 句子态与三段式异常态：呈现 .code-token 代码保护胶囊与三段式排错 + 复制原文兜底', () => {
@@ -423,7 +441,8 @@ describe('主窗口翻译工作台组件渲染与规范门禁（Issue #53）', (
     expect(sentenceHtml).toContain('class="code-token');
     expect(sentenceHtml).toContain('useEffect');
     expect(sentenceHtml).toContain('--strict');
-    expect(sentenceHtml).toContain('data-testid="protected-code-count"');
+    expect(sentenceHtml).toContain('data-testid="sentence-protected-strip"');
+    expect(sentenceHtml).toContain('已保护 6 处代码');
     expect(sentenceHtml).not.toContain('朗读');
 
     const errorHtml = renderToStaticMarkup(
@@ -459,7 +478,7 @@ describe('主窗口翻译工作台组件渲染与规范门禁（Issue #53）', (
     expect(errorHtml).not.toContain('系统繁忙');
   });
 
-  it('RecentTranslations 左侧语境侧栏速览：呈现精简历史、无冗余搜索与筛选栏，并经 SidebarSlot 注入', () => {
+  it('RecentTranslations 左侧语境侧栏速览：呈现精简历史、无冗余搜索框与筛选条，并经 SidebarSlot 注入', () => {
     const items: TranslationHistoryItem[] = [
       createHistoryItem({ id: 'h1', text: 'idempotent', source: 'card' }),
       createHistoryItem({
@@ -486,8 +505,13 @@ describe('主窗口翻译工作台组件渲染与规范门禁（Issue #53）', (
     expect(html).toContain('backpressure');
     expect(html).toContain('划词');
     expect(html).toContain('data-active="true"');
-    expect(html).toContain('data-testid="sidebar-open-history"');
-    expect(html).toContain('Ctrl+P');
+    // 决策 ⑥：脚注只留紧凑容量，检索入口在标题行右端（不再重复 sidebar-open-history）
+    expect(html).toContain('data-testid="recent-translations-capacity"');
+    expect(html).not.toContain('data-testid="sidebar-open-history"');
+    // 顶右检索入口（Issue #76 故事 12）：标题行右端的 Search 图标按钮，中文 aria-label + 键位提示
+    expect(html).toContain('data-testid="recent-translations-search"');
+    expect(html).toContain('aria-label="检索历史与命令"');
+    expect(html).toContain('title="检索历史与命令（Ctrl+P）"');
     // 严禁在侧栏速览放置冗余搜索框与筛选条
     expect(html).not.toContain('<input');
     expect(html).not.toContain('ant-select');
@@ -495,5 +519,281 @@ describe('主窗口翻译工作台组件渲染与规范门禁（Issue #53）', (
     // Feature 入口必须经 SidebarSlot 注入侧栏且无 default 导出
     expect(featureIndexSource).toContain('<SidebarSlot>');
     expect(featureIndexSource).not.toContain('export default');
+  });
+});
+
+describe('单词释义复制文本（Issue #78 / spec #74 §4）', () => {
+  it('复制完整释义：首行严格为词头，随后语境义、词性与释义、缩进例句、捕获原句', () => {
+    const expected = [
+      'idempotent',
+      '语境义：幂等的（多次执行结果与一次相同）',
+      'adj. （数学）幂等的',
+      '  An idempotent matrix satisfies A^2 = A.',
+      '[计] 幂等的；重复调用不改变系统状态的',
+      '  Make webhook handlers idempotent.',
+      '「HTTP PUT requests must remain idempotent across retries.」',
+    ].join('\n');
+
+    expect(formatWordResultCopyText(mockWordResult)).toBe(expected);
+  });
+
+  it('缺少语境义 / 例句 / 原句时不产生空行、null 字面量与尾随换行', () => {
+    const bare: WordTranslationResult = {
+      word: 'boundary',
+      context_sense: null,
+      context_snippet: '   ',
+      senses: [{ pos: 'n.', def: '边界' }],
+      matched_index: null,
+      source: 'llm',
+    };
+
+    const text = formatWordResultCopyText(bare);
+    expect(text).toBe('boundary\nn. 边界');
+    expect(text).not.toContain('语境义');
+    expect(text).not.toContain('null');
+    expect(text.endsWith('\n')).toBe(false);
+  });
+});
+
+describe('译文占位符保护标识符清单（Issue #78 / spec #74 §4）', () => {
+  it('按首次出现顺序列出受保护的代码标识符，并去重重复项', () => {
+    expect(extractProtectedTokens(mockSentenceResult.text)).toEqual([
+      'useEffect',
+      'callIpc',
+      'packages/main/src/index.ts',
+      '--strict',
+      'v1.4.0',
+      'https://example.com/docs',
+    ]);
+
+    expect(extractProtectedTokens('`useEffect` 与 useEffect 都指向同一个 API_KEY')).toEqual([
+      'useEffect',
+      'API_KEY',
+    ]);
+  });
+
+  it('纯自然语言译文不产生标识符清单', () => {
+    expect(extractProtectedTokens('这是一段没有任何技术标识符的中文译文。')).toEqual([]);
+    expect(extractProtectedTokens('')).toEqual([]);
+  });
+});
+
+describe('翻译工作台纸面重构（Issue #78 / spec #74 §4）', () => {
+  it('输入区自成一张纯白纸卡：无 AppCard 套娃、无框文本域、全圆角模式胶囊、顶部分隔线动作条', () => {
+    // 外壳套娃消除：feature 入口不再渲或引用 AppCard（注释文字不计），阅读列收敛到 720px
+    expect(featureIndexSource).not.toContain('<AppCard');
+    expect(featureIndexSource).not.toContain('ui/AppCard');
+    expect(featureIndexSource).toContain('max-w-[720px]');
+    expect(featureIndexSource).toContain('gap-6');
+
+    expect(inputSource).toContain('bg-paper');
+    // 决策 ③：聚焦改「发丝线加深 + 3px 7% 暖晕」的软环，不再铺 2px 近黑环
+    expect(inputSource).toContain('focus-ring-soft');
+    expect(inputSource).not.toContain('focus-within:ring-focus-ring');
+    expect(inputSource).toContain('variant="borderless"');
+    // 模式切换走全圆角胶囊轨道，不再用 antd Segmented 的方圆角轨道
+    expect(inputSource).not.toContain('Segmented');
+    expect(inputSource).toContain('rounded-full');
+
+    const html = renderToStaticMarkup(
+      createElement(TranslationInput, {
+        text: 'idempotent',
+        onTextChange: vi.fn(),
+        mode: 'word',
+        onModeChange: vi.fn(),
+        effectiveMode: 'word',
+        longTextEstimate: estimateLongTextSegmentation('idempotent'),
+        personas: mockPersonas,
+        activePersona: mockPersonas[0]!,
+        isLocalPersonaOverride: false,
+        onSelectPersona: vi.fn(),
+        isLoading: false,
+        hasResultOrError: false,
+        onTranslate: vi.fn(),
+        onAbort: vi.fn(),
+        onClear: vi.fn(),
+      }),
+    );
+
+    expect(html).toContain('data-testid="translation-input-card"');
+    expect(html).toContain('bg-paper');
+    expect(html).toContain('data-testid="translation-mode-word"');
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('data-testid="translation-mode-sentence"');
+    expect(html).toContain('aria-pressed="false"');
+    // 动作条：左侧键帽提示 + 语言方向，右侧清空 + 唯一主按钮
+    expect(html).toContain('立即翻译，自动保护代码标识符');
+    expect(html).toContain('英文 → 简体中文');
+    expect(html).toContain('data-testid="translation-clear-btn"');
+    expect(html).toContain('data-testid="translation-submit-btn"');
+  });
+
+  it('翻译中的停止钮改为中性次级，不再是危险色实心钮', () => {
+    const html = renderToStaticMarkup(
+      createElement(TranslationInput, {
+        text: 'example sentence',
+        onTextChange: vi.fn(),
+        mode: 'sentence',
+        onModeChange: vi.fn(),
+        effectiveMode: 'sentence',
+        longTextEstimate: estimateLongTextSegmentation('example sentence'),
+        personas: mockPersonas,
+        activePersona: mockPersonas[0]!,
+        isLocalPersonaOverride: false,
+        onSelectPersona: vi.fn(),
+        isLoading: true,
+        hasResultOrError: false,
+        onTranslate: vi.fn(),
+        onAbort: vi.fn(),
+        onClear: vi.fn(),
+      }),
+    );
+
+    expect(html).toContain('data-testid="translation-abort-btn"');
+    expect(inputSource).not.toMatch(/danger[\s\S]{0,80}translation-abort-btn/);
+    expect(inputSource).not.toContain('key="abort-btn"\n              danger');
+  });
+
+  it('单词模式：词头独占一行、阶段 2 琥珀黄分析胶囊、纯图标收藏方钮、复制完整释义、角色名不重复', () => {
+    const html = renderToStaticMarkup(
+      createElement(TranslationResult, {
+        sourceText: 'idempotent',
+        capturedContext: 'HTTP PUT requests must remain idempotent across retries.',
+        resultSource: 'card',
+        resultPersonaName: '学术论文',
+        apiKeyConfigured: true,
+        isLoading: false,
+        isStopped: false,
+        streamingText: '',
+        wordResult: mockWordResult,
+        sentenceResult: null,
+        longTextEstimate: estimateLongTextSegmentation('idempotent'),
+        lookupPhase: 'local_ready',
+        error: null,
+        isFavorite: false,
+        onToggleFavorite: vi.fn(async () => true),
+        onRetry: vi.fn(),
+        onOpenSettings: vi.fn(),
+      }),
+    );
+
+    // 阶段 2 结合语境分析以琥珀黄（warning）胶囊呈现
+    expect(html).toContain('data-testid="word-analysis-pill"');
+    expect(html).toContain('bg-warning-soft');
+
+    // 收藏为纯图标方钮：无可见文字、有可访问名、未收藏时不带琥珀黄底
+    expect(html).toContain('data-testid="word-favorite-btn"');
+    expect(html).toContain('data-saved="false"');
+    expect(html).toContain('aria-label="收藏到生词本"');
+    expect(html).not.toContain('已收藏');
+
+    // 复制语义改为「复制完整释义」，实参由纯函数组装
+    expect(html).toContain('复制释义');
+    expect(resultSource).toContain('formatWordResultCopyText(wordResult)');
+    expect(resultSource).not.toContain("handleCopy(wordResult.word, 'word')");
+
+    // 角色名不重复：词头不再挂角色徽标，仅语境块展示一枚
+    expect(html.split('学术论文')).toHaveLength(2);
+    expect(html).not.toContain('data-testid="result-persona-badge"');
+
+    // 义项为纯白卡 + 浅底词性标签，无序号、命中胶囊不带圆点
+    expect(html).toContain('bg-paper');
+    expect(html).not.toContain('size-1.5 rounded-full');
+    expect(resultSource).not.toContain('<Divider');
+    // 例句 2px 左竖线
+    expect(html).toContain('border-l-2 border-split');
+  });
+
+  it('已收藏态：纯图标方钮转为琥珀黄浅底，仍由 onToggleFavorite 返回值决定 toast', () => {
+    const html = renderToStaticMarkup(
+      createElement(TranslationResult, {
+        sourceText: 'idempotent',
+        capturedContext: '',
+        resultSource: 'home',
+        resultPersonaName: DEFAULT_PERSONA_NAME,
+        apiKeyConfigured: true,
+        isLoading: false,
+        isStopped: false,
+        streamingText: '',
+        wordResult: mockWordResult,
+        sentenceResult: null,
+        longTextEstimate: estimateLongTextSegmentation('idempotent'),
+        lookupPhase: 'decided',
+        error: null,
+        isFavorite: true,
+        onToggleFavorite: vi.fn(async () => true),
+        onRetry: vi.fn(),
+        onOpenSettings: vi.fn(),
+      }),
+    );
+
+    expect(html).toContain('data-saved="true"');
+    expect(html).toContain('border-warning-border');
+    expect(html).toContain('bg-warning-soft');
+    expect(html).toContain('aria-label="已在生词本"');
+    // 收藏 toast 仍由组件依 onToggleFavorite 返回值触发，不下沉到 hook
+    expect(resultSource).toContain('const ok = await onToggleFavorite()');
+    expect(resultSource).toContain('message.success');
+  });
+
+  it('句子模式：译文纯白纸卡，底部分隔线列出本次占位符保护标识符清单', () => {
+    const html = renderToStaticMarkup(
+      createElement(TranslationResult, {
+        sourceText: 'Call useEffect with --strict',
+        capturedContext: '',
+        resultSource: 'home',
+        resultPersonaName: DEFAULT_PERSONA_NAME,
+        apiKeyConfigured: true,
+        isLoading: false,
+        isStopped: false,
+        streamingText: mockSentenceResult.text,
+        wordResult: null,
+        sentenceResult: mockSentenceResult,
+        longTextEstimate: estimateLongTextSegmentation(mockSentenceResult.text),
+        lookupPhase: 'idle',
+        error: null,
+        isFavorite: false,
+        onToggleFavorite: vi.fn(async () => false),
+        onRetry: vi.fn(),
+        onOpenSettings: vi.fn(),
+      }),
+    );
+
+    expect(html).toContain('data-testid="sentence-translation-body"');
+    expect(html).toContain('bg-paper');
+    expect(html).toContain('data-testid="sentence-protected-strip"');
+    expect(html).toContain('border-t border-split');
+
+    const strip = html.slice(html.indexOf('data-testid="sentence-protected-strip"'));
+    for (const token of ['useEffect', 'callIpc', '--strict', 'v1.4.0']) {
+      expect(strip).toContain(token);
+    }
+  });
+
+  it('无代码标识符的译文不渲染占位符保护清单', () => {
+    const plainSentence: SentenceTranslationResult = { text: '这是一段纯中文译文。' };
+    const html = renderToStaticMarkup(
+      createElement(TranslationResult, {
+        sourceText: 'plain',
+        capturedContext: '',
+        resultSource: 'home',
+        resultPersonaName: DEFAULT_PERSONA_NAME,
+        apiKeyConfigured: true,
+        isLoading: false,
+        isStopped: false,
+        streamingText: plainSentence.text,
+        wordResult: null,
+        sentenceResult: plainSentence,
+        longTextEstimate: estimateLongTextSegmentation('plain'),
+        lookupPhase: 'idle',
+        error: null,
+        isFavorite: false,
+        onToggleFavorite: vi.fn(async () => false),
+        onRetry: vi.fn(),
+        onOpenSettings: vi.fn(),
+      }),
+    );
+
+    expect(html).not.toContain('data-testid="sentence-protected-strip"');
   });
 });

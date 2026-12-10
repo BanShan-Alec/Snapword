@@ -1,7 +1,8 @@
-import { UndoOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
+import { Undo2 } from 'lucide-react';
 import { memo } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import type { UndoDeleteState } from '../../hooks/useUndoBar';
 
 // 1. 私有常量
@@ -53,7 +54,7 @@ const _VocabularyUndoBar = (props: VocabularyUndoBarProps) => {
         color: 'var(--color-undo-text)',
         boxShadow: 'var(--shadow-popover)',
       }}
-      className="no-drag fixed bottom-10 left-1/2 -translate-x-1/2 z-[40] flex items-center gap-3 rounded-card px-3.5 py-2 text-13 select-none transition-opacity duration-150 ease-out"
+      className="no-drag card-content-fade absolute bottom-[18px] left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-card px-3.5 py-2 text-13 select-none"
     >
       <span>{description}</span>
       <span
@@ -74,7 +75,7 @@ const _VocabularyUndoBar = (props: VocabularyUndoBarProps) => {
         }}
         className="inline-flex items-center gap-1.5 rounded-control border px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors duration-150 hover:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       >
-        <UndoOutlined className="text-xs" />
+        <Icon glyph={Undo2} size="sm" className="text-xs" />
         <span>{t`撤销恢复`}</span>
       </button>
     </div>

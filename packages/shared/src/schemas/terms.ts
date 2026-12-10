@@ -1,5 +1,15 @@
 import { z } from 'zod';
 
+/**
+ * 词条长度上限（数据契约真源）。
+ *
+ * 渲染侧表单 `maxLength`、`src/lib/glossary.ts` 的草稿校验都以这里为准：
+ * 只允许收紧或同步消息文案，不得在渲染侧另起一份字面量放宽限制。
+ */
+export const MAX_TERM_LENGTH = 200;
+/** 词条固定译法长度上限（同上，真源在此） */
+export const MAX_TERM_TRANSLATION_LENGTH = 500;
+
 export const termMatchTypeSchema = z.enum(['exact', 'contains', 'regex']);
 export type TermMatchType = z.infer<typeof termMatchTypeSchema>;
 
@@ -9,10 +19,19 @@ export type TermAction = z.infer<typeof termActionSchema>;
 export const saveTermInputSchema = z
   .object({
     id: z.number().int().positive().optional(),
-    term: z.string().trim().min(1, '词条不能为空').max(200, '词条最多 200 个字符'),
+    term: z
+      .string()
+      .trim()
+      .min(1, '词条不能为空')
+      .max(MAX_TERM_LENGTH, `词条最多 ${MAX_TERM_LENGTH} 个字符`),
     matchType: termMatchTypeSchema.default('exact'),
     action: termActionSchema,
-    translation: z.string().trim().max(500, '译文最多 500 个字符').nullable().optional(),
+    translation: z
+      .string()
+      .trim()
+      .max(MAX_TERM_TRANSLATION_LENGTH, `译文最多 ${MAX_TERM_TRANSLATION_LENGTH} 个字符`)
+      .nullable()
+      .optional(),
     enabled: z.boolean().optional(),
   })
   .superRefine((val, ctx) => {

@@ -1,14 +1,12 @@
-import { CheckOutlined, CloseOutlined, MoreOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { App, Button, Dropdown } from 'antd';
-import { memo } from 'react';
+import { App, Button, Switch } from 'antd';
+import { Ellipsis, X } from 'lucide-react';
+import { memo, useEffect, useRef, useState } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import type { UseAutoCheckSettingResult } from '../../hooks/useAutoCheckSetting';
 
 // 私有常量
-/** 溢出菜单项 key（当前只有一项，用常量避免字面量散落） */
-const MORE_MENU_AUTO_CHECK = 'auto-check';
-
 /** 头部工具条按钮共用样式：必须显式挂 .no-drag 防止 42px 顶栏拖拽区吞掉悬停/点击 */
 const TOOL_BUTTON_BASE_CLASS =
   'no-drag flex h-7 w-7 items-center justify-center rounded-control text-foreground-secondary transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2';
@@ -27,36 +25,13 @@ const _HeaderActions = (props: HeaderActionsProps) => {
   const { message, modal } = App.useApp();
 
   // ② 组件状态
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
 
   // ③ 网络IO / 异步操作（无通信 Hook：偏好读写封装在 useAutoCheckSetting 内）
 
   // ④ 数据转换 / 派生
   const autoCheckLabel = t`启动时自动检查更新`;
-  const menuItems = [
-    {
-      key: MORE_MENU_AUTO_CHECK,
-      // 勾选状态自己表达：antd v6（@rc-component/menu）的 selectedKeys 只加类名、不渲染勾，
-      // 也不产出 aria-checked。视觉用勾号，读屏用 sr-only 文本，保证不只靠颜色/图形传状态
-      label: (
-        <span className="no-drag flex items-center justify-between gap-4 py-0.5">
-          <span className="flex flex-col">
-            <span className="text-13 font-medium text-foreground">{autoCheckLabel}</span>
-            <span className="text-xs text-foreground-secondary">
-              {t`仅请求 GitHub Releases 元数据，不上传本地内容`}
-            </span>
-          </span>
-          {autoCheck.checked ? (
-            <CheckOutlined aria-hidden="true" className="shrink-0 text-primary-text" />
-          ) : (
-            <span aria-hidden="true" className="inline-block size-3.5 shrink-0" />
-          )}
-          <span className="sr-only">{autoCheck.checked ? t`已开启` : t`已关闭`}</span>
-        </span>
-      ),
-      // 配置尚未拉回时不放行，避免默认值被当成用户真实偏好写回
-      disabled: !autoCheck.ready,
-    },
-  ];
 
   // ⑤ 逻辑处理函数
   const handleToggleAutoCheck = async () => {
@@ -83,40 +58,80 @@ const _HeaderActions = (props: HeaderActionsProps) => {
   };
 
   // ⑥ 组件 Effect
+  // 气泡落在顶栏拖拽区内：点外部关闭 + Esc 收起，避免它挡住关闭按钮
+  useEffect(() => {
+    if (!moreOpen) {
+      return;
+    }
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (moreRef.current && !moreRef.current.contains(target)) {
+        setMoreOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moreOpen]);
 
   // ⑦ 组件渲染
   return (
     <div className="no-drag flex shrink-0 items-center gap-1">
-      <Dropdown
-        trigger={['click']}
-        placement="bottomRight"
-        // 浮层落在顶栏拖拽区矩形附近：`no-drag` 必须挂 popup 根节点及菜单项（AGENTS §5.3）
-        rootClassName="no-drag z-30"
-        classNames={{ root: 'no-drag', item: 'no-drag' }}
-        menu={{
-          items: menuItems,
-          onClick: ({ key }) => {
-            if (key === MORE_MENU_AUTO_CHECK) {
-              void handleToggleAutoCheck();
-            }
-          },
-        }}
-      >
+      <div ref={moreRef} className="relative no-drag">
         <Button
           type="text"
           size="small"
           aria-label={t`更多`}
-          aria-haspopup="menu"
-          icon={<MoreOutlined />}
+          aria-haspopup="dialog"
+          aria-expanded={moreOpen}
+          icon={<Icon glyph={Ellipsis} size="sm" />}
+          onClick={() => setMoreOpen((prev) => !prev)}
           className={MORE_BUTTON_CLASS}
         />
-      </Dropdown>
+        {moreOpen && (
+          // 轻巧纸面气泡（原型 .about-more-menu：224px / padding 10×12 / 1px 描边 / shadow-popover）：
+          // 落在拖拽区矩形内，`no-drag` 必须挂 popup 根节点，否则真窗点不到（DESIGN.md §7 / AGENTS §5.3）
+          <div
+            role="dialog"
+            aria-label={t`更多`}
+            className="no-drag absolute top-[calc(100%+6px)] right-0 z-30 flex w-56 flex-col gap-2 rounded-card border border-border bg-canvas p-2.5 shadow-popover"
+          >
+            <div className="no-drag flex items-center justify-between gap-3">
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-13 font-medium text-foreground">{autoCheckLabel}</span>
+                <span className="text-xs leading-snug text-foreground-secondary">
+                  {t`仅请求 GitHub Releases 元数据，不上传本地内容`}
+                </span>
+              </span>
+              {/* 配置尚未拉回时不放行，避免默认值被当成用户真实偏好写回 */}
+              <Switch
+                size="small"
+                className="no-drag shrink-0"
+                checked={autoCheck.checked}
+                disabled={!autoCheck.ready}
+                aria-label={autoCheckLabel}
+                onChange={() => {
+                  void handleToggleAutoCheck();
+                }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
 
       <Button
         type="text"
         size="small"
         aria-label={t`关闭`}
-        icon={<CloseOutlined />}
+        icon={<Icon glyph={X} size="sm" />}
         onClick={handleClose}
         className={CLOSE_BUTTON_CLASS}
       />
@@ -126,7 +141,7 @@ const _HeaderActions = (props: HeaderActionsProps) => {
 
 // 4. Props 类型定义
 export interface HeaderActionsProps {
-  /** 自动检查偏好（菜单项状态与切换） */
+  /** 自动检查偏好（气泡内开关的状态与切换） */
   autoCheck: UseAutoCheckSettingResult;
   /** 是否处于下载中：决定关闭要不要二次确认 */
   isDownloading: boolean;

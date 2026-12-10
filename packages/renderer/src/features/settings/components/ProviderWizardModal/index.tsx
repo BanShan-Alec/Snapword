@@ -1,14 +1,4 @@
 import {
-  ApiOutlined,
-  CheckCircleOutlined,
-  CloudDownloadOutlined,
-  DeleteOutlined,
-  KeyOutlined,
-  PlusOutlined,
-  SafetyCertificateOutlined,
-  ThunderboltOutlined,
-} from '@ant-design/icons';
-import {
   CUSTOM_PROVIDER_PRESET,
   MODEL_PROVIDER_PRESETS,
   type ModelProtocol,
@@ -28,7 +18,9 @@ import type {
   UpdateProviderInput,
 } from '@shared/schemas/model-providers';
 import { App, Button, Checkbox, Input, Modal, Popconfirm, Steps, Tag } from 'antd';
+import { CloudDownload, Plus, ShieldCheck, Trash2, Zap } from 'lucide-react';
 import { memo, useState } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import { StatusTag } from '@/components/ui/StatusTag';
 import { isLocalEndpointUrl, protocolSupportsCapability } from '@/lib/model-capability';
 import {
@@ -37,9 +29,9 @@ import {
   previewProviderEndpoint,
   resolveCreatedProviderId,
 } from '../../lib/model-options';
+import { SETTINGS_MODAL_CLASS_NAMES } from '../../lib/surface-style';
 
 // 1. 私有常量
-const MODAL_CLASS_NAMES = { root: 'no-drag', wrapper: 'no-drag' } as const;
 const POPCONFIRM_CLASS_NAMES = { root: 'no-drag' } as const;
 const SYSTEM_ONE_PRESET = MODEL_PROVIDER_PRESETS[0];
 const LAST_STEP_INDEX = 2;
@@ -185,11 +177,8 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
       )
     : null;
 
-  const stepItems = [
-    { title: t`连接信息`, icon: <ApiOutlined /> },
-    { title: t`密钥与验证`, icon: <KeyOutlined /> },
-    { title: t`模型列表`, icon: <CheckCircleOutlined /> },
-  ];
+  // 去企业步骤条图标：只留中性标题与位置表达，当前步靠墨阶与描边区分
+  const stepItems = [{ title: t`连接信息` }, { title: t`密钥与验证` }, { title: t`模型列表` }];
 
   // ⑤ 逻辑处理函数
   const handleSelectTemplate = (kind: ProviderTemplateKind) => {
@@ -254,7 +243,10 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
   const handleClearSavedKey = async () => {
     if (!isEdit || !initialProvider) return;
     try {
-      await onSetProviderApiKey({ providerId: initialProvider.id, apiKey: null });
+      await onSetProviderApiKey({
+        providerId: initialProvider.id,
+        apiKey: null,
+      });
       message.success(t`已清除该服务商保存的 API Key`);
     } catch {
       message.error(t`清除密钥失败，请重试`);
@@ -432,10 +424,10 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
   return (
     <Modal
       open={open}
-      width={520}
+      width={540}
       destroyOnHidden
       title={modalTitle}
-      classNames={MODAL_CLASS_NAMES}
+      classNames={SETTINGS_MODAL_CLASS_NAMES}
       onCancel={onClose}
       footer={
         <div className="flex items-center justify-between gap-2 pt-2">
@@ -446,7 +438,13 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
                 classNames={POPCONFIRM_CLASS_NAMES}
                 onConfirm={() => void handleDeleteCurrent()}
               >
-                <Button size="small" danger icon={<DeleteOutlined />} loading={isSubmitting}>
+                <Button
+                  type="text"
+                  size="small"
+                  danger
+                  icon={<Icon glyph={Trash2} size="sm" />}
+                  loading={isSubmitting}
+                >
                   {t`删除服务商`}
                 </Button>
               </Popconfirm>
@@ -520,7 +518,7 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
                   onClick={() => handleSelectTemplate('custom')}
                   className={`flex flex-col gap-1 rounded-control border p-3 text-left transition-colors ${
                     draft.template === 'custom'
-                      ? 'border-primary bg-background-sunken'
+                      ? 'border-foreground bg-background-sunken'
                       : 'border-split bg-canvas hover:bg-background-sunken'
                   } ${isEdit ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
                 >
@@ -539,7 +537,7 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
                   onClick={() => handleSelectTemplate('typesafe-systemone')}
                   className={`flex flex-col gap-1 rounded-control border p-3 text-left transition-colors ${
                     draft.template === 'typesafe-systemone'
-                      ? 'border-primary bg-background-sunken'
+                      ? 'border-foreground bg-background-sunken'
                       : 'border-split bg-canvas hover:bg-background-sunken'
                   } ${isEdit ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
                 >
@@ -606,7 +604,7 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between rounded-control border border-split bg-background-sunken px-3 py-2.5">
               <div className="flex items-center gap-2 text-xs text-foreground-secondary">
-                <SafetyCertificateOutlined />
+                <Icon glyph={ShieldCheck} size="sm" />
                 <span>{t`当前凭据状态`}</span>
               </div>
               <div className="flex items-center gap-2">
@@ -665,7 +663,7 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
               </span>
               <Button
                 size="small"
-                icon={<ThunderboltOutlined />}
+                icon={<Icon glyph={Zap} size="sm" />}
                 loading={isTestingConnection}
                 onClick={() => void handleTestDraft()}
               >
@@ -686,7 +684,7 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
               </span>
               <Button
                 size="small"
-                icon={<CloudDownloadOutlined />}
+                icon={<Icon glyph={CloudDownload} size="sm" />}
                 loading={isFetchingModels}
                 onClick={() => void handleFetchRemoteModels()}
               >
@@ -738,7 +736,11 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
                 onChange={(e) => setManualModel(e.target.value)}
                 onPressEnter={handleAddManualModel}
               />
-              <Button size="small" icon={<PlusOutlined />} onClick={handleAddManualModel}>
+              <Button
+                size="small"
+                icon={<Icon glyph={Plus} size="sm" />}
+                onClick={handleAddManualModel}
+              >
                 {t`添加`}
               </Button>
             </div>

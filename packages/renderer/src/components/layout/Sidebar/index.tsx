@@ -1,17 +1,21 @@
-import {
-  BookOutlined,
-  HistoryOutlined,
-  SettingOutlined,
-  TranslationOutlined,
-} from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Tooltip } from 'antd';
 import { clsx } from 'clsx';
+import type { LucideIcon } from 'lucide-react';
+import { History, Languages, LibraryBig, Settings } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { memo } from 'react';
+import { Icon } from '@/components/ui/Icon';
+import { Keycap } from '@/components/ui/Keycap';
 import { useVocabCount } from './hooks/useVocabCount';
-import { type PrimaryNavKey, SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_EXPANDED_WIDTH } from './lib/sidebar';
+import {
+  type PrimaryNavKey,
+  resolveNavBadgeLayout,
+  SIDEBAR_COLLAPSED_WIDTH,
+  SIDEBAR_EXPANDED_WIDTH,
+  SIDEBAR_RAIL_BUTTON_SIZE,
+} from './lib/sidebar';
 import { useSidebarSlotContext } from './SidebarSlotContext';
 
 // 1. 私有常量
@@ -21,7 +25,7 @@ interface PrimaryNavItemConfig {
   key: PrimaryNavKey;
   testId: string;
   shortcut: string;
-  icon: ReactNode;
+  glyph: LucideIcon;
 }
 
 const NAV_ITEMS: readonly PrimaryNavItemConfig[] = [
@@ -29,30 +33,34 @@ const NAV_ITEMS: readonly PrimaryNavItemConfig[] = [
     key: 'translation',
     testId: 'nav-translation',
     shortcut: 'Ctrl+1',
-    icon: <TranslationOutlined className="text-sm" />,
+    glyph: Languages,
   },
   {
     key: 'vocabulary',
     testId: 'nav-vocabulary',
     shortcut: 'Ctrl+2',
-    icon: <BookOutlined className="text-sm" />,
+    glyph: LibraryBig,
   },
   {
     key: 'settings',
     testId: 'nav-settings',
     shortcut: 'Ctrl+3',
-    icon: <SettingOutlined className="text-sm" />,
+    glyph: Settings,
   },
 ];
+
+/** 折叠态图标轨按钮：40×40 正方形（SIDEBAR_RAIL_BUTTON_SIZE），显式内联宽高避免类名漂移 */
+const RAIL_BUTTON_STYLE = Object.freeze({
+  width: SIDEBAR_RAIL_BUTTON_SIZE,
+  height: SIDEBAR_RAIL_BUTTON_SIZE,
+});
 
 // 2. 可抽离的纯逻辑/子渲染函数
 function renderTooltipTitle(label: string, shortcut: string, badge?: number): ReactNode {
   return (
     <span className="inline-flex items-center gap-2">
       <span>{badge && badge > 0 ? `${label} (${badge})` : label}</span>
-      <kbd className="rounded-chip bg-canvas/15 px-1 py-0.5 font-mono text-xs text-on-primary">
-        {shortcut}
-      </kbd>
+      <Keycap className="shrink-0">{shortcut}</Keycap>
     </span>
   );
 }
@@ -94,6 +102,8 @@ const _Sidebar = (props: SidebarProps) => {
 
   const currentMeta = contextSlotMeta[activeNav];
   const sidebarWidth = collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_EXPANDED_WIDTH;
+  // 折叠态绝不把计数撑进 56px 图标轨，只在展开态用行内计数胶囊
+  const badgeLayout = resolveNavBadgeLayout(collapsed, vocabCount);
 
   // ⑤ 逻辑处理函数
 
@@ -107,17 +117,19 @@ const _Sidebar = (props: SidebarProps) => {
       aria-label={t`主导航与语境侧栏`}
       style={{ width: sidebarWidth }}
       className={clsx(
-        'shrink-0 flex flex-col min-h-0 bg-shell select-none overflow-hidden',
+        'flex min-h-0 shrink-0 flex-col overflow-hidden bg-shell select-none',
         'transition-[width,padding] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
         collapsed ? 'px-2 py-2' : 'px-3 py-2',
       )}
     >
-      {/* 顶置 3 主导航（翻译 / 生词本 / 设置） */}
-      <nav aria-label={t`主导航`} className="shrink-0 flex flex-col gap-1">
+      {/* 顶置 3 主导航（翻译 / 生词本 / 设置）：纸面抬升选中 */}
+      <nav aria-label={t`主导航`} className="flex shrink-0 flex-col gap-1">
         {NAV_ITEMS.map((item) => {
           const label = navLabels[item.key];
           const isActive = activeNav === item.key;
+          // 计数徽标只服务生词本：其它导航无「待办量」语义；0 不渲染任何徽标
           const badgeCount = item.key === 'vocabulary' ? vocabCount : 0;
+          const showBadge = badgeCount > 0;
 
           const button = (
             <button
@@ -128,33 +140,36 @@ const _Sidebar = (props: SidebarProps) => {
               aria-current={isActive ? 'page' : undefined}
               aria-label={label}
               onClick={() => onSelectNav(item.key)}
+              style={collapsed ? RAIL_BUTTON_STYLE : undefined}
               className={clsx(
-                'group relative flex items-center rounded-control transition-[background-color,color] duration-150 ease-out cursor-pointer',
+                'group relative flex cursor-pointer items-center rounded-control transition-[background-color,border-color,box-shadow,color] duration-150 ease-out',
                 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
-                collapsed ? 'h-9 w-10 justify-center mx-auto' : 'h-9 w-full gap-2.5 px-2.5',
+                collapsed ? 'justify-center' : 'h-9 w-full gap-2.5 px-2.5',
                 isActive
-                  ? 'bg-background-sunken text-primary-text font-semibold'
-                  : 'text-foreground-secondary hover:bg-background-hover hover:text-foreground font-medium',
+                  ? 'border border-border-accent bg-primary-light font-semibold text-primary-text shadow-canvas'
+                  : 'border border-transparent font-medium text-foreground-secondary hover:bg-background-hover hover:text-foreground',
               )}
             >
-              <span className="shrink-0 flex items-center justify-center">{item.icon}</span>
+              <Icon glyph={item.glyph} size="md" className="shrink-0" />
               {!collapsed && (
                 <>
                   <span className="flex-1 truncate text-left text-13">{label}</span>
-                  {badgeCount > 0 && (
+                  {showBadge && badgeLayout === 'pill' && (
                     <span
                       data-testid="nav-vocabulary-count"
-                      className={clsx(
-                        'shrink-0 rounded-full px-1.5 py-0.5 font-mono text-xs tabular-nums border',
-                        isActive
-                          ? 'bg-canvas border-border-accent text-primary-text font-semibold'
-                          : 'bg-background-sunken border-split text-foreground-secondary',
-                      )}
+                      className="shrink-0 rounded-chip border border-border-accent bg-canvas px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-primary-text"
                     >
                       {badgeCount}
                     </span>
                   )}
                 </>
+              )}
+              {showBadge && badgeLayout === 'rail' && (
+                <span
+                  data-testid="nav-vocabulary-count"
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 size-1.5 rounded-pill border border-canvas bg-primary"
+                />
               )}
             </button>
           );
@@ -177,7 +192,7 @@ const _Sidebar = (props: SidebarProps) => {
       </nav>
 
       {/* 下半区：展开态承接当前视图的语境槽位 */}
-      {!collapsed && <div className="my-2.5 border-t border-split shrink-0" />}
+      {!collapsed && <div className="my-2.5 shrink-0 border-t border-split" />}
 
       {/* 始终挂载 Portal 宿主节点，折叠时隐藏，避免 Ctrl+B 切换导致子视图卸载重拉 */}
       <div
@@ -185,7 +200,7 @@ const _Sidebar = (props: SidebarProps) => {
         data-testid="sidebar-context-slot"
         data-view={activeNav}
         className={clsx(
-          'flex-1 min-h-0 flex flex-col overflow-hidden',
+          'flex min-h-0 flex-1 flex-col overflow-hidden',
           (collapsed || portalCount === 0) && 'hidden',
         )}
       />
@@ -196,27 +211,29 @@ const _Sidebar = (props: SidebarProps) => {
           data-testid="sidebar-context-fallback"
           data-view={activeNav}
           aria-label={currentMeta.title}
-          className="flex-1 min-h-0 flex flex-col overflow-hidden"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
         >
-          <div className="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-foreground-muted shrink-0">
+          <div className="shrink-0 px-2 pb-1.5 text-xs font-semibold tracking-wider text-foreground-muted uppercase">
             {currentMeta.title}
           </div>
-          <div className="flex-1 min-h-0 overflow-y-auto px-2 py-1">
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
             <p className="text-xs leading-relaxed text-foreground-secondary">{currentMeta.hint}</p>
           </div>
           {activeNav === 'translation' && (
-            <div className="pt-2 shrink-0">
+            <div className="shrink-0 pt-2">
               <button
                 type="button"
                 data-testid="sidebar-open-history"
                 onClick={onOpenPalette}
-                className="flex h-8 w-full items-center justify-between gap-2 rounded-control border border-split bg-canvas px-2.5 text-xs text-foreground-secondary transition-[background-color,border-color,color] duration-150 hover:border-border hover:bg-background-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring cursor-pointer"
+                className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-split bg-canvas px-2.5 text-xs text-foreground-secondary transition-[background-color,border-color,color] duration-150 hover:border-border hover:bg-background-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
               >
-                <span className="inline-flex items-center gap-1.5 min-w-0">
-                  <HistoryOutlined className="shrink-0 text-xs" />
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  <Icon glyph={History} size="sm" />
                   <span className="truncate">{t`检索翻译历史`}</span>
                 </span>
-                <kbd className="kbd shrink-0">Ctrl+P</kbd>
+                <Keycap variant="weak" className="shrink-0">
+                  Ctrl+P
+                </Keycap>
               </button>
             </div>
           )}
@@ -225,7 +242,7 @@ const _Sidebar = (props: SidebarProps) => {
 
       {/* 折叠态（56px 图标轨）底部保留 Ctrl+P 历史检索入口 */}
       {collapsed && (
-        <div className="mt-auto pt-2 border-t border-split flex justify-center shrink-0">
+        <div className="mt-auto flex shrink-0 justify-center border-t border-split pt-2">
           <Tooltip
             placement="right"
             classNames={TOOLTIP_CLASS_NAMES}
@@ -236,9 +253,10 @@ const _Sidebar = (props: SidebarProps) => {
               data-testid="sidebar-history-rail-btn"
               aria-label={t`检索历史与命令`}
               onClick={onOpenPalette}
-              className="flex h-9 w-10 items-center justify-center rounded-control text-foreground-secondary transition-[background-color,color] duration-150 hover:bg-background-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring cursor-pointer"
+              style={RAIL_BUTTON_STYLE}
+              className="flex cursor-pointer items-center justify-center rounded-control border border-transparent text-foreground-secondary transition-[background-color,color] duration-150 hover:bg-background-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
             >
-              <HistoryOutlined className="text-sm" />
+              <Icon glyph={History} size="md" />
             </button>
           </Tooltip>
         </div>

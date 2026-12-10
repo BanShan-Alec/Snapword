@@ -5,6 +5,7 @@ import { App as AntdApp, ConfigProvider } from 'antd';
 import type React from 'react';
 import { useEffect } from 'react';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
+import { useInputModality } from '@/hooks/useInputModality';
 import { usePlatform } from '@/hooks/usePlatform';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
 import { dynamicActivate, getAntdLocale, i18n } from '@/locales/i18n';
@@ -22,6 +23,9 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
 
   // 注入平台类名，供 CSS 做平台避让
   usePlatform();
+
+  // 跟踪输入模态：指针聚焦走软环，键盘导航才升级强环
+  useInputModality();
 
   // 幂等挂载浅色单主题 cssVar 作用域类与扩展语义变量
   useEffect(() => {

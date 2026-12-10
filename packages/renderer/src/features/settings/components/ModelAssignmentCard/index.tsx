@@ -1,4 +1,3 @@
-import { PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { AppConfig, TestConnectionResult } from '@shared/schemas/config';
@@ -7,8 +6,13 @@ import type {
   UpdateModelAssignmentsInput,
 } from '@shared/schemas/model-providers';
 import { App, Button, Divider, Select } from 'antd';
+import { Plus, Zap } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { memo } from 'react';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
+import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
 import { isProviderCredentialReady } from '@/lib/model-capability';
 import {
@@ -19,10 +23,16 @@ import {
   FOLLOW_PRIMARY_VALUE,
   parseAssignmentValue,
 } from '../../lib/model-options';
+import {
+  SETTINGS_ROW_DESC_CLASS,
+  SETTINGS_ROW_LABEL_CLASS,
+  SETTINGS_ROW_TITLE_CLASS,
+  SETTINGS_SELECT_POPUP_CLASS_NAMES,
+} from '../../lib/surface-style';
 
 // 1. 私有常量
-const SELECT_CLASS_NAMES = { popup: { root: 'no-drag' } } as const;
 const SELECT_SEARCH_CONFIG = { optionFilterProp: 'label' } as const;
+const ROW_CONTROL_CLASS = 'flex w-full shrink-0 items-center gap-2 sm:w-80';
 
 // 2. 可抽离的纯逻辑/子渲染函数
 function renderTestStatus(result: TestConnectionResult | undefined) {
@@ -55,7 +65,7 @@ function renderKeyHint(provider: ModelProviderDto | null) {
   return <span className="text-xs text-warning">{t`未配置密钥`}</span>;
 }
 
-interface RoutingRowProps {
+interface AssignmentRowProps {
   label: string;
   description: string;
   ariaLabel: string;
@@ -66,12 +76,13 @@ interface RoutingRowProps {
   testResult?: TestConnectionResult;
   canTest: boolean;
   isTesting: boolean;
+  first?: boolean;
   onChange: (value: string) => void;
   onTest?: () => void;
   onAddProvider?: () => void;
 }
 
-function RoutingRow(rowProps: RoutingRowProps) {
+function AssignmentRow(rowProps: AssignmentRowProps) {
   const {
     label,
     description,
@@ -83,6 +94,7 @@ function RoutingRow(rowProps: RoutingRowProps) {
     testResult,
     canTest,
     isTesting,
+    first,
     onChange,
     onTest,
     onAddProvider,
@@ -98,7 +110,7 @@ function RoutingRow(rowProps: RoutingRowProps) {
             <Button
               type="text"
               size="small"
-              icon={<PlusOutlined />}
+              icon={<Icon glyph={Plus} size="sm" />}
               className="w-full justify-start"
               onMouseDown={(e) => e.preventDefault()}
               onClick={onAddProvider}
@@ -112,10 +124,10 @@ function RoutingRow(rowProps: RoutingRowProps) {
   );
 
   return (
-    <div className="no-drag flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-sm font-semibold text-foreground">{label}</span>
-        <span className="text-xs text-foreground-secondary">{description}</span>
+    <HairlineRow first={first} className="flex-wrap sm:flex-nowrap">
+      <div className={SETTINGS_ROW_LABEL_CLASS}>
+        <span className={SETTINGS_ROW_TITLE_CLASS}>{label}</span>
+        <span className={SETTINGS_ROW_DESC_CLASS}>{description}</span>
         {keyHint || testResult ? (
           <div className="mt-1 flex flex-wrap items-center gap-2">
             {keyHint}
@@ -124,23 +136,24 @@ function RoutingRow(rowProps: RoutingRowProps) {
         ) : null}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 sm:w-80">
+      <div className={ROW_CONTROL_CLASS}>
         <Select
           aria-label={ariaLabel}
           rootClassName="no-drag"
-          classNames={SELECT_CLASS_NAMES}
+          classNames={SETTINGS_SELECT_POPUP_CLASS_NAMES}
           showSearch={SELECT_SEARCH_CONFIG}
           value={value}
           options={options}
           placeholder={placeholder}
           onChange={onChange}
           popupRender={onAddProvider ? renderPopup : undefined}
-          className="min-w-0 flex-1 text-sm"
+          className="min-w-0 flex-1"
         />
         {onTest ? (
           <Button
+            type="text"
             size="small"
-            icon={<ThunderboltOutlined />}
+            icon={<Icon glyph={Zap} size="sm" />}
             disabled={!canTest}
             loading={isTesting}
             onClick={onTest}
@@ -149,15 +162,15 @@ function RoutingRow(rowProps: RoutingRowProps) {
           </Button>
         ) : null}
       </div>
-    </div>
+    </HairlineRow>
   );
 }
 
 // 3. 组件本体
 /**
- * 方案 A 上半区「场景路由表」（Magpie 路由风格 · ADR-0013）：
- * 紧凑双行展示「主翻译模型」与「阶段 2 语境决策模型」，支持搜索与就地单槽测速，
- * 改选即持久化，无保存按钮；缺密钥时顶部给出直达 Step 2 填密钥的入口。
+ * 「当前模型指派」纸面卡（ADR-0013 场景指派）：
+ * 两行发丝线行展示「主翻译模型」与「阶段 2 语境决策模型」，支持搜索与就地单槽测速，
+ * 改选即持久化、无保存按钮；缺密钥时在卡头给出直达 Step 2 填密钥的入口。
  */
 const _ModelAssignmentCard = (props: ModelAssignmentCardProps) => {
   useLingui();
@@ -188,6 +201,7 @@ const _ModelAssignmentCard = (props: ModelAssignmentCardProps) => {
     : null;
   const effectiveJudgeProvider = judgeProvider ?? primaryProvider;
   const primaryMissingKey = primaryProvider !== null && !isProviderCredentialReady(primaryProvider);
+  const hasProviders = (appConfig?.providers.length ?? 0) > 0;
 
   // ⑤ 逻辑处理函数（改选即持久化；失败提示并由受控值自动回滚）
   const handlePrimaryChange = (value: string) => {
@@ -208,22 +222,25 @@ const _ModelAssignmentCard = (props: ModelAssignmentCardProps) => {
 
   // ⑦ 组件渲染
   if (!appConfig) {
-    return <div className="p-4 text-xs text-foreground-secondary">{t`正在读取模型配置...`}</div>;
+    return (
+      <PaperCard title={t`当前模型指派`}>
+        <p className="text-13 text-foreground-secondary">{t`正在读取模型配置…`}</p>
+      </PaperCard>
+    );
   }
 
   return (
-    <div className="flex flex-col gap-2.5 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-foreground-secondary">
-          {t`场景路由（改选即生效）`}
-        </span>
-        {primaryMissingKey && primaryProvider ? (
+    <PaperCard
+      title={t`当前模型指派`}
+      subtitle={t`切换后立即生效，也支持在 Ctrl+P 命令面板中一键切换主翻译模型`}
+      extra={
+        primaryMissingKey && primaryProvider ? (
           <div className="flex items-center gap-1.5">
             <StatusTag tone="warning">{t`主翻译服务商尚未填写密钥`}</StatusTag>
             {onOpenEditProvider ? (
               <Button
                 size="small"
-                type="link"
+                type="text"
                 className="px-1 text-xs"
                 onClick={() => onOpenEditProvider(primaryProvider.id, 1)}
               >
@@ -231,23 +248,16 @@ const _ModelAssignmentCard = (props: ModelAssignmentCardProps) => {
               </Button>
             ) : null}
           </div>
-        ) : null}
-      </div>
-
-      {appConfig.providers.length === 0 ? (
-        <div className="flex items-center justify-between gap-3 rounded-control border border-split bg-background-sunken px-3.5 py-3">
-          <span className="text-xs text-foreground-secondary">
-            {t`尚未配置任何模型服务商，离线词典不受影响；添加服务商后即可在此指派翻译模型。`}
-          </span>
-          {onOpenCreateModal ? (
-            <Button size="small" icon={<PlusOutlined />} onClick={onOpenCreateModal}>
-              {t`添加服务商`}
-            </Button>
-          ) : null}
-        </div>
-      ) : (
-        <div className="divide-y divide-split overflow-hidden rounded-control border border-split bg-canvas">
-          <RoutingRow
+        ) : hasProviders ? (
+          <StatusTag tone="neutral">{t`参数已自动锁定`}</StatusTag>
+        ) : null
+      }
+      flush
+    >
+      {hasProviders ? (
+        <>
+          <AssignmentRow
+            first
             label={t`主翻译模型`}
             description={t`负责句子翻译、纯大模型查词与本地词典未命中自动回退`}
             ariaLabel={t`主翻译模型`}
@@ -267,7 +277,7 @@ const _ModelAssignmentCard = (props: ModelAssignmentCardProps) => {
             onAddProvider={onOpenCreateModal}
           />
 
-          <RoutingRow
+          <AssignmentRow
             label={t`阶段 2 语境决策模型`}
             description={t`在两阶段单词查词中结合原句与角色挑选最贴切的词典义项`}
             ariaLabel={t`阶段 2 语境决策模型`}
@@ -288,9 +298,22 @@ const _ModelAssignmentCard = (props: ModelAssignmentCardProps) => {
             }
             onAddProvider={onOpenCreateModal}
           />
-        </div>
+        </>
+      ) : (
+        <EmptyState
+          className="px-4"
+          title={t`尚未配置任何模型服务商`}
+          description={t`离线词典不受影响；添加服务商后即可在此指派翻译模型`}
+          action={
+            onOpenCreateModal ? (
+              <Button icon={<Icon glyph={Plus} size="sm" />} onClick={onOpenCreateModal}>
+                {t`添加服务商`}
+              </Button>
+            ) : undefined
+          }
+        />
       )}
-    </div>
+    </PaperCard>
   );
 };
 

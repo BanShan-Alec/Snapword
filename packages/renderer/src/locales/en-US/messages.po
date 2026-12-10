@@ -3,35 +3,26 @@ msgstr ""
 "Language: en-US\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
-#. placeholder {0}: target.ids.length
-#: src/features/vocabulary/index.tsx
-msgid " 等 {0} 个生词"
-msgstr " and {0} words total"
+#. placeholder {0}: preview.personaCount
+#: src/features/settings/lib/backup-summary.ts
+msgid "{0} 个"
+msgstr "{0} personas"
 
-#. placeholder {0}: target.ids.length
-#: src/features/vocabulary/index.tsx
-msgid " 等 {0} 条规则"
-msgstr " and {0} rules total"
-
-#. placeholder {0}: age.count
-#: src/features/translation/components/RecentTranslations/index.tsx
-msgid "{0} 分钟前"
-msgstr "{0}m ago"
-
-#. placeholder {0}: age.count
-#: src/features/translation/components/RecentTranslations/index.tsx
-msgid "{0} 天前"
-msgstr "{0}d ago"
-
-#. placeholder {0}: age.count
-#: src/features/translation/components/RecentTranslations/index.tsx
-msgid "{0} 小时前"
-msgstr "{0}h ago"
+#. placeholder {0}: providers.length
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "{0} 个已接入 · 密钥经系统加密，只在本机保存"
+msgstr "{0} connected · Keys are encrypted by the OS and stay on this device"
 
 #. placeholder {0}: APP_INFO.license
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "{0} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装"
 msgstr "{0} License · Local-first, no account required · Check for updates & install"
+
+#. placeholder {0}: preview.termCount
+#. placeholder {0}: preview.vocabularyCount
+#: src/features/settings/lib/backup-summary.ts
+msgid "{0} 条"
+msgstr "{0} entries"
 
 #: src/features/updater/components/AppInfoHeader/index.tsx
 msgid "{license} 许可证"
@@ -66,10 +57,6 @@ msgstr "API Key"
 msgid "Base URL"
 msgstr "Base URL"
 
-#: src/features/card/components/CardEditBubble/index.tsx
-msgid "Enter 提交 · Esc 收起"
-msgstr "Enter to submit · Esc to close"
-
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "System One 决策模型"
 msgstr "System One Decision Model"
@@ -78,7 +65,7 @@ msgstr "System One Decision Model"
 msgid "TypeSafe AI 专用协议，仅用于阶段 2 极速语境消歧"
 msgstr "Dedicated TypeSafe AI protocol for fast Stage 2 context disambiguation only"
 
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/settings/lib/diagnostic-status.ts
 msgid "UIA 取词与钩子"
 msgstr "UIA Capture & Hook"
 
@@ -86,17 +73,9 @@ msgstr "UIA Capture & Hook"
 msgid "v{version} 已准备好安装。"
 msgstr "v{version} is ready to install."
 
-#: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "v1.0 通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同源页面优先验收），自动跳过密码框与全屏独占应用，全程不读写剪贴板。"
-msgstr "v1.0 reads foreground selections non-intrusively via Windows UIA (verified on Chrome / Edge 138+ same-origin pages), skipping password fields and exclusive fullscreen apps without touching the clipboard."
-
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "上一步"
 msgstr "Previous"
-
-#: src/features/settings/components/ModelConfigCard/index.tsx
-msgid "上方指派各翻译场景使用的模型，下方管理服务商连接与密钥"
-msgstr "Assign models for each translation scenario above and manage provider endpoints and keys below"
 
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "上游未返回模型列表，可直接手动输入模型 ID"
@@ -130,13 +109,21 @@ msgstr "Download update"
 msgid "下载进度"
 msgstr "Download progress"
 
-#: src/features/updater/components/StatusSection/index.tsx
+#: src/features/updater/components/StageFooter/index.tsx
 msgid "不影响本地词典与翻译功能使用，也可前往开源仓库手动下载。"
 msgstr "Local dictionary and translation still work. You can also download updates manually from GitHub."
 
 #: src/features/settings/components/PersonasCard/index.tsx
-msgid "专业背景描述（最多 300 字）"
-msgstr "Domain expertise description (up to 300 chars)"
+msgid "专业背景描述（最多 {PERSONA_PROMPT_MAX_LENGTH} 字）"
+msgstr "Background description (max {PERSONA_PROMPT_MAX_LENGTH} characters)"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "专业背景描述不能为空"
+msgstr "Background description cannot be empty"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "专业背景描述最多 {PERSONA_PROMPT_MAX_LENGTH} 字"
+msgstr "Background description must be at most {PERSONA_PROMPT_MAX_LENGTH} characters"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "两阶段极速查词"
@@ -154,6 +141,10 @@ msgstr "Translation"
 msgid "义项"
 msgstr "Senses"
 
+#: src/features/settings/lib/settings-groups.ts
+msgid "为不同写作场景定义翻译语气与背景，翻译时可随时切换。"
+msgstr "Define translation tone and background for different writing scenarios, switchable any time."
+
 #: src/components/layout/Sidebar/index.tsx
 msgid "主导航"
 msgstr "Primary navigation"
@@ -162,10 +153,18 @@ msgstr "Primary navigation"
 msgid "主导航与语境侧栏"
 msgstr "Primary navigation and contextual sidebar"
 
+#: src/features/settings/components/GeneralSettingsCard/index.tsx
+msgid "主窗口、翻译卡片与设置页同步切换，选好即时生效"
+msgstr "Applies instantly to the main window, translation card and settings"
+
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "主翻译"
 msgstr "Primary"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "主翻译 + 语境"
+msgstr "Primary translation + context"
 
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "主翻译与语境通用，支持 DeepSeek、OpenRouter、Ollama 及任意中转站"
@@ -232,8 +231,8 @@ msgid "代码保护还原失败"
 msgstr "Code protection restore failed"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "传统纯大模型查词（word-v1）"
-msgstr "Legacy End-to-End LLM Lookup (word-v1)"
+msgid "传统纯大模型查词"
+msgstr "Pure LLM lookup"
 
 #: src/features/updater/components/ProgressCard/index.tsx
 msgid "传输速率"
@@ -242,10 +241,6 @@ msgstr "Transfer speed"
 #: src/features/updater/status-mapping.ts
 msgid "你可以关闭此窗口，下载会在后台继续。"
 msgstr "You can close this window. The download will continue in the background."
-
-#: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "使用暖炭黑圆底与高对比浅色描边，增强在纯白或暖米色网页中的辨识度"
-msgstr "Uses a warm charcoal circle with high-contrast light border for bright or warm web pages"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "使用暖炭黑高对比圆点样式，适配浅色或亮色网页"
@@ -263,9 +258,9 @@ msgstr "e.g. Frontend Engineer / Quant Finance / Biomedicine"
 msgid "例如：精通 React、TypeScript 与浏览器底层标准的资深前端工程师"
 msgstr "e.g. Senior frontend engineer specializing in React, TypeScript, and Web standards"
 
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
 #: src/features/settings/components/ProviderWizardModal/index.tsx
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "保存"
 msgstr "Save"
 
@@ -285,20 +280,19 @@ msgstr "Save Changes"
 msgid "保存服务商失败，请重试"
 msgstr "Failed to save the provider. Please try again."
 
-#: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "保存热键"
-msgstr "Save hotkey"
-
 #: src/features/settings/hooks/usePersonas.ts
 msgid "保存角色失败: {detail}"
 msgstr "Failed to save persona: {detail}"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "保持不译"
 msgstr "Keep untranslated"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
+msgid "保持不译 {keepCount} 条 · 固定译法 {translateCount} 条"
+msgstr "{keepCount} kept untranslated · {translateCount} fixed translations"
+
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "保持不译时留空"
 msgstr "Blank if kept"
 
@@ -310,7 +304,7 @@ msgstr "Stay up to date"
 msgid "保留原文"
 msgstr "Kept source text"
 
-#: src/features/settings/components/BackupImportModal/index.tsx
+#: src/features/settings/lib/backup-summary.ts
 msgid "偏好设置"
 msgstr "Preferences"
 
@@ -332,18 +326,13 @@ msgid "全局划词"
 msgstr "Global selection"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/settings/lib/diagnostic-status.ts
 msgid "全局划词热键"
 msgstr "Global selection hotkey"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "全局默认翻译角色"
 msgstr "Default Translation Persona"
-
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-#: src/features/vocabulary/components/VocabularyList/index.tsx
-msgid "全选"
-msgstr "Select all"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/history/index.tsx
@@ -366,13 +355,18 @@ msgstr "All tags"
 msgid "全部生词"
 msgstr "All words"
 
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
-msgid "全部规则"
-msgstr "All rules"
+#: src/features/settings/components/CaptureDotCard/index.tsx
+msgid "全部释义、语境义与英文例句都由主翻译模型生成，速度取决于外部接口"
+msgstr "All definitions, contextual senses and English examples come from the primary model; speed depends on the external API"
 
 #: src/features/history/index.tsx
 msgid "共"
 msgstr "Total"
+
+#. placeholder {0}: word.senses.length
+#: src/features/vocabulary/components/VocabularyDetail/index.tsx
+msgid "共 {0} 条义项"
+msgstr "{0} senses in total"
 
 #: src/features/updater/components/UpdaterTopbar/index.tsx
 msgid "关于与软件更新"
@@ -384,6 +378,10 @@ msgstr "About & Updates"
 #: src/features/updater/components/HeaderActions/index.tsx
 msgid "关闭"
 msgstr "Close"
+
+#: src/components/close-behavior/CloseBehaviorDialog/index.tsx
+msgid "关闭主窗口时的操作"
+msgstr "When closing the main window"
 
 #: src/features/card/components/CardHeader/index.tsx
 msgid "关闭卡片"
@@ -413,13 +411,9 @@ msgstr "Close the update window?"
 msgid "关闭窗口"
 msgstr "Close window"
 
-#: src/components/close-behavior/CloseBehaviorDialog/index.tsx
-msgid "关闭窗口还是退出应用？"
-msgstr "Close the window or quit the app?"
-
 #: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "内置本地词典 0ms 召回基础释义，再由语境决策模型结合原句挑选语境义（未收录词自动回退主模型）"
-msgstr "Built-in local dictionary recalls base senses in 0ms; context judge picks the contextual sense (unlisted words fall back to the primary model)"
+msgid "内置本地词典先给出基础释义，再由语境模型结合原句挑选语境义；未收录的词自动回退主模型"
+msgstr "The built-in dictionary gives base definitions first, then the context model picks the contextual sense from the source sentence; unknown words fall back to the primary model"
 
 #: src/components/layout/Sidebar/index.tsx
 #: src/features/translation/components/RecentTranslations/index.tsx
@@ -443,14 +437,6 @@ msgid "切回翻译工作台并开始一次全新翻译"
 msgstr "Return to Translate workbench and start fresh"
 
 #: src/components/layout/CommandPalette/index.tsx
-msgid "切换"
-msgstr "Switch"
-
-#: src/features/settings/components/GeneralSettingsCard/index.tsx
-msgid "切换主窗口与翻译卡片的界面语言，保存后即时生效"
-msgstr "Switch the UI language for the main window and floating card; takes effect immediately"
-
-#: src/components/layout/CommandPalette/index.tsx
 msgid "切换主翻译模型"
 msgstr "Switch primary translation model"
 
@@ -462,11 +448,15 @@ msgstr "Failed to switch the primary translation model, please try again later"
 msgid "切换作用域"
 msgstr "Switch scope"
 
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "切换后立即生效，也支持在 Ctrl+P 命令面板中一键切换主翻译模型"
+msgstr "Takes effect immediately; the primary model can also be switched from the Ctrl+P palette"
+
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "切换工作台翻译角色"
 msgstr "Switch workbench persona"
 
-#: src/features/vocabulary/hooks/useGlossary.ts
+#: src/hooks/useGlossary.ts
 msgid "切换术语状态失败: {detail}"
 msgstr "Failed to toggle term status: {detail}"
 
@@ -492,20 +482,11 @@ msgstr "The translation request from the floating card was aborted"
 msgid "划词取词或在工作台翻译后，最近 {maxItems} 条记录将自动留存于此。"
 msgstr "The latest {maxItems} translations from selection capture or the workbench appear here."
 
-#: src/features/translation/components/RecentTranslations/index.tsx
-msgid "刚刚"
-msgstr "Just now"
-
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "删除"
 msgstr "Delete"
-
-#. placeholder {0}: selectedIds.length
-#: src/features/vocabulary/components/VocabularyList/index.tsx
-msgid "删除 ({0})"
-msgstr "Delete ({0})"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "删除历史记录失败"
@@ -515,14 +496,13 @@ msgstr "Failed to delete history entry"
 msgid "删除后 5 秒内可通过底部撤销条完整恢复；超时后将永久移除且不可恢复。"
 msgstr "You can restore it via the undo bar at the bottom within 5 seconds; after that it is permanently removed."
 
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
+msgid "删除后不再对该词条做保留或固定译法约束"
+msgstr "Once deleted, this term is no longer kept untranslated or fixed"
+
 #: src/features/vocabulary/hooks/useVocabulary.ts
 msgid "删除失败: {detail}"
 msgstr "Delete failed: {detail}"
-
-#. placeholder {0}: selectedIds.length
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-msgid "删除所选 ({0})"
-msgstr "Delete selected ({0})"
 
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "删除服务商"
@@ -532,7 +512,7 @@ msgstr "Delete provider"
 msgid "删除服务商失败，请重试"
 msgstr "Failed to delete the provider. Please try again."
 
-#: src/features/vocabulary/hooks/useGlossary.ts
+#: src/hooks/useGlossary.ts
 msgid "删除术语规则失败: {detail}"
 msgstr "Failed to delete term rule: {detail}"
 
@@ -552,6 +532,10 @@ msgstr "Failed to delete persona: {detail}"
 msgid "删除该服务商？其加密 API Key 将一并清理，场景指派自动回退"
 msgstr "Delete this provider? Its encrypted API Key is removed as well, and model assignments fall back automatically"
 
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
+msgid "删除这条术语规则？"
+msgstr "Delete this glossary rule?"
+
 #: src/components/layout/ErrorBoundary/index.tsx
 msgid "刷新重试"
 msgstr "Reload and retry"
@@ -559,10 +543,6 @@ msgstr "Reload and retry"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "前往「设置 → 模型与接口」填写 OpenAI 兼容接口与密钥，或先查常用英文单词使用离线本地词典。"
 msgstr "Open Settings → Models & API to configure an OpenAI-compatible API key, or look up single English words offline using the built-in dictionary."
-
-#: src/features/settings/components/GlossaryEntryCard/index.tsx
-msgid "前往术语表管理"
-msgstr "Open Glossary"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "前往设置"
@@ -581,7 +561,7 @@ msgstr "Add to vocabulary"
 msgid "加载生词本失败: {detail}"
 msgstr "Failed to load vocabulary: {detail}"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "包含匹配"
 msgstr "Contains"
 
@@ -589,13 +569,13 @@ msgstr "Contains"
 msgid "包含常规稳定性改进与性能优化。"
 msgstr "Includes stability and performance fixes."
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "匹配方式"
 msgstr "Match type"
 
-#: src/features/settings/components/BackupCard/index.tsx
-msgid "单文件 JSON 快照导入导出（含生词本、术语表、翻译角色与可同步偏好；不含翻译历史与任何服务商密钥）"
-msgstr "Single-file JSON snapshot import/export (vocabulary, glossary, translation personas and syncable preferences; no translation history or provider keys)"
+#: src/features/settings/components/CaptureDotCard/index.tsx
+msgid "单指点词时走哪条链路，只影响单词查询"
+msgstr "Which path a single click takes; affects word lookups only"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/history/index.tsx
@@ -610,23 +590,9 @@ msgstr "Word Lookup Pipeline"
 msgid "单词词典"
 msgstr "Dictionary"
 
-#: src/features/vocabulary/index.tsx
-msgid "即将移除「{preview}」{suffix}，后续翻译将不再应用这些约束。"
-msgstr "This will remove \"{preview}\"{suffix}; future translations will no longer apply these rules."
-
-#: src/features/vocabulary/index.tsx
-msgid "即将移除「{preview}」{suffix}及其收藏语境记录。"
-msgstr "This will remove \"{preview}\"{suffix} along with their saved contexts."
-
-#. placeholder {0}: target.record.term
-#: src/features/vocabulary/index.tsx
-msgid "即将移除术语规则「{0}」，后续翻译将不再应用该约束。"
-msgstr "This will remove term rule \"{0}\"; future translations will no longer apply this constraint."
-
-#. placeholder {0}: target.record.word
-#: src/features/vocabulary/index.tsx
-msgid "即将移除生词「{0}」及其收藏语境与标签记录。"
-msgstr "This will remove \"{0}\" along with its saved context and tags."
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "单选默认角色；系统内置的「通用技术」保底不可删除"
+msgstr "Pick one default persona; the built-in “General Tech” fallback cannot be deleted"
 
 #: src/features/card/components/CardWordResult/index.tsx
 msgid "原句："
@@ -648,6 +614,10 @@ msgstr "Go to translate"
 msgid "去配置密钥"
 msgstr "Configure key"
 
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "参数已自动锁定"
+msgstr "Parameters locked automatically"
+
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "反馈问题"
 msgstr "Report Issue"
@@ -660,17 +630,18 @@ msgstr "Update available"
 msgid "发现新版本 v{version}"
 msgstr "Version v{version} is available"
 
+#: src/components/close-behavior/CloseBehaviorDialog/index.tsx
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/card/components/CardBottomBar/index.tsx
 #: src/features/history/index.tsx
 #: src/features/settings/components/BackupImportModal/index.tsx
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 #: src/features/vocabulary/components/ClearVocabularyModal/index.tsx
 #: src/features/vocabulary/components/DeleteConfirmModal/index.tsx
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "取消"
 msgstr "Cancel"
 
@@ -682,14 +653,17 @@ msgstr "Cancel download"
 msgid "取消防误关"
 msgstr "Unpin"
 
-#: src/features/settings/components/CaptureDotCard/index.tsx
-#: src/features/settings/components/SettingsSidebarNav/index.tsx
+#: src/features/settings/lib/settings-groups.ts
 msgid "取词与圆点"
 msgstr "Capture & Dot"
 
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/settings/lib/diagnostic-status.ts
 msgid "取词范围与隐私保护"
 msgstr "Capture Scope & Privacy"
+
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "句"
+msgstr "Sentence"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/history/index.tsx
@@ -735,7 +709,7 @@ msgid "启动时自动检查更新"
 msgstr "Check at launch"
 
 #. placeholder {0}: item.term
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "启用术语 {0}"
 msgstr "Enable term {0}"
 
@@ -755,6 +729,10 @@ msgstr "Commands and settings list"
 msgid "命令面板作用域"
 msgstr "Command palette scopes"
 
+#: src/components/close-behavior/CloseBehaviorDialog/index.tsx
+msgid "唤回窗口；默认行为可在「设置 · 通用与语言」中随时调整。"
+msgstr "any time to bring the window back. You can change this default in Settings · General & Language."
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "回填工作台"
 msgstr "Load in workbench"
@@ -763,17 +741,16 @@ msgstr "Load in workbench"
 msgid "回车重新翻译"
 msgstr "Press Enter to retranslate"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "固定译法"
 msgstr "Fixed translation"
 
 #. placeholder {0}: item.translation ?? ''
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "固定译法「{0}」"
 msgstr "Fixed: \"{0}\""
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "固定译法最多 {MAX_TERM_TRANSLATION_LENGTH} 个字符"
 msgstr "Fixed translation must be at most {MAX_TERM_TRANSLATION_LENGTH} characters"
 
@@ -806,7 +783,7 @@ msgstr "View full changelog on GitHub"
 msgid "在「模型与接口」中添加服务商并勾选模型"
 msgstr "Add a provider and pick models under \"Models & API\""
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "在上方添加词条，即可让模型保持专有名词原文或采用固定中文译法"
 msgstr "Add terms above to keep proper nouns untranslated or enforce fixed Chinese translations."
 
@@ -846,16 +823,11 @@ msgstr "Star any word in the floating card or Translate workbench to save it her
 msgid "场景指派保存失败，请重试"
 msgstr "Failed to save model assignment, please try again"
 
-#: src/features/settings/components/ModelAssignmentCard/index.tsx
-msgid "场景路由（改选即生效）"
-msgstr "Scenario Routing (Saved Immediately)"
-
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "处理方式"
 msgstr "Action"
 
-#: src/features/settings/components/BackupCard/index.tsx
-#: src/features/settings/components/SettingsSidebarNav/index.tsx
+#: src/features/settings/lib/settings-groups.ts
 msgid "备份与迁移"
 msgstr "Backup & Migration"
 
@@ -871,7 +843,6 @@ msgid "备份已导出（生词 {0} · 角色 {1} · 设置 {2}）"
 msgstr "Backup exported (words {0} · personas {1} · settings {2})"
 
 #: src/features/card/components/CardBottomBar/index.tsx
-#: src/features/translation/components/TranslationResult/index.tsx
 msgid "复制"
 msgstr "Copy"
 
@@ -904,25 +875,18 @@ msgid "复制译文"
 msgstr "Copy translation"
 
 #: src/features/card/components/CardBottomBar/index.tsx
+#: src/features/translation/components/TranslationResult/index.tsx
 #: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "复制释义"
 msgstr "Copy definition"
 
-#: src/features/vocabulary/components/VocabularyList/index.tsx
-msgid "多选"
-msgstr "Select"
-
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "如 Scheduler"
 msgstr "e.g. Scheduler"
 
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "字母顺序"
 msgstr "A-Z"
-
-#: src/features/updater/components/DistributionBoundaryBar/index.tsx
-msgid "安装版"
-msgstr "Installer"
 
 #: src/features/updater/components/DistributionBoundaryBar/index.tsx
 msgid "安装版与便携版能力说明"
@@ -932,14 +896,9 @@ msgstr "Installer and portable capabilities"
 msgid "安装版支持开机自启与应用内更新；便携版不支持自启与自动更新，需手动下载新版。"
 msgstr "Installer supports launch at startup and in-app updates; Portable does not—update manually."
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "完全匹配"
 msgstr "Exact"
-
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-#: src/features/vocabulary/components/VocabularyList/index.tsx
-msgid "完成"
-msgstr "Done"
 
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "完成并添加"
@@ -950,8 +909,8 @@ msgid "完成翻译或划词后将在此展示"
 msgstr "Translations and captures will appear here"
 
 #: src/features/settings/components/BackupImportModal/index.tsx
-msgid "完整覆盖：清空本机现有生词本、术语表与自定义角色并替换为备份包内容"
-msgstr "Overwrite: Replace all local vocabulary, glossary, and custom personas with the backup snapshot"
+msgid "完整覆盖"
+msgstr "Full overwrite"
 
 #: src/features/settings/components/BackupImportModal/index.tsx
 msgid "完整覆盖将清空本机现有的生词本、术语表与自定义角色（导入前会自动保留一份自动回滚备份）"
@@ -977,6 +936,10 @@ msgstr "Endpoint"
 msgid "密钥与验证"
 msgstr "Key & Test"
 
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "密钥经系统加密，只在本机保存"
+msgstr "Keys are encrypted by the OS and stay on this device"
+
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "导入前先展示统计预检，并自动备份当前数据库与配置；支持智能合并与完整覆盖，全程无需口令"
 msgstr "Shows a statistics preview before import and automatically backs up the current database and config; supports smart merge and full overwrite, no passphrase needed"
@@ -999,6 +962,10 @@ msgstr "Import succeeded (applied words {0} · personas {1} · settings {2})"
 #: src/components/layout/CommandPalette/index.tsx
 msgid "导出单文件加密快照与智能合并导入"
 msgstr "Export encrypted JSON snapshot or smart-merge import"
+
+#: src/features/settings/lib/settings-groups.ts
+msgid "导出单文件快照，或在新设备上恢复配置、角色、术语与生词本。"
+msgstr "Export a single-file snapshot, or restore settings, personas, glossary and vocabulary on a new device."
 
 #: src/features/settings/components/BackupCard/index.tsx
 msgid "导出备份包"
@@ -1025,24 +992,17 @@ msgid "将重置常规偏好、圆点样式、热键与模型接口配置并清�
 msgstr "Resets general preferences, dot appearance, hotkey, and model endpoints (clears saved API Keys). Vocabulary and glossary are preserved."
 
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
-msgid "尚未运行本次自检。点击右上角「运行诊断」即可一次性检测以下 8 项："
-msgstr "Self-check has not been run yet. Click \"Run Diagnostics\" to inspect all 8 items:"
-
-#: src/features/settings/components/ProviderPoolCard/index.tsx
-msgid "尚未配置任何模型服务商，离线词典不受影响"
-msgstr "No model providers configured yet; offline dictionary remains available"
+msgid "尚未运行本次自检。点击「运行诊断」即可一次性检测以下 8 项："
+msgstr "No diagnostic run yet. Click “Run diagnostics” to check all 8 items at once:"
 
 #: src/features/settings/components/ModelAssignmentCard/index.tsx
-msgid "尚未配置任何模型服务商，离线词典不受影响；添加服务商后即可在此指派翻译模型。"
-msgstr "No model providers configured yet; offline dictionary remains available. Add a provider to assign models here."
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "尚未配置任何模型服务商"
+msgstr "No model provider configured yet"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "尚未配置翻译接口"
 msgstr "Translation API not configured"
-
-#: src/components/layout/HintBar/index.tsx
-msgid "就绪"
-msgstr "Ready"
 
 #: src/components/layout/Header/index.tsx
 msgid "展开侧栏"
@@ -1056,9 +1016,10 @@ msgstr "Show {remainingCount} more senses"
 msgid "展开原文"
 msgstr "Show more"
 
+#. placeholder {0}: protectedTokens.length
 #: src/features/translation/components/TranslationResult/index.tsx
-msgid "已保护 {protectedCodeCount} 处代码"
-msgstr "{protectedCodeCount} code tokens preserved"
+msgid "已保护 {0} 处代码"
+msgstr "{0} code tokens protected"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "已停止"
@@ -1080,11 +1041,11 @@ msgstr "Streaming stopped (partial result kept)"
 msgid "已停止翻译"
 msgstr "Translation stopped"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "已停用"
 msgstr "Disabled"
 
-#: src/features/updater/components/HeaderActions/index.tsx
+#: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
 msgid "已关闭"
 msgstr "Off"
 
@@ -1096,6 +1057,10 @@ msgstr "Disabled \"{label}\""
 msgid "已删除服务商"
 msgstr "Provider deleted"
 
+#: src/hooks/useGlossary.ts
+msgid "已删除术语规则"
+msgstr "Glossary rule deleted"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "已加入生词本"
 msgstr "Added to vocabulary"
@@ -1105,6 +1070,10 @@ msgstr "Added to vocabulary"
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "已加密保存"
 msgstr "Saved (Encrypted)"
+
+#: src/features/settings/lib/backup-summary.ts
+msgid "已包含"
+msgstr "Included"
 
 #: src/features/card/components/CardBottomBar/index.tsx
 #: src/features/history/index.tsx
@@ -1134,7 +1103,6 @@ msgid "已复制到剪贴板"
 msgstr "Copied to clipboard"
 
 #: src/features/card/components/CardNotice/index.tsx
-#: src/features/card/components/CardSourceText/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "已复制原文"
 msgstr "Source copied"
@@ -1142,6 +1110,11 @@ msgstr "Source copied"
 #: src/features/settings/hooks/useDiagnostics.ts
 msgid "已复制脱敏诊断信息到剪贴板"
 msgstr "Sanitized diagnostic report copied to clipboard"
+
+#. placeholder {0}: items.length
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "已存 {0}/{HISTORY_MAX_ITEMS} 条"
+msgstr "{0}/{HISTORY_MAX_ITEMS} saved"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "已将主翻译模型切换为「{providerName} · {modelId}」"
@@ -1151,7 +1124,7 @@ msgstr "Primary translation model switched to \"{providerName} · {modelId}\""
 msgid "已将默认翻译角色切换为「{personaName}」"
 msgstr "Default persona switched to \"{personaName}\""
 
-#: src/features/updater/components/HeaderActions/index.tsx
+#: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
 msgid "已开启"
 msgstr "On"
 
@@ -1171,13 +1144,7 @@ msgstr "Restored deleted words"
 msgid "已拖离原位 · 自动开启防误关"
 msgstr "Moved · Auto keep-open enabled"
 
-#. placeholder {0}: providers.length
-#: src/features/settings/components/ProviderPoolCard/index.tsx
-msgid "已接入服务商（{0}）"
-msgstr "Connected Providers ({0})"
-
 #: src/features/card/components/CardBottomBar/index.tsx
-#: src/features/translation/components/TranslationResult/index.tsx
 msgid "已收藏"
 msgstr "Saved"
 
@@ -1189,11 +1156,15 @@ msgstr "Saved vocabulary"
 msgid "已是最新版本"
 msgstr "Up to date"
 
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "已有角色"
+msgstr "Existing personas"
+
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "已添加服务商并自动设为默认主翻译模型"
 msgstr "Provider added and set as the default primary translation model"
 
-#: src/features/vocabulary/hooks/useGlossary.ts
+#: src/hooks/useGlossary.ts
 msgid "已添加术语规则"
 msgstr "Term rule added"
 
@@ -1284,8 +1255,8 @@ msgid "开发预览"
 msgstr "Dev preview"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "开启后展示精简飞燕微标；关闭后切换为极简纯色圆点"
-msgstr "Show the compact swallow mark when enabled; switch to a minimal solid dot when disabled"
+msgid "开启后展示精简飞燕微标，关闭后切换为极简纯色圆点"
+msgstr "On shows the compact swallow mark; off switches to a plain colored dot"
 
 #: src/features/settings/components/BackupImportModal/index.tsx
 msgid "开始导入"
@@ -1296,11 +1267,7 @@ msgstr "Start Import"
 msgid "开机自动启动"
 msgstr "Launch on startup"
 
-#: src/features/updater/components/AppInfoHeader/index.tsx
-msgid "开源仓库"
-msgstr "Source repository"
-
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/settings/lib/diagnostic-status.ts
 msgid "异常"
 msgstr "Failed"
 
@@ -1323,6 +1290,10 @@ msgstr "In use"
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "当前凭据状态"
 msgstr "Credential Status"
+
+#: src/features/settings/lib/backup-summary.ts
+msgid "当前可导出：{vocabulary} 条生词、{terms} 条术语、{personas} 个角色及偏好设置"
+msgstr "Ready to export: {vocabulary} words, {terms} glossary terms, {personas} personas and preferences"
 
 #: src/features/updater/status-mapping.ts
 msgid "当前安装的应用已包含全部最新功能。"
@@ -1356,6 +1327,14 @@ msgstr "No error entries recorded in current log files."
 msgid "当前未命中特定语境义，请结合下方常用词典义项参考。"
 msgstr "No specific contextual sense matched. See the common dictionary definitions below."
 
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "当前模型指派"
+msgstr "Current assignment"
+
+#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+msgid "当前版本"
+msgstr "Current version"
+
 #: src/features/card/components/CardHeader/index.tsx
 msgid "当前翻译角色：{personaName}"
 msgstr "Current persona: {personaName}"
@@ -1380,6 +1359,10 @@ msgstr "The configured API key is invalid, expired, or lacks permission for the 
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "当前默认"
 msgstr "Default"
+
+#: src/features/settings/components/CaptureDotCard/index.tsx
+msgid "录制全局划词热键，当前为 {currentHotkey}"
+msgstr "Record the global selection hotkey; currently {currentHotkey}"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "快捷动作"
@@ -1455,14 +1438,6 @@ msgstr "An unexpected error occurred while running the translation request."
 msgid "执行自检诊断失败：{detail}。请稍后重试或打开日志目录查看详情"
 msgstr "Diagnostics failed: {detail}. Retry or open the log folder for details."
 
-#: src/features/vocabulary/hooks/useVocabulary.ts
-msgid "批量删除失败: {detail}"
-msgstr "Batch delete failed: {detail}"
-
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-msgid "批量管理"
-msgstr "Batch"
-
 #: src/components/layout/Header/index.tsx
 #: src/components/layout/HintBar/index.tsx
 msgid "折叠侧栏"
@@ -1484,9 +1459,9 @@ msgstr "Failed to fetch models; check Base URL, API key, or network"
 msgid "按 Ctrl+P 检索历史与快捷命令"
 msgstr "Press Ctrl+P to search history & commands"
 
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
-msgid "按处理方式筛选"
-msgstr "Filter by action"
+#: src/features/settings/components/BackupImportModal/index.tsx
+msgid "按时间戳与版本保留最新记录，不误删本机独有数据"
+msgstr "Keeps the newest records by timestamp and version without dropping device-only data"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 msgid "按来源筛选"
@@ -1500,9 +1475,17 @@ msgstr "Filter by tag"
 msgid "按类型筛选"
 msgstr "Filter by type"
 
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
+msgid "按规则保留英文原文或强制指定译文，修改后对下一次翻译生效"
+msgstr "Keep the English source or enforce a fixed translation by rule; changes apply to the next translation"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "捕获原句"
 msgstr "Captured sentence"
+
+#: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
+msgid "换个关键词，或用 Tab 切回历史与生词本。"
+msgstr "Try another keyword, or press Tab to switch back to history and vocabulary."
 
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "排序方式"
@@ -1528,6 +1511,10 @@ msgstr "API quota exceeded or rate limited"
 msgid "提交关闭选择失败"
 msgstr "Couldn't save the close choice"
 
+#: src/components/layout/Header/index.tsx
+msgid "搜索历史、命令与设置"
+msgstr "Search history, commands and settings"
+
 #: src/features/history/index.tsx
 msgid "搜索原文或译文..."
 msgstr "Search source or translation..."
@@ -1536,9 +1523,9 @@ msgstr "Search source or translation..."
 msgid "搜索生词、释义或标签..."
 msgstr "Search words, senses, or tags..."
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-msgid "搜索词条或固定译法..."
-msgstr "Search terms or translations..."
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
+msgid "搜索词条或固定译法"
+msgstr "Search terms or fixed translations"
 
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "搜索远程模型"
@@ -1561,16 +1548,7 @@ msgstr "Undo"
 msgid "撤销窗口已失效，未变更现有记录"
 msgstr "Undo window expired; no changes were made"
 
-#: src/features/settings/components/GlossaryEntryCard/index.tsx
-msgid "支持完全匹配、包含匹配与正则表达式，可随时新增、编辑、停用或删除；修改后对下一次句子翻译生效。"
-msgstr "Supports exact, substring, and regex matching. Changes take effect on the next sentence translation."
-
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-msgid "支持完全匹配、包含匹配或正则表达式，按规则保留英文原文或强制指定译文"
-msgstr "Match by exact word, substring, or regex to keep English terms intact or enforce fixed translations."
-
 #: src/features/card/components/CardBottomBar/index.tsx
-#: src/features/translation/components/TranslationResult/index.tsx
 msgid "收藏"
 msgstr "Save"
 
@@ -1598,8 +1576,16 @@ msgstr "Collapse"
 msgid "收起原文"
 msgstr "Show less"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-msgid "新增术语保护规则"
+#: src/features/settings/components/CaptureDotCard/index.tsx
+msgid "改用暖炭黑圆底与浅色描边，在纯白或暖米色网页里更醒目"
+msgstr "Warm charcoal fill with a light outline, more visible on white or warm-beige pages"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "新增一个角色，为特定写作场景固定翻译语气与专业背景"
+msgstr "Add a persona to fix tone and background for a specific writing scenario"
+
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
+msgid "新增术语规则"
 msgstr "Add glossary rule"
 
 #: src/features/settings/components/PersonasCard/index.tsx
@@ -1619,6 +1605,10 @@ msgstr "New translation"
 #: src/features/updater/status-mapping.ts
 msgid "新版本已准备好安装，重启后完成升级。"
 msgstr "The new version is ready to install. Restart to finish."
+
+#: src/features/settings/lib/backup-summary.ts
+msgid "无"
+msgstr "None"
 
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
@@ -1651,8 +1641,8 @@ msgid "显示 {0} 个生词"
 msgstr "{0} words"
 
 #: src/features/settings/components/BackupImportModal/index.tsx
-msgid "智能合并（推荐）：按时间戳与版本保留最新记录，不误删本机独有数据"
-msgstr "Smart Merge (Recommended): keeps newer records by timestamp & revision without removing local-only data"
+msgid "智能合并（推荐）"
+msgstr "Smart merge (recommended)"
 
 #: src/features/translation/components/RecentTranslations/index.tsx
 msgid "暂无最近翻译"
@@ -1771,11 +1761,15 @@ msgstr "No matching commands or settings"
 msgid "未找到匹配的生词"
 msgstr "No matching vocabulary words"
 
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "未指派"
+msgstr "Unassigned"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "未检测到可用的主翻译模型 API Key，AI 语境分析与句子翻译暂不可用。"
 msgstr "No primary model API key was detected, so AI contextual analysis and sentence translation are unavailable."
 
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/settings/lib/diagnostic-status.ts
 msgid "未知"
 msgstr "Unknown"
 
@@ -1812,21 +1806,21 @@ msgid "本句含义："
 msgstr "In this sentence: "
 
 #: src/features/card/components/CardWordResult/index.tsx
+#: src/features/translation/components/TranslationResult/index.tsx
 msgid "本地词典"
 msgstr "Local Dict"
 
 #: src/features/card/components/CardWordResult/index.tsx
-#: src/features/translation/components/TranslationResult/index.tsx
 msgid "本地词典 · AI 语境"
 msgstr "Local Dict · AI Context"
 
-#: src/features/translation/components/TranslationResult/index.tsx
-msgid "本地词典 · 正在结合语境分析…"
-msgstr "Local Dict · Analyzing context…"
-
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/settings/lib/diagnostic-status.ts
 msgid "本地词典与数据存储"
 msgstr "Local Dictionary & Storage"
+
+#: src/components/layout/HintBar/index.tsx
+msgid "本地词典已就绪"
+msgstr "Local dictionary ready"
 
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "本机服务（如 Ollama）可留空直连"
@@ -1849,19 +1843,16 @@ msgstr "Once"
 msgid "本次请求在完成前被手动停止或由划词卡片切回中断。"
 msgstr "This request was stopped manually or interrupted when handing off from the floating card."
 
-#: src/features/settings/components/BackupImportModal/index.tsx
-#: src/features/settings/components/GlossaryEntryCard/index.tsx
-#: src/features/settings/components/SettingsSidebarNav/index.tsx
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
+#: src/features/settings/lib/backup-summary.ts
+#: src/features/settings/lib/settings-groups.ts
 msgid "术语表"
 msgstr "Glossary"
 
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
-msgid "术语规则仅作用于句段翻译；修改后对新的翻译生效，进行中的请求不受影响。"
-msgstr "Glossary rules apply to sentence translations only; changes take effect on new translations."
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
+msgid "术语规则"
+msgstr "Glossary rules"
 
-#: src/features/vocabulary/hooks/useGlossary.ts
+#: src/hooks/useGlossary.ts
 msgid "术语规则已更新"
 msgstr "Term rule updated"
 
@@ -1874,9 +1865,9 @@ msgstr "Source: {0}"
 msgid "查看下方错误详情后重试，或前往设置页核对接口配置。"
 msgstr "Review the error details below and retry, or check your API configuration in Settings."
 
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
-msgid "查看应用版本、唤起更新窗口，并执行 8 项环境与接口自检"
-msgstr "View app version, open the updater window, and run 8-item environment & API diagnostics"
+#: src/features/settings/lib/settings-groups.ts
+msgid "查看当前版本、检查更新，并运行自检诊断定位问题。"
+msgstr "Check the current version, look for updates and run diagnostics to locate issues."
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "标准暖米 · 飞燕微标"
@@ -1923,28 +1914,32 @@ msgstr "Check your network, split long text into shorter segments, or increase t
 msgid "检查软件更新"
 msgstr "Check for Updates"
 
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "检索全部"
+msgstr "Search all"
+
 #: src/components/layout/Header/index.tsx
 #: src/components/layout/HintBar/index.tsx
 #: src/components/layout/Sidebar/index.tsx
+#: src/features/translation/components/RecentTranslations/index.tsx
 msgid "检索历史与命令"
 msgstr "History & commands"
+
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "检索历史与命令（Ctrl+P）"
+msgstr "History & commands (Ctrl+P)"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "检索已收藏生词、释义或标签…"
 msgstr "Search saved words, definitions, or tags…"
 
 #: src/components/layout/Sidebar/index.tsx
-#: src/features/translation/components/RecentTranslations/index.tsx
 msgid "检索翻译历史"
 msgstr "Search history"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "检索翻译历史、生词或命令"
 msgstr "Search history, vocabulary, or commands"
-
-#: src/components/layout/Header/index.tsx
-msgid "检索翻译历史、生词或命令…"
-msgstr "Search history, vocabulary, or commands…"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "检索翻译历史…（输入 > 切命令，# 查生词）"
@@ -1954,8 +1949,7 @@ msgstr "Search history… (> commands, # vocabulary)"
 msgid "模型："
 msgstr "Model:"
 
-#: src/features/settings/components/ModelConfigCard/index.tsx
-#: src/features/settings/components/SettingsSidebarNav/index.tsx
+#: src/features/settings/lib/settings-groups.ts
 msgid "模型与接口"
 msgstr "Models & API"
 
@@ -1963,19 +1957,23 @@ msgstr "Models & API"
 msgid "模型列表"
 msgstr "Models"
 
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/settings/lib/diagnostic-status.ts
 msgid "模型接口连通性"
 msgstr "Model API Connectivity"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "模型服务商"
+msgstr "Model providers"
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "模型未按词典结构化 JSON 契约返回完整字段。"
 msgstr "The model did not return a complete structured dictionary JSON payload."
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "正则表达式"
 msgstr "Regex"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "正则表达式语法无效，请检查括号或转义符"
 msgstr "Invalid regular expression syntax; please check brackets or escapes"
 
@@ -2005,22 +2003,22 @@ msgid "正在获取更新日志…"
 msgstr "Fetching changelog…"
 
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
-msgid "正在读取偏好设置..."
+msgid "正在读取偏好设置…"
 msgstr "Loading preferences…"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "正在读取取词配置..."
-msgstr "Loading capture preferences..."
+msgid "正在读取取词配置…"
+msgstr "Loading capture settings…"
 
 #: src/features/settings/components/ModelAssignmentCard/index.tsx
-msgid "正在读取模型配置..."
-msgstr "Loading model configuration…"
+msgid "正在读取模型配置…"
+msgstr "Loading model settings…"
 
 #: src/features/updater/status-mapping.ts
 msgid "正在连接更新服务器…"
 msgstr "Contacting the update service…"
 
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/settings/lib/diagnostic-status.ts
 msgid "正常"
 msgstr "Healthy"
 
@@ -2037,7 +2035,7 @@ msgstr "Step {0} / 3"
 msgid "每个生词最多保留 {MAX_TAGS_PER_WORD} 个标签"
 msgstr "At most {MAX_TAGS_PER_WORD} tags per word"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "没有匹配的术语规则"
 msgstr "No matching glossary rules"
 
@@ -2052,10 +2050,6 @@ msgstr "No matching remote models"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "流式生成中…"
 msgstr "Streaming…"
-
-#: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "浅色文档背景"
-msgstr "Light Document Surface"
 
 #: src/features/settings/components/ModelAssignmentCard/index.tsx
 msgid "测试"
@@ -2074,17 +2068,13 @@ msgstr "Connection test failed: {detail}"
 msgid "浏览与检索已收藏生词与术语表"
 msgstr "Browse saved vocabulary and glossary rules"
 
-#: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "深色编辑器背景"
-msgstr "Dark Editor Surface"
-
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 #: src/features/settings/components/ProviderWizardModal/index.tsx
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "添加"
 msgstr "Add"
 
 #: src/features/settings/components/ModelAssignmentCard/index.tsx
-#: src/features/settings/components/ModelConfigCard/index.tsx
+#: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "添加服务商"
 msgstr "Add provider"
 
@@ -2131,6 +2121,10 @@ msgstr "Clear Logs"
 msgid "清空日志失败：{detail}。请关闭占用日志文件的程序后重试"
 msgstr "Failed to clear logs: {detail}. Close any program locking the log files and retry."
 
+#: src/features/settings/components/BackupImportModal/index.tsx
+msgid "清空本机现有生词本、术语表与自定义角色并替换为备份包内容"
+msgstr "Clear this device's vocabulary, glossary and custom personas, then replace them with the backup content"
+
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "清空生词本"
 msgstr "Clear vocabulary"
@@ -2147,7 +2141,7 @@ msgstr "Clear API key"
 msgid "清除密钥失败，请重试"
 msgstr "Failed to clear the API key. Please try again."
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "清除筛选"
 msgstr "Clear filters"
@@ -2156,29 +2150,21 @@ msgstr "Clear filters"
 msgid "清除该服务商已保存的 API Key？"
 msgstr "Clear the saved API Key for this provider?"
 
-#: src/features/settings/components/ProviderPoolCard/index.tsx
-msgid "点击「配置」可在分步弹窗中管理密钥与模型列表"
-msgstr "Click Configure to manage API keys and models in the step-by-step modal"
+#: src/features/settings/components/CaptureDotCard/index.tsx
+msgid "点一下按钮直接按下新组合键，松开即生效（需含 Ctrl / Alt / Shift 之一）。适用于无法弹出圆点的窗口。"
+msgstr "Click the button, then press the new combo and release (must include Ctrl / Alt / Shift). Useful in windows where the dot cannot appear."
 
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
-msgid "点击关闭按钮时最小化至右下角托盘图标，点击托盘可重新打开"
-msgstr "Minimize to the system tray icon when closing; click the tray icon to reopen"
+msgid "点关闭按钮时收进右下角托盘，点托盘图标可重新打开"
+msgstr "Clicking close hides it to the tray in the bottom-right corner; click the tray icon to reopen"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "点击关闭按钮时隐藏至系统托盘而非退出"
 msgstr "Hide to system tray instead of quitting on close"
 
-#: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "点击后按下组合键"
-msgstr "Click and press a key combo"
-
 #: src/features/translation/components/RecentTranslations/index.tsx
 msgid "点击回看详情"
 msgstr "Click to view"
-
-#: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "点击输入框后按下新的组合键（需含 Ctrl / Alt / Shift 之一），保存后即时生效。适用于无法弹出圆点的窗口。"
-msgstr "Click the box and press a new shortcut (must include Ctrl, Alt, or Shift); takes effect on save."
 
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "点击重试再次生成，或检查当前模型是否兼容结构化输出。"
@@ -2200,17 +2186,13 @@ msgstr "Version v{currentVersion}"
 msgid "版本 v{currentVersion} 是当前可用的最新版本。"
 msgstr "Version v{currentVersion} is the latest available release."
 
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/settings/lib/diagnostic-status.ts
 msgid "版本与运行时"
 msgstr "Version & Runtime"
 
 #: src/features/updater/components/DistributionBoundaryBar/index.tsx
 msgid "版本说明"
 msgstr "Edition info"
-
-#: src/features/updater/components/DistributionBoundaryBar/index.tsx
-msgid "版本边界"
-msgstr "Editions"
 
 #: src/features/settings/components/ModelAssignmentCard/index.tsx
 #: src/features/settings/components/ProviderPoolCard/index.tsx
@@ -2244,8 +2226,7 @@ msgstr "Sort vocabulary"
 
 #: src/components/layout/CommandPalette/index.tsx
 #: src/components/layout/Sidebar/index.tsx
-#: src/features/settings/components/BackupImportModal/index.tsx
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
+#: src/features/settings/lib/backup-summary.ts
 msgid "生词本"
 msgstr "Vocabulary"
 
@@ -2281,7 +2262,7 @@ msgstr "Language, close behavior, and launch at login"
 msgid "留在托盘"
 msgstr "Keep in tray"
 
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/settings/lib/diagnostic-status.ts
 msgid "留意"
 msgstr "Warning"
 
@@ -2297,30 +2278,17 @@ msgstr "Start silently in the system tray after Windows sign-in to keep global c
 msgid "登录系统后自动在后台启动 Snapword"
 msgstr "Start Snapword in the background on login"
 
-#: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "直接由主翻译模型生成全部释义、语境义与英文例句，延迟取决于外部接口"
-msgstr "Generates all definitions, contextual senses, and examples via the primary LLM; latency depends on API speed"
-
 #: src/features/updater/components/AppInfoHeader/index.tsx
 msgid "相关资源"
 msgstr "Resources"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "相同词条与匹配方式的规则已存在"
 msgstr "A rule with the same term and match type already exists"
 
 #: src/features/vocabulary/components/DeleteConfirmModal/index.tsx
-#: src/features/vocabulary/index.tsx
 msgid "确认删除"
 msgstr "Confirm delete"
-
-#: src/features/vocabulary/index.tsx
-msgid "确认删除该术语规则？"
-msgstr "Delete this glossary rule?"
-
-#: src/features/vocabulary/index.tsx
-msgid "确认删除该生词？"
-msgstr "Delete this word?"
 
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "确认删除该角色？"
@@ -2337,20 +2305,6 @@ msgstr "Restore Defaults"
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
 msgid "确认恢复默认偏好设置？"
 msgstr "Restore default preferences?"
-
-#: src/features/vocabulary/index.tsx
-msgid "确认批量删除"
-msgstr "Confirm batch delete"
-
-#. placeholder {0}: target.ids.length
-#: src/features/vocabulary/index.tsx
-msgid "确认批量删除 {0} 个生词？"
-msgstr "Delete {0} selected words?"
-
-#. placeholder {0}: target.ids.length
-#: src/features/vocabulary/index.tsx
-msgid "确认批量删除 {0} 条术语规则？"
-msgstr "Delete {0} selected glossary rules?"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
@@ -2391,6 +2345,14 @@ msgstr "Offline Dict · Context analysis unavailable"
 msgid "离线词典 · 语境理解暂不可用，请参考下方基础词典义项。"
 msgstr "Offline dictionary · Contextual analysis is unavailable; refer to the definitions below."
 
+#: src/features/settings/components/ModelAssignmentCard/index.tsx
+msgid "离线词典不受影响；添加服务商后即可在此指派翻译模型"
+msgstr "The offline dictionary still works; add a provider to assign a translation model here"
+
+#: src/features/settings/components/ProviderPoolCard/index.tsx
+msgid "离线词典不受影响；添加服务商后即可用于翻译"
+msgstr "The offline dictionary still works; add a provider to start translating"
+
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "移除文本中的特殊尖括号标记（如 <<<END>>>）或分段改写后再翻译。"
 msgstr "Remove special angle-bracket markers (such as <<<END>>>) or split the text before translating."
@@ -2411,9 +2373,17 @@ msgstr "Wait a moment and retry, or switch to another model/account in Settings 
 msgid "立即翻译"
 msgstr "Translate now"
 
+#: src/features/translation/components/TranslationInput/index.tsx
+msgid "立即翻译，自动保护代码标识符"
+msgstr "Translate now, protecting code identifiers automatically"
+
 #: src/components/layout/Sidebar/index.tsx
 msgid "筛选与排序"
 msgstr "Filter & sort"
+
+#: src/features/settings/components/GeneralSettingsCard/index.tsx
+msgid "简体中文"
+msgstr "简体中文"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "管理模型接口、取词圆点与本地备份"
@@ -2431,10 +2401,6 @@ msgstr "Paste API Key (encrypted via OS safeStorage, never displayed in plaintex
 msgid "粘贴或输入英文单词、技术文档片段，按 Ctrl+Enter 立即翻译…"
 msgstr "Paste or type an English word or passage, then press Ctrl+Enter to translate…"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-msgid "精确控制高频专有名词的保留或固定译法，在句段翻译时自动注入约束；修改后对新的翻译生效，进行中的翻译不受影响。"
-msgstr "Keep proper nouns intact or enforce fixed Chinese translations during sentence translation. Changes apply to new translations."
-
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "精简版飞燕微标"
 msgstr "Compact swallow mark"
@@ -2451,7 +2417,7 @@ msgstr "Built-in default persona cannot be deleted"
 msgid "系统启动项已被禁用，请在任务管理器「启动应用」中重新启用"
 msgstr "Startup item is disabled by Windows; re-enable it in Task Manager > Startup apps"
 
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/settings/lib/diagnostic-status.ts
 msgid "系统网络代理"
 msgstr "System Network Proxy"
 
@@ -2467,12 +2433,16 @@ msgstr "Unified History & Command Palette"
 msgid "继续下载"
 msgstr "Keep downloading"
 
-#: src/features/settings/components/GlossaryEntryCard/index.tsx
-msgid "维护句子翻译中的专业词条规则（保持不译或固定译法），导出备份时自动同步"
-msgstr "Manage domain terminology rules (keep untranslated or fixed translation) for sentence translation"
+#: src/features/settings/lib/settings-groups.ts
+msgid "维护术语保护规则：哪些词保持不译，哪些词固定译法。"
+msgstr "Maintain glossary rules: which terms stay untranslated and which use a fixed translation."
 
+#: src/features/settings/lib/settings-groups.ts
+msgid "维护模型服务商与密钥，并把主翻译与语境决策指派到具体模型。"
+msgstr "Manage providers and keys, and assign the primary translation and context model."
+
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
 msgid "编辑"
 msgstr "Edit"
 
@@ -2484,8 +2454,8 @@ msgstr "Edit text and press Enter to retranslate"
 msgid "编辑文本或切换翻译角色后重译"
 msgstr "Edit text or switch persona to retranslate"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-msgid "编辑术语保护规则"
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
+msgid "编辑术语规则"
 msgstr "Edit glossary rule"
 
 #: src/features/settings/components/PersonasCard/index.tsx
@@ -2539,9 +2509,8 @@ msgstr "Translation could not be completed"
 msgid "翻译模式"
 msgstr "Translation mode"
 
-#: src/features/settings/components/BackupImportModal/index.tsx
-#: src/features/settings/components/PersonasCard/index.tsx
-#: src/features/settings/components/SettingsSidebarNav/index.tsx
+#: src/features/settings/lib/backup-summary.ts
+#: src/features/settings/lib/settings-groups.ts
 msgid "翻译角色"
 msgstr "Personas"
 
@@ -2570,22 +2539,14 @@ msgid "自定义（OpenAI 兼容）"
 msgstr "Custom (OpenAI Compatible)"
 
 #: src/features/settings/components/PersonasCard/index.tsx
-msgid "自定义专业背景，用于无语境词义推断与领域译法偏向（随备份同步迁移）"
-msgstr "Customize domain backgrounds for contextless disambiguation and translation tone (included in backups)"
-
-#: src/features/settings/components/GlossaryEntryCard/index.tsx
-msgid "自定义术语保护与固定译法"
-msgstr "Custom Term Protection & Fixed Translations"
-
-#: src/features/settings/components/PersonasCard/index.tsx
 msgid "若为当前默认角色，将自动回退至「通用技术」，不会删除已收藏生词。"
-msgstr "If this is the active default persona, it will fall back to \"通用技术\". Saved vocabulary is unaffected."
+msgstr "If this is the active default persona, it will fall back to “General Tech”. Saved vocabulary is unaffected."
 
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "英文 → 简体中文"
 msgstr "English → Simplified Chinese"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "英文词条"
 msgstr "English term"
 
@@ -2598,8 +2559,16 @@ msgid "角色：{resultPersonaName}"
 msgstr "Persona: {resultPersonaName}"
 
 #: src/features/settings/components/PersonasCard/index.tsx
-msgid "角色名称（最多 12 字）"
-msgstr "Persona Name (up to 12 chars)"
+msgid "角色名称（最多 {PERSONA_NAME_MAX_LENGTH} 字）"
+msgstr "Persona name (max {PERSONA_NAME_MAX_LENGTH} characters)"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "角色名称不能为空"
+msgstr "Persona name cannot be empty"
+
+#: src/features/settings/components/PersonasCard/index.tsx
+msgid "角色名称最多 {PERSONA_NAME_MAX_LENGTH} 字"
+msgstr "Persona name must be at most {PERSONA_NAME_MAX_LENGTH} characters"
 
 #: src/features/settings/hooks/usePersonas.ts
 msgid "角色已保存"
@@ -2684,6 +2653,10 @@ msgstr "Settings sections"
 msgid "设置默认角色失败: {detail}"
 msgstr "Failed to set default persona: {detail}"
 
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "词"
+msgstr "Word"
+
 #: src/features/card/components/CardHeader/index.tsx
 msgid "词典"
 msgstr "Dict"
@@ -2692,17 +2665,13 @@ msgstr "Dict"
 msgid "词典结果格式解析异常"
 msgstr "Dictionary output format error"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "词条不能为空"
 msgstr "Term cannot be empty"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "词条最多 {MAX_TERM_LENGTH} 个字符"
 msgstr "Term must be at most {MAX_TERM_LENGTH} characters"
-
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
-msgid "词汇与术语"
-msgstr "Vocabulary & Glossary"
 
 #: src/features/history/index.tsx
 msgid "译文"
@@ -2711,6 +2680,10 @@ msgstr "Translation"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "译文结果"
 msgstr "Translation Result"
+
+#: src/components/layout/CommandPalette/components/VocabScopeList/index.tsx
+msgid "试试更短的关键词，或按 # 重新检索。"
+msgstr "Try a shorter keyword, or press # to search again."
 
 #: src/features/history/index.tsx
 msgid "详情"
@@ -2732,6 +2705,7 @@ msgstr "Failed to save the context decision model assignment. Please try again."
 
 #: src/features/card/components/CardWordResult/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
+#: src/features/vocabulary/components/VocabularyDetail/index.tsx
 msgid "语境命中"
 msgstr "Context Match"
 
@@ -2771,7 +2745,7 @@ msgstr "Please enter text to translate"
 msgid "读取偏好设置失败: {detail}"
 msgstr "Couldn't read preferences: {detail}"
 
-#: src/features/vocabulary/hooks/useGlossary.ts
+#: src/hooks/useGlossary.ts
 msgid "读取术语表失败: {detail}"
 msgstr "Failed to load glossary: {detail}"
 
@@ -2779,9 +2753,9 @@ msgstr "Failed to load glossary: {detail}"
 msgid "读取翻译角色失败: {detail}"
 msgstr "Failed to load personas: {detail}"
 
-#: src/features/settings/components/CaptureDotCard/index.tsx
-msgid "调整 20px 悬浮圆点外观、两阶段查词链路与全局划词热键"
-msgstr "Configure 20px selection dot appearance, two-phase lookup pipeline, and global hotkey"
+#: src/features/settings/lib/settings-groups.ts
+msgid "调整划词圆点样式、单词查词链路与全局划词热键。"
+msgstr "Adjust the dot style, the word lookup path and the global selection hotkey."
 
 #: src/features/settings/components/ModelAssignmentCard/index.tsx
 msgid "负责句子翻译、纯大模型查词与本地词典未命中自动回退"
@@ -2796,11 +2770,10 @@ msgid "跟随主翻译模型（默认）"
 msgstr "Follow the primary translation model (default)"
 
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
-msgid "跟随系统 (System)"
+msgid "跟随系统"
 msgstr "System"
 
-#: src/features/settings/components/SettingsSidebarNav/index.tsx
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/settings/lib/settings-groups.ts
 msgid "软件更新与自检诊断"
 msgstr "Updates & Diagnostics"
 
@@ -2828,16 +2801,12 @@ msgstr "Enter tag and press Enter"
 msgid "运行诊断"
 msgstr "Run Diagnostics"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-msgid "返回生词本"
-msgstr "Back to vocabulary"
-
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "还没有收藏的单词"
 msgstr "No saved words yet"
 
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-msgid "还没有术语保护规则"
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
+msgid "还没有术语规则"
 msgstr "No glossary rules yet"
 
 #: src/features/history/index.tsx
@@ -2860,12 +2829,7 @@ msgstr "Selection Dot Live Preview (20×20)"
 msgid "选择"
 msgstr "Select"
 
-#. placeholder {0}: item.word
-#: src/features/vocabulary/components/VocabularyList/index.tsx
-msgid "选择 {0}"
-msgstr "Select {0}"
-
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
+#: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "选择「固定译法」时必须填写中文译文"
 msgstr "Chinese translation is required for fixed translation"
 
@@ -2877,10 +2841,9 @@ msgstr "Select Backup File"
 msgid "选择左侧记录查看详情"
 msgstr "Select a record on the left to view details"
 
-#. placeholder {0}: item.term
-#: src/features/vocabulary/components/GlossaryPanel/index.tsx
-msgid "选择术语 {0}"
-msgstr "Select term {0}"
+#: src/features/settings/lib/settings-groups.ts
+msgid "选择界面语言，决定关闭主窗口后是否留在托盘，以及登录系统后是否自动启动。"
+msgstr "Choose the interface language, whether closing the main window keeps the app in the tray, and whether it starts automatically after login."
 
 #: src/features/card/components/CardEditBubble/index.tsx
 msgid "选择翻译模型"
@@ -2898,10 +2861,17 @@ msgstr "Usually takes a few seconds"
 msgid "通用、取词圆点、模型接口与角色目录位"
 msgstr "General, capture dot, models, and persona sections"
 
-#: src/features/settings/components/GeneralSettingsCard/index.tsx
-#: src/features/settings/components/SettingsSidebarNav/index.tsx
+#: src/features/settings/lib/settings-groups.ts
 msgid "通用与语言"
 msgstr "General & Language"
+
+#: src/features/settings/components/CaptureDotCard/index.tsx
+msgid "通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同源页面优先验收），自动跳过密码框与全屏独占应用，全程不读写剪贴板。"
+msgstr "Reads the foreground selection through Windows UIA without injection (Chrome / Edge 138+ same-origin pages are verified first), skipping password fields and full-screen exclusive apps, and never reads or writes the clipboard."
+
+#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+msgid "遇到异常可在 GitHub Issues 附带诊断信息反馈，便于定位环境差异"
+msgstr "If something breaks, report it on GitHub Issues with the diagnostics attached so environment differences can be traced"
 
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "配置"
@@ -2916,10 +2886,6 @@ msgstr "Configure preserve-original and fixed-translation terms"
 msgid "配置服务商 · {0}"
 msgstr "Configure Provider · {0}"
 
-#: src/features/settings/components/GeneralSettingsCard/index.tsx
-msgid "配置界面显示语言、系统托盘常驻与开机自启（v1.0 采用浅色单主题）"
-msgstr "Configure UI language, tray persistence, and startup behavior (v1.0 light-only theme)"
-
 #: src/features/updater/status-mapping.ts
 msgid "重启并安装"
 msgstr "Restart and install"
@@ -2929,8 +2895,8 @@ msgid "重置筛选条件"
 msgstr "Reset filters"
 
 #: src/features/settings/components/GeneralSettingsCard/index.tsx
-msgid "重置语言、圆点、热键与模型接口配置（会清除已存 API Key），保留生词本、术语表与翻译角色"
-msgstr "Resets language, dot, hotkey, and model config (clears saved API Keys); keeps vocabulary, glossary, and personas"
+msgid "重置语言、圆点、热键与模型接口配置（会清除已存 API Key），生词本、术语表与翻译角色保留"
+msgstr "Reset language, dot, hotkey and model API settings (stored API keys are cleared); vocabulary, glossary and personas are kept"
 
 #: src/features/card/components/CardBottomBar/index.tsx
 #: src/features/card/components/CardEditBubble/index.tsx
@@ -2947,7 +2913,7 @@ msgstr "Retranslate input"
 msgid "重试"
 msgstr "Retry"
 
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+#: src/features/settings/lib/diagnostic-status.ts
 msgid "错误日志（最近 50 条）"
 msgstr "Error Logs (Latest 50)"
 
@@ -2971,6 +2937,10 @@ msgstr "Pin"
 #: src/features/settings/components/ModelAssignmentCard/index.tsx
 msgid "阶段 2 语境决策模型"
 msgstr "Phase 2 Context Decision Model"
+
+#: src/components/close-behavior/CloseBehaviorDialog/index.tsx
+msgid "随时按"
+msgstr "Press"
 
 #: src/components/layout/ErrorBoundary/index.tsx
 msgid "页面出错啦~"

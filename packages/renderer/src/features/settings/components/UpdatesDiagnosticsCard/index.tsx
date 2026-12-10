@@ -1,87 +1,30 @@
-import {
-  CheckOutlined,
-  CloudDownloadOutlined,
-  CopyOutlined,
-  DeleteOutlined,
-  FolderOpenOutlined,
-  GithubOutlined,
-  MedicineBoxOutlined,
-  ReloadOutlined,
-} from '@ant-design/icons';
 import { APP_INFO } from '@app/shared/constants/app-info';
-import type {
-  DiagnosticCheckId,
-  DiagnosticCheckItem,
-  DiagnosticCheckStatus,
-  SelfCheckReport,
-} from '@app/shared/types/diagnostics';
+import type { DiagnosticCheckItem, SelfCheckReport } from '@app/shared/types/diagnostics';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Button, Divider, Popconfirm, Space } from 'antd';
+import { Button, Popconfirm, Space } from 'antd';
+import { Bug, Check, Copy, FolderOpen, Pill, RotateCw, Trash2 } from 'lucide-react';
 import { memo } from 'react';
-import { AppCard } from '@/components/ui/AppCard';
-import { CardTitle } from '@/components/ui/CardTitle';
+import { HairlineRow } from '@/components/ui/HairlineRow';
+import { Icon } from '@/components/ui/Icon';
+import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
+import {
+  diagnosticCheckTitle,
+  diagnosticStatusLabel,
+  EXPECTED_DIAGNOSTIC_CHECK_IDS,
+  resolveDiagnosticTone,
+} from '../../lib/diagnostic-status';
+import {
+  SETTINGS_POPUP_CLASS_NAMES,
+  SETTINGS_ROW_DESC_CLASS,
+  SETTINGS_ROW_LABEL_CLASS,
+  SETTINGS_ROW_TITLE_CLASS,
+} from '../../lib/surface-style';
 
 // 1. 私有常量
-const POPUP_CLASS_NAMES = { root: 'no-drag' } as const;
-
-const STATUS_TO_TONE: Readonly<
-  Record<DiagnosticCheckStatus, 'success' | 'warning' | 'danger' | 'info'>
-> = {
-  pass: 'success',
-  warn: 'warning',
-  fail: 'danger',
-  unknown: 'info',
-};
-
-const EXPECTED_CHECK_IDS: readonly DiagnosticCheckId[] = [
-  'version',
-  'uia',
-  'whitelist',
-  'hotkey',
-  'api',
-  'proxy',
-  'storage',
-  'logs',
-];
 
 // 2. 可抽离的纯逻辑/子渲染函数
-function renderStatusLabel(status: DiagnosticCheckStatus): string {
-  switch (status) {
-    case 'pass':
-      return t`正常`;
-    case 'warn':
-      return t`留意`;
-    case 'fail':
-      return t`异常`;
-    case 'unknown':
-      return t`未知`;
-  }
-}
-
-function renderCheckTitle(id: DiagnosticCheckId, fallback: string): string {
-  switch (id) {
-    case 'version':
-      return t`版本与运行时`;
-    case 'uia':
-      return t`UIA 取词与钩子`;
-    case 'whitelist':
-      return t`取词范围与隐私保护`;
-    case 'hotkey':
-      return t`全局划词热键`;
-    case 'api':
-      return t`模型接口连通性`;
-    case 'proxy':
-      return t`系统网络代理`;
-    case 'storage':
-      return t`本地词典与数据存储`;
-    case 'logs':
-      return t`错误日志（最近 50 条）`;
-    default:
-      return fallback;
-  }
-}
 
 // 3. 组件本体
 const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
@@ -108,6 +51,7 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
 
   // ④ 数据转换 / 派生
   const items: DiagnosticCheckItem[] = report?.items ?? [];
+  const errorCount = report?.recentErrors.length ?? 0;
 
   // ⑤ 逻辑处理函数
 
@@ -115,177 +59,175 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
 
   // ⑦ 组件渲染
   return (
-    <section
-      id="settings-section-diagnostics"
-      data-settings-section="diagnostics"
-      aria-labelledby="settings-heading-diagnostics"
-      className="scroll-mt-4"
-    >
-      <AppCard
-        title={
-          <div id="settings-heading-diagnostics">
-            <CardTitle
-              icon={<CloudDownloadOutlined />}
-              title={t`软件更新与自检诊断`}
-              subtitle={t`查看应用版本、唤起更新窗口，并执行 8 项环境与接口自检`}
-            />
+    <div className="flex flex-col gap-4">
+      {/* 区块 1：当前版本与更新入口——检查更新为全组唯一实心主按钮 */}
+      <PaperCard flush>
+        <HairlineRow first>
+          <div className={SETTINGS_ROW_LABEL_CLASS}>
+            <span className={SETTINGS_ROW_TITLE_CLASS}>{t`当前版本`}</span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
+              {t`${APP_INFO.license} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装`}
+            </span>
           </div>
-        }
-      >
-        <div className="flex flex-col gap-4 text-xs">
-          {/* 区块 1：当前版本与更新窗口 */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-background-sunken p-3">
-            <div className="flex-1 min-w-48">
-              <div className="flex items-baseline gap-2 flex-wrap">
-                <span className="text-13 font-semibold text-foreground">{APP_INFO.name}</span>
-                <span className="rounded-chip border border-border-accent bg-canvas px-1.5 py-0.5 font-mono text-xs text-foreground-secondary tabular-nums">
-                  v{appVersion}
-                </span>
-              </div>
-              <span className="mt-1 block max-w-prose text-xs text-foreground-secondary">
-                {t`${APP_INFO.license} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装`}
-              </span>
-            </div>
-            <Space size="small" wrap>
-              <Button size="small" icon={<GithubOutlined />} onClick={onOpenIssues}>
-                {t`反馈问题`}
-              </Button>
-              <Button size="small" onClick={onOpenUpdaterWindow}>
-                {t`检查更新`}
-              </Button>
-            </Space>
+          <span className="rounded-chip border border-split px-1.5 py-0.5 font-mono text-xs text-foreground-secondary tabular-nums">
+            v{appVersion}
+          </span>
+          <Button type="primary" size="small" onClick={onOpenUpdaterWindow}>
+            {t`检查更新`}
+          </Button>
+        </HairlineRow>
+
+        <HairlineRow>
+          <div className={SETTINGS_ROW_LABEL_CLASS}>
+            <span className={SETTINGS_ROW_TITLE_CLASS}>{t`反馈问题`}</span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
+              {t`遇到异常可在 GitHub Issues 附带诊断信息反馈，便于定位环境差异`}
+            </span>
           </div>
+          <Button size="small" icon={<Icon glyph={Bug} size="sm" />} onClick={onOpenIssues}>
+            {t`反馈问题`}
+          </Button>
+        </HairlineRow>
+      </PaperCard>
 
-          <Divider className="my-0" />
-
-          {/* 区块 2：8 项自检诊断 */}
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                  <MedicineBoxOutlined className="text-primary" />
-                  <span>{t`8 项自检诊断`}</span>
-                </span>
-                <span className="mt-0.5 block text-xs text-foreground-secondary">
-                  {t`检查版本、UIA 取词、白名单保护、热键注册、模型连通、系统代理、本地词典与脱敏错误日志（绝不显示明文 Key 或原文）`}
-                </span>
-              </div>
-
-              <Space size="small" wrap>
-                <Button
-                  type="primary"
-                  size="small"
-                  icon={<ReloadOutlined />}
-                  loading={isRunningSelfCheck}
-                  data-testid="run-diagnostics-btn"
-                  onClick={() => onRunSelfCheck(true)}
-                >
-                  {t`运行诊断`}
-                </Button>
-                <Button
-                  size="small"
-                  icon={hasCopiedReport ? <CheckOutlined /> : <CopyOutlined />}
-                  disabled={!report}
-                  data-testid="copy-diagnostics-btn"
-                  onClick={onCopyReport}
-                >
-                  {hasCopiedReport ? t`已复制` : t`复制诊断信息`}
-                </Button>
-                <Button size="small" icon={<FolderOpenOutlined />} onClick={onOpenLogFolder}>
-                  {t`打开日志目录`}
-                </Button>
-                <Popconfirm
-                  classNames={POPUP_CLASS_NAMES}
-                  title={t`确认清空诊断日志文件？`}
-                  description={t`将清空主进程与渲染进程本地日志及历史归档文件，无法撤销。`}
-                  okText={t`确认清空`}
-                  cancelText={t`取消`}
-                  okButtonProps={{ size: 'small', danger: true }}
-                  cancelButtonProps={{ size: 'small' }}
-                  onConfirm={onClearLogs}
-                >
-                  <Button size="small" danger icon={<DeleteOutlined />} loading={isClearingLogs}>
-                    {t`清空日志`}
-                  </Button>
-                </Popconfirm>
-              </Space>
-            </div>
-
-            {items.length === 0 ? (
-              <div
-                data-testid="diagnostics-empty-state"
-                className="flex flex-col gap-2 rounded-control border border-dashed border-border bg-background-sunken/60 p-3.5 text-xs text-foreground-secondary"
+      {/* 区块 2：8 项自检诊断 */}
+      <PaperCard flush>
+        <HairlineRow first className="flex-wrap">
+          <div className={SETTINGS_ROW_LABEL_CLASS}>
+            <span className={`${SETTINGS_ROW_TITLE_CLASS} flex items-center gap-1.5`}>
+              <Icon glyph={Pill} size="sm" className="text-foreground-muted" />
+              {t`8 项自检诊断`}
+            </span>
+            <span className={SETTINGS_ROW_DESC_CLASS}>
+              {t`检查版本、UIA 取词、白名单保护、热键注册、模型连通、系统代理、本地词典与脱敏错误日志（绝不显示明文 Key 或原文）`}
+            </span>
+          </div>
+          <Space size="small" wrap>
+            <Button
+              size="small"
+              icon={<Icon glyph={RotateCw} size="sm" />}
+              loading={isRunningSelfCheck}
+              data-testid="run-diagnostics-btn"
+              onClick={() => onRunSelfCheck(true)}
+            >
+              {t`运行诊断`}
+            </Button>
+            <Button
+              size="small"
+              icon={
+                hasCopiedReport ? <Icon glyph={Check} size="sm" /> : <Icon glyph={Copy} size="sm" />
+              }
+              disabled={!report}
+              data-testid="copy-diagnostics-btn"
+              onClick={onCopyReport}
+            >
+              {hasCopiedReport ? t`已复制` : t`复制诊断信息`}
+            </Button>
+            <Button
+              size="small"
+              icon={<Icon glyph={FolderOpen} size="sm" />}
+              onClick={onOpenLogFolder}
+            >
+              {t`打开日志目录`}
+            </Button>
+            <Popconfirm
+              classNames={SETTINGS_POPUP_CLASS_NAMES}
+              title={t`确认清空诊断日志文件？`}
+              description={t`将清空主进程与渲染进程本地日志及历史归档文件，无法撤销。`}
+              okText={t`确认清空`}
+              cancelText={t`取消`}
+              okButtonProps={{ size: 'small', danger: true }}
+              cancelButtonProps={{ size: 'small' }}
+              onConfirm={onClearLogs}
+            >
+              {/* 常态弱化为文字态，悬停才显色，避免与主按钮抢注意力 */}
+              <Button
+                type="text"
+                size="small"
+                danger
+                icon={<Icon glyph={Trash2} size="sm" />}
+                loading={isClearingLogs}
               >
-                <span className="font-medium text-foreground">
-                  {t`尚未运行本次自检。点击右上角「运行诊断」即可一次性检测以下 8 项：`}
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-foreground-secondary">
-                  {EXPECTED_CHECK_IDS.map((id, idx) => (
-                    <span key={id} className="tabular-nums">
-                      {idx + 1}. {renderCheckTitle(id, id)}
-                    </span>
-                  ))}
-                </div>
+                {t`清空日志`}
+              </Button>
+            </Popconfirm>
+          </Space>
+        </HairlineRow>
+
+        {items.length === 0 ? (
+          <HairlineRow>
+            <div data-testid="diagnostics-empty-state" className="flex flex-col gap-2">
+              <span className="text-13 text-foreground">
+                {t`尚未运行本次自检。点击「运行诊断」即可一次性检测以下 8 项：`}
+              </span>
+              <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                {EXPECTED_DIAGNOSTIC_CHECK_IDS.map((id, idx) => (
+                  <span key={id} className="text-13 text-foreground-secondary tabular-nums">
+                    {idx + 1}. {diagnosticCheckTitle(id, id)}
+                  </span>
+                ))}
               </div>
-            ) : (
-              <div data-testid="diagnostics-results-list" className="flex flex-col gap-2">
-                {items.map((item) => (
-                  <div
-                    key={item.id}
-                    data-testid={`diagnostic-item-${item.id}`}
-                    className="flex flex-col gap-1 rounded-control border border-split bg-background-sunken p-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-13 font-semibold text-foreground">
-                        {renderCheckTitle(item.id, item.label)}
-                      </span>
-                      <StatusTag tone={STATUS_TO_TONE[item.status]}>
-                        {renderStatusLabel(item.status)}
-                      </StatusTag>
-                    </div>
-                    <span className="text-xs font-medium text-foreground">{item.summary}</span>
+            </div>
+          </HairlineRow>
+        ) : (
+          <div data-testid="diagnostics-results-list" className="flex flex-col">
+            {items.map((item, index) => (
+              <HairlineRow key={item.id} first={index === 0} className="items-start">
+                <div className="flex flex-1 flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={SETTINGS_ROW_TITLE_CLASS}>
+                      {diagnosticCheckTitle(item.id, item.label)}
+                    </span>
+                    <StatusTag tone={resolveDiagnosticTone(item.status)}>
+                      {diagnosticStatusLabel(item.status)}
+                    </StatusTag>
+                  </div>
+                  <span data-testid={`diagnostic-item-${item.id}`} className="flex flex-col gap-1">
+                    <span className="text-13 font-medium text-foreground">{item.summary}</span>
                     <span className="font-mono text-xs text-foreground-secondary break-all select-text">
                       {item.detail}
                     </span>
                     {item.nextStep && (
-                      <span className="text-xs text-primary-text">{item.nextStep}</span>
+                      <span className="text-13 text-primary-text">{item.nextStep}</span>
                     )}
-                  </div>
-                ))}
+                  </span>
+                </div>
+              </HairlineRow>
+            ))}
 
-                {/* 最近 50 条脱敏错误日志凹槽框 */}
-                <div className="flex flex-col gap-1.5 pt-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-13 font-semibold text-foreground">
-                      {t`最近错误日志（已脱敏，最多 50 条）`}
-                    </span>
-                    <span className="font-mono text-xs text-foreground-muted tabular-nums">
-                      {report ? `${report.recentErrors.length} / 50` : '0 / 50'}
-                    </span>
-                  </div>
-                  <div
-                    data-testid="diagnostics-error-logs"
-                    className="max-h-48 overflow-y-auto rounded-card border border-split bg-background-sunken p-3 font-mono text-xs text-foreground-secondary select-text"
-                  >
-                    {report && report.recentErrors.length > 0 ? (
-                      <div className="flex flex-col gap-1">
-                        {report.recentErrors.map((line, index) => (
-                          <div key={`${index}-${line.slice(0, 24)}`} className="break-all">
-                            {line}
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <span>{t`当前日志文件中未记录错误行。`}</span>
-                    )}
-                  </div>
+            {/* 最近 50 条脱敏错误日志：单框发丝线，不再套灰底凹槽 */}
+            <HairlineRow className="items-start">
+              <div className="flex flex-1 flex-col gap-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span
+                    className={SETTINGS_ROW_TITLE_CLASS}
+                  >{t`最近错误日志（已脱敏，最多 50 条）`}</span>
+                  <span className="font-mono text-xs text-foreground-muted tabular-nums">
+                    {errorCount} / 50
+                  </span>
+                </div>
+                <div
+                  data-testid="diagnostics-error-logs"
+                  className="max-h-48 overflow-y-auto rounded-control border border-split px-3 py-2.5 font-mono text-xs text-foreground-secondary select-text"
+                >
+                  {report && report.recentErrors.length > 0 ? (
+                    <div className="flex flex-col gap-1">
+                      {report.recentErrors.map((line, index) => (
+                        <div key={`${index}-${line.slice(0, 24)}`} className="break-all">
+                          {line}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <span>{t`当前日志文件中未记录错误行。`}</span>
+                  )}
                 </div>
               </div>
-            )}
+            </HairlineRow>
           </div>
-        </div>
-      </AppCard>
-    </section>
+        )}
+      </PaperCard>
+    </div>
   );
 };
 

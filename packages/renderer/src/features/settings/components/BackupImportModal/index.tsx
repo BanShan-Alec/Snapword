@@ -5,11 +5,15 @@ import type {
   ImportBackupInput,
   SelectBackupResult,
 } from '@shared/schemas/backup';
-import { Alert, Descriptions, Divider, Modal, Radio, Space } from 'antd';
+import { Alert, Modal } from 'antd';
+import { FileText } from 'lucide-react';
 import { memo } from 'react';
+import { ChoiceCard } from '@/components/ui/ChoiceCard';
+import { Icon } from '@/components/ui/Icon';
+import { formatBackupFileName, summarizeBackupPreview } from '../../lib/backup-summary';
+import { SETTINGS_MODAL_CLASS_NAMES } from '../../lib/surface-style';
 
 // 1. 私有常量
-const MODAL_CLASS_NAMES = { root: 'no-drag', wrapper: 'no-drag' } as const;
 
 // 2. 可抽离的纯逻辑/子渲染函数
 
@@ -28,6 +32,8 @@ const _BackupImportModal = (props: BackupImportModalProps) => {
   const preview = selectedBackup?.preview ?? null;
   const filePath = selectedBackup?.filePath;
   const canConfirmImport = Boolean(filePath);
+  const fileName = formatBackupFileName(filePath);
+  const stats = preview ? summarizeBackupPreview(preview) : [];
 
   // ⑤ 逻辑处理函数
   const handleConfirmImport = async () => {
@@ -41,8 +47,8 @@ const _BackupImportModal = (props: BackupImportModalProps) => {
   return (
     <Modal
       open={Boolean(selectedBackup && preview)}
-      width={480}
-      classNames={MODAL_CLASS_NAMES}
+      width={540}
+      classNames={SETTINGS_MODAL_CLASS_NAMES}
       title={t`确认导入备份迁移包`}
       okText={importMode === 'overwrite' ? t`确认覆盖导入` : t`开始导入`}
       cancelText={t`取消`}
@@ -58,36 +64,56 @@ const _BackupImportModal = (props: BackupImportModalProps) => {
       destroyOnHidden
     >
       {preview && (
-        <div className="flex flex-col gap-3 pt-2 text-xs">
-          <Descriptions size="small" column={2} bordered>
-            <Descriptions.Item label={t`生词本`}>{preview.vocabularyCount}</Descriptions.Item>
-            <Descriptions.Item label={t`术语表`}>{preview.termCount}</Descriptions.Item>
-            <Descriptions.Item label={t`翻译角色`}>{preview.personaCount}</Descriptions.Item>
-            <Descriptions.Item label={t`偏好设置`}>{preview.settingCount}</Descriptions.Item>
-          </Descriptions>
-
-          <Divider className="my-1" />
-
-          <div className="flex flex-col gap-1.5">
-            <span className="font-medium text-foreground">{t`冲突处理模式`}</span>
-            <Radio.Group
-              value={importMode}
-              onChange={(e) => onModeChange(e.target.value as BackupImportMode)}
-            >
-              <Space direction="vertical" size="small">
-                <Radio value="merge">
-                  <span className="text-xs">
-                    {t`智能合并（推荐）：按时间戳与版本保留最新记录，不误删本机独有数据`}
+        <div className="flex flex-col gap-4 pt-2 text-xs">
+          {/* 文件名胶囊 + 四枚统计胶囊，替代带网格线的详情表格 */}
+          <div className="flex flex-col gap-2">
+            {fileName && (
+              <div
+                data-testid="import-file-pill"
+                className="flex max-w-full items-center gap-1.5 self-start rounded-chip border border-split px-2.5 py-1"
+              >
+                <Icon glyph={FileText} size="sm" className="shrink-0 text-foreground-muted" />
+                <span className="truncate font-mono text-xs text-foreground-secondary">
+                  {fileName}
+                </span>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {stats.map((stat) => (
+                <div
+                  key={stat.testId}
+                  data-testid={stat.testId}
+                  className="flex min-w-28 flex-1 flex-col gap-0.5 rounded-control border border-split px-3 py-2"
+                >
+                  <span className="text-xs text-foreground-secondary">{stat.label}</span>
+                  <span className="text-sm font-semibold text-foreground tabular-nums">
+                    {stat.value}
                   </span>
-                </Radio>
-                <Radio value="overwrite">
-                  <span className="text-xs">
-                    {t`完整覆盖：清空本机现有生词本、术语表与自定义角色并替换为备份包内容`}
-                  </span>
-                </Radio>
-              </Space>
-            </Radio.Group>
+                </div>
+              ))}
+            </div>
           </div>
+
+          {/* 冲突处理策略：两张整卡可点选卡 */}
+          <fieldset className="flex min-w-0 flex-col gap-2 border-0 p-0">
+            <legend className="text-sm font-semibold text-foreground">{t`冲突处理模式`}</legend>
+            <div data-testid="import-strategy-merge">
+              <ChoiceCard
+                selected={importMode === 'merge'}
+                title={t`智能合并（推荐）`}
+                description={t`按时间戳与版本保留最新记录，不误删本机独有数据`}
+                onSelect={() => onModeChange('merge')}
+              />
+            </div>
+            <div data-testid="import-strategy-overwrite">
+              <ChoiceCard
+                selected={importMode === 'overwrite'}
+                title={t`完整覆盖`}
+                description={t`清空本机现有生词本、术语表与自定义角色并替换为备份包内容`}
+                onSelect={() => onModeChange('overwrite')}
+              />
+            </div>
+          </fieldset>
 
           {importMode === 'overwrite' && (
             <Alert

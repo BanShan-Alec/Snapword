@@ -1,7 +1,7 @@
 import { APP_INFO } from '@app/shared/constants/app-info';
 import { t } from '@lingui/core/macro';
 import { App } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useIpc } from '@/hooks/useIpc';
 import { callIpc } from '@/lib/ipc';
 import { formatDiagnosticsReportText } from '../lib/sections';
@@ -9,6 +9,7 @@ import { formatDiagnosticsReportText } from '../lib/sections';
 export function useDiagnostics() {
   const { message } = App.useApp();
   const [hasCopiedReport, setHasCopiedReport] = useState(false);
+  const copyResetTimerRef = useRef<number | null>(null);
 
   const { data: updaterSnapshot, run: fetchUpdaterStateRun } = useIpc('updater.getState');
 
@@ -36,6 +37,27 @@ export function useDiagnostics() {
   useEffect(() => {
     fetchUpdaterStateRun();
   }, [fetchUpdaterStateRun]);
+
+  // 卸载时清掉「已复制」回退计时器，避免对已卸载组件 setState
+  useEffect(() => {
+    return () => {
+      if (copyResetTimerRef.current !== null) {
+        window.clearTimeout(copyResetTimerRef.current);
+        copyResetTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  /** 重置「已复制」标记：同一时刻只保留一个回退计时器 */
+  const scheduleCopyReset = () => {
+    if (copyResetTimerRef.current !== null) {
+      window.clearTimeout(copyResetTimerRef.current);
+    }
+    copyResetTimerRef.current = window.setTimeout(() => {
+      setHasCopiedReport(false);
+      copyResetTimerRef.current = null;
+    }, 2000);
+  };
 
   const handleRunSelfCheck = async (testConnection = true) => {
     try {
@@ -91,13 +113,13 @@ export function useDiagnostics() {
       }
       setHasCopiedReport(true);
       message.success(t`已复制脱敏诊断信息到剪贴板`);
-      setTimeout(() => setHasCopiedReport(false), 2000);
+      scheduleCopyReset();
     } catch {
       try {
         await callIpc('card.copyText', text);
         setHasCopiedReport(true);
         message.success(t`已复制脱敏诊断信息到剪贴板`);
-        setTimeout(() => setHasCopiedReport(false), 2000);
+        scheduleCopyReset();
       } catch (err) {
         const detail = err instanceof Error ? err.message : String(err);
         message.error(t`复制诊断信息失败：${detail}`);

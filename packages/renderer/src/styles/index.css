@@ -80,10 +80,11 @@
  * 不写 fallback：颜色链路断了应当显形（透明），而不是退回另一套品牌色。
  */
 @theme inline {
-  /* 表面与派生面 */
+  /* 表面与派生面（四阶纸感层次：外壳 → 内浮画布 → 纯白纸面，辅以凹槽/悬停） */
   --color-stage: var(--color-bg-stage);
   --color-shell: var(--color-bg-shell);
   --color-canvas: var(--color-bg-canvas);
+  --color-paper: var(--color-bg-paper);
   --color-background: var(--color-bg-shell);
   --color-background-sunken: var(--color-bg-sunken);
   --color-background-hover: var(--color-bg-hover);
@@ -170,31 +171,18 @@
   --text-2xl: 1.75rem;
   --text-2xl--line-height: 1.2;
 
-  /* 纸感版圆角阶梯（DESIGN.md §2：4-5 / 6 / 10 / 12 / 14） */
+  /* 同心圆角阶梯（DESIGN.md §2：5 / 6 / 8 / 9 / 10 / 12 / 14 / 9999） */
   --radius-chip: 5px;
   --radius-control: 6px;
-  --radius-native: 8px;
+  --radius-button: 8px;
+  --radius-row: 9px;
   --radius-card: 10px;
   --radius-panel: 12px;
   --radius-window: 14px;
+  --radius-pill: 9999px;
 }
 
 @layer components {
-  /* 纸感内容块：10px 圆角 + 1px 发丝线，静态零投影（DESIGN.md §7） */
-  .app-card {
-    background: var(--color-bg-canvas);
-    border: 1px solid var(--color-split);
-    border-radius: var(--radius-card);
-    box-shadow: none;
-    transition:
-      background-color 140ms ease,
-      border-color 140ms ease;
-  }
-
-  .app-card-hover:hover {
-    border-color: var(--color-border);
-  }
-
   /* 行内代码保护胶囊（DESIGN.md §7） */
   .code-token {
     display: inline-block;
@@ -225,6 +213,20 @@
     line-height: 1.35;
   }
 
+  /* 弱边框半透：顶栏 / 侧栏 / 命令面板页脚等低噪声位置 */
+  .kbd-weak {
+    border-color: color-mix(in srgb, var(--color-border) 55%, transparent);
+    background: color-mix(in srgb, var(--color-bg-shell) 60%, transparent);
+    color: var(--color-text-muted);
+  }
+
+  /* 暖棕浅强调：唯一主按钮与命令面板激活行内的快捷键提示 */
+  .kbd-accent {
+    border-color: var(--color-primary-border);
+    background: var(--color-primary-light);
+    color: var(--color-primary-text);
+  }
+
   .usb-scroll-fade {
     position: absolute;
     inset-inline: 0;
@@ -243,6 +245,18 @@
     background: linear-gradient(to top, var(--color-bg-canvas), transparent);
   }
 
+  /* 列表底部 20px 渐隐（DESIGN.md §7 命令面板）：用 mask 淡出而不是叠一层半透色，
+   * 滚动内容不会被压暗，也不占用常驻滚动条空槽。色值走语义变量，保持零硬编码。
+   */
+  .palette-scroll-mask {
+    mask-image: linear-gradient(
+      to bottom,
+      var(--color-foreground) 0%,
+      var(--color-foreground) calc(100% - 20px),
+      transparent 100%
+    );
+  }
+
   /* 骨架→内容交叉淡入（仅不透明度，无位移；120ms） */
   @keyframes card-content-fade-in {
     from {
@@ -255,5 +269,21 @@
 
   .card-content-fade {
     animation: card-content-fade-in 120ms ease-out;
+  }
+}
+
+@layer utilities {
+  /* 必须落在 utilities 层：卡片自带 border-split / border-border 工具类，
+     components 层同名属性会被 utilities 压掉（曾导致聚焦时边框毫无变化）。 */
+  /* 纸面卡聚焦软环（DESIGN.md §7）：发丝线加深 + 3px 极浅暖晕，不扑黑框 */
+  .focus-ring-soft:focus-within {
+    border-color: var(--color-focus-border);
+    box-shadow: 0 0 0 3px var(--color-focus-halo);
+  }
+  /* 键盘输入模态下才叠可定位的强环（可访问性底线）；鼠标/触摸聚焦只走软环。
+     注意：文本框点击也会命中 :focus-visible，故不能用 :has(:focus-visible) 判断键盘意图。 */
+  html[data-input-modality="keyboard"] .focus-ring-soft:focus-within {
+    border-color: var(--color-focus-ring);
+    box-shadow: 0 0 0 2px var(--color-focus-ring);
   }
 }

@@ -3,16 +3,16 @@ import { fileURLToPath } from 'node:url';
 import type { SelfCheckReport } from '@app/shared/types/diagnostics';
 import { describe, expect, it } from 'vitest';
 import {
-  consumePendingSettingsSection,
   formatDiagnosticsReportText,
   resolveDotPreviewAppearance,
+} from '@/features/settings/lib/sections';
+import {
+  consumePendingSettingsSection,
   resolveSettingsSectionId,
   SETTINGS_SECTION_IDS,
   SETTINGS_SECTION_NAVIGATE_EVENT,
   SETTINGS_SECTION_STORAGE_KEY,
-  VOCAB_TAB_NAVIGATE_EVENT,
-  VOCAB_TAB_STORAGE_KEY,
-} from '@/features/settings/lib/sections';
+} from '@/lib/settings-sections';
 import { PALETTE, SUPPLEMENTAL_CSS_VARS } from '@/styles/design-tokens';
 
 const settingsEntrySource = readFileSync(
@@ -52,9 +52,12 @@ const personasCardSource = readFileSync(
   ),
   'utf8',
 );
-const glossaryEntrySource = readFileSync(
+const glossaryCardSource = readFileSync(
   fileURLToPath(
-    new URL('../../src/features/settings/components/GlossaryEntryCard/index.tsx', import.meta.url),
+    new URL(
+      '../../src/features/settings/components/GlossarySettingsCard/index.tsx',
+      import.meta.url,
+    ),
   ),
   'utf8',
 );
@@ -71,6 +74,10 @@ const diagnosticsCardSource = readFileSync(
       import.meta.url,
     ),
   ),
+  'utf8',
+);
+const surfaceStyleSource = readFileSync(
+  fileURLToPath(new URL('../../src/features/settings/lib/surface-style.ts', import.meta.url)),
   'utf8',
 );
 
@@ -194,13 +201,10 @@ describe('主窗口设置与诊断页契约（Issue #55 / ADR-0010）', () => {
     expect(captureDotSource).toContain('@/assets/logo-compact.svg?url');
     expect(captureDotSource).toContain('h-5 w-5');
 
-    // 术语表：通过统一跨页约定跳往生词本术语表视图，零跨 feature import
-    expect(VOCAB_TAB_STORAGE_KEY).toBe('snapword:vocab-tab');
-    expect(VOCAB_TAB_NAVIGATE_EVENT).toBe('snapword:navigate-vocab-tab');
-    expect(glossaryEntrySource).toContain('VOCAB_TAB_STORAGE_KEY');
-    expect(glossaryEntrySource).toContain('VOCAB_TAB_NAVIGATE_EVENT');
-    expect(glossaryEntrySource).toContain("navigate('/vocabulary')");
-    expect(glossaryEntrySource).not.toContain('@/features/vocabulary');
+    // 术语表：设置第 5 组内联增删改（#81 迁移完成），不再跨页跳往生词本
+    expect(glossaryCardSource).not.toContain('@/features/vocabulary');
+    expect(glossaryCardSource).not.toContain("navigate('/vocabulary')");
+    expect(glossaryCardSource).toContain('glossary-submit-btn');
 
     // 更新与 8 项自检诊断：保留「检查更新」按钮与 8 项自检交互
     expect(diagnosticsCardSource).toContain('检查更新');
@@ -209,15 +213,25 @@ describe('主窗口设置与诊断页契约（Issue #55 / ADR-0010）', () => {
     expect(diagnosticsCardSource).toContain('打开日志目录');
     expect(diagnosticsCardSource).toContain('清空日志');
 
-    // 全部 AntD 浮层组件均声明 .no-drag（备份弹层拆分至 BackupImportModal，一并校验）
+    // 全部 AntD 浮层组件均声明 .no-drag（备份弹层拆分至 BackupImportModal，一并校验）；
+    // #74 复核定稿：no-drag 常量收敛到 lib/surface-style.ts 单一来源，各分组只引用该契约
+    expect(surfaceStyleSource).toContain("SETTINGS_POPUP_CLASS_NAMES = { root: 'no-drag' }");
+    expect(surfaceStyleSource).toContain(
+      "SETTINGS_SELECT_POPUP_CLASS_NAMES = { popup: { root: 'no-drag' } }",
+    );
+    expect(surfaceStyleSource).toContain(
+      "SETTINGS_MODAL_CLASS_NAMES = { root: 'no-drag', wrapper: 'no-drag' }",
+    );
     for (const src of [
       generalCardSource,
-      modelCardSource,
       personasCardSource,
+      glossaryCardSource,
       backupModalSource,
       diagnosticsCardSource,
     ]) {
-      expect(src).toContain('no-drag');
+      expect(src).toContain('surface-style');
     }
+    // 模型分组不持浮层，只在外壳容器上直接打 .no-drag
+    expect(modelCardSource).toContain('no-drag');
   });
 });

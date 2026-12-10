@@ -1,35 +1,41 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackupCard } from './components/BackupCard';
-import { CaptureDotCard } from './components/CaptureDotCard';
-import { GeneralSettingsCard } from './components/GeneralSettingsCard';
-import { GlossaryEntryCard } from './components/GlossaryEntryCard';
-import { ModelConfigCard } from './components/ModelConfigCard';
-import { PersonasCard } from './components/PersonasCard';
-import { SettingsSidebarNav } from './components/SettingsSidebarNav';
-import { UpdatesDiagnosticsCard } from './components/UpdatesDiagnosticsCard';
-import { useAppConfig } from './hooks/useAppConfig';
-import { useBackup } from './hooks/useBackup';
-import { useDiagnostics } from './hooks/useDiagnostics';
-import { usePersonas } from './hooks/usePersonas';
 import {
   consumePendingSettingsSection,
   resolveSettingsSectionId,
-  SETTINGS_SECTION_IDS,
   SETTINGS_SECTION_NAVIGATE_EVENT,
   type SettingsSectionId,
-} from './lib/sections';
+} from '@/lib/settings-sections';
+import { resolveSettingsGroupEntry } from './components/SettingsGroupRegistry';
+import { SettingsSidebarNav } from './components/SettingsSidebarNav';
+import { useAppConfig } from './hooks/useAppConfig';
+import {
+  resolveInitialSettingsGroup,
+  resolveSettingsGroupTransition,
+  writeActiveSettingsGroup,
+} from './lib/settings-groups';
 
 // 私有常量
 
 // 可抽离的逻辑处理函数/组件
 /**
  * 偏好设置域入口（feature 唯一公开面）。
- * 将 7 项设置分组直接锚定到主窗口左侧语境侧栏（SidebarSlot），右侧画布承载纸感单栏分组。
+ *
+ * 7 选 1 单页：左侧语境侧栏承载 7 项分组目录（`SettingsSidebarNav`），右侧画布
+ * **只渲染当前分组的单页**（`SettingsGroupRegistry`），内容区居中收敛 660px。
+ * 分组顺序/标题/图标/正文全部由注册表驱动，新增分组不需要改动本文件。
+ *
+ * 分组状态：跨页深链（`snapword:settings-section`）> 上次停留分组（
+ * `SETTINGS_ACTIVE_GROUP_STORAGE_KEY`）> 首组；切换分组时内容区滚动归零。
+ *
+ * 数据归属：本文件只实例化跨分组共用的偏好配置（`useAppConfig`）；
+ * 角色 / 术语表 / 备份 / 诊断等分组私有数据由注册表里的分组正文组件自行按需实例化。
  */
 function SettingsFeature() {
   // ① 变量声明、解构
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [activeSection, setActiveSection] = useState<SettingsSectionId>('general');
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [activeGroup, setActiveGroup] = useState<SettingsSectionId>(() =>
+    resolveInitialSettingsGroup(null),
+  );
 
   // ② 网络IO / 业务 Hooks
   const {
@@ -48,60 +54,60 @@ function SettingsFeature() {
     handleFetchProviderModels,
   } = useAppConfig();
 
-  const {
-    personas,
-    isLoading: isPersonasLoading,
-    handleSavePersona,
-    handleDeletePersona,
-    handleSetDefaultPersona,
-  } = usePersonas();
-
-  const {
-    isExporting,
-    isSelecting,
-    isImporting,
-    handleExportBackup,
-    handleSelectBackup,
-    handleImportBackup,
-  } = useBackup();
-
-  const {
-    appVersion,
-    report,
-    isRunningSelfCheck,
-    isClearingLogs,
-    hasCopiedReport,
-    handleRunSelfCheck,
-    handleClearLogs,
-    handleOpenLogFolder,
-    handleOpenUpdaterWindow,
-    handleOpenIssues,
-    handleCopyReport,
-  } = useDiagnostics();
+  // ④ 数据转换 / 派生
+  const activeEntry = resolveSettingsGroupEntry(activeGroup);
+  const groupContext = {
+    appConfig,
+    autoLaunchStatus,
+    isConfigLoading: isLoading,
+    onUpdateConfig: handleUpdateConfig,
+    onResetConfig: handleResetConfig,
+    models: {
+      isTestingConnection,
+      onUpdateAssignments: handleUpdateAssignments,
+      onCreateProvider: handleCreateProvider,
+      onUpdateProvider: handleUpdateProvider,
+      onDeleteProvider: handleDeleteProvider,
+      onSetProviderApiKey: handleSetProviderApiKey,
+      onFetchModels: handleFetchProviderModels,
+      onTestConnection: handleTestConnection,
+    },
+  };
 
   // ⑤ 逻辑处理函数
-  const scrollToSection = (sectionId: SettingsSectionId, behavior: ScrollBehavior = 'smooth') => {
-    setActiveSection(sectionId);
-    const container = rootRef.current;
-    if (!container) return;
-    const target = container.querySelector<HTMLElement>(`[data-settings-section="${sectionId}"]`);
-    target?.scrollIntoView({ behavior, block: 'start' });
+  /** 内容区回到顶部：三条切换路径（侧栏点击 / 深链事件 / 首帧深链）共用这一处 */
+  const scrollPageToTop = () => {
+    const scrollContainer = pageRef.current?.closest<HTMLElement>('.overflow-y-auto');
+    if (scrollContainer) {
+      scrollContainer.scrollTop = 0;
+    }
+  };
+
+  /** 分组切换的唯一入口：迁移状态 + 需要时把内容区回到顶部 */
+  const selectGroup = (next: SettingsSectionId) => {
+    const transition = resolveSettingsGroupTransition(activeGroup, next);
+    setActiveGroup(transition.activeGroup);
+    if (!transition.shouldResetScroll) return;
+    scrollPageToTop();
   };
 
   // ⑥ 组件 Effect
-  // 初次挂载若带入深链目标分组（如 Ctrl+P > 跳转），在首帧 rAF 消费并定位，兼顾 React Compiler 与 StrictMode
+  // 初次挂载若带入深链目标分组（如 Ctrl+P > 跳转设置分组），在首帧 rAF 消费并切换，
+  // 兼顾 React Compiler 与 StrictMode 的「初始化器重复执行」副作用
   useEffect(() => {
     const timer = requestAnimationFrame(() => {
       const pending = consumePendingSettingsSection();
-      if (!pending || pending === 'general') return;
-      setActiveSection(pending);
-      const target = rootRef.current?.querySelector<HTMLElement>(
-        `[data-settings-section="${pending}"]`,
-      );
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (pending) {
+        setActiveGroup(pending);
+      }
     });
     return () => cancelAnimationFrame(timer);
   }, []);
+
+  // 分组记忆：持久化键见 lib/settings-groups.ts 的 SETTINGS_ACTIVE_GROUP_STORAGE_KEY
+  useEffect(() => {
+    writeActiveSettingsGroup(activeGroup);
+  }, [activeGroup]);
 
   // 监听跨页定位事件（#37/#38 约定：snapword:navigate-settings-section）
   useEffect(() => {
@@ -109,107 +115,27 @@ function SettingsFeature() {
       const custom = event as CustomEvent<string | undefined>;
       const resolved = resolveSettingsSectionId(custom.detail);
       if (!resolved) return;
-      setActiveSection(resolved);
-      const container = rootRef.current;
-      const target = container?.querySelector<HTMLElement>(`[data-settings-section="${resolved}"]`);
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setActiveGroup(resolved);
+      // 深链是一次显式跳转，同组重复跳转也归零（与侧栏切换「变组才归零」有意不同）
+      scrollPageToTop();
     };
 
     window.addEventListener(SETTINGS_SECTION_NAVIGATE_EVENT, onNavigateSection);
     return () => window.removeEventListener(SETTINGS_SECTION_NAVIGATE_EVENT, onNavigateSection);
   }, []);
 
-  // 滚动联动左侧设置锚点高亮
-  useEffect(() => {
-    const container = rootRef.current;
-    if (!container) return;
-    const scrollParent = container.closest('.overflow-y-auto');
-    if (!scrollParent) return;
-
-    const updateActiveByScroll = () => {
-      const parentTop = scrollParent.getBoundingClientRect().top;
-      let current: SettingsSectionId = 'general';
-      for (const id of SETTINGS_SECTION_IDS) {
-        const el = container.querySelector<HTMLElement>(`[data-settings-section="${id}"]`);
-        if (!el) continue;
-        if (el.getBoundingClientRect().top - parentTop <= 96) {
-          current = id;
-        }
-      }
-      setActiveSection(current);
-    };
-
-    scrollParent.addEventListener('scroll', updateActiveByScroll, { passive: true });
-    return () => scrollParent.removeEventListener('scroll', updateActiveByScroll);
-  }, []);
-
   // ⑦ 组件渲染
   return (
     <>
-      <SettingsSidebarNav
-        activeSection={activeSection}
-        onSelectSection={(id) => scrollToSection(id)}
-      />
+      <SettingsSidebarNav activeSection={activeGroup} onSelectSection={selectGroup} />
 
       <div
-        ref={rootRef}
+        ref={pageRef}
         data-testid="settings-sections-root"
-        className="max-w-4xl mx-auto flex flex-col gap-6"
+        data-active-group={activeGroup}
+        className="mx-auto flex w-full max-w-[660px] flex-col"
       >
-        <GeneralSettingsCard
-          appConfig={appConfig}
-          autoLaunchStatus={autoLaunchStatus}
-          isLoading={isLoading}
-          onUpdate={handleUpdateConfig}
-          onReset={handleResetConfig}
-        />
-
-        <CaptureDotCard appConfig={appConfig} isLoading={isLoading} onUpdate={handleUpdateConfig} />
-
-        <ModelConfigCard
-          appConfig={appConfig}
-          isTestingConnection={isTestingConnection}
-          onUpdateAssignments={handleUpdateAssignments}
-          onCreateProvider={handleCreateProvider}
-          onUpdateProvider={handleUpdateProvider}
-          onDeleteProvider={handleDeleteProvider}
-          onSetProviderApiKey={handleSetProviderApiKey}
-          onFetchModels={handleFetchProviderModels}
-          onTestConnection={handleTestConnection}
-        />
-
-        <PersonasCard
-          personas={personas}
-          isLoading={isPersonasLoading}
-          onSave={handleSavePersona}
-          onDelete={handleDeletePersona}
-          onSetDefault={handleSetDefaultPersona}
-        />
-
-        <GlossaryEntryCard />
-
-        <BackupCard
-          isExporting={isExporting}
-          isSelecting={isSelecting}
-          isImporting={isImporting}
-          onExport={handleExportBackup}
-          onSelectBackup={handleSelectBackup}
-          onImport={handleImportBackup}
-        />
-
-        <UpdatesDiagnosticsCard
-          appVersion={appVersion}
-          report={report}
-          isRunningSelfCheck={isRunningSelfCheck}
-          isClearingLogs={isClearingLogs}
-          hasCopiedReport={hasCopiedReport}
-          onRunSelfCheck={handleRunSelfCheck}
-          onClearLogs={handleClearLogs}
-          onOpenLogFolder={handleOpenLogFolder}
-          onOpenUpdaterWindow={handleOpenUpdaterWindow}
-          onOpenIssues={handleOpenIssues}
-          onCopyReport={handleCopyReport}
-        />
+        {activeEntry.render(groupContext)}
       </div>
     </>
   );

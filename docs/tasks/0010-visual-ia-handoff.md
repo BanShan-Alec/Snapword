@@ -95,6 +95,8 @@
 | **禁止**     | 不改 `e2e` 超时与重试掩盖不稳定；不使用 `--update-snapshots` 掩盖真实差异                                                                                                                                                                                                                                                                                                                                                                       |
 | **风险**     | Electron 窗口截图受 DPI / 字体渲染影响，需固定 `deviceScaleFactor` 与窗口尺寸；基线要按平台标记（Windows only）                                                                                                                                                                                                                                                                                                                                 |
 
+> ⚠️ **后续演进（#86 / spec #74 收口）**：像素快照已在票据 #86 撤除——`e2e/visual-regression.spec.ts` 与其 `*-snapshots/` 基线已删除，改为三类可判定事实：几何（`getBoundingClientRect` 宽高/间距）、令牌（计算样式上的颜色/圆角/字号变量）与结构/交互/可访问性（DOM 层级、testid、键盘焦点、`role`/`aria`）。对应契约现在落在 `e2e/visual-contract.spec.ts`、`e2e/card-contracts.spec.ts` 与 `e2e/vocabulary-undo.spec.ts`；本节「截图基线 / `--update-snapshots`」的表述仅作为当时的门禁记录保留，不再作为验收方式。
+
 ## 8. 全局禁止清单（R1–R12，每张卡都适用）
 
 1. 不得新增运行时依赖（尤其 UI 库）；不得引入 `paseo-antd-themes` 的回退路径。

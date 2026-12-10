@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { CARD_WINDOW_HEIGHT, CARD_WINDOW_WIDTH } from '@app/shared/constants/window-geometry';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import type { TranslationInput } from '@app/shared/schemas/translate';
 import { createElement } from 'react';
@@ -147,10 +148,16 @@ describe('Card 重译气泡模型下拉与 modelOverride 临时重译 (#70 / ADR
     const choices = buildModelChoices(openEndedProviders);
 
     expect(
-      resolveInitialModelRef(choices, { providerId: 'prov-openai', modelId: 'gpt-4.1' }),
+      resolveInitialModelRef(choices, {
+        providerId: 'prov-openai',
+        modelId: 'gpt-4.1',
+      }),
     ).toEqual({ providerId: 'prov-openai', modelId: 'gpt-4.1' });
     expect(
-      resolveInitialModelRef(choices, { providerId: 'prov-typesafe', modelId: 'jev-latest' }),
+      resolveInitialModelRef(choices, {
+        providerId: 'prov-typesafe',
+        modelId: 'jev-latest',
+      }),
     ).toEqual({ providerId: 'prov-openai', modelId: 'gpt-4.1-mini' });
     expect(resolveInitialModelRef(choices, undefined)).toEqual({
       providerId: 'prov-openai',
@@ -170,7 +177,10 @@ describe('Card 重译气泡模型下拉与 modelOverride 临时重译 (#70 / ADR
       modelOverride: { providerId: 'prov-openai', modelId: 'gpt-4.1' },
     });
 
-    expect(payload.modelOverride).toEqual({ providerId: 'prov-openai', modelId: 'gpt-4.1' });
+    expect(payload.modelOverride).toEqual({
+      providerId: 'prov-openai',
+      modelId: 'gpt-4.1',
+    });
     expect(payload).not.toHaveProperty('primaryModel');
     expect(payload).not.toHaveProperty('judgeModel');
   });
@@ -202,13 +212,12 @@ describe('Card 重译气泡模型下拉与 modelOverride 临时重译 (#70 / ADR
     );
 
     expect(html).toContain('data-testid="retranslate-model-trigger"');
-    expect(html).toContain('模型：OpenAI · gpt-4.1');
+    // 触发器只显示短模型名，服务商名下沉到下拉次要信息
+    expect(html).toContain('模型：gpt-4.1');
+    expect(html).not.toContain('模型：OpenAI');
     expect(html).toContain('仅本次生效');
     expect(html).toContain('data-testid="retranslate-persona-trigger"');
     expect(html).toContain('角色：学术论文');
-    // 440×320 气泡尺寸契约
-    expect(html).toContain('w-[440px]');
-    expect(html).toContain('h-[320px]');
     // typesafe-systemone 不出现在下拉触发器文案
     expect(html).not.toContain('jev-latest');
     expect(html).not.toContain('TypeSafe');
@@ -328,6 +337,138 @@ describe('Card 重译气泡与底栏收敛 (#49 / ADR-0010)', () => {
     expect(html).toContain('rounded-panel');
     expect(html).toContain('shadow-popover');
     expect(html).toContain('no-drag');
-    expect(html).toContain('Enter 提交 · Esc 收起');
+    // 行尾挤压布局的多余文案已移除（原型气泡内无提示行）
+    expect(html).not.toContain('Enter 提交');
+  });
+});
+
+const bubbleSource = readFileSync(
+  'packages/renderer/src/features/card/components/CardEditBubble/index.tsx',
+  'utf-8',
+);
+
+/** 从渲染产物里取出首个匹配元素标签内的 class 属性（渲染期 class，非源码字符串） */
+function classOfTagAfter(html: string, anchor: string): string {
+  const from = html.slice(html.indexOf(anchor));
+  const tagEnd = from.indexOf('>');
+  return from.slice(0, tagEnd).match(/class="([^"]*)"/)?.[1] ?? '';
+}
+
+/** 源码契约：取某 testid 元素上的 className（属性可能折行） */
+function sourceClassAfterTestId(source: string, testId: string): string {
+  const from = source.slice(source.indexOf(`data-testid="${testId}"`));
+  return from.match(/className="([^"]*)"/)?.[1] ?? '';
+}
+
+const bubbleHtml = renderToStaticMarkup(
+  createElement(CardEditBubble, {
+    initialValue: 'ephemeral',
+    initialPersonaId: 'academic',
+    personas: openEndedPersonas,
+    modelProviders: openEndedProviders,
+    initialModelRef: { providerId: 'prov-openai', modelId: 'gpt-4.1' },
+    onClose: vi.fn(),
+    onSubmit: vi.fn(),
+  }),
+);
+
+const bubbleRootClass = classOfTagAfter(bubbleHtml, 'data-testid="card-retranslate-bubble"');
+
+describe('Card 重译气泡 P0 裁切修复（Issue #84 / spec #74 §6）', () => {
+  it('气泡移除固定高度，改为内容自适应紧凑高度（不再复刻整卡 320px）', () => {
+    expect(bubbleRootClass).not.toContain('h-[320px]');
+    expect(bubbleRootClass).not.toMatch(/\bh-\[\d+px\]/);
+    // 保险上限：底栏 40 + mb-2 8 + 顶栏 38 = 86px 固定开销，气泡不得越过视口
+    expect(bubbleRootClass).toContain('max-h-[calc(100vh-86px)]');
+    const bubbleBudget = CARD_WINDOW_HEIGHT - (38 + 40) - 8;
+    expect(bubbleBudget).toBe(234);
+    expect(bubbleBudget).toBe(CARD_WINDOW_HEIGHT - 86);
+  });
+
+  it('气泡根节点不再是滚动容器（否则会裁切向上弹出的角色/模型菜单）', () => {
+    expect(bubbleRootClass).not.toContain('overflow-y-auto');
+    expect(bubbleRootClass).not.toContain('overflow-hidden');
+    expect(bubbleRootClass).toContain('overflow-visible');
+    // 仍需上弹锚定在底栏上方 8px
+    expect(bubbleRootClass).toContain('bottom-full');
+    expect(bubbleRootClass).toContain('mb-2');
+    // 根节点的滚动兜底被移除后，只允许错误文本自身可滚动
+    expect(bubbleSource).toMatch(
+      /data-testid="retranslate-bubble-error"[\s\S]{0,400}?max-h-16[\s\S]{0,80}?overflow-y-auto/,
+    );
+  });
+
+  it('气泡宽度对齐原型 336px，left:10px 下右边界严格落在 440×320 视口内', () => {
+    expect(bubbleRootClass).toContain('w-[336px]');
+    expect(bubbleRootClass).not.toContain('w-[440px]');
+    expect(bubbleRootClass).toContain('left-2.5');
+    const bubbleLeft = 10;
+    const bubbleWidth = 336;
+    expect(bubbleLeft + bubbleWidth).toBeLessThanOrEqual(CARD_WINDOW_WIDTH);
+    expect(CARD_WINDOW_WIDTH - bubbleLeft - bubbleWidth).toBeGreaterThanOrEqual(0);
+  });
+
+  it('原文输入框与主按钮同行等高（高度差 ≤ 1px，锁死同一 h-7）', () => {
+    const firstRow = bubbleSource.slice(
+      bubbleSource.indexOf('第一行'),
+      bubbleSource.indexOf('第二行'),
+    );
+    expect((firstRow.match(/h-7/g) ?? []).length).toBe(2);
+    expect((bubbleHtml.match(/h-7/g) ?? []).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('第二行「角色 / 模型」为无边框栗棕文字链两端对齐', () => {
+    const secondRow = bubbleSource.slice(
+      bubbleSource.indexOf('第二行'),
+      bubbleSource.indexOf('重译错误内联区'),
+    );
+    expect(secondRow).toContain('justify-between');
+    for (const testId of ['retranslate-persona-trigger', 'retranslate-model-trigger']) {
+      const triggerClass = sourceClassAfterTestId(bubbleSource, testId);
+      expect(triggerClass, testId).toContain('text-primary-text');
+      expect(triggerClass, testId).not.toContain('border');
+      expect(triggerClass, testId).not.toContain('bg-background-sunken');
+    }
+  });
+
+  it('模型下拉右对齐向上弹出，右边界不越出视口；角色下拉保持左上弹', () => {
+    const modelMenuClass = sourceClassAfterTestId(bubbleSource, 'retranslate-model-menu');
+    const personaMenuClass = sourceClassAfterTestId(bubbleSource, 'retranslate-persona-menu');
+
+    expect(modelMenuClass).toContain('right-0');
+    expect(modelMenuClass).not.toContain('left-0');
+    expect(modelMenuClass).toContain('bottom-full');
+    expect(personaMenuClass).toContain('left-0');
+    expect(personaMenuClass).toContain('bottom-full');
+    // 菜单宽度不得把气泡右边界推过视口：气泡左 10 + 336 = 346 ≤ 440
+    expect(modelMenuClass).toContain('w-56');
+  });
+
+  it('错误横幅背景令牌修正为已存在的 bg-warning-soft（拼错的 warning-surface 不再出现）', () => {
+    const errorClass = sourceClassAfterTestId(bubbleSource, 'retranslate-bubble-error');
+    expect(errorClass).toContain('bg-warning-soft');
+    expect(errorClass).toContain('border-warning-border');
+    expect(errorClass).toContain('text-warning-text');
+    expect(bubbleSource).not.toContain('warning-surface');
+  });
+
+  it('卡片特性域内不再出现任何未定义令牌（warning-surface 类拼写回归）', () => {
+    for (const file of [
+      'CardEditBubble/index.tsx',
+      'CardBottomBar/index.tsx',
+      'CardHeader/index.tsx',
+      'CardNotice/index.tsx',
+      'CardWordResult/index.tsx',
+    ]) {
+      const source = readFileSync(
+        `packages/renderer/src/features/card/components/${file}`,
+        'utf-8',
+      );
+      expect(source, file).not.toContain('warning-surface');
+    }
+  });
+
+  it('.no-drag 命中规则保持：10 个元素 + 1 处工具类常量，合计 11 处零减少', () => {
+    expect((bubbleSource.match(/no-drag/g) ?? []).length).toBe(11);
   });
 });

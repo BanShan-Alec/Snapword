@@ -1,33 +1,38 @@
-import {
-  ApiOutlined,
-  AppstoreOutlined,
-  BookOutlined,
-  CloudDownloadOutlined,
-  CloudUploadOutlined,
-  CodeOutlined,
-  FolderOpenOutlined,
-  HistoryOutlined,
-  MenuFoldOutlined,
-  PlusOutlined,
-  RobotOutlined,
-  SearchOutlined,
-  SettingOutlined,
-  SlidersOutlined,
-  TagsOutlined,
-  ToolOutlined,
-  TranslationOutlined,
-  UserOutlined,
-} from '@ant-design/icons';
 import type { UpdateConfigInput } from '@app/shared/schemas/config';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { App, Input, type InputRef } from 'antd';
-import { clsx } from 'clsx';
+import {
+  Book,
+  Bot,
+  CloudDownload,
+  CloudUpload,
+  Code,
+  FolderOpen,
+  Languages,
+  LayoutGrid,
+  PanelLeftClose,
+  Plug,
+  Plus,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  Tags,
+  User,
+  Wrench,
+} from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { PRIMARY_NAV_ROUTES } from '@/components/layout/Sidebar/lib/sidebar';
+import { Icon } from '@/components/ui/Icon';
+import { Keycap } from '@/components/ui/Keycap';
+import {
+  SETTINGS_SECTION_NAVIGATE_EVENT,
+  SETTINGS_SECTION_STORAGE_KEY,
+  type SettingsSectionId,
+} from '@/lib/settings-sections';
 import { useAppStore } from '@/stores/useAppStore';
 import { CommandScopeList } from './components/CommandScopeList';
 import { HistoryScopeList } from './components/HistoryScopeList';
@@ -51,12 +56,14 @@ import {
   type PaletteEntry,
   type PaletteScope,
   parsePaletteQuery,
-  SETTINGS_SECTION_EVENT,
-  SETTINGS_SECTION_STORAGE_KEY,
-  type SettingsSectionId,
   VOCAB_FOCUS_EVENT,
   VOCAB_FOCUS_STORAGE_KEY,
 } from './lib/palette';
+import {
+  paletteScopeCountClass,
+  paletteScopePrefixClass,
+  paletteScopeTabClass,
+} from './lib/palette-visual';
 
 // 1. 私有常量
 const SCOPE_PREFIX_BADGES: Readonly<Record<PaletteScope, string | null>> = {
@@ -159,7 +166,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
   const navigateToSettingsSection = (sectionId: SettingsSectionId) => {
     skipFocusRestoreRef.current = true;
     writeSessionStorageSafe(SETTINGS_SECTION_STORAGE_KEY, sectionId);
-    window.dispatchEvent(new CustomEvent(SETTINGS_SECTION_EVENT, { detail: sectionId }));
+    window.dispatchEvent(new CustomEvent(SETTINGS_SECTION_NAVIGATE_EVENT, { detail: sectionId }));
     navigate(PRIMARY_NAV_ROUTES.settings);
     onClose();
   };
@@ -220,7 +227,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         keywords: 'translation translate workbench 翻译',
         shortcut: 'Ctrl+1',
         kind: 'navigation',
-        icon: <TranslationOutlined className="text-xs" />,
+        icon: <Icon glyph={Languages} size="sm" className="text-xs" />,
         run: () => closeAndNavigate(PRIMARY_NAV_ROUTES.translation),
       },
       {
@@ -231,7 +238,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         keywords: 'vocabulary words glossary 生词 术语表',
         shortcut: 'Ctrl+2',
         kind: 'navigation',
-        icon: <BookOutlined className="text-xs" />,
+        icon: <Icon glyph={Book} size="sm" className="text-xs" />,
         run: () => closeAndNavigate(PRIMARY_NAV_ROUTES.vocabulary),
       },
       {
@@ -242,7 +249,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         keywords: 'settings preferences config 设置 偏好',
         shortcut: 'Ctrl+3',
         kind: 'navigation',
-        icon: <SettingOutlined className="text-xs" />,
+        icon: <Icon glyph={Settings} size="sm" className="text-xs" />,
         run: () => closeAndNavigate(PRIMARY_NAV_ROUTES.settings),
       },
     ];
@@ -256,7 +263,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         keywords: 'new translation reset 新建翻译 清空',
         shortcut: 'Ctrl+N',
         kind: 'action',
-        icon: <PlusOutlined className="text-xs" />,
+        icon: <Icon glyph={Plus} size="sm" className="text-xs" />,
         run: () => {
           skipFocusRestoreRef.current = true;
           onClose();
@@ -278,7 +285,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         keywords: 'sidebar collapse expand toggle 侧栏 折叠',
         shortcut: 'Ctrl+B',
         kind: 'action',
-        icon: <MenuFoldOutlined className="text-xs" />,
+        icon: <Icon glyph={PanelLeftClose} size="sm" className="text-xs" />,
         run: () => {
           onClose();
           document.querySelector<HTMLButtonElement>('[data-testid="sidebar-toggle"]')?.click();
@@ -291,7 +298,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: actionGroup,
         keywords: 'update updater version about 更新 版本 关于',
         kind: 'action',
-        icon: <CloudDownloadOutlined className="text-xs" />,
+        icon: <Icon glyph={CloudDownload} size="sm" className="text-xs" />,
         run: () => {
           skipFocusRestoreRef.current = true;
           onClose();
@@ -307,7 +314,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: actionGroup,
         keywords: 'log logs folder diagnostics 日志 诊断',
         kind: 'action',
-        icon: <FolderOpenOutlined className="text-xs" />,
+        icon: <Icon glyph={FolderOpen} size="sm" className="text-xs" />,
         run: () => {
           skipFocusRestoreRef.current = true;
           onClose();
@@ -335,7 +342,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         kind: 'toggle',
         checked: dotShowLogoEnabled,
         keepOpen: true,
-        icon: <AppstoreOutlined className="text-xs" />,
+        icon: <Icon glyph={LayoutGrid} size="sm" className="text-xs" />,
         run: () => {
           void handleToggleConfig('toggle-dot-logo', t`圆点内显示 Logo`, !dotShowLogoEnabled, {
             dotShowLogo: !dotShowLogoEnabled,
@@ -351,7 +358,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         kind: 'toggle',
         checked: dotInvertedEnabled,
         keepOpen: true,
-        icon: <SlidersOutlined className="text-xs" />,
+        icon: <Icon glyph={SlidersHorizontal} size="sm" className="text-xs" />,
         run: () => {
           void handleToggleConfig('toggle-dot-inverted', t`圆点反色模式`, !dotInvertedEnabled, {
             dotInverted: !dotInvertedEnabled,
@@ -369,7 +376,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         kind: 'toggle',
         checked: twoPhaseEnabled,
         keepOpen: true,
-        icon: <RobotOutlined className="text-xs" />,
+        icon: <Icon glyph={Bot} size="sm" className="text-xs" />,
         run: () => {
           const nextMode = twoPhaseEnabled ? 'legacy-llm' : 'two-phase';
           void handleToggleConfig('toggle-two-phase-lookup', t`两阶段极速查词`, !twoPhaseEnabled, {
@@ -386,7 +393,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         kind: 'toggle',
         checked: minimizeToTrayEnabled,
         keepOpen: true,
-        icon: <SettingOutlined className="text-xs" />,
+        icon: <Icon glyph={Settings} size="sm" className="text-xs" />,
         run: () => {
           void handleToggleConfig(
             'toggle-minimize-tray',
@@ -408,7 +415,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         kind: 'toggle',
         checked: autoCheckUpdateEnabled,
         keepOpen: true,
-        icon: <CloudDownloadOutlined className="text-xs" />,
+        icon: <Icon glyph={CloudDownload} size="sm" className="text-xs" />,
         run: () => {
           void handleToggleConfig('toggle-auto-update', t`自动检查更新`, !autoCheckUpdateEnabled, {
             autoCheckUpdate: !autoCheckUpdateEnabled,
@@ -427,7 +434,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         checked: autoLaunchEnabled,
         disabled: !isAutoLaunchSupported,
         keepOpen: true,
-        icon: <SettingOutlined className="text-xs" />,
+        icon: <Icon glyph={Settings} size="sm" className="text-xs" />,
         run: () => {
           if (!isAutoLaunchSupported) return;
           void handleToggleConfig('toggle-auto-launch', t`开机自动启动`, !autoLaunchEnabled, {
@@ -450,7 +457,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         kind: 'persona',
         activeDefault: isDefault,
         keepOpen: true,
-        icon: <UserOutlined className="text-xs" />,
+        icon: <Icon glyph={User} size="sm" className="text-xs" />,
         run: () => {
           void handleSelectDefaultPersona(persona.id, persona.name);
         },
@@ -473,7 +480,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
               group: modelGroup,
               keywords: 'model provider empty settings primary 翻译模型 服务商',
               kind: 'action',
-              icon: <ApiOutlined className="text-xs" />,
+              icon: <Icon glyph={Plug} size="sm" className="text-xs" />,
               run: () => navigateToSettingsSection('models'),
             },
           ]
@@ -486,7 +493,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
             kind: 'model',
             activeDefault: option.isCurrent,
             keepOpen: true,
-            icon: <ApiOutlined className="text-xs" />,
+            icon: <Icon glyph={Plug} size="sm" className="text-xs" />,
             run: () => {
               void handleSelectPrimaryModel(option.providerId, option.providerName, option.modelId);
             },
@@ -500,7 +507,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings general language tray 通用 语言',
         kind: 'settings-section',
-        icon: <SettingOutlined className="text-xs" />,
+        icon: <Icon glyph={Settings} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('general'),
       },
       {
@@ -510,7 +517,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings capture dot hotkey 取词 圆点 热键',
         kind: 'settings-section',
-        icon: <AppstoreOutlined className="text-xs" />,
+        icon: <Icon glyph={LayoutGrid} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('capture'),
       },
       {
@@ -520,7 +527,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings models api key openai base url 模型 接口',
         kind: 'settings-section',
-        icon: <ApiOutlined className="text-xs" />,
+        icon: <Icon glyph={Plug} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('models'),
       },
       {
@@ -530,7 +537,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings personas roles prompt 翻译角色',
         kind: 'settings-section',
-        icon: <UserOutlined className="text-xs" />,
+        icon: <Icon glyph={User} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('personas'),
       },
       {
@@ -540,7 +547,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings glossary terms 术语表 占位符',
         kind: 'settings-section',
-        icon: <TagsOutlined className="text-xs" />,
+        icon: <Icon glyph={Tags} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('glossary'),
       },
       {
@@ -550,7 +557,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings backup export import migration 备份 迁移',
         kind: 'settings-section',
-        icon: <CloudUploadOutlined className="text-xs" />,
+        icon: <Icon glyph={CloudUpload} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('backup'),
       },
       {
@@ -560,7 +567,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         group: settingsGroup,
         keywords: 'settings diagnostics logs update 诊断 日志 更新',
         kind: 'settings-section',
-        icon: <ToolOutlined className="text-xs" />,
+        icon: <Icon glyph={Wrench} size="sm" className="text-xs" />,
         run: () => navigateToSettingsSection('diagnostics'),
       },
     ];
@@ -862,8 +869,8 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         }}
         className="no-drag relative flex max-w-[calc(100vw-32px)] max-h-[calc(100vh-32px)] flex-col overflow-hidden rounded-window border border-border bg-canvas shadow-modal"
       >
-        {/* 顶部检索框 */}
-        <div className="no-drag shrink-0 border-b border-split px-3.5 py-2.5">
+        {/* 顶部检索框：纯白纸面顶条 + 右侧可点击 Esc 键帽（原型 .cmd-input-row / .cmd-esc-btn） */}
+        <div className="no-drag shrink-0 flex items-center gap-2.5 border-b border-split bg-paper px-4 py-3">
           <Input
             ref={inputRef}
             allowClear
@@ -879,11 +886,11 @@ const _CommandPalette = (props: CommandPaletteProps) => {
             aria-label={t`检索翻译历史、生词或命令`}
             prefix={
               scope === 'commands' ? (
-                <CodeOutlined className="text-primary-text mr-1.5" />
+                <Icon glyph={Code} size="sm" className="text-primary-text mr-1.5" />
               ) : scope === 'vocabulary' ? (
-                <BookOutlined className="text-warning-icon mr-1.5" />
+                <Icon glyph={Book} size="sm" className="text-warning-icon mr-1.5" />
               ) : (
-                <SearchOutlined className="text-foreground-muted mr-1.5" />
+                <Icon glyph={Search} size="sm" className="text-foreground-muted mr-1.5" />
               )
             }
             placeholder={inputPlaceholder}
@@ -893,15 +900,24 @@ const _CommandPalette = (props: CommandPaletteProps) => {
               setActiveIndex(0);
               if (clearConfirmOpen) setClearConfirmOpen(false);
             }}
-            className="no-drag px-2.5 py-1 text-sm text-foreground"
+            className="no-drag flex-1 px-1 py-1 text-sm text-foreground"
           />
+
+          <button
+            type="button"
+            data-testid="palette-esc-btn"
+            onClick={handleDismiss}
+            className="no-drag inline-flex shrink-0 items-center rounded-control border border-border bg-background-sunken px-2 py-1 font-mono text-xs font-medium text-foreground-secondary transition-[background-color,color] duration-150 hover:bg-background-hover hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          >
+            Esc
+          </button>
         </div>
 
-        {/* 三作用域切换栏（历史 / > 命令与设置 / # 生词本） */}
+        {/* 三作用域切换栏（历史 / > 命令与设置 / # 生词本）：全圆角胶囊，激活带轻投影 */}
         <div
           role="tablist"
           aria-label={t`命令面板作用域`}
-          className="no-drag shrink-0 flex items-center justify-between gap-2 border-b border-split bg-shell px-4 py-1.5"
+          className="no-drag shrink-0 flex items-center justify-between gap-2 border-b border-split bg-shell px-3.5 py-2"
         >
           <div className="flex items-center gap-1">
             {scopeTabs.map((tab) => {
@@ -915,33 +931,19 @@ const _CommandPalette = (props: CommandPaletteProps) => {
                   data-testid={`palette-scope-${tab.key}`}
                   data-active={isSelected ? 'true' : 'false'}
                   onClick={() => handleSwitchScope(tab.key)}
-                  className={clsx(
-                    'no-drag inline-flex h-7 items-center gap-1.5 rounded-control px-2.5 text-xs transition-[background-color,color,border-color] duration-150 cursor-pointer',
-                    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
-                    isSelected
-                      ? 'border border-border-accent bg-canvas text-primary-text font-semibold'
-                      : 'border border-transparent text-foreground-secondary hover:bg-background-hover hover:text-foreground font-medium',
-                  )}
+                  className={paletteScopeTabClass(isSelected)}
                 >
-                  {tab.key === 'history' && <HistoryOutlined className="text-xs" />}
                   {tab.prefix && (
-                    <span className="font-mono text-xs text-foreground-muted">{tab.prefix}</span>
+                    <span className={paletteScopePrefixClass(isSelected)}>{tab.prefix}</span>
                   )}
                   <span>{tab.label}</span>
                   {typeof tab.count === 'number' && tab.count > 0 && (
-                    <span className="font-mono text-xs tabular-nums text-foreground-muted">
-                      {tab.count}
-                    </span>
+                    <span className={paletteScopeCountClass(isSelected)}>{tab.count}</span>
                   )}
                 </button>
               );
             })}
           </div>
-
-          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-foreground-muted">
-            <kbd className="kbd">Tab</kbd>
-            <span>{t`切换`}</span>
-          </span>
         </div>
 
         {/* 作用域内容主体 */}
@@ -996,26 +998,34 @@ const _CommandPalette = (props: CommandPaletteProps) => {
           />
         )}
 
-        {/* 底部动态键帽提示栏（随作用域联动） */}
+        {/* 底部 6 组动态键帽提示栏（随作用域联动，原型 .cmd-footer） */}
         <footer
           data-testid="command-palette-footer"
-          className="no-drag shrink-0 flex items-center justify-between gap-3 border-t border-split bg-shell px-4 py-2 text-xs text-foreground-secondary select-none"
+          className="no-drag shrink-0 flex items-center justify-between gap-3 border-t border-split bg-background-sunken px-4 py-2 text-xs text-foreground-secondary select-none"
         >
           <div className="flex min-w-0 items-center gap-3 overflow-hidden">
             <span className="inline-flex shrink-0 items-center gap-1">
-              <kbd className="kbd">↑↓</kbd>
+              <Keycap variant="weak">&gt;</Keycap>
+              <span>{t`命令`}</span>
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1">
+              <Keycap variant="weak">#</Keycap>
+              <span>{t`生词本`}</span>
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1">
+              <Keycap variant="weak">↑↓</Keycap>
               <span>{t`选择`}</span>
             </span>
             <span className="inline-flex shrink-0 items-center gap-1">
-              <kbd className="kbd">↵</kbd>
+              <Keycap variant="weak">↵</Keycap>
               <span data-testid="palette-enter-hint">{enterHintLabel}</span>
             </span>
             <span className="inline-flex shrink-0 items-center gap-1">
-              <kbd className="kbd">Tab</kbd>
+              <Keycap variant="weak">Tab</Keycap>
               <span>{t`切换作用域`}</span>
             </span>
             <span className="inline-flex shrink-0 items-center gap-1">
-              <kbd className="kbd">Esc</kbd>
+              <Keycap variant="weak">Esc</Keycap>
               <span>{t`关闭`}</span>
             </span>
           </div>
@@ -1027,9 +1037,9 @@ const _CommandPalette = (props: CommandPaletteProps) => {
                   key={otherScope}
                   type="button"
                   onClick={() => handleSwitchScope(otherScope)}
-                  className="no-drag inline-flex items-center gap-1 rounded-chip px-1 py-0.5 text-xs text-foreground-muted hover:bg-background-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring cursor-pointer"
+                  className="no-drag inline-flex items-center gap-1 rounded-chip px-1 py-0.5 text-xs text-foreground-muted transition-[background-color,color] duration-150 hover:bg-background-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring cursor-pointer"
                 >
-                  <kbd className="kbd">{SCOPE_PREFIX_BADGES[otherScope]}</kbd>
+                  <span className="font-mono text-xs">{SCOPE_PREFIX_BADGES[otherScope]}</span>
                   <span>{otherScope === 'commands' ? t`命令` : t`生词`}</span>
                 </button>
               ),

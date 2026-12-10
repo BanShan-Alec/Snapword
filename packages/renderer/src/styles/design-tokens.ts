@@ -39,10 +39,11 @@ export const FONT_SIZE_SCALE = Object.freeze({
  * 燕子编辑部 · 纸感版 v3 不可变浅色色板真源（DESIGN.md §3.1–§3.5）。
  */
 export const PALETTE = Object.freeze({
-  // 3.1 三层暖灰表面与中性化派生面
+  // 3.1 四阶纸感表面（外壳 → 内浮画布 → 纯白纸面）与中性化派生面
   bgStage: '#E7E5DF',
   bgShell: '#F7F7F4',
   bgCanvas: '#FCFCFA',
+  bgPaper: '#FFFFFF',
   bgSunken: '#F3F2EE',
   bgHover: '#EDECE7',
   bgMark: '#ECEAE4',
@@ -52,8 +53,8 @@ export const PALETTE = Object.freeze({
   borderAccent: '#E6E4DF',
   mask: 'rgba(20, 20, 19, 0.36)',
 
-  // 3.2 三档暖墨 + 限用档位
-  textPrimary: '#141413',
+  // 3.2 三档暖墨 + 限用档位（一级主墨 2026-12-10 由 #141413 降一档至 #232221，字重不变）
+  textPrimary: '#232221',
   textSecondary: '#57534E',
   textMuted: '#8A857E',
   textStrong: '#2A2927',
@@ -66,7 +67,12 @@ export const PALETTE = Object.freeze({
   primaryActive: '#583925',
   primaryBg: '#F3F2EE',
   primaryBorder: '#E6E4DF',
-  focusRing: '#141413',
+  /** 键盘焦点环：独立取值，不再复用一级主墨（对画布 >= 3:1） */
+  focusRing: '#57534E',
+  /** 纸面卡聚焦：边框加深 40%（2026-12-10 校准为 a2，原 32% 在实际界面里几乎看不出聚焦） */
+  focusBorder: 'rgba(35, 34, 33, 0.4)',
+  /** 纸面卡聚焦：3px 暖晕 12%（与 a2 边框配套） */
+  focusHalo: 'rgba(35, 34, 33, 0.12)',
 
   // 3.4 四套校准语义辅助色（文字与浅底对比度均 >= 4.5:1）
   success: '#3E9B63',
@@ -115,6 +121,27 @@ export const PALETTE = Object.freeze({
   shadowModal: '0 22px 60px rgba(20, 20, 19, 0.13), 0 4px 16px rgba(20, 20, 19, 0.06)',
 } as const);
 
+/**
+ * 同心圆角阶梯（px，DESIGN.md §2）：由外到内单调收窄，业务侧只允许使用这八档。
+ * 与 index.css 的 @theme inline `--radius-*` 一一对应（chip/control/button/row/card/panel/window/pill）。
+ */
+export const RADIUS_SCALE = Object.freeze({
+  chip: 5,
+  control: 6,
+  button: 8,
+  row: 9,
+  card: 10,
+  panel: 12,
+  window: 14,
+  pill: 9999,
+} as const);
+
+/** 同排控件等高契约（px，DESIGN.md §2）：常规 MD 36 / 紧凑 SM 32，禁止同排混高 */
+export const CONTROL_HEIGHTS = Object.freeze({
+  regular: 36,
+  compact: 32,
+} as const);
+
 /** 各窗口首帧底色契约（与主进程 titlebar-overlay.ts 同值，防止启动白闪） */
 export const WINDOW_SURFACE_COLORS = Object.freeze({
   home: PALETTE.bgShell,
@@ -127,11 +154,14 @@ export const WINDOW_SURFACE_COLORS = Object.freeze({
  */
 export const SUPPLEMENTAL_CSS_VARS: Readonly<Record<string, string>> = Object.freeze({
   '--color-bg-stage': PALETTE.bgStage,
+  '--color-bg-paper': PALETTE.bgPaper,
   '--color-bg-mark': PALETTE.bgMark,
   '--color-control-track': PALETTE.controlTrack,
   '--color-text-strong': PALETTE.textStrong,
   '--color-text-faint': PALETTE.textFaint,
   '--color-focus-ring': PALETTE.focusRing,
+  '--color-focus-border': PALETTE.focusBorder,
+  '--color-focus-halo': PALETTE.focusHalo,
   '--color-success-icon': PALETTE.success,
   '--color-warning-icon': PALETTE.warning,
   '--color-danger-text': PALETTE.dangerText,

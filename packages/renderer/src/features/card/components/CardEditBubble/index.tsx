@@ -1,11 +1,12 @@
-import { CheckOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { DEFAULT_PERSONA_ID, DEFAULT_PERSONA_NAME } from '@app/shared/constants/preferences';
 import type { ModelProviderDto, ModelRef } from '@app/shared/schemas/model-providers';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Input, type InputRef, Tooltip } from 'antd';
+import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import { buildModelChoices, type ModelChoice, resolveInitialModelRef } from '../../lib/retranslate';
 
 const TOOLTIP_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
@@ -92,6 +93,11 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
   }, [modelChoices, initialModelRef]);
   const selectedPersona =
     personaChoices.find((item) => item.id === selectedPersonaId) ?? personaChoices[0];
+  const selectedModelChoice = modelChoices.find(
+    (choice) =>
+      choice.providerId === selectedModelRef?.providerId &&
+      choice.modelId === selectedModelRef?.modelId,
+  );
   const canSubmit = value.trim().length > 0;
 
   // ⑤ 逻辑处理函数
@@ -172,11 +178,14 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
     <div
       ref={containerRef}
       data-testid="card-retranslate-bubble"
-      className="no-drag absolute bottom-full left-2.5 z-30 mb-2 w-[440px] max-w-[calc(100%-1.25rem)] h-[320px] overflow-y-auto rounded-panel border border-border bg-canvas p-2.5 shadow-popover"
+      // 高度随内容自适应（禁止固定 h-[320px]：会把气泡顶出 320 高视口，这正是 P0 裁切根因）；
+      // 上限按「视口 − 顶栏 38 − 底栏 40 − 与底栏间距 8」预算收敛到 234px；
+      // 根节点禁止任何 overflow：角色/模型菜单靠 bottom-full 上弹，滚动祖先会把它们裁掉。
+      className="no-drag absolute bottom-full left-2.5 z-30 mb-2 flex max-h-[calc(100vh-86px)] w-[336px] max-w-[calc(100%-1.25rem)] flex-col gap-2 overflow-visible rounded-panel border border-border bg-canvas p-2.5 shadow-popover"
       role="dialog"
       aria-label={t`重译`}
     >
-      {/* 第一行：原文单行输入框 + 唯一实心「重译」主按钮同行 */}
+      {/* 第一行：原文单行输入框 + 唯一实心「重译」主按钮同行（同一行高，高度差 0px） */}
       <div className="flex items-center gap-2">
         <Input
           ref={inputRef}
@@ -185,7 +194,7 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
           placeholder={t`编辑文本，回车重译`}
           onChange={(event) => setValue(event.target.value)}
           onPressEnter={handleSubmit}
-          className="no-drag flex-1 text-13"
+          className="no-drag h-7 flex-1 text-13"
           aria-label={t`重译输入框`}
         />
         <Tooltip title={t`回车重新翻译`} classNames={TOOLTIP_NO_DRAG_CLASSNAMES}>
@@ -194,15 +203,15 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
             size="small"
             disabled={!canSubmit}
             onClick={handleSubmit}
-            className="no-drag shrink-0 px-2.5 text-xs font-semibold"
+            className="no-drag h-7 shrink-0 px-2.5 text-xs font-semibold"
           >
             {t`重译`}
           </Button>
         </Tooltip>
       </div>
 
-      {/* 第二行：「角色/模型」并排下拉，模型仅本次生效 */}
-      <div className="mt-2 flex items-center gap-2">
+      {/* 第二行：「角色 / 模型」无边框栗棕文字链两端对齐，模型仅本次生效 */}
+      <div className="flex items-center justify-between gap-2">
         <div className="relative">
           <Button
             type="text"
@@ -211,16 +220,26 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
             aria-haspopup="listbox"
             aria-expanded={personaMenuOpen}
             onClick={togglePersonaMenu}
-            className="no-drag inline-flex h-7 items-center gap-1 rounded-control border border-border-accent bg-background-sunken px-2 text-xs font-medium text-foreground-secondary hover:bg-background-hover"
+            className="no-drag inline-flex h-6 items-center gap-1 rounded-control px-1 text-xs font-semibold text-primary-text hover:bg-primary-soft"
           >
-            <span className="max-w-44 truncate">
+            <span className="max-w-32 truncate">
               {t`角色：`}
               {selectedPersona?.name ?? DEFAULT_PERSONA_NAME}
             </span>
             {personaMenuOpen ? (
-              <UpOutlined className="text-xs text-foreground-muted" aria-hidden="true" />
+              <Icon
+                glyph={ChevronUp}
+                size="sm"
+                className="text-xs text-foreground-muted"
+                aria-hidden="true"
+              />
             ) : (
-              <DownOutlined className="text-xs text-foreground-muted" aria-hidden="true" />
+              <Icon
+                glyph={ChevronDown}
+                size="sm"
+                className="text-xs text-foreground-muted"
+                aria-hidden="true"
+              />
             )}
           </Button>
 
@@ -229,7 +248,7 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
               role="listbox"
               aria-label={t`选择翻译角色`}
               data-testid="retranslate-persona-menu"
-              className="no-drag absolute bottom-full left-0 z-30 mb-1.5 max-h-40 w-56 overflow-y-auto rounded-card border border-border bg-canvas py-1 shadow-popover"
+              className="no-drag absolute bottom-full left-0 z-30 mb-1.5 max-h-40 w-52 overflow-y-auto rounded-card border border-border bg-canvas py-1 shadow-popover"
             >
               {personaChoices.map((choice) => {
                 const isSelected = choice.id === selectedPersona?.id;
@@ -252,7 +271,12 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
                         <span className="text-xs font-normal text-foreground-muted">{t`默认`}</span>
                       )}
                       {isSelected && (
-                        <CheckOutlined className="text-xs text-primary-text" aria-hidden="true" />
+                        <Icon
+                          glyph={Check}
+                          size="sm"
+                          className="text-xs text-primary-text"
+                          aria-hidden="true"
+                        />
                       )}
                     </span>
                   </button>
@@ -270,24 +294,28 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
             aria-haspopup="listbox"
             aria-expanded={modelMenuOpen}
             disabled={modelChoices.length === 0}
-            title={t`仅本次生效`}
+            title={selectedModelChoice ? t`仅本次生效` : undefined}
             onClick={toggleModelMenu}
-            className="no-drag inline-flex h-7 items-center gap-1 rounded-control border border-border-accent bg-background-sunken px-2 text-xs font-medium text-foreground-secondary hover:bg-background-hover"
+            className="no-drag inline-flex h-6 items-center gap-1 rounded-control px-1 text-xs font-semibold text-primary-text hover:bg-primary-soft"
           >
-            <span className="max-w-56 truncate">
+            <span className="max-w-32 truncate">
               {t`模型：`}
-              {selectedModelRef
-                ? modelChoices.find(
-                    (choice) =>
-                      choice.providerId === selectedModelRef?.providerId &&
-                      choice.modelId === selectedModelRef?.modelId,
-                  )?.label
-                : t`暂无可用模型`}
+              {selectedModelChoice?.modelId ?? t`暂无可用模型`}
             </span>
             {modelMenuOpen ? (
-              <UpOutlined className="text-xs text-foreground-muted" aria-hidden="true" />
+              <Icon
+                glyph={ChevronUp}
+                size="sm"
+                className="text-xs text-foreground-muted"
+                aria-hidden="true"
+              />
             ) : (
-              <DownOutlined className="text-xs text-foreground-muted" aria-hidden="true" />
+              <Icon
+                glyph={ChevronDown}
+                size="sm"
+                className="text-xs text-foreground-muted"
+                aria-hidden="true"
+              />
             )}
           </Button>
 
@@ -296,7 +324,7 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
               role="listbox"
               aria-label={t`选择翻译模型`}
               data-testid="retranslate-model-menu"
-              className="no-drag absolute bottom-full left-0 z-30 mb-1.5 max-h-40 w-64 overflow-y-auto rounded-card border border-border bg-canvas py-1 shadow-popover"
+              className="no-drag absolute bottom-full right-0 left-auto z-30 mb-1.5 max-h-40 w-56 overflow-y-auto rounded-card border border-border bg-canvas py-1 shadow-popover"
             >
               {modelChoices.length === 0 && (
                 <div className="px-2.5 py-1.5 text-xs text-foreground-muted">{t`暂无可用模型`}</div>
@@ -318,9 +346,19 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
                         : 'text-foreground hover:bg-background-hover'
                     }`}
                   >
-                    <span className="min-w-0 flex-1 truncate">{choice.label}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {choice.modelId}
+                      <span className="ml-1.5 text-xs font-normal text-foreground-muted">
+                        {choice.providerName}
+                      </span>
+                    </span>
                     {isSelected && (
-                      <CheckOutlined className="text-xs text-primary-text" aria-hidden="true" />
+                      <Icon
+                        glyph={Check}
+                        size="sm"
+                        className="text-xs text-primary-text"
+                        aria-hidden="true"
+                      />
                     )}
                   </button>
                 );
@@ -328,11 +366,6 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
             </div>
           )}
         </div>
-
-        <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-foreground-muted">
-          <span>{t`Enter 提交 · Esc 收起`}</span>
-          {t`仅本次生效`}
-        </span>
       </div>
 
       {/* 重译错误内联区：INVALID_ARGUMENT / MODEL_NOT_CONFIGURED 等在气泡内呈现，不动原结果 */}
@@ -340,9 +373,9 @@ const _CardEditBubble = (props: CardEditBubbleProps) => {
         <div
           data-testid="retranslate-bubble-error"
           role="alert"
-          className="mt-2 flex items-start gap-1.5 rounded-control border border-warning-border bg-warning-surface px-2 py-1.5 text-xs text-warning-text"
+          className="flex items-start gap-1.5 rounded-control border border-warning-border bg-warning-soft px-2 py-1.5 text-xs text-warning-text"
         >
-          <span className="min-w-0 flex-1 break-words">{error}</span>
+          <span className="min-w-0 flex-1 max-h-16 overflow-y-auto break-words">{error}</span>
           <Button
             type="text"
             size="small"

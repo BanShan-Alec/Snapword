@@ -8,7 +8,7 @@
   /* React 渲染前的窗口首帧底色；与 PALETTE / lightAntdTheme / 主进程 titlebar-overlay 同源（单测校验） */
   --window-bg: #f7f7f4;
   --window-canvas-bg: #fcfcfa;
-  --window-fg: #141413;
+  --window-fg: #232221;
 
   /* 滚动条：暖墨 alpha 梯度 */
   --color-scrollbar-thumb: rgba(20, 20, 19, 0.14);

@@ -1,19 +1,13 @@
-import {
-  CheckOutlined,
-  ClearOutlined,
-  DownOutlined,
-  InfoCircleOutlined,
-  PauseCircleOutlined,
-  UserOutlined,
-  WarningOutlined,
-} from '@ant-design/icons';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Button, Dropdown, Input, type MenuProps, Segmented, Tooltip } from 'antd';
+import { Button, Dropdown, Input, type MenuProps, Tooltip } from 'antd';
 import { clsx } from 'clsx';
+import { Check, ChevronDown, Eraser, Info, TriangleAlert, User } from 'lucide-react';
 import type React from 'react';
 import { memo } from 'react';
+import { Icon } from '@/components/ui/Icon';
+import { Keycap } from '@/components/ui/Keycap';
 import {
   type LongTextEstimate,
   MAX_TRANSLATION_LENGTH,
@@ -102,7 +96,9 @@ const _TranslationInput = (props: TranslationInputProps) => {
                     {t`默认`}
                   </span>
                 )}
-                {isSelected && <CheckOutlined className="text-xs text-primary-text" />}
+                {isSelected && (
+                  <Icon glyph={Check} size="sm" className="text-xs text-primary-text" />
+                )}
               </span>
             </div>
           ),
@@ -129,30 +125,52 @@ const _TranslationInput = (props: TranslationInputProps) => {
 
   // ⑦ 组件渲染
   return (
-    <div className="flex flex-col gap-3" data-testid="translation-input-card">
-      {/* 顶部工具行：模式切换 + 工作台局部角色 chip + 实时等宽字数统计 */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <Segmented
-            size="small"
-            value={mode}
-            options={modeOptions}
-            onChange={(value) => onModeChange(value as TranslationMode)}
+    <div
+      className="focus-ring-soft flex flex-col gap-2.5 rounded-panel border border-split bg-paper p-4 pb-3 transition-[border-color,box-shadow] duration-150"
+      data-testid="translation-input-card"
+    >
+      {/* 顶部工具行：全圆角模式胶囊 + 常驻暖灰浅底角色芯片 + 裸文字字数统计（底部分隔细线通栏至卡片边缘） */}
+      <div className="-mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-split px-4 pb-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <fieldset
             aria-label={t`翻译模式`}
             data-testid="translation-mode-segmented"
-          />
+            className="m-0 inline-flex min-w-0 items-center gap-1 rounded-full border-0 bg-background-sunken p-1"
+          >
+            {modeOptions.map((option) => {
+              const isActive = option.value === mode;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  data-testid={`translation-mode-${option.value}`}
+                  aria-pressed={isActive}
+                  onClick={() => onModeChange(option.value)}
+                  className={clsx(
+                    'no-drag inline-flex h-6 cursor-pointer items-center rounded-full px-2.5 text-13 transition-[background-color,color,box-shadow] duration-150',
+                    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
+                    isActive
+                      ? 'bg-paper font-semibold text-primary-text shadow-canvas'
+                      : 'font-medium text-foreground-secondary hover:text-foreground',
+                  )}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </fieldset>
           {mode === 'auto' && trimmedLength > 0 && (
             <span
               data-testid="translation-auto-detected-mode"
-              className="rounded-chip border border-split bg-background-sunken px-2 py-0.5 text-xs text-foreground-secondary"
+              className="rounded-full border border-border-accent bg-background-sunken px-2 py-0.5 text-xs text-foreground-secondary"
             >
               {effectiveMode === 'word' ? t`已识别为单词` : t`已识别为句段`}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {/* 工作台局部翻译角色 chip（仅作用于下一次翻译，不改全局默认） */}
+        <div className="flex shrink-0 items-center gap-2">
+          {/* 工作台局部翻译角色 chip（常驻暖灰浅底；仅作用于下一次翻译，不改全局默认） */}
           <Dropdown
             trigger={['click']}
             placement="bottomRight"
@@ -170,25 +188,26 @@ const _TranslationInput = (props: TranslationInputProps) => {
               data-local-override={isLocalPersonaOverride ? 'true' : 'false'}
               aria-label={t`切换工作台翻译角色`}
               className={clsx(
-                'no-drag inline-flex h-7 items-center gap-1.5 rounded-control border px-2.5 text-xs transition-[background-color,border-color,color] duration-150 cursor-pointer',
+                'no-drag inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-control border border-border-accent bg-background-sunken px-2.5 text-xs font-semibold text-primary-text transition-colors duration-150 hover:bg-background-hover',
                 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
-                isLocalPersonaOverride
-                  ? 'border-border-accent bg-background-sunken font-semibold text-primary-text hover:bg-background-hover'
-                  : 'border-split bg-canvas font-medium text-foreground-secondary hover:border-border hover:bg-background-hover hover:text-foreground',
               )}
             >
-              <UserOutlined className="text-xs shrink-0" />
+              <Icon glyph={User} size="sm" className="shrink-0 text-xs" />
               <span className="max-w-28 truncate">{activePersona.name}</span>
               {isLocalPersonaOverride && (
-                <span className="rounded-chip bg-canvas px-1 py-0.5 text-xs leading-none text-foreground-secondary border border-split">
+                <span className="rounded-full border border-split bg-canvas px-1 py-0.5 text-xs leading-none text-foreground-secondary">
                   {t`本次`}
                 </span>
               )}
-              <DownOutlined className="text-xs text-foreground-muted shrink-0" />
+              <Icon
+                glyph={ChevronDown}
+                size="sm"
+                className="shrink-0 text-xs text-foreground-muted"
+              />
             </button>
           </Dropdown>
 
-          {/* 等宽字符计数胶囊（超 20,000 上限标红） */}
+          {/* 裸文字等宽字符计数（超 20,000 上限才转危险色） */}
           <Tooltip
             classNames={TOOLTIP_CLASS_NAMES}
             title={
@@ -200,10 +219,8 @@ const _TranslationInput = (props: TranslationInputProps) => {
             <span
               data-testid="translation-char-count"
               className={clsx(
-                'inline-flex h-7 items-center rounded-control border px-2 font-mono text-xs tabular-nums',
-                exceedsLimit
-                  ? 'border-danger-border bg-danger-soft font-semibold text-danger'
-                  : 'border-split bg-background-sunken text-foreground-muted',
+                'font-mono text-xs tabular-nums',
+                exceedsLimit ? 'font-semibold text-danger' : 'text-foreground-muted',
               )}
             >
               {formatCount(trimmedLength)} / {formatCount(MAX_TRANSLATION_LENGTH)}
@@ -220,7 +237,9 @@ const _TranslationInput = (props: TranslationInputProps) => {
         onKeyDown={handleKeyDown}
         placeholder={t`粘贴或输入英文单词、技术文档片段，按 Ctrl+Enter 立即翻译…`}
         autoSize={{ minRows: 4, maxRows: 10 }}
-        className="text-sm leading-relaxed text-foreground"
+        variant="borderless"
+        // 无内框文本域：不自带描边与阴影，聚焦指示统一由外层纸卡的软环/强环承担
+        className="text-base leading-relaxed text-foreground focus-visible:outline-none"
       />
 
       {/* 长文分段前置预估条 / 超限提示条 */}
@@ -230,7 +249,7 @@ const _TranslationInput = (props: TranslationInputProps) => {
           data-testid="translation-over-limit-notice"
           className="flex items-center gap-2 rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger-text"
         >
-          <WarningOutlined className="shrink-0 text-danger" />
+          <Icon glyph={TriangleAlert} size="sm" className="shrink-0 text-danger" />
           <span>
             {t`已输入 ${formatCount(trimmedLength)} 字，超过 ${formatCount(MAX_TRANSLATION_LENGTH)} 字上限。请精简内容或分段粘贴后再翻译。`}
           </span>
@@ -243,7 +262,7 @@ const _TranslationInput = (props: TranslationInputProps) => {
           className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-warning-border bg-warning-soft px-3 py-2 text-xs text-warning-text"
         >
           <span className="inline-flex items-center gap-1.5">
-            <InfoCircleOutlined className="shrink-0 text-warning-icon" />
+            <Icon glyph={Info} size="sm" className="shrink-0 text-warning-icon" />
             <span>
               {t`已输入 ${formatCount(trimmedLength)} 字 · 预计分 ${longTextEstimate.chunkCount} 段处理，预估消耗约 ${formatCount(longTextEstimate.estimatedTokens)} tokens（估算）`}
             </span>
@@ -254,16 +273,24 @@ const _TranslationInput = (props: TranslationInputProps) => {
         </div>
       )}
 
-      {/* 底部动作条：左侧语言方向与清空，右侧唯一实心栗棕主动作按钮 */}
-      <div className="flex items-center justify-between gap-3 pt-0.5">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="text-xs font-medium text-foreground-muted select-none">
+      {/* 底部动作条（顶部分隔线）：左侧语言方向 + 键帽提示，右侧清空与唯一主按钮 */}
+      <div className="mt-1 flex items-center justify-between gap-3 border-t border-split pt-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="shrink-0 text-xs font-medium text-foreground-muted select-none">
             {t`英文 → 简体中文`}
           </span>
+          <span className="inline-flex min-w-0 items-center gap-1 text-xs text-foreground-muted">
+            <Keycap variant="weak">Ctrl</Keycap>
+            <Keycap variant="weak">↵</Keycap>
+            <span className="truncate">{t`立即翻译，自动保护代码标识符`}</span>
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
           <Button
             type="text"
             size="small"
-            icon={<ClearOutlined />}
+            icon={<Icon glyph={Eraser} size="sm" />}
             onClick={onClear}
             disabled={!canClear}
             data-testid="translation-clear-btn"
@@ -271,15 +298,11 @@ const _TranslationInput = (props: TranslationInputProps) => {
           >
             {t`清空`}
           </Button>
-        </div>
 
-        <div className="flex items-center gap-2 shrink-0">
           {isLoading ? (
             <Button
               key="abort-btn"
-              danger
-              size="middle"
-              icon={<PauseCircleOutlined />}
+              size="small"
               onClick={onAbort}
               data-testid="translation-abort-btn"
             >
@@ -289,16 +312,12 @@ const _TranslationInput = (props: TranslationInputProps) => {
             <Button
               key="submit-btn"
               type="primary"
-              size="middle"
+              size="small"
               onClick={onTranslate}
               disabled={!canTranslate}
               data-testid="translation-submit-btn"
-              className="inline-flex items-center gap-2"
             >
-              <span>{t`翻译`}</span>
-              <kbd className="rounded-chip border border-canvas/25 bg-canvas/15 px-1.5 py-0.5 font-mono text-xs leading-none text-on-primary">
-                Ctrl+↵
-              </kbd>
+              {t`翻译`}
             </Button>
           )}
         </div>

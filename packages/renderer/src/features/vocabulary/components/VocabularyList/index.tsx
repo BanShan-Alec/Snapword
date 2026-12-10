@@ -1,11 +1,13 @@
-import { CheckSquareOutlined, DeleteOutlined, SearchOutlined } from '@ant-design/icons';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Button, Checkbox, Empty, Input } from 'antd';
+import { Button, Input } from 'antd';
 import { clsx } from 'clsx';
+import { Search } from 'lucide-react';
 import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Icon } from '@/components/ui/Icon';
 import type { VocabTagFilter } from '../../lib/vocabularyHelpers';
 
 // 1. 私有常量
@@ -31,12 +33,6 @@ const _VocabularyList = (props: VocabularyListProps) => {
     tagFilter,
     selectedId,
     flashingId,
-    batchMode,
-    selectedIds,
-    onToggleBatchMode,
-    onToggleBatchSelect,
-    onToggleSelectAll,
-    onRequestBatchDelete,
     onResetFilters,
     onSelect,
   } = props;
@@ -47,9 +43,6 @@ const _VocabularyList = (props: VocabularyListProps) => {
 
   // ④ 数据转换 / 派生
   const isEmptyLibrary = !loading && totalCount === 0 && !search && tagFilter === 'all';
-  const filteredIds = words.map((item) => item.id);
-  const allFilteredSelected =
-    filteredIds.length > 0 && filteredIds.every((id) => selectedIds.includes(id));
 
   // ⑤ 逻辑处理函数
 
@@ -62,13 +55,13 @@ const _VocabularyList = (props: VocabularyListProps) => {
       aria-label={t`生词列表`}
       className="w-[300px] shrink-0 border-r border-split bg-shell flex flex-col min-h-0"
     >
-      {/* 空态隐藏无意义的筛选与批量条（DESIGN.md §7） */}
+      {/* 空态隐藏无意义的筛选条（DESIGN.md §7） */}
       {!isEmptyLibrary && (
         <div className="shrink-0 flex flex-col gap-2.5 border-b border-split px-3.5 pt-3.5 pb-2.5">
           <Input
             size="middle"
             data-testid="vocab-search-input"
-            prefix={<SearchOutlined className="text-foreground-muted" />}
+            prefix={<Icon glyph={Search} size="sm" className="text-foreground-muted" />}
             placeholder={t`搜索生词、释义或标签...`}
             allowClear
             value={search}
@@ -79,48 +72,8 @@ const _VocabularyList = (props: VocabularyListProps) => {
             <span className="tabular-nums truncate" data-testid="vocab-list-count">
               {t`显示 ${words.length} 个生词`}
             </span>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="truncate max-w-28">{formatActiveFilterLabel(tagFilter)}</span>
-              {words.length > 0 && (
-                <Button
-                  type="text"
-                  size="small"
-                  data-testid="vocab-batch-toggle-btn"
-                  icon={<CheckSquareOutlined />}
-                  onClick={onToggleBatchMode}
-                  className={clsx(
-                    'h-6 px-1.5 text-xs',
-                    batchMode ? 'text-primary-text font-semibold' : 'text-foreground-secondary',
-                  )}
-                >
-                  {batchMode ? t`完成` : t`多选`}
-                </Button>
-              )}
-            </div>
+            <span className="truncate max-w-32 shrink-0">{formatActiveFilterLabel(tagFilter)}</span>
           </div>
-
-          {batchMode && words.length > 0 && (
-            <div className="flex items-center justify-between gap-2 rounded-control border border-split bg-canvas px-2.5 py-1.5 text-xs">
-              <Checkbox
-                checked={allFilteredSelected}
-                indeterminate={selectedIds.length > 0 && !allFilteredSelected}
-                onChange={onToggleSelectAll}
-              >
-                <span className="text-xs text-foreground-secondary">{t`全选`}</span>
-              </Checkbox>
-              <Button
-                size="small"
-                type="text"
-                danger
-                data-testid="vocab-batch-delete-btn"
-                disabled={selectedIds.length === 0}
-                icon={<DeleteOutlined />}
-                onClick={onRequestBatchDelete}
-              >
-                {t`删除 (${selectedIds.length})`}
-              </Button>
-            </div>
-          )}
         </div>
       )}
 
@@ -129,37 +82,25 @@ const _VocabularyList = (props: VocabularyListProps) => {
         {loading && words.length === 0 ? (
           <div className="flex flex-col gap-2 p-3">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-14 rounded-card border border-split bg-background-sunken" />
+              <div key={i} className="h-14 rounded-row border border-split bg-background-sunken" />
             ))}
           </div>
         ) : isEmptyLibrary ? (
-          <div className="flex flex-1 items-center justify-center px-4 py-8 text-center">
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={
-                <div className="flex flex-col gap-1 text-13 text-foreground-secondary">
-                  <span className="font-semibold text-foreground">{t`还没有收藏的单词`}</span>
-                  <span className="text-xs text-foreground-secondary">
-                    {t`在翻译卡片或翻译工作台点击收藏图标即可加入生词本`}
-                  </span>
-                </div>
-              }
+          <div className="flex flex-1 items-center justify-center px-4">
+            <EmptyState
+              title={t`还没有收藏的单词`}
+              description={t`在翻译卡片或翻译工作台点击收藏图标即可加入生词本`}
             />
           </div>
         ) : words.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center px-4 py-8 text-center">
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={
-                <div className="flex flex-col items-center gap-2 text-13 text-foreground-secondary">
-                  <span className="font-semibold text-foreground">{t`没有匹配的生词`}</span>
-                  <span className="text-xs text-foreground-secondary">
-                    {t`当前搜索词或标签筛选条件下暂无结果`}
-                  </span>
-                  <Button size="small" onClick={onResetFilters}>
-                    {t`清除筛选`}
-                  </Button>
-                </div>
+          <div className="flex flex-1 items-center justify-center px-4">
+            <EmptyState
+              title={t`没有匹配的生词`}
+              description={t`当前搜索词或标签筛选条件下暂无结果`}
+              action={
+                <Button size="small" type="text" onClick={onResetFilters}>
+                  {t`清除筛选`}
+                </Button>
               }
             />
           </div>
@@ -170,7 +111,6 @@ const _VocabularyList = (props: VocabularyListProps) => {
           >
             {words.map((item) => {
               const active = item.id === selectedId;
-              const checked = selectedIds.includes(item.id);
               const flashing = item.id === flashingId;
               const summary = item.contextSense ?? item.senses[0]?.def ?? t`暂无释义预览`;
 
@@ -179,22 +119,14 @@ const _VocabularyList = (props: VocabularyListProps) => {
                   key={item.id}
                   data-testid={`vocab-row-${item.id}`}
                   className={clsx(
-                    'flex items-start gap-2 rounded-card border px-2.5 py-2.5 transition-[background-color,border-color,box-shadow] duration-150',
+                    'flex items-start gap-2 rounded-row border px-2.5 py-2 transition-[background-color,border-color,box-shadow] duration-150',
                     flashing
                       ? 'bg-background-sunken border-primary shadow-canvas'
                       : active
-                        ? 'bg-canvas border-border-accent shadow-canvas'
-                        : 'border-transparent hover:bg-canvas/70 hover:border-split',
+                        ? 'bg-paper border-border-accent shadow-canvas'
+                        : 'border-transparent hover:bg-paper hover:border-split',
                   )}
                 >
-                  {batchMode && (
-                    <Checkbox
-                      aria-label={t`选择 ${item.word}`}
-                      checked={checked}
-                      onChange={() => onToggleBatchSelect(item.id)}
-                      className="mt-0.5 shrink-0"
-                    />
-                  )}
                   <button
                     type="button"
                     aria-current={active ? 'true' : undefined}
@@ -210,7 +142,7 @@ const _VocabularyList = (props: VocabularyListProps) => {
                           {item.tags.slice(0, 2).map((tg) => (
                             <span
                               key={tg}
-                              className="rounded-full bg-background-sunken border border-split px-1.5 py-0.5 text-xs font-medium text-foreground-secondary"
+                              className="rounded-chip bg-background-sunken px-1.5 py-0.5 text-xs font-medium text-foreground-secondary"
                             >
                               {tg}
                             </span>
@@ -252,12 +184,6 @@ export interface VocabularyListProps {
   tagFilter: VocabTagFilter;
   selectedId: number | null;
   flashingId: number | null;
-  batchMode: boolean;
-  selectedIds: number[];
-  onToggleBatchMode: () => void;
-  onToggleBatchSelect: (id: number) => void;
-  onToggleSelectAll: () => void;
-  onRequestBatchDelete: () => void;
   onResetFilters: () => void;
   onSelect: (record: VocabularyRecordDto) => void;
 }

@@ -1,25 +1,25 @@
-import {
-  BookOutlined,
-  CheckOutlined,
-  ClearOutlined,
-  CopyOutlined,
-  DeleteOutlined,
-  EditOutlined,
-  InfoCircleOutlined,
-  SearchOutlined,
-  SoundOutlined,
-  StarFilled,
-  StarOutlined,
-  TranslationOutlined,
-} from '@ant-design/icons';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Empty, Input, Popconfirm, Radio, Tooltip } from 'antd';
+import {
+  Book,
+  Check,
+  Copy,
+  Eraser,
+  Info,
+  Languages,
+  Pencil,
+  Search,
+  Star,
+  Trash2,
+  Volume2,
+} from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
-import { AppCard } from '@/components/ui/AppCard';
+import { Icon } from '@/components/ui/Icon';
+import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
 import { subscribeIpc } from '@/lib/ipc';
 import { useAppStore } from '@/stores/useAppStore';
@@ -145,7 +145,7 @@ export const HistoryFeature: React.FC = () => {
   return (
     <div className="h-full min-h-0 grid grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[2fr_3fr] gap-4">
       {/* 左栏：搜索 / 筛选 + 紧凑列表 */}
-      <AppCard
+      <PaperCard
         className="h-full min-h-0"
         title={t`翻译历史`}
         extra={
@@ -158,7 +158,7 @@ export const HistoryFeature: React.FC = () => {
         <div className="flex flex-1 min-h-0 flex-col gap-3">
           {/* 安静单行提示：仅存内存 */}
           <div className="shrink-0 flex items-center gap-1.5 text-xs text-foreground-secondary">
-            <InfoCircleOutlined className="text-foreground-muted" />
+            <Icon glyph={Info} size="sm" className="text-foreground-muted" />
             <span>{t`仅保留本次运行（上限 20 条），退出后清空`}</span>
           </div>
 
@@ -166,7 +166,7 @@ export const HistoryFeature: React.FC = () => {
           <div className="shrink-0 flex flex-wrap items-center gap-2 pb-2 border-b border-border/60 select-none">
             <Input
               placeholder={t`搜索原文或译文...`}
-              prefix={<SearchOutlined className="text-foreground-secondary" />}
+              prefix={<Icon glyph={Search} size="sm" className="text-foreground-secondary" />}
               allowClear
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -196,7 +196,7 @@ export const HistoryFeature: React.FC = () => {
               <Button
                 danger
                 size="small"
-                icon={<ClearOutlined />}
+                icon={<Icon glyph={Eraser} size="sm" />}
                 disabled={rawCount === 0}
                 aria-label={t`清空历史`}
               />
@@ -248,9 +248,9 @@ export const HistoryFeature: React.FC = () => {
                     }`}
                   >
                     {isWord ? (
-                      <BookOutlined className="shrink-0 text-primary" />
+                      <Icon glyph={Book} size="sm" className="shrink-0 text-primary" />
                     ) : (
-                      <TranslationOutlined className="shrink-0 text-success" />
+                      <Icon glyph={Languages} size="sm" className="shrink-0 text-success" />
                     )}
                     <span className="flex-1 truncate text-sm text-foreground">{item.text}</span>
                     <span className="shrink-0 font-mono text-xs tabular-nums text-foreground-muted">
@@ -262,10 +262,10 @@ export const HistoryFeature: React.FC = () => {
             </div>
           )}
         </div>
-      </AppCard>
+      </PaperCard>
 
       {/* 右栏：详情 */}
-      <AppCard title={t`详情`} className="h-full min-h-0">
+      <PaperCard title={t`详情`} className="h-full min-h-0">
         {selectedItem ? (
           <div className="flex flex-1 min-h-0 flex-col gap-3 overflow-y-auto pr-1 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -282,7 +282,7 @@ export const HistoryFeature: React.FC = () => {
                   <Button
                     size="small"
                     type="text"
-                    icon={<EditOutlined />}
+                    icon={<Icon glyph={Pencil} size="sm" />}
                     aria-label={t`带回翻译页编辑`}
                     onClick={() => handleReplayToTranslation(selectedItem)}
                   />
@@ -293,9 +293,9 @@ export const HistoryFeature: React.FC = () => {
                     type="text"
                     icon={
                       copiedId === selectedItem.id ? (
-                        <CheckOutlined className="text-success" />
+                        <Icon glyph={Check} size="sm" className="text-success" />
                       ) : (
-                        <CopyOutlined />
+                        <Icon glyph={Copy} size="sm" />
                       )
                     }
                     aria-label={t`复制译文`}
@@ -306,7 +306,7 @@ export const HistoryFeature: React.FC = () => {
                   <Button
                     size="small"
                     type="text"
-                    icon={<SoundOutlined />}
+                    icon={<Icon glyph={Volume2} size="sm" />}
                     aria-label={t`朗读原文`}
                     onClick={() => handleSpeak(selectedItem.text)}
                   />
@@ -317,7 +317,16 @@ export const HistoryFeature: React.FC = () => {
                       size="small"
                       type="text"
                       icon={
-                        selectedIsSaved ? <StarFilled className="text-warning" /> : <StarOutlined />
+                        selectedIsSaved ? (
+                          <Icon
+                            glyph={Star}
+                            size="sm"
+                            fill="currentColor"
+                            className="text-warning"
+                          />
+                        ) : (
+                          <Icon glyph={Star} size="sm" />
+                        )
                       }
                       aria-label={selectedIsSaved ? t`已在生词本` : t`加入生词本`}
                       onClick={() => handleToggleFavoriteWord(selectedItem)}
@@ -329,7 +338,7 @@ export const HistoryFeature: React.FC = () => {
                     size="small"
                     type="text"
                     danger
-                    icon={<DeleteOutlined />}
+                    icon={<Icon glyph={Trash2} size="sm" />}
                     aria-label={t`删除此条`}
                     onClick={() => handleDeleteItem(selectedItem.id)}
                   />
@@ -396,7 +405,7 @@ export const HistoryFeature: React.FC = () => {
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t`选择左侧记录查看详情`} />
           </div>
         )}
-      </AppCard>
+      </PaperCard>
     </div>
   );
 };

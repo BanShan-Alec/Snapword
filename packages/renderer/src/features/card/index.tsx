@@ -64,6 +64,8 @@ export const CardFeature = () => {
 
   // ④ 数据转换 / 派生
   const showSkeleton = (isLoading || action === 'idle') && !streamingText && !wordResult;
+  // 纯「未获取到选中文本」提示态不挂底栏；错误态仍需重译/复制入口（Issue #84：错误态保留底栏）
+  const isNoticeOnly = action === 'notice' && !error && !wordResult && !streamingText;
   const isNoticeOrError = (action === 'notice' && !wordResult && !streamingText) || Boolean(error);
 
   const contentToCopy = (() => {
@@ -117,12 +119,13 @@ export const CardFeature = () => {
 
   // ⑦ 组件渲染
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-canvas text-foreground select-none">
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden border border-border bg-canvas text-foreground select-none">
       {autoPinNotice && (
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none absolute inset-x-3 top-1.5 z-40 rounded-control border border-border bg-canvas px-2.5 py-1.5 text-center text-xs text-foreground-secondary shadow-popover"
+          data-testid="card-auto-pin-notice"
+          className="pointer-events-none absolute inset-x-2.5 top-10 z-40 rounded-control bg-foreground px-2.5 py-1 text-center text-xs font-medium text-canvas shadow-popover"
         >
           {t`已拖离原位 · 自动开启防误关`}
         </div>
@@ -187,8 +190,8 @@ export const CardFeature = () => {
         />
       </div>
 
-      {/* 底部固定操作栏（仅在正常翻译状态展示） */}
-      {!isNoticeOrError && (
+      {/* 底部固定操作栏（仅在非纯提示态展示：错误态保留重译/复制入口） */}
+      {!isNoticeOnly && (
         <CardBottomBar
           mode={mode}
           contentToCopy={contentToCopy}

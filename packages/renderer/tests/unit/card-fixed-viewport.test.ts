@@ -19,7 +19,12 @@ vi.mock('@lingui/react', () => ({
 }));
 
 const capturedButtons = vi.hoisted(
-  () => [] as Array<{ children?: unknown; ariaLabel?: string; onClick?: () => void }>,
+  () =>
+    [] as Array<{
+      children?: unknown;
+      ariaLabel?: string;
+      onClick?: () => void;
+    }>,
 );
 
 const hookState = vi.hoisted(() => ({
@@ -40,7 +45,11 @@ const hookState = vi.hoisted(() => ({
       context_sense: '短暂的；瞬息的',
       context_snippet: 'Ephemeral state disappears after reload.',
       senses: [
-        { pos: 'adj.', def: '短暂的，转瞬即逝的', example: 'Fame in the tech world is ephemeral.' },
+        {
+          pos: 'adj.',
+          def: '短暂的，转瞬即逝的',
+          example: 'Fame in the tech world is ephemeral.',
+        },
       ],
     } as {
       word: string;
@@ -153,7 +162,11 @@ describe('Card Fixed Viewport UI Seam (440x320 / ADR-0010)', () => {
       context_sense: '短暂的；瞬息的',
       context_snippet: 'Ephemeral state disappears after reload.',
       senses: [
-        { pos: 'adj.', def: '短暂的，转瞬即逝的', example: 'Fame in the tech world is ephemeral.' },
+        {
+          pos: 'adj.',
+          def: '短暂的，转瞬即逝的',
+          example: 'Fame in the tech world is ephemeral.',
+        },
       ],
     };
     hookState.value.openInHome.mockReset();
@@ -177,6 +190,8 @@ describe('Card Fixed Viewport UI Seam (440x320 / ADR-0010)', () => {
     expect(html).not.toContain('w-[420px]');
     expect(html).not.toContain('floating-card-shadow');
     expect(html).not.toContain('p-4 bg-transparent');
+    // 无边框窗口本体也需要 1px 外框描边（Issue #84：外壳纸感对齐）
+    expect(html).toContain('border border-border');
     expect(cardEntryHtml).not.toContain('bg-transparent');
     expect(cardFeatureSource).not.toContain('ResizeObserver(() =>');
     expect(cardFeatureSource).not.toContain('card.resize');
@@ -288,5 +303,30 @@ describe('Card Fixed Viewport UI Seam (440x320 / ADR-0010)', () => {
       target: { closest: () => ({}) },
     });
     expect(openInHomeSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('自动防误关轻提示改为顶栏下方深墨紧凑浮条，不遮挡顶栏图标按钮（Issue #84）', () => {
+    hookState.value.autoPinNotice = true;
+
+    const html = renderToStaticMarkup(createElement(CardFeature));
+
+    const noticeClass = html.slice(html.indexOf('已拖离原位')).match(/class="([^"]*)"/)?.[1] ?? '';
+    // 浮条落在 38px 顶栏之下，不再压在右侧图标上
+    expect(html).toContain('已拖离原位 · 自动开启防误关');
+    expect(html).toContain('top-10');
+    expect(html).toContain('bg-foreground');
+    expect(html).not.toContain('top-1.5 z-40');
+    expect(noticeClass).not.toContain('bg-canvas');
+  });
+
+  it('错误态贴顶红字标题且保留底栏（重译/复制入口不退场；Issue #84）', () => {
+    hookState.value.error = '网络请求超时，请稍后重试。';
+    hookState.value.wordResult = null;
+
+    const html = renderToStaticMarkup(createElement(CardFeature));
+
+    expect(html).toContain('网络请求超时，请稍后重试。');
+    // 底栏保留：重译触发器仍在
+    expect(html).toContain('data-retranslate-trigger="true"');
   });
 });

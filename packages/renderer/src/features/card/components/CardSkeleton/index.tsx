@@ -1,7 +1,8 @@
-import { ClockCircleOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
+import { Clock } from 'lucide-react';
 import { memo } from 'react';
+import { Icon } from '@/components/ui/Icon';
 
 const _CardSkeleton = (props: CardSkeletonProps) => {
   useLingui();
@@ -14,7 +15,7 @@ const _CardSkeleton = (props: CardSkeletonProps) => {
     <div className="flex flex-col gap-3 px-3.5 py-3 select-none" aria-busy="true">
       {isSlow && (
         <div className="flex items-center gap-1.5 rounded-control border border-warning-border bg-warning-soft px-2.5 py-1.5 text-xs text-warning-text">
-          <ClockCircleOutlined className="text-xs text-warning-icon" aria-hidden="true" />
+          <Icon glyph={Clock} size="sm" className="text-xs text-warning-icon" aria-hidden="true" />
           <span>{t`接口响应较慢，仍在请求中…`}</span>
         </div>
       )}

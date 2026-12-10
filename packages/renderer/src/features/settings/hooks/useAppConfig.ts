@@ -48,6 +48,7 @@ export function useAppConfig(): UseAppConfigResult {
     loading: isFetching,
     refresh: fetchConfig,
     run: fetchConfigRun,
+    mutate: setAppConfig,
   } = useIpc('config.get', {
     onSuccess: (data) => {
       setLanguage(data.language);
@@ -59,11 +60,9 @@ export function useAppConfig(): UseAppConfigResult {
   });
 
   // 网络IO（显式挂载触发）—— 查询开机自启状态（含平台能力与系统侧拦截标记）
-  const {
-    data: autoLaunchStatus,
-    refresh: fetchAutoLaunchStatus,
-    run: fetchAutoLaunchStatusRun,
-  } = useIpc('system.getAutoLaunchStatus');
+  const { data: autoLaunchStatus, run: fetchAutoLaunchStatusRun } = useIpc(
+    'system.getAutoLaunchStatus',
+  );
 
   // 显式挂载触发：初次拉取（run 引用稳定，不会自触循环）
   useEffect(() => {
@@ -71,16 +70,17 @@ export function useAppConfig(): UseAppConfigResult {
     fetchAutoLaunchStatusRun();
   }, [fetchConfigRun, fetchAutoLaunchStatusRun]);
 
-  // 监听主进程广播（如导入备份或切换默认角色后即时刷新配置）
+  // 监听主进程广播（如导入备份或切换默认角色后即时刷新配置）：
+  // 广播已携带完整 AppConfig，直接回填，不再发一次 config.get 往返
   useEffect(() => {
     const unbind = subscribeIpc('config.onChanged', (updated) => {
+      setAppConfig(updated);
       setLanguage(updated.language);
-      fetchConfigRun();
     });
     return () => {
       unbind();
     };
-  }, [fetchConfigRun, setLanguage]);
+  }, [setAppConfig, setLanguage]);
 
   // 网络IO（显式触发）—— 局部更新后回填
   const { runAsync: updateConfigAsync, loading: isUpdating } = useIpc('config.update', {
@@ -121,17 +121,18 @@ export function useAppConfig(): UseAppConfigResult {
   const { runAsync: fetchProviderModelsAsync } = useIpc('modelProvider.fetchModels');
 
   // 逻辑处理函数
-  const refreshAll = async () => {
-    await Promise.all([fetchConfig(), fetchAutoLaunchStatus()]);
-  };
-
   const handleUpdateConfig = async (partial: UpdateConfigInput) => {
     try {
-      await updateConfigAsync(partial);
+      const next = await updateConfigAsync(partial);
+      // 写接口已返回最新完整配置（且主进程会广播同一份），直接回填，不再全量重拉
+      setAppConfig(next);
       if (partial.language !== undefined) {
         setLanguage(partial.language);
       }
-      await refreshAll();
+      // 开机自启状态是系统侧真值（可能被系统策略拦截），改了就单独回查一次
+      if (partial.autoLaunch !== undefined) {
+        fetchAutoLaunchStatusRun();
+      }
     } catch {
       // 过期响应 CancelledError 与业务异常均已丢弃/提示，此处防止未处理拒绝
     }
@@ -139,8 +140,10 @@ export function useAppConfig(): UseAppConfigResult {
 
   const handleResetConfig = async () => {
     try {
-      await resetConfigAsync();
-      await refreshAll();
+      const next = await resetConfigAsync();
+      setAppConfig(next);
+      // 恢复默认值会同时复位 autoLaunch，需回查系统侧真值
+      fetchAutoLaunchStatusRun();
     } catch {
       // 同上
     }
