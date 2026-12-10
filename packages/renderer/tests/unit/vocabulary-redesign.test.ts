@@ -91,11 +91,12 @@ describe('生词本回归纯粹双栏 + 详情辞书纸感 (Issue #79 / spec #74
     // 「清空生词本」的二次确认必须保留
     expect(vocabIndexSource).toContain('<ClearVocabularyModal');
 
-    // 术语表组件与 hook 本体保留，供设置域复用（不删文件、不改实现）
+    // 术语表 UI 与状态 hook 已迁出本 feature（#81）：跨域层共用实现 + 设置第 5 组承载编辑界面
+    expect(vocabIndexSource).toContain('@/hooks/useGlossary');
+    expect(readSource('hooks/useGlossary.ts').length).toBeGreaterThan(0);
     expect(
-      readSource('features/vocabulary/components/GlossaryPanel/index.tsx').length,
+      readSource('features/settings/components/GlossarySettingsCard/index.tsx').length,
     ).toBeGreaterThan(0);
-    expect(readSource('features/vocabulary/hooks/useGlossary.ts').length).toBeGreaterThan(0);
     expect(
       readSource('features/vocabulary/components/DeleteConfirmModal/index.tsx').length,
     ).toBeGreaterThan(0);

@@ -1,30 +1,43 @@
-import { DeleteOutlined, EditOutlined, PlusOutlined, UserOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import type { PersonaDto, SavePersonaInput } from '@shared/schemas/personas';
-import {
-  Button,
-  Empty,
-  Flex,
-  Input,
-  Modal,
-  Popconfirm,
-  Radio,
-  Space,
-  Tag,
-  Tooltip,
-  Typography,
-} from 'antd';
+import { Button, Input, Modal, Popconfirm, Radio, Skeleton, Tooltip } from 'antd';
 import { memo, useState } from 'react';
-import { AppCard } from '@/components/ui/AppCard';
-import { CardTitle } from '@/components/ui/CardTitle';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { HairlineRow } from '@/components/ui/HairlineRow';
+import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
+import {
+  PERSONA_NAME_MAX_LENGTH,
+  PERSONA_PROMPT_MAX_LENGTH,
+  type PersonaValidationErrorCode,
+  validatePersonaDraft,
+} from '../../lib/personas';
 
 // 1. 私有常量
 const POPUP_CLASS_NAMES = { root: 'no-drag' } as const;
 const MODAL_CLASS_NAMES = { root: 'no-drag', wrapper: 'no-drag' } as const;
+/** 行文案块：14px 名称 + 13px 背景描述，与其它分组行保持同一节奏 */
+const ROW_LABEL_CLASS = 'flex flex-1 min-w-44 flex-col gap-0.5';
+const ROW_TITLE_CLASS = 'text-sm font-semibold text-foreground';
+const ROW_DESC_CLASS = 'text-13 leading-relaxed text-foreground-secondary';
 
 // 2. 可抽离的纯逻辑/子渲染函数
+function resolveValidationMessage(code?: PersonaValidationErrorCode): string | null {
+  switch (code) {
+    case 'name_empty':
+      return t`角色名称不能为空`;
+    case 'name_too_long':
+      return t`角色名称最多 ${PERSONA_NAME_MAX_LENGTH} 字`;
+    case 'prompt_empty':
+      return t`专业背景描述不能为空`;
+    case 'prompt_too_long':
+      return t`专业背景描述最多 ${PERSONA_PROMPT_MAX_LENGTH} 字`;
+    default:
+      return null;
+  }
+}
 
 // 3. 组件本体
 const _PersonasCard = (props: PersonasCardProps) => {
@@ -38,17 +51,21 @@ const _PersonasCard = (props: PersonasCardProps) => {
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [nameDraft, setNameDraft] = useState('');
   const [promptDraft, setPromptDraft] = useState('');
+  const [submitted, setSubmitted] = useState(false);
 
-  // ③ 网络IO
+  // ③ 网络IO（由设置分组上下文注入，本组件保持纯展示）
 
   // ④ 数据转换 / 派生
-  const canSubmit = nameDraft.trim().length > 0 && promptDraft.trim().length > 0;
+  const validation = validatePersonaDraft({ name: nameDraft, prompt: promptDraft });
+  const nameErrorMsg = submitted ? resolveValidationMessage(validation.nameError) : null;
+  const promptErrorMsg = submitted ? resolveValidationMessage(validation.promptError) : null;
 
   // ⑤ 逻辑处理函数
   const openCreateModal = () => {
     setEditingId(undefined);
     setNameDraft('');
     setPromptDraft('');
+    setSubmitted(false);
     setModalOpen(true);
   };
 
@@ -56,11 +73,13 @@ const _PersonasCard = (props: PersonasCardProps) => {
     setEditingId(persona.id);
     setNameDraft(persona.name);
     setPromptDraft(persona.prompt);
+    setSubmitted(false);
     setModalOpen(true);
   };
 
   const handleConfirmSave = async () => {
-    if (!canSubmit) return;
+    setSubmitted(true);
+    if (!validation.valid) return;
     const ok = await onSave({
       id: editingId,
       name: nameDraft.trim(),
@@ -75,150 +94,141 @@ const _PersonasCard = (props: PersonasCardProps) => {
 
   // ⑦ 组件渲染
   return (
-    <section
-      id="settings-section-personas"
-      data-settings-section="personas"
-      aria-labelledby="settings-heading-personas"
-      className="scroll-mt-4"
-    >
-      <AppCard
-        title={
-          <div id="settings-heading-personas">
-            <CardTitle
-              icon={<UserOutlined />}
-              title={t`翻译角色`}
-              subtitle={t`自定义专业背景，用于无语境词义推断与领域译法偏向（随备份同步迁移）`}
-            />
-          </div>
-        }
+    <div data-testid="personas-card" className="flex flex-col gap-4">
+      <PaperCard
+        flush
+        title={t`已有角色`}
+        subtitle={t`单选默认角色；系统内置的「通用技术」保底不可删除`}
         extra={
           <Button size="small" icon={<PlusOutlined />} onClick={openCreateModal}>
             {t`新增角色`}
           </Button>
         }
       >
-        {personas.length === 0 ? (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t`暂无翻译角色`} />
+        {isLoading && personas.length === 0 ? (
+          <div className="px-4 py-3">
+            <Skeleton paragraph={{ rows: 3 }} />
+          </div>
+        ) : personas.length === 0 ? (
+          <div className="px-4 py-6">
+            <EmptyState
+              title={t`暂无翻译角色`}
+              description={t`新增一个角色，为特定写作场景固定翻译语气与专业背景`}
+            />
+          </div>
         ) : (
-          <div className="flex flex-col gap-2.5 text-xs">
-            {personas.map((persona) => (
-              <div
-                key={persona.id}
-                className="flex items-start justify-between gap-3 bg-background-sunken p-3 rounded-control"
-              >
-                <div className="flex items-start gap-2.5 flex-1 min-w-0">
-                  <Radio
-                    aria-label={t`设为默认角色 ${persona.name}`}
-                    checked={persona.isDefault}
-                    disabled={isLoading}
-                    onChange={() => onSetDefault(persona.id)}
-                    className="mt-0.5"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <Flex align="center" gap={6} wrap="wrap">
-                      <span className="text-sm font-semibold text-foreground">{persona.name}</span>
-                      {persona.isDefault && <StatusTag tone="info">{t`当前默认`}</StatusTag>}
-                      {persona.isSystem && <Tag>{t`系统内置`}</Tag>}
-                    </Flex>
-                    <Typography.Paragraph
-                      type="secondary"
-                      className="!mb-0 mt-1 max-w-prose text-xs leading-relaxed"
-                    >
-                      {persona.prompt}
-                    </Typography.Paragraph>
-                  </div>
-                </div>
-
-                <Space size="small">
-                  <Button
-                    size="small"
-                    type="text"
-                    icon={<EditOutlined />}
-                    onClick={() => openEditModal(persona)}
-                  >
-                    {t`编辑`}
-                  </Button>
-                  {persona.isSystem ? (
-                    <Tooltip classNames={POPUP_CLASS_NAMES} title={t`系统内置保底角色不可删除`}>
-                      <Button size="small" type="text" danger disabled icon={<DeleteOutlined />}>
-                        {t`删除`}
-                      </Button>
-                    </Tooltip>
-                  ) : (
-                    <Popconfirm
-                      classNames={POPUP_CLASS_NAMES}
-                      title={t`确认删除该角色？`}
-                      description={t`若为当前默认角色，将自动回退至「通用技术」，不会删除已收藏生词。`}
-                      okText={t`删除`}
-                      cancelText={t`取消`}
-                      okButtonProps={{ size: 'small', danger: true }}
-                      cancelButtonProps={{ size: 'small' }}
-                      onConfirm={() => onDelete(persona.id)}
-                    >
-                      <Button size="small" type="text" danger icon={<DeleteOutlined />}>
-                        {t`删除`}
-                      </Button>
-                    </Popconfirm>
-                  )}
-                </Space>
+          personas.map((persona, index) => (
+            <HairlineRow key={persona.id} first={index === 0}>
+              <Radio
+                aria-label={t`设为默认角色 ${persona.name}`}
+                checked={persona.isDefault}
+                disabled={isLoading || persona.isDefault}
+                onChange={() => onSetDefault(persona.id)}
+                className="mt-0.5 shrink-0"
+              />
+              <div className={`${ROW_LABEL_CLASS} ps-2.5`}>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className={ROW_TITLE_CLASS}>{persona.name}</span>
+                  {persona.isDefault && <StatusTag tone="info">{t`当前默认`}</StatusTag>}
+                  {persona.isSystem && <StatusTag tone="neutral">{t`系统内置`}</StatusTag>}
+                </span>
+                <span className={ROW_DESC_CLASS}>{persona.prompt}</span>
               </div>
-            ))}
-          </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Button
+                  size="small"
+                  type="text"
+                  icon={<EditOutlined />}
+                  onClick={() => openEditModal(persona)}
+                >
+                  {t`编辑`}
+                </Button>
+                {persona.isSystem ? (
+                  <Tooltip classNames={POPUP_CLASS_NAMES} title={t`系统内置保底角色不可删除`}>
+                    <Button size="small" type="text" danger disabled icon={<DeleteOutlined />}>
+                      {t`删除`}
+                    </Button>
+                  </Tooltip>
+                ) : (
+                  <Popconfirm
+                    classNames={POPUP_CLASS_NAMES}
+                    title={t`确认删除该角色？`}
+                    description={t`若为当前默认角色，将自动回退至「通用技术」，不会删除已收藏生词。`}
+                    okText={t`删除`}
+                    cancelText={t`取消`}
+                    okButtonProps={{ size: 'small', danger: true }}
+                    cancelButtonProps={{ size: 'small' }}
+                    onConfirm={() => onDelete(persona.id)}
+                  >
+                    <Button size="small" type="text" danger icon={<DeleteOutlined />}>
+                      {t`删除`}
+                    </Button>
+                  </Popconfirm>
+                )}
+              </div>
+            </HairlineRow>
+          ))
         )}
+      </PaperCard>
 
-        <Modal
-          open={modalOpen}
-          width={440}
-          classNames={MODAL_CLASS_NAMES}
-          title={editingId ? t`编辑翻译角色` : t`新增翻译角色`}
-          okText={t`保存`}
-          cancelText={t`取消`}
-          okButtonProps={{ size: 'small', disabled: !canSubmit, loading: isLoading }}
-          cancelButtonProps={{ size: 'small' }}
-          onOk={handleConfirmSave}
-          onCancel={() => setModalOpen(false)}
-          destroyOnHidden
-        >
-          <div className="flex flex-col gap-3 pt-2 text-xs">
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="persona-name-input"
-                className="text-foreground-secondary font-semibold"
-              >
-                {t`角色名称（最多 12 字）`}
-              </label>
-              <Input
-                id="persona-name-input"
-                size="small"
-                maxLength={12}
-                showCount
-                value={nameDraft}
-                placeholder={t`例如：前端工程师 / 金融量化 / 生物医学`}
-                onChange={(e) => setNameDraft(e.target.value)}
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="persona-prompt-input"
-                className="text-foreground-secondary font-semibold"
-              >
-                {t`专业背景描述（最多 300 字）`}
-              </label>
-              <Input.TextArea
-                id="persona-prompt-input"
-                rows={4}
-                maxLength={300}
-                showCount
-                value={promptDraft}
-                placeholder={t`例如：精通 React、TypeScript 与浏览器底层标准的资深前端工程师`}
-                onChange={(e) => setPromptDraft(e.target.value)}
-              />
-            </div>
+      <Modal
+        open={modalOpen}
+        width={440}
+        classNames={MODAL_CLASS_NAMES}
+        title={editingId ? t`编辑翻译角色` : t`新增翻译角色`}
+        okText={t`保存`}
+        cancelText={t`取消`}
+        okButtonProps={{ size: 'small', disabled: !validation.valid, loading: isLoading }}
+        cancelButtonProps={{ size: 'small' }}
+        onOk={handleConfirmSave}
+        onCancel={() => setModalOpen(false)}
+        destroyOnHidden
+      >
+        <div className="flex flex-col gap-3 pt-2">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="persona-name-input" className="text-13 text-foreground-secondary">
+              {t`角色名称（最多 ${PERSONA_NAME_MAX_LENGTH} 字）`}
+            </label>
+            <Input
+              id="persona-name-input"
+              maxLength={PERSONA_NAME_MAX_LENGTH}
+              showCount
+              status={nameErrorMsg ? 'error' : undefined}
+              value={nameDraft}
+              placeholder={t`例如：前端工程师 / 金融量化 / 生物医学`}
+              onChange={(e) => setNameDraft(e.target.value)}
+            />
+            {nameErrorMsg && (
+              <span role="alert" className="text-13 text-danger">
+                {nameErrorMsg}
+              </span>
+            )}
           </div>
-        </Modal>
-      </AppCard>
-    </section>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="persona-prompt-input" className="text-13 text-foreground-secondary">
+              {t`专业背景描述（最多 ${PERSONA_PROMPT_MAX_LENGTH} 字）`}
+            </label>
+            <Input.TextArea
+              id="persona-prompt-input"
+              rows={4}
+              maxLength={PERSONA_PROMPT_MAX_LENGTH}
+              showCount
+              status={promptErrorMsg ? 'error' : undefined}
+              value={promptDraft}
+              placeholder={t`例如：精通 React、TypeScript 与浏览器底层标准的资深前端工程师`}
+              onChange={(e) => setPromptDraft(e.target.value)}
+            />
+            {promptErrorMsg && (
+              <span role="alert" className="text-13 text-danger">
+                {promptErrorMsg}
+              </span>
+            )}
+          </div>
+        </div>
+      </Modal>
+    </div>
   );
 };
 

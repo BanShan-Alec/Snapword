@@ -1,12 +1,12 @@
 import { useLingui } from '@lingui/react';
 import { useEffect, useRef, useState } from 'react';
 import { SidebarSlot } from '@/components/layout/Sidebar/SidebarSlotContext';
+import { useGlossary } from '@/hooks/useGlossary';
 import { ClearVocabularyModal } from './components/ClearVocabularyModal';
 import { VocabularyDetail } from './components/VocabularyDetail';
 import { VocabularyList } from './components/VocabularyList';
 import { VocabularySidebarContext } from './components/VocabularySidebarContext';
 import { VocabularyUndoBar } from './components/VocabularyUndoBar';
-import { useGlossary } from './hooks/useGlossary';
 import { useUndoBar } from './hooks/useUndoBar';
 import { useVocabulary } from './hooks/useVocabulary';
 import {
@@ -41,9 +41,9 @@ export function VocabularyFeature() {
     onWordResaved: undoBar.dismissIfWordResaved,
   });
 
-  // 术语表 UI 已迁到设置域（#81）；此处仍持有 hook 以供养语侧栏的规则计数与撤销回调。
+  // 术语表编辑 UI 已迁到设置域（#81）；此处仅复用跨域术语表 hook 供养语侧栏的规则计数。
   const glossary = useGlossary({
-    onUndoStarted: undoBar.startUndo,
+    onUndoStarted: (params) => undoBar.startUndo({ ...params, domain: 'glossary' }),
   });
 
   const focusWordRef = useRef(vocab.focusWord);

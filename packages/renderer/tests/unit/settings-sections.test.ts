@@ -10,8 +10,6 @@ import {
   SETTINGS_SECTION_IDS,
   SETTINGS_SECTION_NAVIGATE_EVENT,
   SETTINGS_SECTION_STORAGE_KEY,
-  VOCAB_TAB_NAVIGATE_EVENT,
-  VOCAB_TAB_STORAGE_KEY,
 } from '@/features/settings/lib/sections';
 import { PALETTE, SUPPLEMENTAL_CSS_VARS } from '@/styles/design-tokens';
 
@@ -52,9 +50,12 @@ const personasCardSource = readFileSync(
   ),
   'utf8',
 );
-const glossaryEntrySource = readFileSync(
+const glossaryCardSource = readFileSync(
   fileURLToPath(
-    new URL('../../src/features/settings/components/GlossaryEntryCard/index.tsx', import.meta.url),
+    new URL(
+      '../../src/features/settings/components/GlossarySettingsCard/index.tsx',
+      import.meta.url,
+    ),
   ),
   'utf8',
 );
@@ -194,13 +195,10 @@ describe('主窗口设置与诊断页契约（Issue #55 / ADR-0010）', () => {
     expect(captureDotSource).toContain('@/assets/logo-compact.svg?url');
     expect(captureDotSource).toContain('h-5 w-5');
 
-    // 术语表：通过统一跨页约定跳往生词本术语表视图，零跨 feature import
-    expect(VOCAB_TAB_STORAGE_KEY).toBe('snapword:vocab-tab');
-    expect(VOCAB_TAB_NAVIGATE_EVENT).toBe('snapword:navigate-vocab-tab');
-    expect(glossaryEntrySource).toContain('VOCAB_TAB_STORAGE_KEY');
-    expect(glossaryEntrySource).toContain('VOCAB_TAB_NAVIGATE_EVENT');
-    expect(glossaryEntrySource).toContain("navigate('/vocabulary')");
-    expect(glossaryEntrySource).not.toContain('@/features/vocabulary');
+    // 术语表：设置第 5 组内联增删改（#81 迁移完成），不再跨页跳往生词本
+    expect(glossaryCardSource).not.toContain('@/features/vocabulary');
+    expect(glossaryCardSource).not.toContain("navigate('/vocabulary')");
+    expect(glossaryCardSource).toContain('glossary-submit-btn');
 
     // 更新与 8 项自检诊断：保留「检查更新」按钮与 8 项自检交互
     expect(diagnosticsCardSource).toContain('检查更新');
@@ -214,6 +212,7 @@ describe('主窗口设置与诊断页契约（Issue #55 / ADR-0010）', () => {
       generalCardSource,
       modelCardSource,
       personasCardSource,
+      glossaryCardSource,
       backupModalSource,
       diagnosticsCardSource,
     ]) {

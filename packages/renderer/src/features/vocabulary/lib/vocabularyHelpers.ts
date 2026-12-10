@@ -1,10 +1,8 @@
-import type { TermAction, TermDto, TermMatchType } from '@app/shared/schemas/terms';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 
 export type VocabSubView = 'words' | 'glossary';
 export type VocabTagFilter = 'all' | 'untagged' | string;
 export type VocabSortMode = 'time' | 'alpha';
-export type GlossaryActionFilter = 'all' | TermAction;
 
 export const VOCAB_TAB_STORAGE_KEY = 'snapword:vocab-tab';
 export const VOCAB_TAB_EVENT = 'snapword:navigate-vocab-tab';
@@ -13,8 +11,6 @@ export const VOCAB_FOCUS_EVENT = 'snapword:navigate-vocab-focus';
 
 export const MAX_TAGS_PER_WORD = 5;
 export const MAX_TAG_LENGTH = 32;
-export const MAX_TERM_LENGTH = 200;
-export const MAX_TERM_TRANSLATION_LENGTH = 500;
 
 export interface VocabFocusPayload {
   id?: number;
@@ -35,31 +31,6 @@ export interface VocabTagStats {
 export interface HighlightSegment {
   text: string;
   highlight: boolean;
-}
-
-export interface TermDraft {
-  term: string;
-  matchType: TermMatchType;
-  action: TermAction;
-  translation: string;
-}
-
-export type TermValidationErrorCode =
-  | 'term_empty'
-  | 'term_too_long'
-  | 'invalid_regex'
-  | 'translation_empty'
-  | 'translation_too_long'
-  | 'duplicate_rule';
-
-export interface TermValidationResult {
-  valid: boolean;
-  termError?: TermValidationErrorCode;
-  translationError?: TermValidationErrorCode;
-}
-
-export function normalizeTermKey(value: string): string {
-  return value.trim().normalize('NFC').toLowerCase();
 }
 
 export function parseVocabSubView(value: unknown): VocabSubView | null {
@@ -252,76 +223,4 @@ export function formatVocabularyCopyText(record: VocabularyRecordDto): string {
     lines.push(`「${record.contextSnippet}」`);
   }
   return lines.join('\n');
-}
-
-export function validateTermDraft(
-  draft: TermDraft,
-  existingTerms: readonly TermDto[],
-  editingId?: number,
-): TermValidationResult {
-  const trimmedTerm = draft.term.trim();
-  let termError: TermValidationErrorCode | undefined;
-  let translationError: TermValidationErrorCode | undefined;
-
-  if (trimmedTerm.length === 0) {
-    termError = 'term_empty';
-  } else if (trimmedTerm.length > MAX_TERM_LENGTH) {
-    termError = 'term_too_long';
-  } else if (draft.matchType === 'regex') {
-    try {
-      new RegExp(trimmedTerm);
-    } catch {
-      termError = 'invalid_regex';
-    }
-  }
-
-  if (!termError) {
-    const norm = normalizeTermKey(trimmedTerm);
-    const duplicate = existingTerms.some(
-      (item) =>
-        item.id !== editingId &&
-        item.deletedAt === null &&
-        item.termNorm === norm &&
-        item.matchType === draft.matchType,
-    );
-    if (duplicate) {
-      termError = 'duplicate_rule';
-    }
-  }
-
-  if (draft.action === 'translate') {
-    const trimmedTranslation = draft.translation.trim();
-    if (trimmedTranslation.length === 0) {
-      translationError = 'translation_empty';
-    } else if (trimmedTranslation.length > MAX_TERM_TRANSLATION_LENGTH) {
-      translationError = 'translation_too_long';
-    }
-  }
-
-  return {
-    valid: !termError && !translationError,
-    termError,
-    translationError,
-  };
-}
-
-export function filterGlossaryTerms(
-  terms: readonly TermDto[],
-  options: {
-    actionFilter: GlossaryActionFilter;
-    search: string;
-  },
-): TermDto[] {
-  const q = options.search.trim().toLowerCase();
-  return terms.filter((item) => {
-    if (options.actionFilter !== 'all' && item.action !== options.actionFilter) {
-      return false;
-    }
-    if (q) {
-      const inTerm = item.term.toLowerCase().includes(q) || item.termNorm.includes(q);
-      const inTrans = item.translation?.toLowerCase().includes(q) ?? false;
-      if (!inTerm && !inTrans) return false;
-    }
-    return true;
-  });
 }

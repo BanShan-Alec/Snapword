@@ -14,8 +14,6 @@ export type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
 
 export const SETTINGS_SECTION_STORAGE_KEY = 'snapword:settings-section';
 export const SETTINGS_SECTION_NAVIGATE_EVENT = 'snapword:navigate-settings-section';
-export const VOCAB_TAB_STORAGE_KEY = 'snapword:vocab-tab';
-export const VOCAB_TAB_NAVIGATE_EVENT = 'snapword:navigate-vocab-tab';
 
 const SECTION_ALIASES: Readonly<Record<string, SettingsSectionId>> = {
   general: 'general',
