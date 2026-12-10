@@ -5,6 +5,7 @@ import {
   cardPinInputSchema,
 } from '@app/shared/schemas/card';
 import { clipboard } from 'electron';
+import { evaluateClipboardFallback } from '../modules/window/card-shortcut';
 import { getCardWindowModule } from '../modules/window/card-window.module';
 import { handleTraced } from '../telemetry/ipc-tracer';
 
@@ -31,5 +32,10 @@ export function registerCardControllers(): void {
       getCardWindowModule().openInHome(rawInput);
       return { success: true };
     },
+  );
+
+  // 划词失效兜底：由用户显式触发的一次性只读，不含后台监听与按键模拟（spec #93 §3）
+  handleTraced(IPC_CHANNELS.CARD_READ_CLIPBOARD, async () =>
+    evaluateClipboardFallback(await clipboard.readText(), 'preview'),
   );
 }

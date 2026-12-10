@@ -2,8 +2,10 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import {
+  CAPTURE_ERROR_CODES,
   CAPTURE_PROTOCOL_VERSION,
   type CaptureConfig,
+  type CaptureErrorCode,
   type CaptureMessage,
   type CaptureServiceState,
   DEFAULT_CAPTURE_CONFIG,
@@ -62,6 +64,47 @@ interface PendingDiagnoseRequest {
   resolve: (result: DiagnoseResultMessage) => void;
   reject: (err: Error) => void;
   timer: ReturnType<typeof setTimeout>;
+}
+
+const CAPTURE_ERROR_CODE_SET: ReadonlySet<string> = new Set(CAPTURE_ERROR_CODES);
+
+/** 把子进程上报的原始 code 字符串窄化为枚举值；未知码回落 `Internal`，防止下游 switch 漏分支 */
+export function toCaptureErrorCode(raw: string | null | undefined): CaptureErrorCode {
+  return raw && CAPTURE_ERROR_CODE_SET.has(raw) ? (raw as CaptureErrorCode) : 'Internal';
+}
+
+export interface CaptureProbeErrorInit {
+  /** 落日志用的英文底层错误串（不参与界面展示） */
+  message?: string;
+  /** 取词时前台进程名，供卡片提示差异化展示 */
+  processName?: string;
+  /** 子进程标注的可重试性 */
+  retryable?: boolean;
+}
+
+/**
+ * 结构化取词错误：`capture_error` 分支的唯一 reject 载体，
+ * 保留失败码 / 进程名 / 可重试性，供卡片兜底路由判定（spec #93 §3）。
+ */
+export class CaptureProbeError extends Error {
+  readonly code: CaptureErrorCode;
+  readonly processName?: string;
+  readonly retryable: boolean;
+
+  constructor(code: CaptureErrorCode, init: CaptureProbeErrorInit = {}) {
+    super(init.message ?? code);
+    this.name = 'CaptureProbeError';
+    this.code = code;
+    this.processName = init.processName;
+    this.retryable = init.retryable ?? false;
+  }
+
+  /** 将任意抛出物归一为结构化取词错误（supervisor 自身的纯 Error 也按 code 字符串窄化） */
+  static fromUnknown(err: unknown): CaptureProbeError {
+    if (err instanceof CaptureProbeError) return err;
+    const raw = err instanceof Error ? err.message : undefined;
+    return new CaptureProbeError(toCaptureErrorCode(raw));
+  }
 }
 
 /**
@@ -511,7 +554,13 @@ export class CaptureSupervisorModule implements AppModule {
           if (pending) {
             clearTimeout(pending.timer);
             this.pendingRequests.delete(msg.requestId);
-            pending.reject(new Error(msg.code || 'CaptureFailed'));
+            pending.reject(
+              new CaptureProbeError(toCaptureErrorCode(msg.code), {
+                message: msg.message || msg.code,
+                processName: msg.processName,
+                retryable: msg.retryable,
+              }),
+            );
           }
         }
         break;
