@@ -70,16 +70,27 @@ describe('决策 ③：焦点环独立取值 + 纸面软环', () => {
     expect(PALETTE.focusBorder).toMatch(/^rgba\(/);
   });
 
-  it('键盘进入时仍叠加可定位的强环（.focus-ring-soft:has(:focus-visible)），不只留软晕', () => {
+  it('强环只在键盘模态下叠加（html[data-input-modality=keyboard]），指针聚焦只留软晕', async () => {
     const cssSource = fs.readFileSync(
       new URL('../../src/styles/index.css', import.meta.url),
       'utf8',
     );
     expect(cssSource).toContain('.focus-ring-soft:focus-within');
-    expect(cssSource).toContain('.focus-ring-soft:has(:focus-visible)');
-    // 强环必须取自独立焦点环令牌，而不是软晕令牌
-    const strongRule = cssSource.slice(cssSource.indexOf('.focus-ring-soft:has(:focus-visible)'));
+    // 不能用 :has(:focus-visible) 判键盘意图——文本框点击也会命中它，会退化成「点击即黑框」
+    expect(cssSource).not.toContain('.focus-ring-soft:has(:focus-visible)');
+    const strongRuleAt = cssSource.search(
+      /html\[data-input-modality=["']keyboard["']\] \.focus-ring-soft:focus-within/,
+    );
+    expect(strongRuleAt, 'CSS 缺少键盘模态强环规则').toBeGreaterThan(-1);
+    const strongRule = cssSource.slice(strongRuleAt);
     expect(strongRule.slice(0, 200)).toContain('var(--color-focus-ring)');
+
+    const { shouldSwitchToKeyboardModality } = await import('@/hooks/useInputModality');
+    expect(shouldSwitchToKeyboardModality({ key: 'Tab' })).toBe(true);
+    expect(shouldSwitchToKeyboardModality({ key: 'ArrowDown' })).toBe(true);
+    // 文本框里打字不算键盘导航意图
+    expect(shouldSwitchToKeyboardModality({ key: 'b' })).toBe(false);
+    expect(shouldSwitchToKeyboardModality({ key: 'Tab', ctrlKey: true })).toBe(false);
   });
 
   it('输入卡聚焦走 .focus-ring-soft，键盘外框仍保留 focus-visible 轮廓', () => {
@@ -126,7 +137,9 @@ describe('决策 ⑤：捕获原句改为下沉淡底块，消除卡中卡', () 
     const quoteClassStart = resultSource.indexOf('className="', quoteStart);
     const quoteClassEnd = resultSource.indexOf('"', quoteClassStart + 11);
     const quoteClassName = resultSource.slice(quoteClassStart, quoteClassEnd);
-    expect(quoteClassName).toContain('bg-background-sunken');
+    // 外层「本句含义」卡本身是 sunken 底，内层必须再浅一阶才有内嵌区层级
+    expect(quoteClassName).toContain('bg-paper');
+    expect(quoteClassName).not.toContain('bg-background-sunken');
     expect(quoteClassName).toContain('rounded-control');
     expect(quoteClassName).not.toContain('border-l-[3px]');
     expect(quoteClassName).not.toContain('border-l-primary');

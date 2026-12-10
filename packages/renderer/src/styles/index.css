@@ -197,18 +197,6 @@
     vertical-align: baseline;
   }
 
-  /* 纸面卡聚焦软环（DESIGN.md §7）：发丝线加深 + 3px 极浅暖晕，不扑黑框 */
-  .focus-ring-soft:focus-within {
-    border-color: var(--color-focus-border);
-    box-shadow: 0 0 0 3px var(--color-focus-halo);
-  }
-
-  /* 键盘进入时仍给可定位的强环（可访问性底线）；鼠标/触摸聚焦只走软环 */
-  .focus-ring-soft:has(:focus-visible) {
-    border-color: var(--color-focus-ring);
-    box-shadow: 0 0 0 2px var(--color-focus-ring);
-  }
-
   /* 快捷键帽（DESIGN.md §7） */
   .kbd {
     display: inline-flex;
@@ -281,5 +269,21 @@
 
   .card-content-fade {
     animation: card-content-fade-in 120ms ease-out;
+  }
+}
+
+@layer utilities {
+  /* 必须落在 utilities 层：卡片自带 border-split / border-border 工具类，
+     components 层同名属性会被 utilities 压掉（曾导致聚焦时边框毫无变化）。 */
+  /* 纸面卡聚焦软环（DESIGN.md §7）：发丝线加深 + 3px 极浅暖晕，不扑黑框 */
+  .focus-ring-soft:focus-within {
+    border-color: var(--color-focus-border);
+    box-shadow: 0 0 0 3px var(--color-focus-halo);
+  }
+  /* 键盘输入模态下才叠可定位的强环（可访问性底线）；鼠标/触摸聚焦只走软环。
+     注意：文本框点击也会命中 :focus-visible，故不能用 :has(:focus-visible) 判断键盘意图。 */
+  html[data-input-modality="keyboard"] .focus-ring-soft:focus-within {
+    border-color: var(--color-focus-ring);
+    box-shadow: 0 0 0 2px var(--color-focus-ring);
   }
 }

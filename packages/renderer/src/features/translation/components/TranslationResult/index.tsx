@@ -422,7 +422,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
           {showReadonlyQuote && (
             <blockquote
               data-testid="captured-context-quote"
-              className="m-0 mt-1 rounded-control bg-background-sunken px-3 py-2.5 text-13 leading-relaxed text-foreground-secondary"
+              className="m-0 mt-1 rounded-control bg-paper px-3 py-2.5 text-13 leading-relaxed text-foreground-secondary"
             >
               <span className="mr-1.5 font-medium text-foreground-muted">{t`捕获原句`}</span>
               <span>“</span>
