@@ -44,8 +44,6 @@ export function useVocabulary(options: UseVocabularyOptions) {
   const [tagFilter, setTagFilter] = useState<VocabTagFilter>('all');
   const [sort, setSort] = useState<VocabSortMode>('time');
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [batchMode, setBatchMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [flashingId, setFlashingId] = useState<number | null>(null);
 
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -166,37 +164,10 @@ export function useVocabulary(options: UseVocabularyOptions) {
     }
   };
 
-  const toggleBatchSelect = (id: number) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  };
-
-  const toggleSelectAllFiltered = () => {
-    const filteredIdList = filteredWords.map((w) => w.id);
-    const allSelected =
-      filteredIdList.length > 0 && filteredIdList.every((id) => selectedIds.includes(id));
-    if (allSelected) {
-      setSelectedIds((prev) => prev.filter((id) => !filteredIdList.includes(id)));
-    } else {
-      setSelectedIds(Array.from(new Set([...selectedIds, ...filteredIdList])));
-    }
-  };
-
-  const handleToggleBatchMode = () => {
-    setBatchMode((prev) => {
-      if (prev) {
-        setSelectedIds([]);
-      }
-      return !prev;
-    });
-  };
-
   const handleDeleteWord = async (record: VocabularyRecordDto) => {
     try {
       const res = await callIpc('vocabulary.deleteWord', { id: record.id });
       setWords((prev) => prev.filter((w) => w.id !== record.id));
-      setSelectedIds((prev) => prev.filter((id) => id !== record.id));
       onUndoStarted({
         domain: 'vocabulary',
         batchId: res.batchId,
@@ -210,33 +181,11 @@ export function useVocabulary(options: UseVocabularyOptions) {
     }
   };
 
-  const handleBatchDelete = async (ids: number[]) => {
-    if (ids.length === 0) return;
-    try {
-      const targetNorms = words.filter((w) => ids.includes(w.id)).map((w) => w.wordNorm);
-      const res = await callIpc('vocabulary.deleteWord', { id: ids });
-      setWords((prev) => prev.filter((w) => !ids.includes(w.id)));
-      setSelectedIds([]);
-      setBatchMode(false);
-      onUndoStarted({
-        domain: 'vocabulary',
-        batchId: res.batchId,
-        affectedCount: res.affectedCount,
-        wordNorms: targetNorms,
-      });
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      message.error(t`批量删除失败: ${detail}`);
-    }
-  };
-
   const handleClearAll = async () => {
     try {
       const allNorms = words.map((w) => w.wordNorm);
       const res = await callIpc('vocabulary.clearAll');
       setWords([]);
-      setSelectedIds([]);
-      setBatchMode(false);
       setSelectedId(null);
       onUndoStarted({
         domain: 'vocabulary',
@@ -280,14 +229,8 @@ export function useVocabulary(options: UseVocabularyOptions) {
     selectedWord,
     setSelectedId,
     flashingId,
-    batchMode,
-    selectedIds,
-    handleToggleBatchMode,
-    toggleBatchSelect,
-    toggleSelectAllFiltered,
     handleResetFilters,
     handleDeleteWord,
-    handleBatchDelete,
     handleClearAll,
     handleUpdateTags,
     focusWord,

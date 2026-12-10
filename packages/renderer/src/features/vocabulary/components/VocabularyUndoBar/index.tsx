@@ -53,7 +53,7 @@ const _VocabularyUndoBar = (props: VocabularyUndoBarProps) => {
         color: 'var(--color-undo-text)',
         boxShadow: 'var(--shadow-popover)',
       }}
-      className="no-drag fixed bottom-10 left-1/2 -translate-x-1/2 z-[40] flex items-center gap-3 rounded-card px-3.5 py-2 text-13 select-none transition-opacity duration-150 ease-out"
+      className="no-drag card-content-fade absolute bottom-[18px] left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-card px-3.5 py-2 text-13 select-none"
     >
       <span>{description}</span>
       <span

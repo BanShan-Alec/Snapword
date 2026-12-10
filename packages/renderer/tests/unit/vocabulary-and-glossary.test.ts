@@ -279,7 +279,7 @@ describe('生词本与术语表界面契约校验 (Issue #54)', () => {
     expect(vocabListSource).not.toContain('phoneticUs');
     expect(vocabListSource).not.toContain('phoneticUk');
 
-    expect(vocabDetailSource).toContain('border-l-[3px]');
+    expect(vocabDetailSource).toContain('border-l-2');
     expect(vocabDetailSource).toContain('border-l-primary');
     expect(vocabDetailSource).not.toContain('phoneticUs');
     expect(vocabDetailSource).not.toContain('phoneticUk');
