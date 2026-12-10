@@ -224,10 +224,10 @@ const _VocabularySidebarContext = (props: VocabularySidebarContextProps) => {
               disabled={vocabTotal === 0}
               onClick={onRequestClearAll}
               className={clsx(
-                'flex h-8 w-full items-center justify-center gap-1.5 rounded-control border text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
+                'flex h-8 w-full items-center justify-center gap-1.5 rounded-control border bg-transparent text-xs font-medium transition-[background-color,border-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
                 vocabTotal === 0
-                  ? 'border-split text-foreground-muted opacity-50 cursor-not-allowed'
-                  : 'border-danger-border bg-danger-soft text-danger hover:bg-danger-soft-hover cursor-pointer',
+                  ? 'border-transparent text-foreground-muted opacity-50 cursor-not-allowed'
+                  : 'border-transparent text-foreground-secondary cursor-pointer hover:border-danger-border hover:bg-danger-soft hover:text-danger',
               )}
             >
               <DeleteOutlined className="text-xs" />

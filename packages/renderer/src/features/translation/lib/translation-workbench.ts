@@ -4,7 +4,7 @@ import {
   DEFAULT_PERSONA_NAME,
   DEFAULT_PERSONA_PROMPT,
 } from '@app/shared/constants/preferences';
-import type { TranslationHistoryItem } from '@app/shared/schemas/history';
+import type { HistoryMode, TranslationHistoryItem } from '@app/shared/schemas/history';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import { isWordCandidate, type WordTranslationResult } from '@app/shared/schemas/translate';
 
@@ -18,6 +18,9 @@ export const MAX_TRANSLATION_LENGTH = 20000;
 export const LONG_TEXT_SEGMENT_THRESHOLD = 1600;
 export const LONG_TEXT_SEGMENT_SIZE = 1600;
 export const RECENT_HISTORY_LIMIT = 8;
+
+/** 侧栏「最近翻译」速览上限（DESIGN.md §4.1「最近 6–8 条」中的收敛值，原型 `slice(0, 7)`） */
+export const RECENT_SIDEBAR_LIMIT = 7;
 
 export interface LongTextEstimate {
   charCount: number;
@@ -357,7 +360,13 @@ export function classifyTranslationError(rawError: string, code?: string): Trans
 
   // 无错误码时基于已知主进程文案兜底识别
   if (/认证失败|401|403|Key/i.test(normalized)) {
-    return { kind: 'auth', rawError: normalized, code, canOpenSettings: true, canRetry: true };
+    return {
+      kind: 'auth',
+      rawError: normalized,
+      code,
+      canOpenSettings: true,
+      canRetry: true,
+    };
   }
   if (/限流|额度|429/i.test(normalized)) {
     return {
@@ -369,13 +378,31 @@ export function classifyTranslationError(rawError: string, code?: string): Trans
     };
   }
   if (/超时|timeout/i.test(normalized)) {
-    return { kind: 'timeout', rawError: normalized, code, canOpenSettings: true, canRetry: true };
+    return {
+      kind: 'timeout',
+      rawError: normalized,
+      code,
+      canOpenSettings: true,
+      canRetry: true,
+    };
   }
   if (/无法连接|网络|Base URL|ENOTFOUND|ECONNREFUSED/i.test(normalized)) {
-    return { kind: 'network', rawError: normalized, code, canOpenSettings: true, canRetry: true };
+    return {
+      kind: 'network',
+      rawError: normalized,
+      code,
+      canOpenSettings: true,
+      canRetry: true,
+    };
   }
   if (/中止|取消|abort/i.test(normalized)) {
-    return { kind: 'aborted', rawError: normalized, code, canOpenSettings: false, canRetry: true };
+    return {
+      kind: 'aborted',
+      rawError: normalized,
+      code,
+      canOpenSettings: false,
+      canRetry: true,
+    };
   }
 
   return {
@@ -398,6 +425,18 @@ export function extractRecentPreview(item: TranslationHistoryItem): string {
     return item.result.data.senses[0]?.def?.trim() ?? '';
   }
   return '';
+}
+
+export type RecentModeTone = 'word' | 'neutral';
+
+/** 侧栏速览行首微徽标的语义色：词条走暖棕强调，句子走中性色 */
+export function resolveRecentModeTone(mode: HistoryMode): RecentModeTone {
+  return mode === 'word' ? 'word' : 'neutral';
+}
+
+/** 速览只展示最近 N 条，且返回新数组（不原地裁剪入参） */
+export function pickRecentItems<T>(items: readonly T[]): T[] {
+  return items.slice(0, RECENT_SIDEBAR_LIMIT);
 }
 
 /** 将时间戳转为相对时间描述（由视图层本地化） */

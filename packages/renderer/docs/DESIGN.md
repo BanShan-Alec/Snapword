@@ -193,17 +193,19 @@ borderRadius: 6; // 控件默认 6px；卡片/弹窗按组件 token 覆写 10/12
   - 无框 `46px` 一体化顶栏 + 左侧可折叠侧栏 + 底部 `32px` 快捷键提示栏共享 **`#F7F7F4` 暖灰外壳**；
   - 右侧业务舞台为 **`#FCFCFA` 内浮画布**（`12px` 圆角 + `1px` `--color-split` 描边 + `--shadow-canvas` + 右侧 `8px` 呼吸边）。
 - **一体化顶栏（`46px`，可拖拽区域内交互件须标 `.no-drag`）**：
-  - **左区**：**完整高精度 `logo.svg`**（`26×26`）+ `Snapword` + 等宽版本号徽标 + 侧栏折叠键（`Ctrl+B`）；
-  - **中区**：居中全局检索触发条（展示 `Ctrl+P`）+ 紧邻轻量按钮 **`+ 新建翻译 (Ctrl+N)`**；
-  - **右区**：Windows 11 原生 WCO 窗口控制区（`— □ ×`，关闭按钮 hover `#D9453F`，首次关闭支持「留在托盘 / 退出应用」确认弹窗）。
+  - **三列对称网格**：`grid-cols-[1fr_auto_1fr]` 绝对定位铺满标题栏的 **padding box**（= 窗口全宽），因此 win32 单边 WCO 右侧避让只收窄内容盒、不再把中区推离窗口中心；容器 `pointer-events-none` 保住整条拖拽区，交互件自身 `pointer-events-auto`；左右内边距必须对称（`px-3.5`，禁单边 `pl-*`）；
+  - **左区**：**完整高精度 `logo.svg`**（`26×26`）+ `Snapword` + 等宽版本号徽标（无边框 `rounded-pill` + `bg-foreground/5` 中性墨底 + `text-foreground-muted`）+ 侧栏折叠键（`Ctrl+B`，`lucide-react` 的 `PanelLeftClose` / `PanelLeftOpen` 分栏图标，禁 antd `MenuFoldOutlined`）；
+  - **中区**：居中全局检索触发条（`280px`，`rounded-button` 圆角 + `1px --color-split` 发丝线 + `--color-bg-canvas` 纸面底，hover 加深为 `--color-border` + `--shadow-canvas`，尾部 `Keycap variant="weak"` 展示 `Ctrl+P`）+ 紧邻轻量按钮 **`+ 新建翻译 (Ctrl+N)`**（`--color-primary-light` 暖灰浅底 + `--color-border-accent` 边 + `--color-text-primary` 深棕字，非实心主按钮）；
+  - **右区**：Windows 11 原生 WCO 窗口控制区（`— □ ×`，关闭按钮 hover `#D9453F`，首次关闭支持「留在托盘 / 退出应用」确认弹窗），产品侧不复刻窗口控制按钮；
 - **左侧语境化侧栏（`244px` 展开 ↔ `56px` 窄图标轨，快捷键 `Ctrl+B`）**：
-  - **上半固定 3 主导航**：`翻译` · `生词本`（带收藏总数徽标）· `设置`；激活项采用中性暖灰底 `#F3F2EE` + 深棕文字 `#66432D`；
+  - **上半固定 3 主导航**：`翻译` · `生词本`（带收藏总数徽标）· `设置`；激活项为**纸面抬升**：`--color-primary-light` 暖灰浅底 + `1px --color-border-accent` 发丝边 + `--color-text-primary` 深棕字 + `--shadow-canvas`（禁 `--color-bg-background-sunken` 灰盒）；
+  - **收藏总数徽标两态**：展开态用行内计数胶囊（`rounded-chip` + 深棕字），折叠态一律降级为右上角 `6px` 描边圆点角标（`bg-primary` + `border-canvas`），**绝不撑开 `56px` 图标轨**；零计数两态都不渲染；
   - **下半语境区（随当前视图自动切换，彻底消除双侧栏嵌套）**：
-    - `翻译` 视图：极简「最近翻译」速览列表（无搜索框、无筛选条、最近 6–8 条精简项 + 底部打开 `Ctrl+P` 历史检索入口）；
+    - `翻译` 视图：极简「最近翻译」速览列表（无搜索框、无筛选条，取最近 **7** 条）——**两行纸片行**（第一行 `词`/`句` 微徽标 + 原文，第二行译文预览，**不展示时间戳、不放行内小图标**）+ `rounded-row` 行圆角，选中态抬升为纸面（`--color-bg-canvas` + `1px --color-border-accent` + `--shadow-canvas`）；列表底部为轻量脚注 `已存 X/500 条 · 检索全部 Ctrl+P`（打开统一历史检索面板）；
     - `生词本` 视图：标签筛选与排序控制（时间 / 字母）；
     - `设置` 视图：直接承载 7 项设置分组锚点目录；
-  - **折叠态（`56px` Icon Rail）**：仅保留 3 主导航图标 + 底部 `Ctrl+P` 历史检索图标，悬停/聚焦显示深色 Tooltip + 键帽。
-- **底部状态提示条（`32px`）**：左端展示核心快捷键（`Ctrl+P 检索历史与命令` · `Ctrl+↵ 立即翻译` · `Ctrl+N 新建翻译` · `Ctrl+B 折叠侧栏` · `Alt+W 全局划词`——**不广告 `Ctrl+Shift+P`，彻底移除 `Ctrl+K` / `Ctrl+H`**），右端展示 `#3E9B63` 就绪指示点与状态。
+  - **折叠态（`56px` Icon Rail）**：仅保留 3 主导航图标 + 底部 `Ctrl+P` 历史检索图标，每个图标按钮为 **`40×40` 正方形**（`56 − 左右各 8px 内边距`，禁 `36×40` 非方形），悬停/聚焦显示深色 Tooltip + 键帽。
+- **底部状态提示条（`32px`）**：全行 `text-foreground-muted` 弱墨；左端按原型顺序展示核心快捷键（`Ctrl+P 检索历史与命令` · `Ctrl+N 新建翻译` · `Ctrl+B 折叠侧栏` · `Ctrl+↵ 立即翻译` · `Alt+W 全局划词`，键帽统一 `Keycap variant="weak"`——**不广告 `Ctrl+Shift+P`，彻底移除 `Ctrl+K` / `Ctrl+H`**），右端为语义绿 `StatusDot tone="success"` + 「本地词典已就绪」（禁 antd `Badge` 灰盒）。
 - **Tab 1 · 翻译工作台（内浮画布内）**：
   - **输入卡**：顶部模式切换（`自动识别` / `单词词典` / `句子翻译`），右侧组合为 **工作台角色 chip**（初值=全局默认角色，下拉含「默认」标记，切换仅对下一次翻译生效、不改全局默认）+ 实时字符计数；底部为清空与**唯一实心主按钮 `翻译 Ctrl+↵`**（流式时切换「停止」）；
   - **结果舞台**：
@@ -354,8 +356,9 @@ borderRadius: 6; // 控件默认 6px；卡片/弹窗按组件 token 覆写 10/12
 ### 无边框拖拽区与浮层命中（Electron）
 
 - 顶栏 `.drag-region` 内的所有可交互元素必须加 `.no-drag`；
+- **WCO 避让补偿**：`base.css` 对 `.drag-region` 施加的单边 padding（win32 右侧、darwin 左侧）会收窄其内容盒——需要「相对窗口居中」的顶栏内容必须绝对定位到 `inset-x-0` 铺满 padding box，再用 `1fr auto 1fr` 三列网格取中，否则中区会被推到窗口中心之外；`platforms/updater` 等自绘标题栏仍可用 `.no-wco` 的例外逃生用全宽布局；
 - Portal 浮层（`Dropdown` / `Popover` / `Tooltip` / 命令面板 / 重译气泡）必须把 `.no-drag` 挂在 **popup 根节点**（`rootClassName="no-drag"` / `overlayClassName="no-drag"`），详见 [../AGENTS.md](../AGENTS.md) §5.3；
-- 纯图标按钮用 antd `Button type="text" size="small"`，必须有走 `t` 宏的 `aria-label`。
+- 纯图标按钮用原生 `<button type="button">` + 纸面 hover 类（`rounded-button` + `hover:bg-background-hover`），仅带 `loading` / 浮层强制克隆等 antd 能力时才用 `Button type="text"`；两种都必须有走 `t` 宏的 `aria-label`。
 
 ### 空态 / 加载 / 错误
 
@@ -370,7 +373,7 @@ borderRadius: 6; // 控件默认 6px；卡片/弹窗按组件 token 覆写 10/12
 - **一级主动作（实心栗棕 `#7D553B` + `#FFFFFF`，hover `#66432D`）**：每屏 / 每张卡最多 **1 个**（如「翻译 Ctrl+↵」「保存」「立即更新」「重译」确认钮）；
 - **二级动作（纸面白底 `#FCFCFA` + `1px` `--color-border` + 主/次墨字）**：辅助工具动作（如 `+ 新建翻译`、「测试连接」「导出快照」「添加角色」）；
 - **三级动作（无边框纯文字 / 图标按钮，hover 显 `#EDECE7`）**：`清空`、`复制`、`收藏`、`单条删除`、顶栏折叠与窗控；
-- **破坏性动作（`清空历史`、`清空生词本`、`删除`）**：常态保持三级弱化或柔红描边（`--color-danger-soft`），仅在二次确认弹窗的最终按钮升格为实心 `--color-danger`（或搭配 5 秒软删除撤销条）。
+- **破坏性动作（`清空历史`、`清空生词本`、`删除`）**：常态保持三级弱化（无边框 `border-transparent` + `text-foreground-secondary`），仅在 hover / focus 时浮出柔红警示（`--color-danger-soft` 底 + `--color-danger-border` 边 + `--color-danger` 字），禁用态降 `opacity-50` + `cursor-not-allowed`；只在二次确认弹窗的最终按钮升格为实心 `--color-danger`（或搭配 5 秒软删除撤销条）。
 
 ---
 
