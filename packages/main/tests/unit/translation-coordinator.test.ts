@@ -1,0 +1,546 @@
+import { ErrorCode } from '@app/shared/constants/error-codes';
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
+import { TRANSLATION_CACHE_MAX_ITEMS } from '@app/shared/constants/preferences';
+import type { TranslationHistoryItem } from '@app/shared/schemas/history';
+import type { TranslationInput } from '@app/shared/schemas/translate';
+import type { TranslationResult } from '@app/shared/types/translate';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  buildTranslationDedupeKey,
+  type ResolvedTranslationTarget,
+  TranslationCoordinator,
+} from '../../src/controllers/translation-coordinator';
+import { AppError } from '../../src/errors/AppError';
+import type { StreamCallbacks } from '../../src/services/translation.service';
+
+function target(overrides: Partial<ResolvedTranslationTarget> = {}): ResolvedTranslationTarget {
+  return {
+    persona: {
+      id: 'sys-default',
+      name: '通用技术',
+      prompt: '精通计算机科学与主流软硬件开发的技术专家',
+    },
+    primaryModel: { providerId: 'prov-openai', modelId: 'gpt-4.1' },
+    judgeModel: { providerId: 'prov-openai', modelId: 'gpt-4.1-mini' },
+    lookupMode: 'two-phase',
+    glossaryRevision: 0,
+    ...overrides,
+  };
+}
+
+const wordInput = { mode: 'word' as const, text: 'resilient', context: 'a resilient system' };
+const sentenceInput = { mode: 'sentence' as const, text: 'Hello world' };
+
+const wordResult = (word: string): TranslationResult => ({
+  mode: 'word',
+  data: {
+    word,
+    phonetic_us: 'rɪˈzɪliənt',
+    phonetic_uk: null,
+    context_sense: '有韧性的',
+    context_snippet: 'a resilient system',
+    senses: [{ pos: 'adj.', def: '有韧性的' }],
+    source: 'llm',
+  },
+});
+
+const sentenceResult = (text: string): TranslationResult => ({ mode: 'sentence', data: { text } });
+
+interface EmitRecord {
+  channel: string;
+  payload: Record<string, unknown>;
+}
+
+/** 微任务冲刷：协调器用 queueMicrotask 回放快照、用 await 承接上游 Promise */
+async function flush(): Promise<void> {
+  for (let i = 0; i < 5; i += 1) {
+    await Promise.resolve();
+  }
+}
+
+function createHarness(
+  overrides: Partial<ConstructorParameters<typeof TranslationCoordinator>[0]> = {},
+) {
+  const emits: EmitRecord[] = [];
+  const history: TranslationHistoryItem[] = [];
+  const calls: Array<{ input: TranslationInput; callbacks: StreamCallbacks }> = [];
+  const pending: Array<{
+    resolve: (result: TranslationResult) => void;
+    reject: (error: unknown) => void;
+  }> = [];
+
+  const translate = vi.fn((input: TranslationInput, callbacks: StreamCallbacks = {}) => {
+    calls.push({ input, callbacks });
+    return new Promise<TranslationResult>((resolve, reject) => {
+      pending.push({ resolve, reject });
+    });
+  });
+
+  const coordinator = new TranslationCoordinator({
+    translate,
+    resolveTarget: () => target(),
+    emit: (channel, payload) => {
+      emits.push({ channel, payload: payload as Record<string, unknown> });
+    },
+    persistHistory: (item) => {
+      history.push(item);
+    },
+    now: () => 1_700_000_000_000,
+    ...overrides,
+  });
+
+  return {
+    coordinator,
+    emits,
+    history,
+    calls,
+    translate,
+    channels: () => emits.map((record) => record.channel),
+    resolveNext: async (result: TranslationResult) => {
+      pending.shift()?.resolve(result);
+      await flush();
+    },
+    rejectNext: async (error: unknown) => {
+      pending.shift()?.reject(error);
+      await flush();
+    },
+  };
+}
+
+describe('buildTranslationDedupeKey 语义指纹', () => {
+  it('同一语义输入产生同一个键（文本首尾空白归一化）', () => {
+    const base = buildTranslationDedupeKey(wordInput, target());
+
+    expect(buildTranslationDedupeKey({ ...wordInput, text: '  resilient  ' }, target())).toBe(base);
+    expect(
+      buildTranslationDedupeKey({ ...wordInput, context: ' a resilient system ' }, target()),
+    ).toBe(base);
+  });
+
+  it('语境、角色、主模型、查词链路、术语表版本任一维度变化都不误命中', () => {
+    const base = buildTranslationDedupeKey(wordInput, target());
+    const variants = [
+      buildTranslationDedupeKey(
+        { ...wordInput, context: 'another surrounding sentence' },
+        target(),
+      ),
+      buildTranslationDedupeKey(
+        wordInput,
+        target({ persona: { id: 'sys-academic', name: '学术', prompt: '学术润色专家' } }),
+      ),
+      buildTranslationDedupeKey(
+        wordInput,
+        target({ primaryModel: { providerId: 'prov-openai', modelId: 'gpt-4o' } }),
+      ),
+      buildTranslationDedupeKey(wordInput, target({ lookupMode: 'legacy-llm' })),
+      buildTranslationDedupeKey(
+        wordInput,
+        target({ judgeModel: { providerId: 'p', modelId: 'j2' } }),
+      ),
+    ];
+
+    for (const variant of variants) {
+      expect(variant).not.toBe(base);
+    }
+    expect(new Set([base, ...variants]).size).toBe(variants.length + 1);
+  });
+
+  it('单词模式忽略术语表版本号，句子模式随版本号失效', () => {
+    expect(buildTranslationDedupeKey(wordInput, target({ glossaryRevision: 7 }))).toBe(
+      buildTranslationDedupeKey(wordInput, target({ glossaryRevision: 0 })),
+    );
+    expect(buildTranslationDedupeKey(sentenceInput, target({ glossaryRevision: 1 }))).not.toBe(
+      buildTranslationDedupeKey(sentenceInput, target({ glossaryRevision: 0 })),
+    );
+  });
+
+  it('句子模式忽略语境与 judge 模型', () => {
+    const base = buildTranslationDedupeKey(sentenceInput, target());
+
+    expect(buildTranslationDedupeKey({ ...sentenceInput, context: 'ignored' }, target())).toBe(
+      base,
+    );
+    expect(
+      buildTranslationDedupeKey(
+        sentenceInput,
+        target({ judgeModel: { providerId: 'x', modelId: 'y' } }),
+      ),
+    ).toBe(base);
+  });
+
+  it('单词模式仅在 two-phase 查词链路纳入 judge 模型', () => {
+    const legacyBase = buildTranslationDedupeKey(wordInput, target({ lookupMode: 'legacy-llm' }));
+
+    expect(
+      buildTranslationDedupeKey(
+        wordInput,
+        target({ lookupMode: 'legacy-llm', judgeModel: { providerId: 'x', modelId: 'y' } }),
+      ),
+    ).toBe(legacyBase);
+  });
+});
+
+describe('Single-Flight 在途合并', () => {
+  it('同指纹并发触发只调一次上游，第二个调用方复用 requestId 并回放已累积快照', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' });
+
+    harness.calls[0]?.callbacks.onChunk?.('Hello');
+    harness.calls[0]?.callbacks.onChunk?.(' world');
+
+    const emitsBefore = harness.emits.length;
+    const second = harness.coordinator.start({ ...sentenceInput, text: ' Hello world ' });
+    expect(second.requestId).toBe('req-1');
+    expect(harness.translate).toHaveBeenCalledTimes(1);
+
+    await flush();
+    expect(harness.emits.slice(emitsBefore)).toEqual([
+      {
+        channel: IPC_CHANNELS.TRANSLATION_EVENT_CHUNK,
+        payload: { requestId: 'req-1', chunk: 'Hello world' },
+      },
+    ]);
+
+    // 回放后仍无缝续接实时流式事件
+    harness.calls[0]?.callbacks.onChunk?.('!');
+    expect(harness.emits.at(-1)).toEqual({
+      channel: IPC_CHANNELS.TRANSLATION_EVENT_CHUNK,
+      payload: { requestId: 'req-1', chunk: '!' },
+    });
+  });
+
+  it('单词模式回放 localReady → decided，且完成后只落一条历史', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...wordInput, requestId: 'req-word' });
+    harness.calls[0]?.callbacks.onLocalReady?.({
+      entry: {
+        word: 'resilient',
+        phoneticUs: 'rɪˈzɪliənt',
+        senses: [{ pos: 'adj.', def: '有韧性的' }],
+      },
+      contextSnippet: 'a resilient system',
+    });
+    harness.calls[0]?.callbacks.onDecided?.({
+      contextSense: '有韧性的',
+      matchedIndex: 0,
+      contextSnippet: 'a resilient system',
+    });
+
+    const emitsBefore = harness.emits.length;
+    harness.coordinator.start({ ...wordInput });
+    await flush();
+
+    expect(harness.channels().slice(emitsBefore)).toEqual([
+      IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY,
+      IPC_CHANNELS.TRANSLATION_EVENT_DECIDED,
+    ]);
+
+    await harness.resolveNext(wordResult('resilient'));
+
+    expect(harness.history).toHaveLength(1);
+    expect(harness.history[0]).toMatchObject({
+      id: 'req-word',
+      mode: 'word',
+      text: 'resilient',
+      status: 'completed',
+      personaId: 'sys-default',
+    });
+    expect(harness.emits.at(-1)).toEqual({
+      channel: IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
+      payload: { requestId: 'req-word', result: wordResult('resilient') },
+    });
+  });
+});
+describe('本次运行 200 条 LRU 缓存', () => {
+  it('完成后同指纹再触发 0ms 命中：不调上游、不写重复历史、异步推一次 finish', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' });
+    await harness.resolveNext(sentenceResult('你好世界'));
+    expect(harness.history).toHaveLength(1);
+
+    const emitsBefore = harness.emits.length;
+    const hit = harness.coordinator.start({ ...sentenceInput, requestId: 'req-2' });
+
+    expect(hit.requestId).toBe('req-2');
+    expect(harness.emits).toHaveLength(emitsBefore);
+    expect(harness.translate).toHaveBeenCalledTimes(1);
+
+    await flush();
+    expect(harness.emits.slice(emitsBefore)).toEqual([
+      {
+        channel: IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
+        payload: { requestId: 'req-2', result: sentenceResult('你好世界') },
+      },
+    ]);
+    expect(harness.history).toHaveLength(1);
+  });
+
+  it('超出容量按 LRU 淘汰最久未命中项，命中即刷新活跃度', async () => {
+    const harness = createHarness({ maxCacheItems: 3 });
+    for (const text of ['aa', 'bb', 'cc']) {
+      harness.coordinator.start({ mode: 'sentence', text, requestId: `req-${text}` });
+      await harness.resolveNext(sentenceResult(text.toUpperCase()));
+    }
+    expect(harness.translate).toHaveBeenCalledTimes(3);
+
+    // 命中 aa 刷新其活跃度
+    harness.coordinator.start({ mode: 'sentence', text: 'aa' });
+    await flush();
+    expect(harness.translate).toHaveBeenCalledTimes(3);
+
+    // 插入 dd 时淘汰最久未命中的 bb
+    harness.coordinator.start({ mode: 'sentence', text: 'dd', requestId: 'req-dd' });
+    await harness.resolveNext(sentenceResult('DD'));
+    expect(harness.translate).toHaveBeenCalledTimes(4);
+
+    // bb 已被淘汰 → 重新发起上游请求
+    harness.coordinator.start({ mode: 'sentence', text: 'bb', requestId: 'req-bb2' });
+    await flush();
+    expect(harness.translate).toHaveBeenCalledTimes(5);
+
+    // aa / dd 仍在缓存内 → 命中
+    harness.coordinator.start({ mode: 'sentence', text: 'aa', requestId: 'req-aa2' });
+    harness.coordinator.start({ mode: 'sentence', text: 'dd', requestId: 'req-dd2' });
+    await flush();
+    expect(harness.translate).toHaveBeenCalledTimes(5);
+  });
+
+  it('默认容量为 TRANSLATION_CACHE_MAX_ITEMS 条，第 201 条挤掉最老条目', async () => {
+    const harness = createHarness();
+    for (let index = 0; index < TRANSLATION_CACHE_MAX_ITEMS + 1; index += 1) {
+      harness.coordinator.start({ mode: 'sentence', text: `s${index}`, requestId: `req-${index}` });
+      await harness.resolveNext(sentenceResult(`t${index}`));
+    }
+    expect(harness.translate).toHaveBeenCalledTimes(TRANSLATION_CACHE_MAX_ITEMS + 1);
+
+    harness.coordinator.start({ mode: 'sentence', text: 's0' });
+    await flush();
+    expect(harness.translate).toHaveBeenCalledTimes(TRANSLATION_CACHE_MAX_ITEMS + 2);
+
+    harness.coordinator.start({ mode: 'sentence', text: 's1' });
+    await flush();
+    expect(harness.translate).toHaveBeenCalledTimes(TRANSLATION_CACHE_MAX_ITEMS + 2);
+  });
+
+  it('bypassCache 强制新请求，成功后覆盖该键缓存', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' });
+    await harness.resolveNext(sentenceResult('v1'));
+
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-2', bypassCache: true });
+    expect(harness.translate).toHaveBeenCalledTimes(2);
+    await harness.resolveNext(sentenceResult('v2'));
+
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-3' });
+    await flush();
+
+    expect(harness.translate).toHaveBeenCalledTimes(2);
+    expect(harness.emits.at(-1)).toEqual({
+      channel: IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
+      payload: { requestId: 'req-3', result: sentenceResult('v2') },
+    });
+    expect(harness.history).toHaveLength(2);
+  });
+
+  it('bypassCache 绕过在途合并，发起独立上游请求', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' });
+    const forced = harness.coordinator.start({
+      ...sentenceInput,
+      requestId: 'req-2',
+      bypassCache: true,
+    });
+
+    expect(forced.requestId).toBe('req-2');
+    expect(harness.translate).toHaveBeenCalledTimes(2);
+  });
+
+  it('上游错误广播 ERROR 且绝不写缓存', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' });
+    await harness.rejectNext(new Error('upstream exploded'));
+
+    expect(harness.history).toHaveLength(0);
+    expect(harness.emits.at(-1)).toEqual({
+      channel: IPC_CHANNELS.TRANSLATION_EVENT_ERROR,
+      payload: { requestId: 'req-1', error: 'upstream exploded', code: ErrorCode.INTERNAL_ERROR },
+    });
+
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-2' });
+    expect(harness.translate).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('一停全停与终止落库', () => {
+  it('user_stopped：立即中止上游、广播 ABORTED、落 aborted 历史（含已累积片段）、不入缓存', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1', source: 'card' });
+    harness.calls[0]?.callbacks.onChunk?.('Hello');
+    harness.calls[0]?.callbacks.onChunk?.(' world');
+
+    expect(harness.coordinator.abort('req-1', 'user_stopped')).toBe(true);
+
+    expect(harness.calls[0]?.callbacks.signal?.aborted).toBe(true);
+    expect(harness.emits.at(-1)).toEqual({
+      channel: IPC_CHANNELS.TRANSLATION_EVENT_ABORTED,
+      payload: { requestId: 'req-1', reason: 'user_stopped' },
+    });
+    expect(harness.history).toHaveLength(1);
+    expect(harness.history[0]).toMatchObject({
+      id: 'req-1',
+      mode: 'sentence',
+      text: 'Hello world',
+      source: 'card',
+      status: 'aborted',
+      abortReason: 'user_stopped',
+      result: { mode: 'sentence', data: { text: 'Hello world' } },
+    });
+
+    // 上游随后抛取消错误：不得重复广播 ERROR、不得重复落库
+    await harness.rejectNext(new AppError('翻译已取消', ErrorCode.TRANSLATION_ABORTED));
+    expect(harness.channels()).not.toContain(IPC_CHANNELS.TRANSLATION_EVENT_ERROR);
+    expect(harness.history).toHaveLength(1);
+
+    // 终止结果绝不入缓存：同指纹再次触发必然重新请求上游
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-2' });
+    expect(harness.translate).toHaveBeenCalledTimes(2);
+  });
+
+  it('一停全停：共享同一在途请求的两个窗口复用 requestId，中止广播一次即覆盖两端', async () => {
+    const harness = createHarness();
+    const cardSide = harness.coordinator.start({
+      ...sentenceInput,
+      requestId: 'req-shared',
+      source: 'card',
+    });
+    const homeSide = harness.coordinator.start({ ...sentenceInput, source: 'home' });
+
+    expect(homeSide.requestId).toBe(cardSide.requestId);
+
+    harness.coordinator.abort('req-shared', 'user_stopped');
+    const abortedEvents = harness.emits.filter(
+      (record) => record.channel === IPC_CHANNELS.TRANSLATION_EVENT_ABORTED,
+    );
+    expect(abortedEvents).toEqual([
+      {
+        channel: IPC_CHANNELS.TRANSLATION_EVENT_ABORTED,
+        payload: { requestId: 'req-shared', reason: 'user_stopped' },
+      },
+    ]);
+    expect(harness.history).toHaveLength(1);
+  });
+
+  it('superseded 且尚未收到首包：句子模式写合法空结果 JSON', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' });
+
+    harness.coordinator.abort('req-1', 'superseded');
+
+    expect(harness.history[0]).toMatchObject({
+      id: 'req-1',
+      status: 'aborted',
+      abortReason: 'superseded',
+      result: { mode: 'sentence', data: { text: '' } },
+    });
+  });
+
+  it('superseded 且尚未收到首包：单词模式写结构化空骨架', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...wordInput, requestId: 'req-1', source: 'card' });
+
+    harness.coordinator.abort('req-1', 'superseded');
+
+    expect(harness.history[0]).toMatchObject({
+      id: 'req-1',
+      abortReason: 'superseded',
+      result: {
+        mode: 'word',
+        data: {
+          word: 'resilient',
+          phonetic_us: '',
+          phonetic_uk: null,
+          context_sense: null,
+          context_snippet: null,
+          senses: [],
+          matched_index: null,
+        },
+      },
+    });
+  });
+
+  it('单词模式已收到本地词典即中止：保存本地词典快照', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...wordInput, requestId: 'req-1' });
+    harness.calls[0]?.callbacks.onLocalReady?.({
+      entry: {
+        word: 'resilient',
+        phoneticUs: 'rɪˈzɪliənt',
+        phoneticUk: 'rɪˈzɪliənt',
+        senses: [{ pos: 'adj.', def: '有韧性的' }],
+      },
+      contextSnippet: 'a resilient system',
+    });
+
+    harness.coordinator.abort('req-1', 'user_stopped');
+
+    expect(harness.history[0].result).toEqual({
+      mode: 'word',
+      data: {
+        word: 'resilient',
+        phonetic_us: 'rɪˈzɪliənt',
+        phonetic_uk: 'rɪˈzɪliənt',
+        context_sense: null,
+        context_snippet: 'a resilient system',
+        senses: [{ pos: 'adj.', def: '有韧性的' }],
+        matched_index: null,
+        source: 'local_dict',
+      },
+    });
+  });
+
+  it('中止未知或已完成的 requestId 返回 false 且不落库', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' });
+    await harness.resolveNext(sentenceResult('你好世界'));
+
+    expect(harness.coordinator.abort('req-1', 'user_stopped')).toBe(false);
+    expect(harness.coordinator.abort('missing', 'user_stopped')).toBe(false);
+    expect(harness.history).toHaveLength(1);
+    expect(harness.history[0].status).toBe('completed');
+  });
+
+  it('app_quit 全量中止：不落库、不写缓存、不再推 ERROR', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' });
+    harness.coordinator.start({ ...wordInput, requestId: 'req-2' });
+
+    harness.coordinator.abortAll('app_quit');
+
+    expect(harness.calls.map((call) => call.callbacks.signal?.aborted)).toEqual([true, true]);
+    expect(harness.history).toHaveLength(0);
+    expect(harness.channels()).not.toContain(IPC_CHANNELS.TRANSLATION_EVENT_ABORTED);
+
+    await harness.rejectNext(new AppError('翻译已取消', ErrorCode.TRANSLATION_ABORTED));
+    expect(harness.channels()).not.toContain(IPC_CHANNELS.TRANSLATION_EVENT_ERROR);
+
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-3' });
+    expect(harness.translate).toHaveBeenCalledTimes(3);
+  });
+
+  it('abortBySource 只中止指定来源，且作为内部静默终止不落库', () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-card', source: 'card' });
+    harness.coordinator.start({
+      mode: 'sentence',
+      text: 'other',
+      requestId: 'req-home',
+      source: 'home',
+    });
+
+    harness.coordinator.abortBySource('card');
+
+    expect(harness.calls[0]?.callbacks.signal?.aborted).toBe(true);
+    expect(harness.calls[1]?.callbacks.signal?.aborted).toBe(false);
+    expect(harness.history).toHaveLength(0);
+  });
+});
