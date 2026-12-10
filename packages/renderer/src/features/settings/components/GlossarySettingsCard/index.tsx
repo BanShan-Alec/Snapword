@@ -87,18 +87,16 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
   // ③ 网络IO（由设置分组上下文注入，本组件保持纯展示）
 
   // ④ 数据转换 / 派生
-  const validation = validateTermDraft(
-    {
-      term: termDraft,
-      matchType: matchTypeDraft,
-      action: actionDraft,
-      translation: translationDraft,
-    },
-    allTerms,
-    editingId,
-  );
-  const termErrorMsg = submitted ? resolveValidationMessage(validation.termError) : null;
-  const translationErrorMsg = submitted
+  // 校验要扫全量术语表，因此只在「已尝试提交」后才跑（提交前每次击键不必为反馈扫全表）
+  const termDraftInput = {
+    term: termDraft,
+    matchType: matchTypeDraft,
+    action: actionDraft,
+    translation: translationDraft,
+  };
+  const validation = submitted ? validateTermDraft(termDraftInput, allTerms, editingId) : null;
+  const termErrorMsg = validation ? resolveValidationMessage(validation.termError) : null;
+  const translationErrorMsg = validation
     ? resolveValidationMessage(validation.translationError)
     : null;
 
@@ -133,7 +131,8 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
 
   const handleSubmit = async () => {
     setSubmitted(true);
-    if (!validation.valid) return;
+    const current = validateTermDraft(termDraftInput, allTerms, editingId);
+    if (!current.valid) return;
 
     const payload: SaveTermInput = {
       id: editingId,
