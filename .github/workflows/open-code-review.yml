@@ -85,6 +85,10 @@ jobs:
         # 锁定完整 SHA（v1.14.10）：第三方 Action 跟 @main 可被上游重写，而本 job 持有
         # contents/pull-requests/issues write 权限，属于供应链高危面。升级时手动改 SHA 并跑一轮验证。
         uses: alibaba/open-code-review@30b060606ce57d6e4bf83348f18cf165ea5b2847 # v1.14.10
+        # 免费共享额度模型（free_campaign_global_limit）会随机 429，配额是所有用户共享的池子，
+        # 降并发只能降低碰壁概率而不能消除；因此本条定位为“尽力而为”：失败不让 job 变红，
+        # 评审结果降为参考信息而非合并门禁。
+        continue-on-error: true
         with:
           # ===== PR 元信息适配（兼容 comment 触发与 PR 触发）=====
           pr_number: ${{ steps.pr_info.outputs.pr_number }}
@@ -99,8 +103,9 @@ jobs:
           # 置错会在首个请求即 400 {"message":"Unsupported Messages request"}，文件组全挂导致 OCR_EXIT_CODE=1。
           # 值在 job 级 env.LLM_USE_ANTHROPIC 统一维护。
           llm_use_anthropic: ${{ env.LLM_USE_ANTHROPIC }}
-          # 按 key 限并发（原 StepFun 限 5），OCR 多分组并行会 429 partial，压到 4 留余量
-          review_concurrency: "4"
+          # 免费共享池对瞬时并发敏感：4 个文件组同时发请求会成片 429；
+          # 压到 2 是“少碰限流”与“串行时长不超 40min 单任务上限”的折中。
+          review_concurrency: "2"
           # 大 diff 评审单任务默认 15min 上限不够（PR #41 曾在 20min job timeout 整点被硬杀、
           # artifact 被 skip），放宽到 40，job 级 45min 兜底
           review_task_timeout: "40"
