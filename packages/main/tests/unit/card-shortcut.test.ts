@@ -190,6 +190,13 @@ describe('card-shortcut 快捷键与选区文本校验调度 (FR-11, IA-23/24)',
       });
     });
 
+    it('preview：Unicode 空白（\u00A0 / \u2028 / \u3000）与 \\s 同语义折叠，不当作普通字符', () => {
+      const result = evaluateClipboardFallback('a\u00A0b\u2028c\u3000d', 'preview');
+      expect(result.status).toBe('ready_preview');
+      if (result.status !== 'ready_preview') return;
+      expect(result.preview).toBe('a b c d');
+    });
+
     it('preview：恰好 160 字不截断，161 字才加省略号（截断边界不变）', () => {
       const exact = evaluateClipboardFallback('a'.repeat(160), 'preview');
       expect(exact.status).toBe('ready_preview');

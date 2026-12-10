@@ -205,10 +205,9 @@ function resolveTranslationTarget(input: TranslationInput): ResolvedTranslationT
         ? { providerId: runtime.judge.providerId, modelId: runtime.judge.modelId }
         : null,
       lookupMode: input.lookupMode ?? runtime.wordLookupMode,
-      // 术语表版本号在此读一次进指纹，`translationService.translate` 内部会再读一次实际使用的版本。
-      // 两次读取之间的窗口（同一 tick 内，亚毫秒级）理论上允许「指纹用旧版本、翻译用新版本」的
-      // 语义错配，本次评估判为可接受取舍：真修需要把已解析的 revision 透传进 `translate`，
-      // 属 `translation.service` 的对外契约变更，已另立工单跟踪。
+      // 术语表版本号在此读一次进指纹。注意：`translation.service.translate` 当前并不读取术语表
+      // 版本（也不把术语表内容注入 prompt），故不存在「指纹用一个版本、翻译用另一个版本」的分叉。
+      // 该维度只用于「术语表改动后让旧缓存失效」，等术语表真正接入翻译链路时需重新评估取值口径。
       glossaryRevision: termService.getRevision(),
     };
   } catch (err) {
@@ -222,7 +221,9 @@ function resolveTranslationTarget(input: TranslationInput): ResolvedTranslationT
       primaryModel: null,
       judgeModel: null,
       lookupMode: input.lookupMode ?? 'two-phase',
-      glossaryRevision: 0,
+      // 降级态用 `-1` 哨兵：真实 revision 初值就是 0，用 0 会让降级请求与正常请求
+      // 在指纹的术语表维度上无法区分（其余维度也可能同为 null，届时会错误合并）。
+      glossaryRevision: -1,
     };
   }
 }

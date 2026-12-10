@@ -568,8 +568,18 @@ export class CaptureSupervisorModule implements AppModule {
           if (pending) {
             clearTimeout(pending.timer);
             this.pendingRequests.delete(msg.requestId);
+            const code = toCaptureErrorCode(msg.code);
+            if (code === 'Internal' && msg.code && msg.code !== 'Internal') {
+              // 协议边界当前没有运行期 schema 校验（`captureMessageSchema` 尚无消费者，
+              // 报文经 `as CaptureMessage` 裸断言而来）。子进程上报枚举外或拼错的码会
+              // 静默回落 `Internal`，随后卡片进剪贴板兜底——记下码值以便定位协议漂移。
+              // 只记码值，绝不记剪贴板内容。
+              this.logger.warn(
+                `Capture error code not recognized: "${msg.code}", falling back to Internal`,
+              );
+            }
             pending.reject(
-              new CaptureProbeError(toCaptureErrorCode(msg.code), {
+              new CaptureProbeError(code, {
                 message: msg.message || msg.code,
                 processName: msg.processName,
                 retryable: msg.retryable,

@@ -98,9 +98,14 @@ export type ClipboardFallbackEvaluation =
   | { status: 'auto_translate'; text: string; mode: 'word' | 'sentence'; charCount: number }
   | ClipboardFallbackSnapshot;
 
-/** 空白字符判定（与 `\s` 等价，仅为避免每字符跑正则对象） */
+/**
+ * 空白字符判定：直接复用 `\s` 语义（含 `\u00A0` / `\u2028` / `\u2029` / `\u3000` 等 Unicode 空白）。
+ *
+ * 手写枚举只能覆盖 ASCII 六种空白，会漏掉网页复制最常见的 `\u00A0`（不换行空格），
+ * 与旧实现 `replace(/\s+/g, ' ')` 分叉。单字符正则开销可忽略（每字符一次 test）。
+ */
 function isWhitespaceChar(ch: string): boolean {
-  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f' || ch === '\v';
+  return /\s/.test(ch);
 }
 
 /**
