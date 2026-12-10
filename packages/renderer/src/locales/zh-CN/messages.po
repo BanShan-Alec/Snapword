@@ -577,6 +577,10 @@ msgstr "剪贴板"
 msgid "剪贴板为空，复制英文原文后再试"
 msgstr "剪贴板为空，复制英文原文后再试"
 
+#: src/features/card/lib/notice-copy.ts
+msgid "剪贴板为空，复制英文原文后点击「读取剪贴板」或再按一次热键"
+msgstr "剪贴板为空，复制英文原文后点击「读取剪贴板」或再按一次热键"
+
 #. placeholder {0}: CLIPBOARD_AUTO_TRANSLATE_MAX_CHARS.toLocaleString()
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "剪贴板为英文且不超过 {0} 字时直接翻译，超长或非英文仍回落预览引导"
@@ -587,12 +591,20 @@ msgid "剪贴板内容已就绪"
 msgstr "剪贴板内容已就绪"
 
 #: src/features/card/lib/notice-copy.ts
+msgid "剪贴板内容超过 {MAX_TRANSLATABLE_CHARS_LABEL} 字，请重新复制较短片段后再试"
+msgstr "剪贴板内容超过 {MAX_TRANSLATABLE_CHARS_LABEL} 字，请重新复制较短片段后再试"
+
+#: src/features/card/lib/notice-copy.ts
 msgid "剪贴板内容过长，请重新复制较短片段后再试"
 msgstr "剪贴板内容过长，请重新复制较短片段后再试"
 
 #: src/features/card/lib/notice-copy.ts
 msgid "剪贴板里没有可翻译的英文"
 msgstr "剪贴板里没有可翻译的英文"
+
+#: src/features/card/lib/notice-copy.ts
+msgid "剪贴板里没有可翻译的英文，复制英文原文后再试"
+msgstr "剪贴板里没有可翻译的英文，复制英文原文后再试"
 
 #. placeholder {0}: clipboardFallback?.charCount ?? 0
 #: src/features/card/components/CardNotice/index.tsx
@@ -796,9 +808,7 @@ msgstr "回填工作台"
 msgid "回车重新翻译"
 msgstr "回车重新翻译"
 
-#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
-#: src/features/translation/components/RecentTranslations/index.tsx
-#: src/features/translation/components/TranslationResult/index.tsx
+#: src/lib/history-abort-copy.ts
 msgid "因发起新翻译已终止"
 msgstr "因发起新翻译已终止"
 
@@ -925,7 +935,7 @@ msgstr "复制失败，请检查剪贴板权限"
 msgid "复制失败，请重试"
 msgstr "复制失败，请重试"
 
-#: src/features/card/components/CardNotice/index.tsx
+#: src/features/card/lib/notice-copy.ts
 msgid "复制英文原文后，点击「读取剪贴板」或再按一次热键"
 msgstr "复制英文原文后，点击「读取剪贴板」或再按一次热键"
 
@@ -2323,9 +2333,7 @@ msgstr "生词本标签筛选与排序控制位"
 msgid "生词本检索列表"
 msgstr "生词本检索列表"
 
-#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
-#: src/features/translation/components/RecentTranslations/index.tsx
-#: src/features/translation/components/TranslationResult/index.tsx
+#: src/lib/history-abort-copy.ts
 msgid "用户手动停止"
 msgstr "用户手动停止"
 

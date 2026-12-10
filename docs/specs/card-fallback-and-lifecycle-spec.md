@@ -314,3 +314,4 @@ flowchart LR
 5. [GLOSSARY.md](../../GLOSSARY.md)：
    - 将「防误关」词条替换为「窗口置顶」，并更新「展示会话」中“关窗或切应用中止请求”的旧描述。
 6. 包级 `AGENTS.md`（`@app/shared` / `@app/main` / `@app/renderer`）与 i18n 词条（`pnpm i18n:extract` → 补译 `en-US/messages.po` → `pnpm i18n:check`）。
+7. [docs/contracts/architecture.md](../contracts/architecture.md) §10.1 卡片窗口模型表：层级改为「默认 `alwaysOnTop: false`，唤起时瞬态置前」、关闭改为「仅 `✕` / 在主窗口打开 / 获焦 `Esc` 三条显式路径，图钉 = 窗口置顶」，同步废除旧「防误关只阻止外部点击」描述。

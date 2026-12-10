@@ -46,9 +46,14 @@ const wordResult = (word: string): TranslationResult => ({
 
 const sentenceResult = (text: string): TranslationResult => ({ mode: 'sentence', data: { text } });
 
+/** 广播记录标记：`emit` 是 CARD + HOME 双播，单播记录携带发起方窗口名 */
+const BROADCAST = '*';
+
 interface EmitRecord {
   channel: string;
   payload: Record<string, unknown>;
+  /** `BROADCAST` = 全窗口双播；其余为单一目标窗口（快照回放 / 缓存命中必须定向） */
+  target: string;
 }
 
 /** 微任务冲刷：协调器用 queueMicrotask 回放快照、用 await 承接上游 Promise */
@@ -80,7 +85,10 @@ function createHarness(
     translate,
     resolveTarget: () => target(),
     emit: (channel, payload) => {
-      emits.push({ channel, payload: payload as Record<string, unknown> });
+      emits.push({ channel, payload: payload as Record<string, unknown>, target: BROADCAST });
+    },
+    emitToRequester: (requester, channel, payload) => {
+      emits.push({ channel, payload: payload as Record<string, unknown>, target: requester });
     },
     persistHistory: (item) => {
       history.push(item);
@@ -95,7 +103,15 @@ function createHarness(
     history,
     calls,
     translate,
+    /** 抹掉投递范围的事件序列（既有断言用） */
+    events: () => emits.map(({ channel, payload }) => ({ channel, payload })),
     channels: () => emits.map((record) => record.channel),
+    broadcastChannels: () =>
+      emits.filter((record) => record.target === BROADCAST).map((record) => record.channel),
+    sentTo: (target: string) =>
+      emits
+        .filter((record) => record.target === target)
+        .map(({ channel, payload }) => ({ channel, payload })),
     resolveNext: async (result: TranslationResult) => {
       pending.shift()?.resolve(result);
       await flush();
@@ -108,6 +124,15 @@ function createHarness(
 }
 
 describe('buildTranslationDedupeKey 语义指纹', () => {
+  it('指纹是固定 64 位 sha256 hex，不把原文与角色 prompt 内联进键', () => {
+    const key = buildTranslationDedupeKey(wordInput, target());
+
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    // 长文本 / 长 prompt 不再让 200 条 LRU 常驻数 MB 纯文本
+    expect(key).not.toContain('resilient');
+    expect(key.length).toBe(64);
+  });
+
   it('同一语义输入产生同一个键（文本首尾空白归一化）', () => {
     const base = buildTranslationDedupeKey(wordInput, target());
 
@@ -183,27 +208,29 @@ describe('buildTranslationDedupeKey 语义指纹', () => {
 describe('Single-Flight 在途合并', () => {
   it('同指纹并发触发只调一次上游，第二个调用方复用 requestId 并回放已累积快照', async () => {
     const harness = createHarness();
-    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' });
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' }, 'card');
 
     harness.calls[0]?.callbacks.onChunk?.('Hello');
     harness.calls[0]?.callbacks.onChunk?.(' world');
 
     const emitsBefore = harness.emits.length;
-    const second = harness.coordinator.start({ ...sentenceInput, text: ' Hello world ' });
+    const second = harness.coordinator.start({ ...sentenceInput, text: ' Hello world ' }, 'home');
     expect(second.requestId).toBe('req-1');
     expect(harness.translate).toHaveBeenCalledTimes(1);
 
     await flush();
-    expect(harness.emits.slice(emitsBefore)).toEqual([
+    expect(harness.sentTo('home')).toEqual([
       {
         channel: IPC_CHANNELS.TRANSLATION_EVENT_CHUNK,
         payload: { requestId: 'req-1', chunk: 'Hello world' },
       },
     ]);
+    // 快照只回放给发起合并的窗口，原窗口不重复吃一遍历史片段
+    expect(harness.events().slice(emitsBefore)).toHaveLength(1);
 
     // 回放后仍无缝续接实时流式事件
     harness.calls[0]?.callbacks.onChunk?.('!');
-    expect(harness.emits.at(-1)).toEqual({
+    expect(harness.events().at(-1)).toEqual({
       channel: IPC_CHANNELS.TRANSLATION_EVENT_CHUNK,
       payload: { requestId: 'req-1', chunk: '!' },
     });
@@ -227,13 +254,15 @@ describe('Single-Flight 在途合并', () => {
     });
 
     const emitsBefore = harness.emits.length;
-    harness.coordinator.start({ ...wordInput });
+    harness.coordinator.start({ ...wordInput }, 'home');
     await flush();
 
-    expect(harness.channels().slice(emitsBefore)).toEqual([
+    expect(harness.sentTo('home').map((event) => event.channel)).toEqual([
       IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY,
       IPC_CHANNELS.TRANSLATION_EVENT_DECIDED,
     ]);
+    // 回放定向：原发起窗口（card）不再重吃一遍快照
+    expect(harness.events().slice(emitsBefore)).toHaveLength(2);
 
     await harness.resolveNext(wordResult('resilient'));
 
@@ -245,12 +274,64 @@ describe('Single-Flight 在途合并', () => {
       status: 'completed',
       personaId: 'sys-default',
     });
-    expect(harness.emits.at(-1)).toEqual({
+    expect(harness.events().at(-1)).toEqual({
       channel: IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
       payload: { requestId: 'req-word', result: wordResult('resilient') },
     });
   });
 });
+describe('单播审计：快照回放与缓存命中不得跨窗口串台（spec #93 §5）', () => {
+  it('缓存命中 FINISH 只发给发起方窗口，另一个窗口收不到任何事件', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' }, 'card');
+    await harness.resolveNext(sentenceResult('你好世界'));
+    harness.emits.length = 0;
+
+    const hit = harness.coordinator.start({ ...sentenceInput, requestId: 'req-2' }, 'home');
+    expect(hit.requestId).toBe('req-2');
+
+    await flush();
+    expect(harness.sentTo('home')).toEqual([
+      {
+        channel: IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
+        payload: { requestId: 'req-2', result: sentenceResult('你好世界') },
+      },
+    ]);
+    expect(harness.sentTo('card')).toEqual([]);
+    expect(harness.broadcastChannels()).toEqual([]);
+  });
+
+  it('在途合并快照只回放给发起合并的窗口，发起窗口不重复收到', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1' }, 'card');
+    harness.calls[0]?.callbacks.onChunk?.('Hello');
+
+    // 主窗口发起同指纹请求 → 命中在途合并，快照必须只发给 home
+    harness.emits.length = 0;
+    harness.coordinator.start({ ...sentenceInput }, 'home');
+    await flush();
+
+    expect(harness.sentTo('home').map((event) => event.channel)).toEqual([
+      IPC_CHANNELS.TRANSLATION_EVENT_CHUNK,
+    ]);
+    expect(harness.sentTo('card')).toEqual([]);
+  });
+
+  it('实时 chunk / finish 仍双播，卡片 → 主窗口接管能力不变', async () => {
+    const harness = createHarness();
+    harness.coordinator.start({ ...sentenceInput, requestId: 'req-1', source: 'card' }, 'card');
+
+    harness.calls[0]?.callbacks.onChunk?.('Hello');
+    await harness.resolveNext(sentenceResult('你好世界'));
+
+    // 实时事件与完成事件走 `emit` 双播（广播记录），不因发起方是卡片而单播
+    expect(harness.broadcastChannels()).toEqual([
+      IPC_CHANNELS.TRANSLATION_EVENT_CHUNK,
+      IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
+    ]);
+  });
+});
+
 describe('本次运行 200 条 LRU 缓存', () => {
   it('完成后同指纹再触发 0ms 命中：不调上游、不写重复历史、异步推一次 finish', async () => {
     const harness = createHarness();
@@ -266,7 +347,7 @@ describe('本次运行 200 条 LRU 缓存', () => {
     expect(harness.translate).toHaveBeenCalledTimes(1);
 
     await flush();
-    expect(harness.emits.slice(emitsBefore)).toEqual([
+    expect(harness.events().slice(emitsBefore)).toEqual([
       {
         channel: IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
         payload: { requestId: 'req-2', result: sentenceResult('你好世界') },
@@ -335,7 +416,7 @@ describe('本次运行 200 条 LRU 缓存', () => {
     await flush();
 
     expect(harness.translate).toHaveBeenCalledTimes(2);
-    expect(harness.emits.at(-1)).toEqual({
+    expect(harness.events().at(-1)).toEqual({
       channel: IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
       payload: { requestId: 'req-3', result: sentenceResult('v2') },
     });
@@ -361,7 +442,7 @@ describe('本次运行 200 条 LRU 缓存', () => {
     await harness.rejectNext(new Error('upstream exploded'));
 
     expect(harness.history).toHaveLength(0);
-    expect(harness.emits.at(-1)).toEqual({
+    expect(harness.events().at(-1)).toEqual({
       channel: IPC_CHANNELS.TRANSLATION_EVENT_ERROR,
       payload: { requestId: 'req-1', error: 'upstream exploded', code: ErrorCode.INTERNAL_ERROR },
     });
@@ -381,7 +462,7 @@ describe('一停全停与终止落库', () => {
     expect(harness.coordinator.abort('req-1', 'user_stopped')).toBe(true);
 
     expect(harness.calls[0]?.callbacks.signal?.aborted).toBe(true);
-    expect(harness.emits.at(-1)).toEqual({
+    expect(harness.events().at(-1)).toEqual({
       channel: IPC_CHANNELS.TRANSLATION_EVENT_ABORTED,
       payload: { requestId: 'req-1', reason: 'user_stopped' },
     });
@@ -418,9 +499,9 @@ describe('一停全停与终止落库', () => {
     expect(homeSide.requestId).toBe(cardSide.requestId);
 
     harness.coordinator.abort('req-shared', 'user_stopped');
-    const abortedEvents = harness.emits.filter(
-      (record) => record.channel === IPC_CHANNELS.TRANSLATION_EVENT_ABORTED,
-    );
+    const abortedEvents = harness
+      .events()
+      .filter((record) => record.channel === IPC_CHANNELS.TRANSLATION_EVENT_ABORTED);
     expect(abortedEvents).toEqual([
       {
         channel: IPC_CHANNELS.TRANSLATION_EVENT_ABORTED,

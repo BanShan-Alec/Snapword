@@ -105,7 +105,7 @@ describe('CardNotice 划词失效兜底引导态（spec #93 §6 / #98）', () =>
       expect(html).toMatch(/data-testid="card-notice-ocr-wrapper"[^>]*>\s*<button[^>]*disabled/);
     });
 
-    it('剪贴板为空或非英文时回落单行引导，「读取剪贴板」升为唯一栗棕主按钮', () => {
+    it('剪贴板为空 / 非英文 / 超长时回落单行引导，「读取剪贴板」升为唯一栗棕主按钮', () => {
       for (const status of ['empty', 'non_english', 'too_long'] as const) {
         const html = render({
           notice: '未检测到选中文字',
@@ -116,13 +116,51 @@ describe('CardNotice 划词失效兜底引导态（spec #93 §6 / #98）', () =>
         });
 
         expect(html, status).toContain('data-testid="card-notice-clipboard-empty"');
-        expect(html, status).toContain('复制英文原文后，点击「读取剪贴板」或再按一次热键');
         expect(html, status).not.toContain('card-notice-clipboard-preview');
         expect(html, status).not.toContain('翻译剪贴板内容');
         expect(primaryButtonCount(html), status).toBe(1);
         // OCR 占位与读取入口并列常在
         expect(html, status).toContain('data-testid="card-notice-ocr-wrapper"');
       }
+    });
+
+    it('兜底引导行按 clipboardFallback.status 差异化，首次引导态就能看到真实原因（F4）', () => {
+      const empty = render({
+        failureCode: 'EmptySelection',
+        clipboardFallback: { status: 'empty', charCount: 0 },
+        onReadClipboard: vi.fn(),
+      });
+      const nonEnglish = render({
+        failureCode: 'TextPatternNotSupported',
+        clipboardFallback: { status: 'non_english', charCount: 12 },
+        onReadClipboard: vi.fn(),
+      });
+      const tooLong = render({
+        failureCode: 'TextPatternNotSupported',
+        clipboardFallback: { status: 'too_long', charCount: 30_000 },
+        onReadClipboard: vi.fn(),
+      });
+
+      expect(empty).toContain('剪贴板为空');
+      expect(nonEnglish).toContain('剪贴板里没有可翻译的英文');
+      // 超长是唯一需要用户「重新复制较短片段」的状态：文案必须带出 20,000 字上限
+      expect(tooLong).toContain('超过 20,000 字');
+      expect(tooLong).toContain('重新复制');
+      expect(tooLong).not.toBe(nonEnglish);
+      expect(empty).not.toBe(nonEnglish);
+    });
+
+    it('主进程不再下发剪贴板引导文案：notice 缺失时引导行仍按状态产出（F9）', () => {
+      const html = render({
+        notice: null,
+        failureCode: 'TextPatternNotSupported',
+        clipboardFallback: { status: 'too_long', charCount: 30_000 },
+        onReadClipboard: vi.fn(),
+      });
+
+      expect(html).toContain('data-testid="card-notice-fallback"');
+      expect(html).toContain('当前区域不支持直接取词');
+      expect(html).toContain('超过 20,000 字');
     });
 
     it('按失败原因码呈现差异化主文案（不支持取词 / 未选中 / 取词服务不可用）', () => {

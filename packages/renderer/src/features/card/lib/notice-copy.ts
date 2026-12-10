@@ -1,3 +1,4 @@
+import { MAX_TRANSLATABLE_CHARS_LABEL } from '@app/shared/constants/preferences';
 import type { CaptureErrorCode } from '@app/shared/schemas/capture';
 import type { ClipboardFallbackStatus } from '@app/shared/types/card';
 import { t } from '@lingui/core/macro';
@@ -38,6 +39,25 @@ export function captureFailureHint(code: CaptureErrorCode, processName?: string)
       return processName
         ? t`可切回原窗口（${processName}）再按热键，或改用下方方案。`
         : t`可切回原窗口再按热键，或改用下方方案。`;
+  }
+}
+
+/**
+ * 兜底引导态里「剪贴板这一侧」的引导行（无可用预览时展示，按评估状态差异化）。
+ *
+ * 文案只在渲染层产出（spec #93 §1）：主进程只下发结构化 `clipboardFallback`，
+ * 否则 `too_long`（含 20,000 字上限）这类原因在首次引导态就会被吞成一句笼统提示。
+ */
+export function clipboardFallbackGuide(status: ClipboardFallbackStatus | null | undefined): string {
+  switch (status) {
+    case 'non_english':
+      return t`剪贴板里没有可翻译的英文，复制英文原文后再试`;
+    case 'too_long':
+      return t`剪贴板内容超过 ${MAX_TRANSLATABLE_CHARS_LABEL} 字，请重新复制较短片段后再试`;
+    case 'ready_preview':
+      return t`复制英文原文后，点击「读取剪贴板」或再按一次热键`;
+    default:
+      return t`剪贴板为空，复制英文原文后点击「读取剪贴板」或再按一次热键`;
   }
 }
 

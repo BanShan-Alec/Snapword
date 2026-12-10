@@ -9,6 +9,7 @@ import { EllipsisText } from '@/components/ui/EllipsisText';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Icon } from '@/components/ui/Icon';
 import { StatusTag } from '@/components/ui/StatusTag';
+import { historyAbortText } from '@/lib/history-abort-copy';
 import { formatHistoryPreview } from '@/lib/history-preview';
 import {
   formatHistoryTime,
@@ -245,10 +246,7 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
                       const flatIndex = flatIndexById.get(item.id) ?? -1;
                       const isActive = flatIndex === activeIndex;
                       // 已终止记录可能没有部分译文：回退展示终止原因，避免描述行空白（spec #93）
-                      const preview = formatHistoryPreview(item, {
-                        superseded: t`因发起新翻译已终止`,
-                        userStopped: t`用户手动停止`,
-                      });
+                      const preview = formatHistoryPreview(item, historyAbortText());
                       const isCapture = item.source === 'card';
                       const timeLabel = formatHistoryTime(item.timestamp);
 

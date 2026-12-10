@@ -577,6 +577,10 @@ msgstr "Clipboard"
 msgid "剪贴板为空，复制英文原文后再试"
 msgstr "The clipboard is empty. Copy the English source text and try again."
 
+#: src/features/card/lib/notice-copy.ts
+msgid "剪贴板为空，复制英文原文后点击「读取剪贴板」或再按一次热键"
+msgstr "The clipboard is empty. Copy the English source text, then click \"Read clipboard\" or press the hotkey again."
+
 #. placeholder {0}: CLIPBOARD_AUTO_TRANSLATE_MAX_CHARS.toLocaleString()
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "剪贴板为英文且不超过 {0} 字时直接翻译，超长或非英文仍回落预览引导"
@@ -587,12 +591,20 @@ msgid "剪贴板内容已就绪"
 msgstr "Clipboard content is ready"
 
 #: src/features/card/lib/notice-copy.ts
+msgid "剪贴板内容超过 {MAX_TRANSLATABLE_CHARS_LABEL} 字，请重新复制较短片段后再试"
+msgstr "The clipboard content exceeds {MAX_TRANSLATABLE_CHARS_LABEL} characters. Copy a shorter passage and try again."
+
+#: src/features/card/lib/notice-copy.ts
 msgid "剪贴板内容过长，请重新复制较短片段后再试"
 msgstr "The clipboard content is too long. Copy a shorter passage and try again."
 
 #: src/features/card/lib/notice-copy.ts
 msgid "剪贴板里没有可翻译的英文"
 msgstr "No translatable English in the clipboard"
+
+#: src/features/card/lib/notice-copy.ts
+msgid "剪贴板里没有可翻译的英文，复制英文原文后再试"
+msgstr "No translatable English in the clipboard. Copy the English source text and try again."
 
 #. placeholder {0}: clipboardFallback?.charCount ?? 0
 #: src/features/card/components/CardNotice/index.tsx
@@ -796,9 +808,7 @@ msgstr "Load in workbench"
 msgid "回车重新翻译"
 msgstr "Press Enter to retranslate"
 
-#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
-#: src/features/translation/components/RecentTranslations/index.tsx
-#: src/features/translation/components/TranslationResult/index.tsx
+#: src/lib/history-abort-copy.ts
 msgid "因发起新翻译已终止"
 msgstr "Stopped because a new translation started"
 
@@ -925,7 +935,7 @@ msgstr "Copy failed. Please check clipboard permissions."
 msgid "复制失败，请重试"
 msgstr "Copy failed. Please try again."
 
-#: src/features/card/components/CardNotice/index.tsx
+#: src/features/card/lib/notice-copy.ts
 msgid "复制英文原文后，点击「读取剪贴板」或再按一次热键"
 msgstr "Copy the English source text, then click \"Read clipboard\" or press the hotkey again"
 
@@ -2323,9 +2333,7 @@ msgstr "Vocabulary tag filters and sort controls"
 msgid "生词本检索列表"
 msgstr "Vocabulary search list"
 
-#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
-#: src/features/translation/components/RecentTranslations/index.tsx
-#: src/features/translation/components/TranslationResult/index.tsx
+#: src/lib/history-abort-copy.ts
 msgid "用户手动停止"
 msgstr "Stopped by user"
 
