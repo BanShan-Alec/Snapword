@@ -29,6 +29,10 @@ jobs:
        contains(fromJson('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
        (startsWith(github.event.comment.body, '/review') || startsWith(github.event.comment.body, '/ocr')))
     runs-on: ubuntu-latest
+    # 协议开关单一定义：normalize 步骤与 action 输入都引用它，避免两处漂移。
+    # 选值依据：provider 只实现 OpenAI 兼容，填 true 会 400 Unsupported Messages request。
+    env:
+      LLM_USE_ANTHROPIC: "false"
     steps:
       - name: Resolve PR Info
         id: pr_info
@@ -50,8 +54,54 @@ jobs:
               core.setOutput('pr_number', context.payload.pull_request.number);
             }
 
+      # 归一化 LLM base URL：两种协议对 llm_url 的期望前缀不同 ——
+      # OpenAI 模式拼 /chat/completions（要求 base 以 /v1 结尾），
+      # Anthropic 模式拼 /v1/messages（要求 base 不含 /v1）。
+      # 若 secret 自带了 /v1/messages、/chat/completions 等尾巴，拼接会得到
+      # .../v1/messages/chat/completions → nginx 405 HTML（已实际踩过）。
+      - name: Normalize LLM Base URL
+        id: llm_base
+        env:
+          RAW_LLM_URL: ${{ secrets.OCR_LLM_URL }}
+        run: |
+          base="${RAW_LLM_URL%/}"
+          if [ -z "$base" ]; then
+            echo "::error::secrets.OCR_LLM_URL 为空或未配置，无法确定 LLM base URL"
+            exit 1
+          fi
+          for suffix in /v1/messages /v1/chat/completions /messages /chat/completions /v1/insights /messages/count_tokens; do
+            base="${base%$suffix}"
+          done
+          base="${base%/}"
+          if [ "$LLM_USE_ANTHROPIC" = "true" ]; then
+            base="${base%/v1}"
+          else
+            case "$base" in
+              */v1) ;;
+              *) base="$base/v1" ;;
+            esac
+          fi
+          # 剥完尾巴后仍可能为空（如 secret 只写了 endpoint 后缀），此时必须报错而不是
+          # 把空 llm_url 交给 action 跑出诡异结果
+          if [ -z "$base" ]; then
+            echo "::error::归一化后 LLM base URL 为空，请检查 secrets.OCR_LLM_URL 是否只填了 endpoint 路径"
+            exit 1
+          fi
+          # 派生值已不是 secret，需手动脱敏，避免 host/路径进日志
+          echo "::add-mask::$base"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      # 审查范围由仓库根 `.opencodereview/rule.json` 控制（OCR 自动发现 project 层，无需 --rule）：
+      # exclude 命中 user_exclude 门（优先级高于 include），当前排除 packages/renderer/docs/prototypes/**
+      # ——那里是近 1MB 的单文件 HTML 原型，单次请求必撞 llm_timeout 300s。
       - name: OpenCodeReview PR Review
+        # 跟踪上游默认分支（main）拉最新版本，不在本仓锁定 SHA；升级即自动生效。
+        # 代价：上游重写 main 会直接影响本 job（它持有 contents/pull-requests/issues write）。
         uses: alibaba/open-code-review@main
+        # 本步骤是必需门禁：worker 失败（非 0 退出 / 无可解析结果）必须让 job 变红。
+        # 曾经为了免费共享池的随机 429 加过 continue-on-error，那会让“评审没跑成”伪装成绿灯，
+        # 现已换到有独立配额的 provider（实测 1 文件 1m33s、无 429），故移除。
+        # 若再次遇到 provider 不可用，应修 provider 或显式降级，不要恢复静默放行。
         with:
           # ===== PR 元信息适配（兼容 comment 触发与 PR 触发）=====
           pr_number: ${{ steps.pr_info.outputs.pr_number }}
@@ -59,16 +109,35 @@ jobs:
           head_sha: ${{ steps.pr_info.outputs.head_sha }}
 
           # ===== LLM API 配置 =====
-          llm_url: ${{ secrets.OCR_LLM_URL }}
+          llm_url: ${{ steps.llm_base.outputs.base }}
           llm_auth_token: ${{ secrets.OCR_LLM_TOKEN }}
           llm_model: ${{ secrets.OCR_LLM_MODEL }}
-          # step_plan 端点走 anthropic messages 协议（/v1/messages），显式声明避免留空被歧义解析
-          llm_use_anthropic: "true"
-          # Step Fun 按 key 限并发（limit 5），OCR 多分组并行会 429 partial，压到 4 留余量
-          review_concurrency: "4"
-          # 大 diff 评审单任务默认 15min 上限不够（PR #41 曾在 20min job timeout 整点被硬杀、
-          # artifact 被 skip），放宽到 40，job 级 45min 兜底
-          review_task_timeout: "40"
+          # 端点协议由 provider 决定：Anthropic Messages 置 true，OpenAI 兼容置 false。
+          # 置错会在首个请求即 400 {"message":"Unsupported Messages request"}，文件组全挂导致 OCR_EXIT_CODE=1。
+          # 值在 job 级 env.LLM_USE_ANTHROPIC 统一维护。
+          llm_use_anthropic: ${{ env.LLM_USE_ANTHROPIC }}
+          # 文件组并行度。注意：串行瓶颈不在组间并发，而在单组内那条串行的
+          # plan → tool loop 链路（上游 #1681/#2113 已量化：1 文件 +378 行 → 68 次串行
+          # tool call → 9m07s）。本次 2 文件 18 行的小 PR 被塌成 **1 组**（日志原文：
+          # `Skipping LLM grouping for 2 file(s), 18 changed line(s) — reviewing as one group`），
+          # 并发参数全程空转。留 2 仅作多组 PR 的温和并行。
+          review_concurrency: "2"
+
+          # effort 决定复核轮数（low/medium/high = 1/2/3），而 --timeout 会乘以轮数。
+          # 实测本仓一次“中号”评审 37min 仍未收敛，且 98% 墙钟耗在等模型（183 次工具调用
+          # 里的 87 个 LLM 回合）。降到 low 砍掉第二轮复核，是当前版本唯一能线性缩短墙钟的开关
+          # （上游 #2117 的 --grouping per-file 能真正吃上并发，但未合并，v1.14.10 无此参数）。
+          effort: "low"
+
+          # 单任务预算 = 本值 × 轮数（effort 未设时为 medium=2）。
+          # 历史上写 40 而 effort 空⇒内部预算 80min，永远先被 job 的 45min 硬杀，OCR 自己的
+          # 超时保护从未生效（失败现场只能看到 cancelled）。现取 20×1=20min，留足 job 余量。
+          review_task_timeout: "20"
+
+          # 硬性 token 上限：每轮 LLM 请求前检查，超限的组给最后一轮提交后标记 failed(budget)，
+          # 不再派发后续组。没有它，模型可能无限循环搜库（本例 334 次 code_search 全部落空——
+          # 它在仓库里找 ocr 自己的实现）。纯预算导致的部分评审 exits 0，全失败才非 0。
+          max_tokens_budget: "2000000"
 
           # ===== 输出与语言配置 =====
           language: "Chinese"
@@ -87,13 +156,16 @@ jobs:
           upload_artifacts: "false"
 
       # ===== 自定义 Artifact 保存策略（保留 1 天）=====
+      # 注意：OCR 把结果写在 $RUNNER_TEMP/ocr-review.<随机后缀>/ 下（OCR_REPORT_DIR），
+      # 不是 /tmp；旧路径恒不命中且 if-no-files-found: ignore 使其静默“成功”，
+      # 导致 `pnpm pr-review pull` 永远取不到看板（依赖 ocr-review-result-<PR>- 名称前缀）。
       - name: Upload Review Artifact (1 day retention)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ocr-review-result-${{ steps.pr_info.outputs.pr_number }}-${{ github.run_id }}
           path: |
-            /tmp/ocr-result.json
-            /tmp/ocr-stderr.log
+            ${{ runner.temp }}/ocr-review.*/ocr-result.json
+            ${{ runner.temp }}/ocr-review.*/ocr-stderr.log
           retention-days: 1
-          if-no-files-found: ignore
+          if-no-files-found: warn

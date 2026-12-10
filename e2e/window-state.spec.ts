@@ -120,13 +120,6 @@ test.describe('主窗口初始几何尺寸与工作区视觉居中 E2E 验证', 
       await first.cleanup();
     }
 
-    // TODO(upstream): Linux X11 下 Electron 内置 windowStatePersistence 不落盘
-    // （异步写 Chromium Local State + X11 事件链，electron/electron#55720「永远恢复默认状态」，
-    // 官方以缺 repro 关闭）。官网修复后移除本闸门，恢复精确断言。
-    if (process.platform === 'linux') {
-      test.skip(true, 'Linux X11 内置持久化待上游修复 electron/electron#55720');
-    }
-
     const second = await launchElectronApp({ userDataDir, cleanupUserData: false });
     try {
       const restored = await second.electronApp.evaluate(({ BrowserWindow }) => {
@@ -136,7 +129,7 @@ test.describe('主窗口初始几何尺寸与工作区视觉居中 E2E 验证', 
         return homeWindow?.getNormalBounds() ?? null;
       });
       if (!expected || !restored) throw new Error('Window bounds were not captured');
-      // 容差 10px：跨进程恢复时 Windows / Linux Xvfb 无边框窗口可能存在边框舍入差异（实测最大 +8）
+      // 容差 10px：跨进程恢复时无边框窗口可能存在边框舍入差异（Windows 实测最大 +8）
       for (const key of ['x', 'y', 'width', 'height'] as const) {
         expect(Math.abs(restored[key] - expected[key])).toBeLessThanOrEqual(10);
       }
