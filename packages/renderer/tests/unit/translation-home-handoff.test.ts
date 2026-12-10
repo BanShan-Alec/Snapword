@@ -41,7 +41,7 @@ describe('主窗口无缝接管划词卡片在途请求', () => {
   });
 
   it('订阅 translation.onAborted：命中当前请求即停流并保留已输出片段', () => {
-    expect(hookSource).toContain("subscribeIpc('translation.onAborted'");
+    expect(hookSource).toMatch(/subscribeIpc\(\s*'translation\.onAborted'/);
     expect(hookSource).toMatch(
       /event\.requestId !== activeRequestIdRef\.current\)\s*return[\s\S]{0,200}?setIsLoading\(false\)[\s\S]{0,200}?setIsStopped\(true\)/,
     );
