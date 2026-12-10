@@ -478,7 +478,7 @@ describe('主窗口翻译工作台组件渲染与规范门禁（Issue #53）', (
     expect(errorHtml).not.toContain('系统繁忙');
   });
 
-  it('RecentTranslations 左侧语境侧栏速览：呈现精简历史、无冗余搜索与筛选栏，并经 SidebarSlot 注入', () => {
+  it('RecentTranslations 左侧语境侧栏速览：呈现精简历史、无冗余搜索框与筛选条，并经 SidebarSlot 注入', () => {
     const items: TranslationHistoryItem[] = [
       createHistoryItem({ id: 'h1', text: 'idempotent', source: 'card' }),
       createHistoryItem({
@@ -507,6 +507,10 @@ describe('主窗口翻译工作台组件渲染与规范门禁（Issue #53）', (
     expect(html).toContain('data-active="true"');
     expect(html).toContain('data-testid="sidebar-open-history"');
     expect(html).toContain('Ctrl+P');
+    // 顶右检索入口（Issue #76 故事 12）：标题行右端的 Search 图标按钮，中文 aria-label + 键位提示
+    expect(html).toContain('data-testid="recent-translations-search"');
+    expect(html).toContain('aria-label="检索历史与命令"');
+    expect(html).toContain('title="检索历史与命令（Ctrl+P）"');
     // 严禁在侧栏速览放置冗余搜索框与筛选条
     expect(html).not.toContain('<input');
     expect(html).not.toContain('ant-select');

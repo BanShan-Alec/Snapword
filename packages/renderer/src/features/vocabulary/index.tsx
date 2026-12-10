@@ -1,7 +1,6 @@
 import { useLingui } from '@lingui/react';
 import { useEffect, useRef, useState } from 'react';
 import { SidebarSlot } from '@/components/layout/Sidebar/SidebarSlotContext';
-import { useGlossary } from '@/hooks/useGlossary';
 import { ClearVocabularyModal } from './components/ClearVocabularyModal';
 import { VocabularyDetail } from './components/VocabularyDetail';
 import { VocabularyList } from './components/VocabularyList';
@@ -9,14 +8,7 @@ import { VocabularySidebarContext } from './components/VocabularySidebarContext'
 import { VocabularyUndoBar } from './components/VocabularyUndoBar';
 import { useUndoBar } from './hooks/useUndoBar';
 import { useVocabulary } from './hooks/useVocabulary';
-import {
-  parseVocabSubView,
-  readAndClearVocabTab,
-  VOCAB_FOCUS_EVENT,
-  VOCAB_TAB_EVENT,
-  type VocabFocusPayload,
-  type VocabSubView,
-} from './lib/vocabularyHelpers';
+import { VOCAB_FOCUS_EVENT, type VocabFocusPayload } from './lib/vocabularyHelpers';
 
 // 1. 私有常量
 
@@ -29,8 +21,6 @@ export function VocabularyFeature() {
   // ① 变量声明、解构
 
   // ② 组件状态
-  // 生词本已回归纯粹双栏（#79）：subView 仅用于向语境侧栏回传当前视图，不再切换页面内容。
-  const [subView, setSubView] = useState<VocabSubView>(() => readAndClearVocabTab());
   const [clearModalOpen, setClearModalOpen] = useState(false);
 
   // ③ 网络IO / 领域 Hooks
@@ -39,11 +29,6 @@ export function VocabularyFeature() {
   const vocab = useVocabulary({
     onUndoStarted: undoBar.startUndo,
     onWordResaved: undoBar.dismissIfWordResaved,
-  });
-
-  // 术语表编辑 UI 已迁到设置域（#81）；此处仅复用跨域术语表 hook 供养语侧栏的规则计数。
-  const glossary = useGlossary({
-    onUndoStarted: (params) => undoBar.startUndo({ ...params, domain: 'glossary' }),
   });
 
   const focusWordRef = useRef(vocab.focusWord);
@@ -63,27 +48,16 @@ export function VocabularyFeature() {
     const restoredDomain = await undoBar.handleUndo();
     if (restoredDomain === 'vocabulary') {
       await vocab.refresh();
-    } else if (restoredDomain === 'glossary') {
-      await glossary.refresh();
     }
   };
 
   // ⑥ 组件 Effect
-  // 监听来自设置页或 Ctrl+P 命令面板的深链事件（#37 / #38）
+  // 监听来自 Ctrl+P 命令面板的生词定位事件（#38）
   useEffect(() => {
-    const onTabEvent = (event: Event) => {
-      const detail = (event as CustomEvent<unknown>).detail;
-      const nextTab = parseVocabSubView(detail);
-      if (nextTab) {
-        setSubView(nextTab);
-      }
-    };
-
     const onFocusEvent = (event: Event) => {
       const detail = (event as CustomEvent<unknown>).detail;
       if (detail && typeof detail === 'object') {
         const payload = detail as VocabFocusPayload;
-        setSubView('words');
         focusWordRef.current({
           id: typeof payload.id === 'number' ? payload.id : undefined,
           word: typeof payload.word === 'string' ? payload.word : undefined,
@@ -91,10 +65,8 @@ export function VocabularyFeature() {
       }
     };
 
-    window.addEventListener(VOCAB_TAB_EVENT, onTabEvent);
     window.addEventListener(VOCAB_FOCUS_EVENT, onFocusEvent);
     return () => {
-      window.removeEventListener(VOCAB_TAB_EVENT, onTabEvent);
       window.removeEventListener(VOCAB_FOCUS_EVENT, onFocusEvent);
     };
   }, []);
@@ -104,20 +76,13 @@ export function VocabularyFeature() {
     <>
       <SidebarSlot>
         <VocabularySidebarContext
-          activeSubView={subView}
-          onChangeSubView={setSubView}
           vocabTotal={vocab.totalCount}
-          glossaryTotal={glossary.totalCount}
           tagFilter={vocab.tagFilter}
           onChangeTagFilter={vocab.setTagFilter}
           tagStats={vocab.tagStats}
           sort={vocab.sort}
           onChangeSort={vocab.setSort}
           onRequestClearAll={() => setClearModalOpen(true)}
-          glossaryActionFilter={glossary.actionFilter}
-          onChangeGlossaryActionFilter={glossary.setActionFilter}
-          glossaryKeepCount={glossary.keepCount}
-          glossaryTranslateCount={glossary.translateCount}
         />
       </SidebarSlot>
 

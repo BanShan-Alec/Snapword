@@ -2,9 +2,11 @@ import { HISTORY_MAX_ITEMS, type TranslationHistoryItem } from '@app/shared/sche
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { clsx } from 'clsx';
+import { Search } from 'lucide-react';
 import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Icon } from '@/components/ui/Icon';
 import { Keycap } from '@/components/ui/Keycap';
 import { formatHistoryPreview } from '@/lib/history-preview';
 import { pickRecentItems, resolveRecentModeTone } from '../../lib/translation-workbench';
@@ -23,7 +25,8 @@ function renderModeBadgeText(mode: TranslationHistoryItem['mode']): string {
 // 3. 组件本体
 /**
  * 翻译页左侧语境侧栏「最近翻译」精简速览（DESIGN.md §3.2）：
- * 两行纸片行（原文 / 译文预览）+ 选中抬升纸面，无时间戳与行内图标噪声。
+ * 两行纸片行（原文 / 译文预览）+ 选中抬升纸面，无时间戳与行内图标噪声；
+ * 标题行右端保留命令面板检索入口（`Search` 图标，`Ctrl+P` 唤起）。
  */
 const _RecentTranslations = (props: RecentTranslationsProps) => {
   useLingui();
@@ -49,11 +52,21 @@ const _RecentTranslations = (props: RecentTranslationsProps) => {
       aria-label={t`最近翻译`}
       className="flex min-h-0 flex-1 flex-col overflow-hidden"
     >
-      {/* 顶部标题行（极简，无搜索框与筛选条） */}
-      <div className="flex shrink-0 items-baseline justify-between gap-2 px-2 pb-1.5">
+      {/* 顶部标题行（无搜索框与筛选条；右端保留命令面板检索入口） */}
+      <div className="flex shrink-0 items-center justify-between gap-2 px-2 pb-1.5">
         <span className="text-xs font-semibold tracking-wider text-foreground-muted uppercase">
           {t`最近翻译`}
         </span>
+        <button
+          type="button"
+          data-testid="recent-translations-search"
+          aria-label={t`检索历史与命令`}
+          title={t`检索历史与命令（Ctrl+P）`}
+          onClick={onOpenHistoryPalette}
+          className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-chip text-foreground-muted transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        >
+          <Icon glyph={Search} size="md" />
+        </button>
       </div>
 
       {/* 两行纸片速览列表 */}

@@ -285,7 +285,6 @@ msgid "保存角色失败: {detail}"
 msgstr "保存角色失败: {detail}"
 
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "保持不译"
 msgstr "保持不译"
 
@@ -355,10 +354,6 @@ msgstr "全部标签"
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "全部生词"
 msgstr "全部生词"
-
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
-msgid "全部规则"
-msgstr "全部规则"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "全部释义、语境义与英文例句都由主翻译模型生成，速度取决于外部接口"
@@ -747,7 +742,6 @@ msgid "回车重新翻译"
 msgstr "回车重新翻译"
 
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "固定译法"
 msgstr "固定译法"
 
@@ -1465,10 +1459,6 @@ msgstr "拉取模型失败，请检查 Base URL、密钥或网络"
 msgid "按 Ctrl+P 检索历史与快捷命令"
 msgstr "按 Ctrl+P 检索历史与快捷命令"
 
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
-msgid "按处理方式筛选"
-msgstr "按处理方式筛选"
-
 #: src/features/settings/components/BackupImportModal/index.tsx
 msgid "按时间戳与版本保留最新记录，不误删本机独有数据"
 msgstr "按时间戳与版本保留最新记录，不误删本机独有数据"
@@ -1855,17 +1845,12 @@ msgstr "本次请求在完成前被手动停止或由划词卡片切回中断。
 
 #: src/features/settings/lib/backup-summary.ts
 #: src/features/settings/lib/settings-groups.ts
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "术语表"
 msgstr "术语表"
 
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "术语规则"
 msgstr "术语规则"
-
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
-msgid "术语规则仅作用于句段翻译；修改后对新的翻译生效，进行中的请求不受影响。"
-msgstr "术语规则仅作用于句段翻译；修改后对新的翻译生效，进行中的请求不受影响。"
 
 #: src/hooks/useGlossary.ts
 msgid "术语规则已更新"
@@ -1936,8 +1921,13 @@ msgstr "检索全部"
 #: src/components/layout/Header/index.tsx
 #: src/components/layout/HintBar/index.tsx
 #: src/components/layout/Sidebar/index.tsx
+#: src/features/translation/components/RecentTranslations/index.tsx
 msgid "检索历史与命令"
 msgstr "检索历史与命令"
+
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "检索历史与命令（Ctrl+P）"
+msgstr "检索历史与命令（Ctrl+P）"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "检索已收藏生词、释义或标签…"
@@ -2237,7 +2227,6 @@ msgstr "生词排序方式"
 #: src/components/layout/CommandPalette/index.tsx
 #: src/components/layout/Sidebar/index.tsx
 #: src/features/settings/lib/backup-summary.ts
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "生词本"
 msgstr "生词本"
 
@@ -2683,10 +2672,6 @@ msgstr "词条不能为空"
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "词条最多 {MAX_TERM_LENGTH} 个字符"
 msgstr "词条最多 {MAX_TERM_LENGTH} 个字符"
-
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
-msgid "词汇与术语"
-msgstr "词汇与术语"
 
 #: src/features/history/index.tsx
 msgid "译文"

@@ -33,9 +33,8 @@ export const PALETTE_SCOPE_ORDER: readonly PaletteScope[] = [
 export type HistoryModeFilter = 'all' | HistoryMode;
 export type HistorySourceFilter = 'all' | HistorySource;
 
-/** 设置页深链协议（7 分组 ID / 存储键 / 事件名）真源在 `@/lib/settings-sections` */
-export const VOCAB_TAB_STORAGE_KEY = 'snapword:vocab-tab';
-export const VOCAB_TAB_EVENT = 'snapword:navigate-vocab-tab';
+/** 生词本定位深链协议（存储键 / 事件名）：命令面板 `#` 作用域选中后交给生词本消费。
+ * 设置页深链协议（7 分组 ID / 存储键 / 事件名）真源在 `@/lib/settings-sections`。 */
 export const VOCAB_FOCUS_STORAGE_KEY = 'snapword:vocab-focus';
 export const VOCAB_FOCUS_EVENT = 'snapword:navigate-vocab-focus';
 

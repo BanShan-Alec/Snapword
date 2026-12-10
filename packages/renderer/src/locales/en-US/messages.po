@@ -285,7 +285,6 @@ msgid "保存角色失败: {detail}"
 msgstr "Failed to save persona: {detail}"
 
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "保持不译"
 msgstr "Keep untranslated"
 
@@ -355,10 +354,6 @@ msgstr "All tags"
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "全部生词"
 msgstr "All words"
-
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
-msgid "全部规则"
-msgstr "All rules"
 
 #: src/features/settings/components/CaptureDotCard/index.tsx
 msgid "全部释义、语境义与英文例句都由主翻译模型生成，速度取决于外部接口"
@@ -747,7 +742,6 @@ msgid "回车重新翻译"
 msgstr "Press Enter to retranslate"
 
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "固定译法"
 msgstr "Fixed translation"
 
@@ -1465,10 +1459,6 @@ msgstr "Failed to fetch models; check Base URL, API key, or network"
 msgid "按 Ctrl+P 检索历史与快捷命令"
 msgstr "Press Ctrl+P to search history & commands"
 
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
-msgid "按处理方式筛选"
-msgstr "Filter by action"
-
 #: src/features/settings/components/BackupImportModal/index.tsx
 msgid "按时间戳与版本保留最新记录，不误删本机独有数据"
 msgstr "Keeps the newest records by timestamp and version without dropping device-only data"
@@ -1855,17 +1845,12 @@ msgstr "This request was stopped manually or interrupted when handing off from t
 
 #: src/features/settings/lib/backup-summary.ts
 #: src/features/settings/lib/settings-groups.ts
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "术语表"
 msgstr "Glossary"
 
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "术语规则"
 msgstr "Glossary rules"
-
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
-msgid "术语规则仅作用于句段翻译；修改后对新的翻译生效，进行中的请求不受影响。"
-msgstr "Glossary rules apply to sentence translations only; changes take effect on new translations."
 
 #: src/hooks/useGlossary.ts
 msgid "术语规则已更新"
@@ -1936,8 +1921,13 @@ msgstr "Search all"
 #: src/components/layout/Header/index.tsx
 #: src/components/layout/HintBar/index.tsx
 #: src/components/layout/Sidebar/index.tsx
+#: src/features/translation/components/RecentTranslations/index.tsx
 msgid "检索历史与命令"
 msgstr "History & commands"
+
+#: src/features/translation/components/RecentTranslations/index.tsx
+msgid "检索历史与命令（Ctrl+P）"
+msgstr "History & commands (Ctrl+P)"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "检索已收藏生词、释义或标签…"
@@ -2237,7 +2227,6 @@ msgstr "Sort vocabulary"
 #: src/components/layout/CommandPalette/index.tsx
 #: src/components/layout/Sidebar/index.tsx
 #: src/features/settings/lib/backup-summary.ts
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "生词本"
 msgstr "Vocabulary"
 
@@ -2683,10 +2672,6 @@ msgstr "Term cannot be empty"
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
 msgid "词条最多 {MAX_TERM_LENGTH} 个字符"
 msgstr "Term must be at most {MAX_TERM_LENGTH} characters"
-
-#: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
-msgid "词汇与术语"
-msgstr "Vocabulary & Glossary"
 
 #: src/features/history/index.tsx
 msgid "译文"

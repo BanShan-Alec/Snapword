@@ -138,6 +138,33 @@ test.describe('TitleBarOverlay (WCO) 与主窗口统一外壳 E2E 验证', () =>
       .toBe(244);
   });
 
+  test('侧栏「最近翻译」标题行保留命令面板检索入口（20×20 Search 图标）', async ({ page }) => {
+    const sidebarRecent = page.locator('[data-testid="translation-sidebar-recent"]');
+    await expect(sidebarRecent).toBeVisible();
+
+    const searchBtn = page.locator('[data-testid="recent-translations-search"]');
+    await expect(searchBtn).toBeVisible();
+    await expect(searchBtn).toHaveAttribute('aria-label', '检索历史与命令');
+    await expect(searchBtn).toHaveAttribute('title', /Ctrl\+P/);
+
+    // 图标按钮为 20×20 正方形，且落在标题行（速览列表之上）
+    const box = await searchBtn.boundingBox();
+    expect(Math.round(box?.width ?? 0)).toBe(20);
+    expect(Math.round(box?.height ?? 0)).toBe(20);
+    const listBox = await page.locator('[data-testid="recent-translations-empty"]').boundingBox();
+    if (listBox) {
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(listBox.y + 1);
+    }
+
+    // 点击即打开既有命令面板（Ctrl+P 同一能力，未新增 IPC / 全局事件）
+    const dialog = page.locator('[data-testid="command-palette-dialog"]');
+    await expect(dialog).toHaveCount(0);
+    await searchBtn.click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  });
+
   test('Ctrl+P 打开命令面板、Ctrl+K 不再触发面板、Ctrl+N 新建翻译且最小尺寸 960×640 无遮挡溢出', async ({
     page,
     electronApp,

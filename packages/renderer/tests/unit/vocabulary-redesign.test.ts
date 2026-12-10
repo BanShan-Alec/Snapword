@@ -91,8 +91,8 @@ describe('生词本回归纯粹双栏 + 详情辞书纸感 (Issue #79 / spec #74
     // 「清空生词本」的二次确认必须保留
     expect(vocabIndexSource).toContain('<ClearVocabularyModal');
 
-    // 术语表 UI 与状态 hook 已迁出本 feature（#81）：跨域层共用实现 + 设置第 5 组承载编辑界面
-    expect(vocabIndexSource).toContain('@/hooks/useGlossary');
+    // 术语表 UI 与状态 hook 均已迁出本 feature（#81）：跨域层共用实现 + 设置第 5 组承载编辑界面
+    expect(vocabIndexSource).not.toContain('@/hooks/useGlossary');
     expect(readSource('hooks/useGlossary.ts').length).toBeGreaterThan(0);
     expect(
       readSource('features/settings/components/GlossarySettingsCard/index.tsx').length,
@@ -146,6 +146,35 @@ describe('生词本回归纯粹双栏 + 详情辞书纸感 (Issue #79 / spec #74
     // 空态同样收敛为安静文字空态
     expect(vocabDetailSource).toContain('<EmptyState');
     expect(vocabDetailSource).not.toContain('PRESENTED_IMAGE_SIMPLE');
+  });
+
+  it('语境侧栏只剩生词列表：无术语表二级切换标签、无二级视图状态与术语计数 props', () => {
+    // 二级切换按钮与「词汇与术语」分区标题已整体移除（术语表归设置第 5 组）
+    expect(sidebarContextSource).not.toContain('vocab-tab-words');
+    expect(sidebarContextSource).not.toContain('vocab-tab-glossary');
+    expect(sidebarContextSource).not.toContain('activeSubView');
+    expect(sidebarContextSource).not.toContain('onChangeSubView');
+    expect(sidebarContextSource).not.toContain('glossaryActionFilter');
+    expect(sidebarContextSource).not.toContain('glossaryKeepCount');
+    expect(sidebarContextSource).not.toContain('glossaryTranslateCount');
+
+    // 生词列表自身的控制仍完整：标签筛选、排序、清空
+    expect(sidebarContextSource).toContain('data-testid="vocab-tag-filter-all"');
+    expect(sidebarContextSource).toContain('data-testid="vocab-sort-time"');
+    expect(sidebarContextSource).toContain('data-testid="sidebar-clear-vocab-btn"');
+
+    // 画布侧不再下发二级视图状态，也不再有 tab 事件监听
+    expect(vocabIndexSource).not.toContain('activeSubView');
+    expect(vocabIndexSource).not.toContain('onChangeSubView');
+    expect(vocabIndexSource).not.toContain('VOCAB_TAB_EVENT');
+    expect(vocabIndexSource).not.toContain('snapword:vocab-tab');
+
+    // 死类型与死协议一并清理：二级视图类型 / 存储键 / 事件名不再存在于 helpers
+    const helpersSource = readSource('features/vocabulary/lib/vocabularyHelpers.ts');
+    expect(helpersSource).not.toContain('VocabSubView');
+    expect(helpersSource).not.toContain('readAndClearVocabTab');
+    expect(helpersSource).not.toContain('parseVocabSubView');
+    expect(helpersSource).not.toContain('snapword:vocab-tab');
   });
 
   it('保留既有 data-testid 与复制「完整释义」行为契约', () => {

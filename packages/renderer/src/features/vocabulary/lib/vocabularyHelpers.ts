@@ -1,12 +1,9 @@
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { normalizeMatchKey } from '@/lib/text-match';
 
-export type VocabSubView = 'words' | 'glossary';
 export type VocabTagFilter = 'all' | 'untagged' | string;
 export type VocabSortMode = 'time' | 'alpha';
 
-export const VOCAB_TAB_STORAGE_KEY = 'snapword:vocab-tab';
-export const VOCAB_TAB_EVENT = 'snapword:navigate-vocab-tab';
 export const VOCAB_FOCUS_STORAGE_KEY = 'snapword:vocab-focus';
 export const VOCAB_FOCUS_EVENT = 'snapword:navigate-vocab-focus';
 
@@ -27,28 +24,6 @@ export interface VocabTagStats {
   totalCount: number;
   untaggedCount: number;
   tagCounts: TagStatItem[];
-}
-
-export function parseVocabSubView(value: unknown): VocabSubView | null {
-  if (value === 'words' || value === 'glossary') {
-    return value;
-  }
-  return null;
-}
-
-export function readAndClearVocabTab(
-  storage?: Pick<Storage, 'getItem' | 'removeItem'>,
-): VocabSubView {
-  try {
-    const store = storage ?? window.sessionStorage;
-    const raw = store.getItem(VOCAB_TAB_STORAGE_KEY);
-    if (raw !== null) {
-      store.removeItem(VOCAB_TAB_STORAGE_KEY);
-    }
-    return parseVocabSubView(raw) ?? 'words';
-  } catch {
-    return 'words';
-  }
 }
 
 export function readAndClearVocabFocus(
