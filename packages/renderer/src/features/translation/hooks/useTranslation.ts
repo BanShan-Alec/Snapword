@@ -1,11 +1,12 @@
 import type { AppConfig } from '@app/shared/schemas/config';
-import type { TranslationHistoryItem } from '@app/shared/schemas/history';
+import type { HistoryAbortReason, TranslationHistoryItem } from '@app/shared/schemas/history';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import type {
   SentenceTranslationResult,
   WordTranslationResult,
 } from '@app/shared/schemas/translate';
 import type {
+  TranslationAbortedEvent,
   TranslationChunkEvent,
   TranslationDecidedEvent,
   TranslationErrorEvent,
@@ -18,6 +19,11 @@ import { App } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { callIpc, IpcError, subscribeIpc } from '@/lib/ipc';
 import { isLocalEndpointUrl } from '@/lib/model-capability';
+import {
+  decideHandoffBackfill,
+  resolveHandoffRequestId,
+  resolveHistoryReplayFlags,
+} from '../lib/translation-lifecycle';
 import {
   estimateLongTextSegmentation,
   MAX_TRANSLATION_LENGTH,
@@ -49,6 +55,7 @@ export function useTranslation() {
   const [sentenceResult, setSentenceResult] = useState<SentenceTranslationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
+  const [abortReason, setAbortReason] = useState<HistoryAbortReason | null>(null);
   const [resultFavorite, setResultFavorite] = useState(false);
 
   // 记录当前活跃的 requestId 与本地词典就绪标记，避免流式回调闭包捕获过期值
@@ -223,12 +230,24 @@ export function useTranslation() {
       }
     });
 
+    const unbindAborted = subscribeIpc(
+      'translation.onAborted',
+      (event: TranslationAbortedEvent) => {
+        // 一停全停（spec #93）：任意窗口停止都同步切入已停止态，保留已输出片段
+        if (event.requestId !== activeRequestIdRef.current) return;
+        activeRequestIdRef.current = null;
+        setIsLoading(false);
+        setIsStopped(true);
+      },
+    );
+
     return () => {
       unbindChunk();
       unbindLocalReady();
       unbindDecided();
       unbindFinish();
       unbindError();
+      unbindAborted();
       if (activeRequestIdRef.current) {
         void callIpc('translation.abort', {
           requestId: activeRequestIdRef.current,
@@ -251,6 +270,7 @@ export function useTranslation() {
       setResultSource('card');
       setActiveHistoryId(null);
       setIsStopped(false);
+      setAbortReason(null);
 
       if (payload.mode === 'word' || payload.mode === 'sentence') {
         setMode(payload.mode);
@@ -270,6 +290,46 @@ export function useTranslation() {
       // spec #93：卡片交接不再中止在途请求，故此处恒为「无错误」续接态
       setError(null);
       setErrorCode(undefined);
+
+      // 在途交接：绑定既有 requestId 并承接已输出快照，后续 chunk / finish 无缝落到主窗口
+      const handoffRequestId = resolveHandoffRequestId(payload);
+      if (!handoffRequestId) return;
+
+      activeRequestIdRef.current = handoffRequestId;
+      setIsLoading(true);
+      if (payload.streamingText !== undefined) {
+        setStreamingText(payload.streamingText);
+      }
+      if (payload.lookupPhase) {
+        setLookupPhase(payload.lookupPhase);
+      }
+
+      // 交接竞态兜底：请求恰在这一瞬完成时 FINISH 已被错过，故按 id 幂等回填。
+      // 取回空数组是正常路径（缓存命中不写历史 / 请求仍在途），保持 Loading 等直播事件。
+      void callIpc('history.get', { id: handoffRequestId })
+        .then((items) => {
+          const outcome = decideHandoffBackfill({
+            items,
+            requestId: handoffRequestId,
+            activeRequestId: activeRequestIdRef.current,
+          });
+          if (outcome.kind !== 'applied') return;
+          activeRequestIdRef.current = null;
+          setIsLoading(false);
+          if (outcome.status === 'aborted') {
+            setIsStopped(true);
+          }
+          if (outcome.result.mode === 'word') {
+            setWordResult(outcome.result.data);
+            setLookupPhase(outcome.result.data.source === 'local_dict' ? 'decided' : 'fallback');
+            setSentenceResult(null);
+          } else {
+            setSentenceResult(outcome.result.data);
+            setStreamingText(outcome.result.data.text);
+            setWordResult(null);
+          }
+        })
+        .catch(() => {});
     });
 
     return () => {
@@ -292,7 +352,7 @@ export function useTranslation() {
     setLocalPersonaId(personaId === globalDefaultPersona.id ? null : personaId);
   };
 
-  const handleTranslate = async () => {
+  const runTranslate = async (options: { bypassCache?: boolean } = {}) => {
     if (!trimmed) {
       message.warning(t`请输入待翻译内容`);
       return;
@@ -302,15 +362,18 @@ export function useTranslation() {
       return;
     }
 
+    // 同窗口发起新翻译：立即以 superseded 中止上一条未完成请求（不依赖 abort 返回值）
     if (activeRequestIdRef.current) {
+      const supersededRequestId = activeRequestIdRef.current;
+      activeRequestIdRef.current = null;
       try {
         await callIpc('translation.abort', {
-          requestId: activeRequestIdRef.current,
+          requestId: supersededRequestId,
+          reason: 'superseded',
         });
       } catch {
         // 忽略中止旧请求的瞬态异常
       }
-      activeRequestIdRef.current = null;
     }
 
     const keepCaptured = Boolean(capturedContext) && resultSource === 'card';
@@ -319,6 +382,7 @@ export function useTranslation() {
     setError(null);
     setErrorCode(undefined);
     setIsStopped(false);
+    setAbortReason(null);
     setActiveHistoryId(null);
     setResultSource(keepCaptured ? 'card' : 'home');
     setResultPersonaName(activePersona.name);
@@ -337,7 +401,10 @@ export function useTranslation() {
         personaId: activePersona.id,
         personaName: activePersona.name,
         source: 'home',
+        // 用户主动「重译 / 重试」时绕过在途合并与本次运行缓存（spec #93）
+        ...(options.bypassCache ? { bypassCache: true } : {}),
       });
+      // Single-Flight / 缓存命中时返回的可能是既有在途 id 或新 id，一律以返回值覆盖
       activeRequestIdRef.current = data.requestId;
     } catch (err: unknown) {
       setIsLoading(false);
@@ -351,6 +418,15 @@ export function useTranslation() {
     }
   };
 
+  const handleTranslate = () => {
+    void runTranslate();
+  };
+
+  /** 「重试 / 重新翻译」：绕过缓存强制重新请求模型 */
+  const handleRetranslate = () => {
+    void runTranslate({ bypassCache: true });
+  };
+
   const handleAbort = async () => {
     const reqId = activeRequestIdRef.current;
     if (!reqId) return;
@@ -358,7 +434,7 @@ export function useTranslation() {
     setIsLoading(false);
     setIsStopped(true);
     try {
-      await callIpc('translation.abort', { requestId: reqId });
+      await callIpc('translation.abort', { requestId: reqId, reason: 'user_stopped' });
     } catch {
       // 忽略取消时的 IPC 瞬态异常
     }
@@ -369,13 +445,16 @@ export function useTranslation() {
     if (activeRequestIdRef.current) {
       const reqId = activeRequestIdRef.current;
       activeRequestIdRef.current = null;
-      void callIpc('translation.abort', { requestId: reqId }).catch(() => {});
+      void callIpc('translation.abort', { requestId: reqId, reason: 'user_stopped' }).catch(
+        () => {},
+      );
     }
     setText('');
     setCapturedContext('');
     setResultSource(null);
     setResultPersonaName(null);
     setActiveHistoryId(null);
+    setAbortReason(null);
     setLookupPhase('idle');
     setIsLoading(false);
     setIsStopped(false);
@@ -391,9 +470,14 @@ export function useTranslation() {
     if (activeRequestIdRef.current) {
       const reqId = activeRequestIdRef.current;
       activeRequestIdRef.current = null;
-      void callIpc('translation.abort', { requestId: reqId }).catch(() => {});
+      void callIpc('translation.abort', { requestId: reqId, reason: 'user_stopped' }).catch(
+        () => {},
+      );
     }
 
+    // 已终止记录：只回填原文/部分内容 + 终止原因提示条，不发请求；重译由用户显式触发
+    const replayFlags = resolveHistoryReplayFlags(item);
+    setAbortReason(replayFlags.abortReason);
     setIsLoading(false);
     setIsStopped(false);
     setText(item.text);
@@ -476,9 +560,11 @@ export function useTranslation() {
     sentenceResult,
     error,
     errorCode,
+    abortReason,
     resultFavorite: Boolean(wordResult?.word) && resultFavorite,
     toggleResultFavorite,
     handleTranslate,
+    handleRetranslate,
     handleAbort,
     handleClear,
     handleReplay,
