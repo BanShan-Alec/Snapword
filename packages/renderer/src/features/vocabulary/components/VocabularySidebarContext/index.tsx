@@ -3,8 +3,8 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { clsx } from 'clsx';
 import { memo } from 'react';
+import type { GlossaryActionFilter } from '@/lib/glossary';
 import type {
-  GlossaryActionFilter,
   VocabSortMode,
   VocabSubView,
   VocabTagFilter,

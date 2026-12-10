@@ -14,7 +14,7 @@ import type { SettingsSectionId } from '../../lib/sections';
 import { BackupCard } from '../BackupCard';
 import { CaptureDotCard } from '../CaptureDotCard';
 import { GeneralSettingsCard } from '../GeneralSettingsCard';
-import { GlossaryEntryCard } from '../GlossaryEntryCard';
+import { GlossarySettingsCard } from '../GlossarySettingsCard';
 import { ModelConfigCard } from '../ModelConfigCard';
 import { PersonasCard } from '../PersonasCard';
 import { SettingsGroupPage } from '../SettingsGroupPage';
@@ -46,6 +46,8 @@ export interface SettingsGroupContext {
   models: Omit<ComponentProps<typeof ModelConfigCard>, 'appConfig'>;
   /** 翻译角色分组的入参（含角色列表，跟随 PersonasCard props 自动演进） */
   personas: ComponentProps<typeof PersonasCard>;
+  /** 术语表分组的入参（内联增删改，跟随 GlossarySettingsCard props 自动演进） */
+  glossary: ComponentProps<typeof GlossarySettingsCard>;
   backup: ComponentProps<typeof BackupCard>;
   diagnostics: ComponentProps<typeof UpdatesDiagnosticsCard>;
 }
@@ -102,12 +104,20 @@ export const SETTINGS_GROUP_ENTRIES: readonly SettingsGroupEntry[] = [
   {
     id: 'personas',
     icon: <UserOutlined className="text-sm" />,
-    render: ({ personas }) => <PersonasCard {...personas} />,
+    render: ({ personas }) => (
+      <SettingsGroupPage groupId="personas">
+        <PersonasCard {...personas} />
+      </SettingsGroupPage>
+    ),
   },
   {
     id: 'glossary',
     icon: <BookOutlined className="text-sm" />,
-    render: () => <GlossaryEntryCard />,
+    render: ({ glossary }) => (
+      <SettingsGroupPage groupId="glossary">
+        <GlossarySettingsCard {...glossary} />
+      </SettingsGroupPage>
+    ),
   },
   {
     id: 'backup',

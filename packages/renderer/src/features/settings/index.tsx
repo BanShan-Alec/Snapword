@@ -1,4 +1,6 @@
+import type { TermDto } from '@shared/schemas/terms';
 import { useEffect, useRef, useState } from 'react';
+import { useGlossary } from '@/hooks/useGlossary';
 import { resolveSettingsGroupEntry } from './components/SettingsGroupRegistry';
 import { SettingsSidebarNav } from './components/SettingsSidebarNav';
 import { useAppConfig } from './hooks/useAppConfig';
@@ -71,6 +73,9 @@ function SettingsFeature() {
     handleImportBackup,
   } = useBackup();
 
+  // 术语表：设置第 5 组承载内联增删改；删除即时完成（不挂撤销条，避免与撤销条 UI 跨域耦合）
+  const glossary = useGlossary();
+
   const {
     appVersion,
     report,
@@ -109,6 +114,21 @@ function SettingsFeature() {
       onSave: handleSavePersona,
       onDelete: handleDeletePersona,
       onSetDefault: handleSetDefaultPersona,
+    },
+    glossary: {
+      terms: glossary.filteredTerms,
+      allTerms: glossary.terms,
+      totalCount: glossary.totalCount,
+      keepCount: glossary.keepCount,
+      translateCount: glossary.translateCount,
+      loading: glossary.loading,
+      isSaving: glossary.isSaving,
+      search: glossary.search,
+      onSearchChange: glossary.handleSearchChange,
+      onSaveTerm: glossary.handleSaveTerm,
+      onToggleEnabled: glossary.handleToggleEnabled,
+      onDeleteTerm: (record: TermDto) => void glossary.handleDeleteTerms(record.id, record.term),
+      onResetFilters: glossary.handleResetFilters,
     },
     backup: {
       isExporting,

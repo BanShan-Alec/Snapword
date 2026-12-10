@@ -5,7 +5,6 @@ import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { describe, expect, it } from 'vitest';
 import {
   computeTagStats,
-  filterGlossaryTerms,
   filterVocabularyWords,
   formatVocabularyCopyText,
   readAndClearVocabFocus,
@@ -13,8 +12,9 @@ import {
   splitSentenceHighlightSegments,
   VOCAB_FOCUS_STORAGE_KEY,
   VOCAB_TAB_STORAGE_KEY,
-  validateTermDraft,
 } from '@/features/vocabulary/lib/vocabularyHelpers';
+// 术语表纯逻辑已迁到跨域层（#81）：设置域内联编辑与生词本语境共用同一实现
+import { filterGlossaryTerms, validateTermDraft } from '@/lib/glossary';
 
 const vocabIndexSource = readFileSync(
   fileURLToPath(new URL('../../src/features/vocabulary/index.tsx', import.meta.url)),
@@ -59,9 +59,12 @@ const deleteModalSource = readFileSync(
   ),
   'utf8',
 );
-const glossaryPanelSource = readFileSync(
+const glossarySettingsSource = readFileSync(
   fileURLToPath(
-    new URL('../../src/features/vocabulary/components/GlossaryPanel/index.tsx', import.meta.url),
+    new URL(
+      '../../src/features/settings/components/GlossarySettingsCard/index.tsx',
+      import.meta.url,
+    ),
   ),
   'utf8',
 );
@@ -293,7 +296,7 @@ describe('生词本与术语表界面契约校验 (Issue #54)', () => {
     expect(vocabUndoBarSource).toContain('--color-undo-bg');
     expect(clearModalSource).toContain('rootClassName="no-drag"');
     expect(deleteModalSource).toContain('rootClassName="no-drag"');
-    expect(glossaryPanelSource).toContain("popup: { root: 'no-drag' }");
+    expect(glossarySettingsSource).toContain("popup: { root: 'no-drag' }");
 
     // App.tsx isSplitScrollRoute 容器已去除外层 p-5，让 300px 左栏贴合画布边缘
     expect(homeAppSource).not.toContain('overflow-hidden flex flex-col p-5');
