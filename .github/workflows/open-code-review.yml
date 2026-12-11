@@ -19,7 +19,9 @@ permissions:
 jobs:
   review:
     name: AI Code Review
-    timeout-minutes: 45
+    # 45 → 60：token 上限取消后，首次能把 51 个文件全部审完需要余量；
+    # 撞 job 上限被 cancel 与 partial 后果相同（都不写检查点），所以宁可给足。
+    timeout-minutes: 60
     # 触发条件过滤：同源 PR 直接运行（跳过 Fork PR 避免缺 Secrets 必败）；issue_comment 须为 open 状态的 PR、协作者及以上身份，且以 /review 或 /ocr 开头
     if: >
       (github.event_name == 'pull_request' &&
@@ -121,7 +123,9 @@ jobs:
           # tool call → 9m07s）。本次 2 文件 18 行的小 PR 被塌成 **1 组**（日志原文：
           # `Skipping LLM grouping for 2 file(s), 18 changed line(s) — reviewing as one group`），
           # 并发参数全程空转。留 2 仅作多组 PR 的温和并行。
-          review_concurrency: "2"
+          # 并发度：本次评审把 51 个文件分成 11 个组，单组约 2–2.5min；2 → 3 可把墙钟从 ~25min 压到 ~15min。
+          # 若 provider 开始返回 429，先降回 2 而不是加预算。
+          review_concurrency: "3"
 
           # effort 决定复核轮数（low/medium/high = 1/2/3），而 --timeout 会乘以轮数。
           # 实测本仓一次“中号”评审 37min 仍未收敛，且 98% 墙钟耗在等模型（183 次工具调用
@@ -132,28 +136,65 @@ jobs:
           # 单任务预算 = 本值 × 轮数（effort 未设时为 medium=2）。
           # 历史上写 40 而 effort 空⇒内部预算 80min，永远先被 job 的 45min 硬杀，OCR 自己的
           # 超时保护从未生效（失败现场只能看到 cancelled）。现取 20×1=20min，留足 job 余量。
+          # token 上限取消后，本值就是唯一的真刹车：撞到它也是 partial（不写检查点）。
           review_task_timeout: "20"
 
-          # 硬性 token 上限：每轮 LLM 请求前检查，超限的组给最后一轮提交后标记 failed(budget)，
-          # 不再派发后续组。没有它，模型可能无限循环搜库（本例 334 次 code_search 全部落空——
-          # 它在仓库里找 ocr 自己的实现）。纯预算导致的部分评审 exits 0，全失败才非 0。
-          max_tokens_budget: "2000000"
+          # 不设 token 上限（0 = 无上限；action 校验口径为 `empty or 0 = unlimited`，
+          # 显式写 0 而不是省略——本仓跟踪上游 @main，省略会随上游默认值漂移）。
+          #
+          # 为什么撤掉 2M：撞上限的组被标 failed(budget) ⇒ manifest.terminal_state 变 "partial"
+          # ⇒ 发布步骤的 buildAdvanceMarker 直接 return null（它第一道 gate 就是
+          # `manifest.terminal_state !== "complete"`）⇒ 摘要评论里永远不写
+          # `<!-- ocr-checkpoint:v1 ... -->` ⇒ 下一轮 readCheckpointComment 读到「有摘要但无标记」，
+          # 判 corrupt_checkpoint（该 reason 同时覆盖「从没写过」和「写坏了」）⇒ 回落 merge-base 全量。
+          # 闭环：每轮全量 → 每轮跑不完 → 每轮又全量。spec #93 的 PR #101 三轮都掉在这个坑里。
+          max_tokens_budget: "0"
 
           # ===== 输出与语言配置 =====
           language: "Chinese"
 
           # ===== 增量审查配置 =====
-          checkpoint_range: "true" # 记录检查点，仅对最新 push 的 commits 进行增量审查
+          checkpoint_range: "true" # 记录检查点，仅对最新 push 的 commits 进行增量审查（仅当上一轮 terminal_state=complete 时才会真写入标记）
           incremental: "true" # 行内评论不重复覆盖历史位置
 
           # ===== 评论治理与看板配置 =====
           stream_progress: "true" # 实时流式输出审查进度至 Actions 控制台日志，避免静默等待
           sticky_summary: "true" # 置顶单一看板并原地更新，避免 PR 评论刷屏
-          route_severity_below: "" # 关闭向 Summary 倾倒 Low 建议，避免把看板变成垃圾桶
+          # low 只进 summary 看板，不发 PR 行内评论：行内只留需要行动的东西。
+          # 依据：spec #103 实测 42 条里 low 14 条、实际采纳不到一半，却每条都要分诊一遍。
+          route_severity_below: "medium"
           resolve_outdated: "true" # 代码修复后，自动 resolve 对应的旧 review threads
 
           # 关闭内部无天数限制的上传，改由后续步骤托管
           upload_artifacts: "false"
+
+      # ===== 裁决：没跑完不允许绿 =====
+      # spec #103 的起因：三轮都只审了 1/4 文件，而 job 却全绿，维护者把它当成全量评审推进。
+      # 判定逻辑在 packages/pr-review（有单测，见 verify-run.test.ts / run-metrics.test.ts），
+      # 这里只做两件事：把产物路径交给它、把退出码交给 CI。
+      - name: Checkout (for verify-run)
+        if: always()
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pr_info.outputs.head_sha }}
+          fetch-depth: 1
+
+      - name: Setup Node (for verify-run)
+        if: always()
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Verify Review Coverage
+        if: always()
+        run: |
+          result=$(ls -1 "${{ runner.temp }}"/ocr-review.*/ocr-result.json 2>/dev/null | head -1 || true)
+          if [ -z "$result" ]; then
+            echo "::error::未找到 ocr-result.json —— 评审没有产出结果，按未审完处理"
+            exit 1
+          fi
+          # pr-review 零运行时依赖（仅 node 内置模块），所以 npx tsx 就够，无需 pnpm install
+          npx --yes tsx packages/pr-review/src/cli.ts verify-run --artifact "$result" --run "${{ github.run_id }}"
 
       # ===== 自定义 Artifact 保存策略（保留 1 天）=====
       # 注意：OCR 把结果写在 $RUNNER_TEMP/ocr-review.<随机后缀>/ 下（OCR_REPORT_DIR），
