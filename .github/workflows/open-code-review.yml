@@ -19,9 +19,11 @@ permissions:
 jobs:
   review:
     name: AI Code Review
-    # 45 → 60：token 上限取消后，首次能把 51 个文件全部审完需要余量；
-    # 撞 job 上限被 cancel 与 partial 后果相同（都不写检查点），所以宁可给足。
-    timeout-minutes: 60
+    # 45 → 90：token 上限取消后，瓶颈从「预算」变成「时间」，而两者后果相同——
+    # 撞 job 上限被 cancel 与 partial 一样都不写检查点，死锁会原样复现。
+    # 实测（PR #104，17 文件 / 9 组 / 并发 3）：23 分钟烧 1.58M token 仍只完成 5/9 组，
+    # 4 组报 `caller deadline exceeded`（撞 review_task_timeout）。故按 ~40min 量级给足。
+    timeout-minutes: 90
     # 触发条件过滤：同源 PR 直接运行（跳过 Fork PR 避免缺 Secrets 必败）；issue_comment 须为 open 状态的 PR、协作者及以上身份，且以 /review 或 /ocr 开头
     if: >
       (github.event_name == 'pull_request' &&
@@ -134,10 +136,10 @@ jobs:
           effort: "low"
 
           # 单任务预算 = 本值 × 轮数（effort 未设时为 medium=2）。
-          # 历史上写 40 而 effort 空⇒内部预算 80min，永远先被 job 的 45min 硬杀，OCR 自己的
-          # 超时保护从未生效（失败现场只能看到 cancelled）。现取 20×1=20min，留足 job 余量。
-          # token 上限取消后，本值就是唯一的真刹车：撞到它也是 partial（不写检查点）。
-          review_task_timeout: "20"
+          # 20 → 45：撤掉 token 上限后，本值成为唯一的真刹车，而 20min 装不下一次完整评审
+          # （实测 17 文件 / 9 组 / 并发 3 需 ~40min）。撞它 = partial = 不写检查点 = 下轮又是全量，
+          # 与旧 token 死锁同构。给足到 45×1=45min，job 90min 仍留余量。
+          review_task_timeout: "45"
 
           # 不设 token 上限（0 = 无上限；action 校验口径为 `empty or 0 = unlimited`，
           # 显式写 0 而不是省略——本仓跟踪上游 @main，省略会随上游默认值漂移）。
@@ -190,7 +192,7 @@ jobs:
         run: |
           result=$(ls -1 "${{ runner.temp }}"/ocr-review.*/ocr-result.json 2>/dev/null | head -1 || true)
           if [ -z "$result" ]; then
-            echo "::error::未找到 ocr-result.json —— 评审没有产出结果，按未审完处理"
+            echo "::error::未找到 ocr-result.json —— 上游评审步骤失败或未产出结果（先看 OpenCodeReview PR Review 这一步），按未审完处理"
             exit 1
           fi
           # pr-review 零运行时依赖（仅 node 内置模块），所以 npx tsx 就够，无需 pnpm install
