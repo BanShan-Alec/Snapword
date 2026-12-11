@@ -254,6 +254,16 @@ export function fetchOcrResult(runId: string, cacheDir: string): OcrResult {
   }
 }
 
+/** 取某个轮次的 head sha：用于校验「拉到的看板是否对应 PR 当前提交」 */
+export function getRunHeadSha(runId: string): string | undefined {
+  try {
+    const sha = probe('gh', ['run', 'view', runId, '--json', 'headSha', '--jq', '.headSha']);
+    return sha ? sha.trim() || undefined : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function fetchPrComments(ownerRepo: string, prNumber: number | null): Map<string, string> {
   const map = new Map<string, string>();
   if (!prNumber) return map;
