@@ -58,6 +58,7 @@ Playwright（E2E，真实 Electron 窗口）· pnpm 12 monorepo · Node >= 24
 | 日志输出 / 异常处理 / 链路追踪规范             | [.agents/rules/logging-specification.md](.agents/rules/logging-specification.md)                                                                                                         |
 | 本地调试路由 / MCP 与 E2E 选型                 | [.agents/rules/electron-debugging-routing.md](.agents/rules/electron-debugging-routing.md)                                                                                               |
 | PR 审查 / OpenCodeReview 工作流                | [.agents/skills/pr-review/SKILL.md](.agents/skills/pr-review/SKILL.md)                                                                                                                   |
+| 第三方评审发现的处理 / OCR 裁决                | [CONTRIBUTING.md](CONTRIBUTING.md) §七（`pnpm pr-review verify-run`）                                                                                                                    |     |
 | 工程规范 / Commit 纪律 / 路径推导              | [CONTRIBUTING.md](CONTRIBUTING.md)                                                                                                                                                       |
 
 ## 5. 开发流与验证门禁矩阵（根目录执行）
