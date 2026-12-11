@@ -132,18 +132,32 @@ jobs:
           # 单任务预算 = 本值 × 轮数（effort 未设时为 medium=2）。
           # 历史上写 40 而 effort 空⇒内部预算 80min，永远先被 job 的 45min 硬杀，OCR 自己的
           # 超时保护从未生效（失败现场只能看到 cancelled）。现取 20×1=20min，留足 job 余量。
+          # token 上限取消后，本值成为唯一的真正刹车：撞到 job 的 45min 被 cancel 同样不写
+          # 检查点（见下条注释的死锁），所以宁可让单任务超时先触发、拿到可解释的 partial。
           review_task_timeout: "20"
 
-          # 硬性 token 上限：每轮 LLM 请求前检查，超限的组给最后一轮提交后标记 failed(budget)，
-          # 不再派发后续组。没有它，模型可能无限循环搜库（本例 334 次 code_search 全部落空——
-          # 它在仓库里找 ocr 自己的实现）。纯预算导致的部分评审 exits 0，全失败才非 0。
-          max_tokens_budget: "2000000"
+          # 不设 token 上限（0 = 无上限；action 校验口径为 `empty or 0 = unlimited`，这里
+          # 显式写 0 而不是省略——本仓跟踪上游 @main，省略会随上游默认值漂移）。
+          #
+          # 为什么撤掉 2M：撞上限的组被标 failed(budget) ⇒ manifest.terminal_state 变
+          # "partial" ⇒ 发布步骤的 buildAdvanceMarker 直接 return null（它的第一道 gate 是
+          # `manifest.terminal_state !== "complete"`）⇒ 摘要评论里永远不写
+          # `<!-- ocr-checkpoint:v1 ... -->` ⇒ 下一轮 readCheckpointComment 读到「有摘要但
+          # 无标记」，判 corrupt_checkpoint（该 reason 同时覆盖「从没写过」和「写坏了」）⇒
+          # 回落 merge-base..head 全量。于是形成闭环：每轮全量 → 每轮跑不完 → 每轮又全量，
+          # `checkpoint_range`/`incremental` 三元轮一次都没生效过，51 个文件里 renderer 23 +
+          # shared 11 全程零覆盖（发现全落在 packages/main）。
+          #
+          # 代价：token 不再有硬上限，模型空转只能靠 review_task_timeout 与 job 超时兜。
+          # 验收标准：下一轮日志出现 `[checkpoint] reviewing checkpoint (...)`、artifact 的
+          # coverage.reused 非空、summary 里出现 ocr-checkpoint:v1 标记 —— 三者缺一即仍是全量。
+          max_tokens_budget: "0"
 
           # ===== 输出与语言配置 =====
           language: "Chinese"
 
           # ===== 增量审查配置 =====
-          checkpoint_range: "true" # 记录检查点，仅对最新 push 的 commits 进行增量审查
+          checkpoint_range: "true" # 记录检查点，仅对最新 push 的 commits 进行增量审查（仅当上一轮 terminal_state=complete 时才会真写入标记，见 max_tokens_budget 注释）
           incremental: "true" # 行内评论不重复覆盖历史位置
 
           # ===== 评论治理与看板配置 =====
