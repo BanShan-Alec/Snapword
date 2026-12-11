@@ -182,3 +182,84 @@ describe('formatDashboard', () => {
     expect(md).toContain('- [ ] **手动采纳修复 (默认忽略)**');
   });
 });
+
+describe('formatDashboard with run metrics', () => {
+  const runInfo: RunInfo = { id: '48547737069', round: 3, totalRuns: 3, status: 'success' };
+
+  function metricsFixture(overrides: Partial<Parameters<typeof formatDashboard>[9]> = {}) {
+    return {
+      metrics: {
+        runId: '48547737069',
+        headSha: 'abc',
+        baseRef: 'main',
+        mergeBase: 'base',
+        terminalState: 'partial',
+        status: 'partial',
+        model: null,
+        verdict: 'budget' as const,
+        reason: 'token 预算耗尽，部分文件未审',
+        elapsedMs: 1,
+        budgetExceeded: true,
+        coverage: { selected: 51, completed: 14, reused: 0, failed: 37 },
+        tokens: { total: 1, input: 1, output: 0, cacheRead: 0, uncachedInput: 1 },
+        findingsBySeverity: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
+        findingsTotal: 0,
+      },
+      ...overrides,
+    };
+  }
+
+  it('reports real coverage instead of the misleading selected-file count', () => {
+    const data: OcrResult = { summary: { files_reviewed: 51 }, comments: [] };
+
+    const md = formatDashboard(
+      'feat/test',
+      101,
+      'owner/repo',
+      'sha',
+      runInfo,
+      data,
+      new Map(),
+      new Map(),
+      [],
+      metricsFixture(),
+    );
+
+    expect(md).toContain('覆盖 14/51');
+    expect(md).toContain('BUDGET');
+    expect(md).not.toContain('审查文件 51 个');
+  });
+
+  it('does not claim historical issues were resolved on an incremental round', () => {
+    const historical: HistoricalIssueState = {
+      path: 'packages/main/src/a.ts',
+      line: 10,
+      summary: '上一轮的问题',
+      isIgnored: false,
+      userNote: '',
+      fingerprint: computeFingerprint('packages/main/src/a.ts', '上一轮的问题'),
+    };
+
+    const md = formatDashboard(
+      'feat/test',
+      101,
+      'owner/repo',
+      'sha',
+      runInfo,
+      { comments: [] },
+      new Map(),
+      new Map([[historical.fingerprint, historical]]),
+      [],
+      metricsFixture({
+        metrics: {
+          ...metricsFixture().metrics,
+          coverage: { selected: 51, completed: 51, reused: 3, failed: 0 },
+          verdict: 'complete',
+        },
+      }),
+    );
+
+    expect(md).not.toContain('成功解决历史问题');
+    expect(md).toContain('增量');
+  });
+});
