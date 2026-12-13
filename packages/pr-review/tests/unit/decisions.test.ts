@@ -4,6 +4,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   adoptionBySeverity,
+  claimAtoms,
+  claimSimilarity,
   emptyLedger,
   foldRejected,
   loadLedger,
@@ -212,5 +214,100 @@ describe('adoptionBySeverity', () => {
     expect(stats.high).toMatchObject({ accepted: 1, rejected: 1, total: 2, rate: 0.5 });
     expect(stats.low).toMatchObject({ accepted: 0, rejected: 1, total: 1, rate: 0 });
     expect(stats.medium.total).toBe(0);
+  });
+});
+
+describe('claim-level folding', () => {
+  const ledger = recordDecision(emptyLedger(101), {
+    path: 'packages/main/src/controllers/translation-coordinator.ts',
+    summary: '中止时应先回放已输出的片段再发 ABORTED',
+    severity: 'medium',
+    verdict: 'rejected',
+    reason: '规格 §5 明确要求保留已输出片段',
+    evidence: 'docs/specs/card-fallback-and-lifecycle-spec.md',
+    runId: 'r1',
+  });
+
+  it('folds the same claim when it comes back in different words', () => {
+    const comments = [
+      {
+        path: 'packages/main/src/controllers/translation-coordinator.ts',
+        content: '中止时应先回放已输出片段，再发 ABORTED 事件（L220）',
+        severity: 'medium',
+      },
+    ];
+
+    const { kept, folded } = foldRejected(comments, ledger);
+
+    expect(folded).toHaveLength(1);
+    expect(folded[0].matchedBy).toBe('claim');
+    expect(kept).toHaveLength(0);
+  });
+
+  it('does not fold a different claim on the same file', () => {
+    const comments = [
+      {
+        path: 'packages/main/src/controllers/translation-coordinator.ts',
+        content: 'reset 只清 Map 不 abort，会污染刚清空的缓存',
+        severity: 'medium',
+      },
+    ];
+
+    expect(foldRejected(comments, ledger).folded).toHaveLength(0);
+  });
+
+  it('does not fold the same words from a different file', () => {
+    const comments = [
+      {
+        path: 'packages/main/src/services/other.service.ts',
+        content: '中止时应先回放已输出的片段再发 ABORTED',
+        severity: 'medium',
+      },
+    ];
+
+    expect(foldRejected(comments, ledger).folded).toHaveLength(0);
+  });
+
+  it('honours a raised threshold', () => {
+    const comments = [
+      {
+        path: 'packages/main/src/controllers/translation-coordinator.ts',
+        content: '中止时应先回放已输出片段，再发 ABORTED 事件（L220）',
+        severity: 'medium',
+      },
+    ];
+
+    expect(foldRejected(comments, ledger, { claimSimilarityThreshold: 0.95 }).folded).toHaveLength(
+      0,
+    );
+  });
+
+  it('reports fingerprint matches as fingerprint, not claim', () => {
+    const comments = [
+      {
+        path: 'packages/main/src/controllers/translation-coordinator.ts',
+        content: '中止时应先回放已输出的片段再发 ABORTED',
+        severity: 'medium',
+      },
+    ];
+
+    expect(foldRejected(comments, ledger).folded[0].matchedBy).toBe('fingerprint');
+  });
+});
+
+describe('claimAtoms', () => {
+  it('keeps identifiers and CJK bigrams so paraphrases still overlap', () => {
+    const a = claimAtoms('readText 未捕获异常，会抛 unhandled rejection');
+    const b = claimAtoms('readText 异常未捕获，导致 unhandled rejection');
+
+    expect(a).toContain('readtext');
+    expect(claimSimilarity(a, b)).toBeGreaterThan(0.5);
+  });
+
+  it('scores unrelated claims low', () => {
+    const a = claimAtoms('readText 未捕获异常');
+    const b = claimAtoms('迁移文件末尾缺换行');
+
+    expect(claimSimilarity(a, b)).toBeLessThan(0.2);
   });
 });

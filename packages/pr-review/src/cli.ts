@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPr, mergePr, statusPr, triggerReview } from './commands/pr.ts';
 import { parsePrNumberArg, runPull } from './commands/pull.ts';
+import { runVerifyProvenance } from './commands/verify-provenance.ts';
 import { runVerifyRun } from './commands/verify-run.ts';
 import { fail, toErrorMessage } from './utils/process.ts';
 
@@ -32,6 +33,9 @@ async function main(): Promise<void> {
     case 'verify-run':
       runVerifyRun(args.slice(1), REVIEWS_DIR);
       break;
+    case 'verify-provenance':
+      runVerifyProvenance(args.slice(1));
+      break;
     default:
       console.log(`
 🛡️ @app/pr-review - PR 生命周期与 AI 代码审查看板套件
@@ -44,6 +48,8 @@ async function main(): Promise<void> {
   pnpm pr-review merge     等待分支门禁全绿后执行 squash 合并并删除远端分支
   pnpm pr-review verify-run [--run <RunID>]
                            裁决一轮 AI Review 是否真的跑完（未跑完则退出码非 0）
+  pnpm pr-review verify-provenance [--base <ref>] [--strict]
+                           校验集成 PR 的每个提交都来自已合并的 PR（默认只告警）
 `);
       if (command) {
         fail(`未知子命令: "${command}"`);

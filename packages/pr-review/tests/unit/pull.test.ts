@@ -3,6 +3,7 @@ import {
   formatSizeHint,
   parsePrNumberArg,
   shouldWarnHeadMismatch,
+  sizeTier,
 } from '../../src/commands/pull.ts';
 
 vi.mock('../../src/utils/process.ts', async (importOriginal) => {
@@ -47,16 +48,41 @@ describe('shouldWarnHeadMismatch', () => {
   });
 });
 
+describe('sizeTier', () => {
+  it('treats a change of 15 files or fewer as reviewable in one run', () => {
+    expect(sizeTier(1)).toBe('ok');
+    expect(sizeTier(15)).toBe('ok');
+  });
+
+  it('warns between 16 and 40 files', () => {
+    expect(sizeTier(16)).toBe('warn');
+    expect(sizeTier(40)).toBe('warn');
+  });
+
+  it('skips above 40 files: that is an integration PR, not a review unit', () => {
+    expect(sizeTier(41)).toBe('skip');
+    expect(sizeTier(103)).toBe('skip');
+  });
+});
+
 describe('formatSizeHint', () => {
   it('stays quiet for a small change', () => {
     expect(formatSizeHint({ files: 3, lines: 80 })).toBeNull();
   });
 
-  it('suggests splitting once the change exceeds reviewer-friendly size', () => {
-    expect(formatSizeHint({ files: 103, lines: 11261 })).toContain('拆分');
+  it('warns and suggests splitting between 16 and 40 files', () => {
+    const hint = formatSizeHint({ files: 25, lines: 200 });
+    expect(hint).toContain('25');
+    expect(hint).toContain('拆分');
   });
 
-  it('treats many files as large even when the line count is small', () => {
-    expect(formatSizeHint({ files: 25, lines: 200 })).toContain('拆分');
+  it('says outright that an integration-sized PR should not be reviewed by OCR', () => {
+    const hint = formatSizeHint({ files: 103, lines: 11261 });
+    expect(hint).toContain('103');
+    expect(hint).toContain('集成');
+  });
+
+  it('ignores the line count: 17 files already failed to finish in one run', () => {
+    expect(formatSizeHint({ files: 17, lines: 40 })).not.toBeNull();
   });
 });
