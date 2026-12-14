@@ -136,11 +136,11 @@ docs/
 │   ├── interaction-spec-v2.md         # 交互规格细则 v2.3 (三窗口状态机、逐帧时序、坐标算法)
 │   ├── personas-spec.md               # 自定义翻译角色的配置与卡片重译展示
 │   ├── two-phase-word-lookup-spec.md  # 两阶段单词查词 (本地词典召回 + 大模型语境决策)
-│   ├── settings-models-backup-spec.md # 设置页模型服务商池与场景指派、翻译角色与纯业务备份
+│   ├── settings-models-backup-spec.md # 设置页模型服务商池（含内置端侧引擎）与场景指派、翻译角色与纯业务备份
 │   └── card-fixed-viewport-spec.md    # 翻译卡片 440×320 固定视口与原生无边框
 │
 ├── contracts/                         # 核心技术契约 (Single Source of Truth for Code)
-│   ├── architecture.md                # B-01 技术架构契约 (进程拓扑、utilityProcess、崩溃恢复)
+│   ├── architecture.md                # B-01 技术架构契约 (进程拓扑、双 utilityProcess、崩溃恢复与目录布局)
 │   ├── ipc-contract.md                # B-02 取词服务协议 (主进程 ↔ 取词 utilityProcess 的消息与坐标系)
 │   ├── data-model.md                  # B-03 数据库契约 (Drizzle ORM、软删除/撤销、迁移约定)
 │   ├── prompt-contract.md             # B-04 提示词契约 (词/句双 Prompt 模板、JSON Schema 约束)
@@ -160,7 +160,8 @@ docs/
 │   ├── 0011-native-addon-workspace-package.md # [部分取代] 原生取词插件升级为独立 workspace 包（包边界见 0012）
 │   ├── 0012-capture-service-package.md # 取词守护进程下沉，收敛为 @app/capture-service 一包一产物
 │   ├── 0013-provider-pool-and-zero-tuning-model-config.md # 服务商池 + 场景指派模型配置、内置协议适配器与零高级调参
-│   └── 0014-extension-and-page-translation.md # 网页翻译由独立浏览器扩展交付，主进程保留唯一模型请求层
+│   ├── 0014-extension-and-page-translation.md # 网页翻译由独立浏览器扩展交付，主进程保留唯一模型请求层
+│   └── 0015-local-llm-utility-process-runtime.md # 端侧推理独立包 @app/local-llm-service、node-llama-cpp 裁剪与 runAsNode 取舍
 │
 ├── tasks/                             # [交接任务卡] 原型 → 代码的六道门与完成判据
 │   └── 0010-visual-ia-handoff.md # 视觉与 IA 交接任务卡（门 0–5）
@@ -168,7 +169,8 @@ docs/
 ├── research/                          # 技术探针与预研数据 (Spikes & Feasibility Reports)
 │   ├── uia-validation-2026-11.md          # Windows UIA 自动化选区取词验证报告 (30/30)
 │   ├── immersive-translate-interaction-2026-11.md # 本机沉浸式翻译 1.34.4 交互实测剖析
-│   └── youdao-lingdong-translation-2026-12.md # 本机有道灵动翻译 1.1.20 划词圆点与整页翻译剖析
+│   ├── youdao-lingdong-translation-2026-12.md # 本机有道灵动翻译 1.1.20 划词圆点与整页翻译剖析
+│   └── local-llm-runtime-isolation-2026-12.md # Electron 端侧大模型运行时与进程隔离一手调研快照
 │
 └── agents/                            # 代理协作规则 (Issue 映射与标签体系)
     ├── domain.md                      # 领域文档导读指引
