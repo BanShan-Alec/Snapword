@@ -391,8 +391,12 @@ test.describe('Ctrl+P 统一历史检索与命令面板（600×540）E2E 验证'
       await page.keyboard.press('Shift+Tab');
       await expect(dialog).toHaveAttribute('data-scope', 'vocabulary');
 
-      // 在 commands 下验证方向键移动 aria-activedescendant
+      // 输入 `>` 显式切到命令作用域。先等「作用域已切」与「首项已渲染」两个中间状态就绪，再断言
+      // 派生的 aria-activedescendant：命令列表依赖异步加载的设置项/角色/模型，直接断言派生属性
+      // 会在 CI 负载下撞竞态（list 计数为 0 时 activeIndex 被 clamp 成 -1 → 属性为 null）。
       await input.fill('>');
+      await expect(dialog).toHaveAttribute('data-scope', 'commands');
+      await expect(page.locator('#palette-option-0')).toBeVisible();
       await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-0');
       await page.keyboard.press('ArrowDown');
       await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-1');
