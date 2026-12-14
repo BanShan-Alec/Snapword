@@ -58,7 +58,11 @@ export function isLocalEndpointUrl(baseUrl: string): boolean {
   }
 }
 
-/** 判断服务商当前凭据是否就绪（已配置密钥，或本机回环端点免密钥直连） */
+/** 判断服务商当前凭据是否就绪（已配置密钥、内置端侧引擎免密钥，或本机回环端点免密钥直连） */
 export function isProviderCredentialReady(provider: ModelProviderDto): boolean {
-  return provider.apiKeyStatus.configured || isLocalEndpointUrl(provider.baseUrl);
+  return (
+    provider.protocol === 'local-llama' ||
+    provider.apiKeyStatus.configured ||
+    isLocalEndpointUrl(provider.baseUrl)
+  );
 }

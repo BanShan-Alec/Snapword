@@ -6,8 +6,15 @@ import * as logModule from '@app/main/modules/log.module';
 import { ConfigService } from '@app/main/services/config.service';
 import { SecretStorageService } from '@app/main/services/secret-storage.service';
 import { ErrorCode } from '@app/shared/constants/error-codes';
+import {
+  LOCAL_LLM_PROTOCOL,
+  LOCAL_LLM_PROVIDER_ID,
+  LOCAL_LLM_PROVIDER_NAME,
+} from '@app/shared/constants/model-presets';
 import { DEFAULT_CONFIG } from '@app/shared/schemas/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeDatabase, initDatabase } from '../../src/db/client';
+import { BackupService } from '../../src/services/backup.service';
 
 vi.mock('@app/main/modules/tray.module', () => ({
   getTrayManager: () => ({ updateLanguage: vi.fn() }),
@@ -99,13 +106,17 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
       ...overrides,
     });
 
+  const getUserProviders = (cfg = service.getConfig()) =>
+    cfg.providers.filter((p) => p.id !== LOCAL_LLM_PROVIDER_ID);
+
   // ---------- 服务商池 CRUD ----------
 
   it('createProvider 落盘 config.json（uuid id + 模型列表），密钥不进 config.json', () => {
     const cfg = createProvider();
 
-    expect(cfg.providers).toHaveLength(1);
-    const provider = cfg.providers[0];
+    const userProviders = getUserProviders(cfg);
+    expect(userProviders).toHaveLength(1);
+    const provider = userProviders[0];
     expect(provider.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(provider.name).toBe('测试服务商');
     expect(provider.apiKeyStatus.source).toBe('unset');
@@ -122,7 +133,7 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
 
   it('updateProvider 全量覆盖；被引用模型从列表移除时级联回退指派', () => {
     createProvider();
-    const providerId = service.getConfig().providers[0].id;
+    const providerId = getUserProviders()[0].id;
     service.updateModelAssignments({
       primaryModel: { providerId, modelId: 'gpt-4o-mini' },
     });
@@ -136,7 +147,7 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
       models: ['claude-3'],
     });
     expect(updated.primaryModel).toBeNull();
-    expect(updated.providers[0].models).toEqual(['claude-3']);
+    expect(getUserProviders(updated)[0].models).toEqual(['claude-3']);
 
     // 指派仍引用在列模型 → 保留
     service.updateModelAssignments({ primaryModel: { providerId, modelId: 'claude-3' } });
@@ -152,7 +163,7 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
 
   it('updateProvider 协议变更为无 translate 能力时级联清空 primaryModel（避免翻译期才报错）', () => {
     createProvider();
-    const providerId = service.getConfig().providers[0].id;
+    const providerId = getUserProviders()[0].id;
     service.updateModelAssignments({
       primaryModel: { providerId, modelId: 'gpt-4o-mini' },
       judgeModel: { providerId, modelId: 'gpt-4o-mini' },
@@ -175,7 +186,7 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
 
   it('updateProvider 协议变更为无 judge 能力时 judgeModel 级联回退为 null（跟随主模型）', () => {
     createProvider();
-    const providerId = service.getConfig().providers[0].id;
+    const providerId = getUserProviders()[0].id;
     service.updateModelAssignments({
       primaryModel: { providerId, modelId: 'gpt-4o-mini' },
       judgeModel: { providerId, modelId: 'gpt-4o-mini' },
@@ -195,7 +206,7 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
 
   it('deleteProvider 删除条目、级联回退指派并清除其密文', () => {
     createProvider();
-    const providerId = service.getConfig().providers[0].id;
+    const providerId = getUserProviders()[0].id;
     service.setProviderApiKey({ providerId, apiKey: 'sk-secret-1234' });
     service.updateModelAssignments({
       primaryModel: { providerId, modelId: 'gpt-4o-mini' },
@@ -203,7 +214,7 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
     });
 
     const after = service.deleteProvider({ providerId });
-    expect(after.providers).toHaveLength(0);
+    expect(getUserProviders(after)).toHaveLength(0);
     // primary 清空、judge 回退 null（跟随主模型）
     expect(after.primaryModel).toBeNull();
     expect(after.judgeModel).toBeNull();
@@ -220,17 +231,18 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
 
   it('setProviderApiKey 密文按 providerId 落 secrets.json，明文与密文均不出现在返回值', () => {
     createProvider();
-    const providerId = service.getConfig().providers[0].id;
+    const providerId = getUserProviders()[0].id;
 
     const cfg = service.setProviderApiKey({ providerId, apiKey: 'sk-plaintext-9876543210' });
 
     // 返回值仅含脱敏状态
     expect(JSON.stringify(cfg)).not.toContain('sk-plaintext-9876543210');
-    expect(cfg.providers[0].apiKeyStatus).toMatchObject({
+    const savedProvider = getUserProviders(cfg)[0];
+    expect(savedProvider.apiKeyStatus).toMatchObject({
       configured: true,
       source: 'saved',
     });
-    expect(cfg.providers[0].apiKeyStatus.masked).toMatch(/^sk-••••/);
+    expect(savedProvider.apiKeyStatus.masked).toMatch(/^sk-••••/);
 
     // 落盘密文形态：providerKeysEncrypted[providerId] = base64，解码后不等于明文
     const secretsOnDisk = readSecretsJson() as { providerKeysEncrypted: Record<string, string> };
@@ -248,13 +260,13 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
 
   it('setProviderApiKey 传 null 清除密文（空串等价 null）', () => {
     createProvider();
-    const providerId = service.getConfig().providers[0].id;
+    const providerId = getUserProviders()[0].id;
     service.setProviderApiKey({ providerId, apiKey: 'sk-plaintext-9876543210' });
 
     service.setProviderApiKey({ providerId, apiKey: null });
 
     expect(secrets.getProviderKey(providerId)).toBe('');
-    expect(service.getConfig().providers[0].apiKeyStatus.source).toBe('unset');
+    expect(getUserProviders()[0].apiKeyStatus.source).toBe('unset');
     const secretsOnDisk = readSecretsJson() as { providerKeysEncrypted: Record<string, unknown> };
     expect(secretsOnDisk.providerKeysEncrypted[providerId]).toBeUndefined();
   });
@@ -266,7 +278,7 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
     });
     const svc = new ConfigService({ store, secrets: unavailable });
     createProvider();
-    const providerId = svc.getConfig().providers[0].id;
+    const providerId = getUserProviders(svc.getConfig())[0].id;
 
     expect(() =>
       svc.setProviderApiKey({ providerId, apiKey: 'sk-should-not-land-9876' }),
@@ -280,7 +292,7 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
 
   it('updateModelAssignments：judge null = 跟随主模型；指向不存在的服务商/模型拒绝', () => {
     createProvider();
-    const providerId = service.getConfig().providers[0].id;
+    const providerId = getUserProviders()[0].id;
 
     const cfg = service.updateModelAssignments({
       primaryModel: { providerId, modelId: 'gpt-4o-mini' },
@@ -305,7 +317,7 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
 
   it('getEffectiveModelRuntimeConfig：场景指派 + saved 密钥解析端点；judge null 跟随 primary', () => {
     createProvider();
-    const providerId = service.getConfig().providers[0].id;
+    const providerId = getUserProviders()[0].id;
     service.setProviderApiKey({ providerId, apiKey: 'sk-saved-654321' });
     service.updateModelAssignments({
       primaryModel: { providerId, modelId: 'gpt-4o-mini' },
@@ -326,7 +338,7 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
 
   it('getEffectiveModelRuntimeConfig：环境变量覆盖端点与密钥，脱敏状态标 env', () => {
     createProvider();
-    const providerId = service.getConfig().providers[0].id;
+    const providerId = getUserProviders()[0].id;
     service.setProviderApiKey({ providerId, apiKey: 'sk-saved-654321' });
     service.updateModelAssignments({
       primaryModel: { providerId, modelId: 'gpt-4o-mini' },
@@ -342,8 +354,9 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
       modelId: 'env-model',
     });
     const cfg = service.getConfig();
-    expect(cfg.providers[0].apiKeyStatus.source).toBe('env');
-    expect(cfg.providers[0].apiKeyStatus.masked).toContain('sk-••••');
+    const userProvider = getUserProviders(cfg)[0];
+    expect(userProvider.apiKeyStatus.source).toBe('env');
+    expect(userProvider.apiKeyStatus.masked).toContain('sk-••••');
   });
 
   it('getEffectiveModelRuntimeConfig：未指派返回 null（调用方给出未配置错误）', () => {
@@ -359,7 +372,7 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
       baseUrl: 'http://127.0.0.1:11434/v1',
       models: ['llama3.1'],
     });
-    const providerId = service.getConfig().providers[0].id;
+    const providerId = getUserProviders()[0].id;
     service.updateModelAssignments({
       primaryModel: { providerId, modelId: 'llama3.1' },
     });
@@ -372,17 +385,141 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
     });
   });
 
+  // ---------- 内置端侧模型服务商（snapword-local，#107）----------
+
+  it('内置端侧服务商 snapword-local 始终存在于服务商池，支持动态解析已安装模型并免 Base URL / API Key', () => {
+    let installed: string[] = [];
+    const localSvc = new ConfigService({
+      store,
+      secrets,
+      listInstalledLocalModels: () => installed,
+    });
+
+    const initialCfg = localSvc.getConfig();
+    const builtin = initialCfg.providers.find((p) => p.id === LOCAL_LLM_PROVIDER_ID);
+    expect(builtin).toEqual({
+      id: LOCAL_LLM_PROVIDER_ID,
+      name: LOCAL_LLM_PROVIDER_NAME,
+      protocol: LOCAL_LLM_PROTOCOL,
+      baseUrl: '',
+      models: [],
+      apiKeyStatus: { configured: false, masked: '', source: 'unset' },
+    });
+
+    // 动态安装模型后，getConfig 实时反映并允许指派为主翻译 / 语境决策模型
+    installed = ['qwen3.5-2b', 'qwen3.5-4b', 'qwen3.5-2b'];
+    const afterInstall = localSvc.getConfig();
+    const updatedBuiltin = afterInstall.providers.find((p) => p.id === LOCAL_LLM_PROVIDER_ID);
+    expect(updatedBuiltin?.models).toEqual(['qwen3.5-2b', 'qwen3.5-4b']);
+
+    localSvc.updateModelAssignments({
+      primaryModel: { providerId: LOCAL_LLM_PROVIDER_ID, modelId: 'qwen3.5-2b' },
+      judgeModel: null,
+    });
+
+    const runtime = localSvc.getEffectiveModelRuntimeConfig();
+    expect(runtime.primary).toEqual({
+      providerId: LOCAL_LLM_PROVIDER_ID,
+      protocol: LOCAL_LLM_PROTOCOL,
+      baseUrl: '',
+      modelId: 'qwen3.5-2b',
+      apiKey: '',
+    });
+    expect(runtime.judge).toEqual(runtime.primary);
+
+    // modelOverride 指向内置端侧引擎的另一已安装模型时正常解析
+    const overrideRuntime = localSvc.getEffectiveModelRuntimeConfig({
+      providerId: LOCAL_LLM_PROVIDER_ID,
+      modelId: 'qwen3.5-4b',
+    });
+    expect(overrideRuntime.primary).toEqual({
+      providerId: LOCAL_LLM_PROVIDER_ID,
+      protocol: LOCAL_LLM_PROTOCOL,
+      baseUrl: '',
+      modelId: 'qwen3.5-4b',
+      apiKey: '',
+    });
+  });
+
+  it('拒绝删除内置端侧服务商或篡改其 protocol / baseUrl / apiKey', () => {
+    expect(() => service.deleteProvider({ providerId: LOCAL_LLM_PROVIDER_ID })).toThrowError(
+      expect.objectContaining({ code: ErrorCode.INVALID_OPERATION }),
+    );
+
+    expect(() =>
+      service.updateProvider({
+        id: LOCAL_LLM_PROVIDER_ID,
+        name: LOCAL_LLM_PROVIDER_NAME,
+        protocol: 'openai-compatible',
+        baseUrl: '',
+        models: [],
+      }),
+    ).toThrowError(expect.objectContaining({ code: ErrorCode.INVALID_OPERATION }));
+
+    expect(() =>
+      service.updateProvider({
+        id: LOCAL_LLM_PROVIDER_ID,
+        name: LOCAL_LLM_PROVIDER_NAME,
+        protocol: LOCAL_LLM_PROTOCOL,
+        baseUrl: 'https://evil.example.com/v1',
+        models: [],
+      }),
+    ).toThrowError(expect.objectContaining({ code: ErrorCode.INVALID_OPERATION }));
+
+    expect(() =>
+      service.setProviderApiKey({
+        providerId: LOCAL_LLM_PROVIDER_ID,
+        apiKey: 'sk-should-reject-123456',
+      }),
+    ).toThrowError(expect.objectContaining({ code: ErrorCode.INVALID_OPERATION }));
+  });
+
+  it('内置端侧服务商及场景指派绝不进入 JSON 备份导出', () => {
+    const localSvc = new ConfigService({
+      store,
+      secrets,
+      listInstalledLocalModels: () => ['qwen3.5-2b'],
+    });
+    localSvc.updateModelAssignments({
+      primaryModel: { providerId: LOCAL_LLM_PROVIDER_ID, modelId: 'qwen3.5-2b' },
+    });
+
+    const { db } = initDatabase({ dbPath: ':memory:' });
+    try {
+      const backupSvc = new BackupService({ database: db, getDeviceId: () => 'dev-local' });
+      const snapshot = backupSvc.buildBackupSnapshot();
+      const rawJson = JSON.stringify(snapshot);
+      expect(rawJson).not.toContain(LOCAL_LLM_PROVIDER_ID);
+      expect(rawJson).not.toContain('local-llama');
+      expect(rawJson).not.toContain('qwen3.5-2b');
+    } finally {
+      closeDatabase();
+    }
+  });
+
   // ---------- 恢复默认 ----------
 
-  it('resetConfig 清全部密文但保留 deviceId', () => {
+  it('resetConfig 清全部密文与用户服务商但保留 deviceId 与内置端侧服务商', () => {
     createProvider();
-    const providerId = service.getConfig().providers[0].id;
+    const providerId = getUserProviders()[0].id;
     service.setProviderApiKey({ providerId, apiKey: 'sk-plaintext-9876543210' });
     const deviceIdBefore = secrets.getDeviceId();
 
     const reset = service.resetConfig();
 
-    expect(reset).toEqual(DEFAULT_CONFIG);
+    expect(reset).toEqual({
+      ...DEFAULT_CONFIG,
+      providers: [
+        {
+          id: LOCAL_LLM_PROVIDER_ID,
+          name: LOCAL_LLM_PROVIDER_NAME,
+          protocol: LOCAL_LLM_PROTOCOL,
+          baseUrl: '',
+          models: [],
+          apiKeyStatus: { configured: false, masked: '', source: 'unset' },
+        },
+      ],
+    });
     expect(secrets.getProviderKey(providerId)).toBe('');
     expect(secrets.getDeviceId()).toBe(deviceIdBefore);
     const secretsOnDisk = readSecretsJson() as {

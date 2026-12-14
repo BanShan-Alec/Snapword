@@ -327,13 +327,15 @@ export class DiagnosticsService {
       this.deps.getCaptureSnapshot(),
       // 无服务商时不兜底硬编码厂商 URL（ADR-0013 §1 彻底移除厂商兜底）：
       // 无主翻译端点即跳过代理解析，代理项按「未能读取」呈现
-      primaryProvider
+      primaryProvider?.baseUrl.trim()
         ? this.deps.resolveProxy(primaryProvider.baseUrl.trim())
         : Promise.resolve(null),
-      // 免鉴权（本地回环）端点同样需要真实探测，否则端点不可达时会误报 pass
+      // 免鉴权（本地回环或内置端侧引擎）同样需要真实探测，否则不可用时会误报 pass
       shouldTestConnection &&
       primaryProvider &&
-      (primaryProvider.apiKeyStatus.configured || isLocalEndpoint(primaryProvider.baseUrl))
+      (primaryProvider.protocol === 'local-llama' ||
+        primaryProvider.apiKeyStatus.configured ||
+        isLocalEndpoint(primaryProvider.baseUrl))
         ? this.deps.testConnection({ providerId: primaryProvider.id }).catch((err: unknown) => ({
             ok: false,
             latencyMs: 0,
@@ -450,6 +452,7 @@ export class DiagnosticsService {
         nextStep: '前往「模型与接口」添加服务商、配置 API Key 并指派主翻译模型。',
       };
     } else if (
+      primaryProvider.protocol !== 'local-llama' &&
       !primaryProvider.apiKeyStatus.configured &&
       !isLocalEndpoint(primaryProvider.baseUrl)
     ) {
