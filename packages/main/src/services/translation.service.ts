@@ -501,7 +501,12 @@ export class TranslationService {
 
   /** 每次翻译/测试运行新建端点兼容记忆（ADR-0013：本次运行内有效） */
   private beginRun(signal?: AbortSignal): AdapterCallContext {
-    return { fetchFn: this.fetchFn, quirks: new Map(), signal, localLlm: this.localLlm };
+    return {
+      fetchFn: this.fetchFn,
+      quirks: new Map(),
+      signal,
+      localLlm: this.localLlm,
+    };
   }
 
   /** 安全读取当前启用术语表（无数据库环境时回退空数组，避免阻断隔离单测） */
@@ -895,7 +900,11 @@ export class TranslationService {
     );
 
     const cleaned = stripCodeFence(rawContent);
-    const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+    const rawParsed: unknown = JSON.parse(cleaned);
+    if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+      throw new AppError('语境决策响应格式异常', ErrorCode.TRANSLATION_INVALID_JSON);
+    }
+    const parsed = rawParsed as Record<string, unknown>;
     const contextSense =
       typeof parsed.context_sense === 'string' && parsed.context_sense.trim()
         ? parsed.context_sense.trim()

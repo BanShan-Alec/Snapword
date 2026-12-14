@@ -20,7 +20,7 @@ packages/local-llm-service/
 ## 2. 公开契约（`src/index.ts` 单一出口）
 
 - **守护进程**：`LocalLlmService`、`LocalLlmServiceOptions`、`MessagePortLike`、`getParentPort()`、`runLocalLlmService(port?, options?)`、`LOCAL_LLM_SERVICE_VERSION`。
-- **后端抽象与实现**：`ILocalLlmBackend`、`LocalLlmBackendError`、`MockLocalLlmBackend`、`NodeLlamaCppBackend`、`createLocalLlmBackend(options?)`、`shouldUseMockLocalLlm(options?)` 及相关输入输出类型。
+- **后端抽象与实现**：`ILocalLlmBackend`、`LocalLlmBackendError`、`MockLocalLlmBackend`、`NodeLlamaCppBackend`、`normalizeJsonSchemaForLlama`、`createLocalLlmBackend(options?)`、`shouldUseMockLocalLlm(options?)` 及相关输入输出类型。
 - **消息协议**：`LOCAL_LLM_PROTOCOL_VERSION`、`LocalLlmMainMessage`、`LocalLlmServiceMessage`、`LocalLlmMessage` 及细分消息类型。
 
 主进程运行时**不得 import 本包任何业务值**，仅按包名 `createRequire(__filename).resolve('@app/local-llm-service')` 定位产物并经 `utilityProcess.fork` 启动。

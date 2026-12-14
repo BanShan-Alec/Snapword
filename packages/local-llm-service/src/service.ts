@@ -72,7 +72,11 @@ export class LocalLlmService {
   // biome-ignore lint/suspicious/noExplicitAny: Listener shape differs between Electron ParentPort and EventEmitter
   private messageListener: ((event: any) => void) | null = null;
 
-  private activeAbortController: { requestId: string; controller: AbortController } | null = null;
+  private activeAbortController: {
+    requestId: string;
+    controller: AbortController;
+  } | null = null;
+  private activeGeneratePromise: Promise<void> | null = null;
   private busy = false;
 
   constructor(options?: LocalLlmServiceOptions) {
@@ -259,7 +263,26 @@ export class LocalLlmService {
     }
   }
 
+  /**
+   * 若上一条生成已被显式 abort 但底层尚未完成异步退栈清理，等待其收尾后再承接新请求，
+   * 避免超时/取消后紧随其后的下一条推理收到误报 BUSY。
+   */
+  private async waitForAbortingGenerationIfAny(): Promise<void> {
+    while (
+      this.busy &&
+      this.activeAbortController?.controller.signal.aborted &&
+      this.activeGeneratePromise
+    ) {
+      try {
+        await this.activeGeneratePromise;
+      } catch {
+        // ignore cleanup errors from the aborted operation
+      }
+    }
+  }
+
   private async handleLoadModel(msg: LocalLlmLoadModelMessage): Promise<void> {
+    await this.waitForAbortingGenerationIfAny();
     if (this.busy) {
       this.postError(msg.requestId, 'BUSY', 'Local LLM service is busy with another operation', {
         retryable: true,
@@ -306,6 +329,7 @@ export class LocalLlmService {
   }
 
   private async handleUnloadModel(msg: LocalLlmUnloadModelMessage): Promise<void> {
+    await this.waitForAbortingGenerationIfAny();
     if (this.busy) {
       this.postError(msg.requestId, 'BUSY', 'Cannot unload model while service is busy', {
         retryable: true,
@@ -334,6 +358,7 @@ export class LocalLlmService {
   }
 
   private async handleGenerate(msg: LocalLlmGenerateMessage): Promise<void> {
+    await this.waitForAbortingGenerationIfAny();
     if (this.busy) {
       this.postError(msg.requestId, 'BUSY', 'Local LLM service is already handling a request', {
         retryable: true,
@@ -345,6 +370,22 @@ export class LocalLlmService {
     this.state = 'generating';
     const controller = new AbortController();
     this.activeAbortController = { requestId: msg.requestId, controller };
+
+    const run = this.executeGenerate(msg, controller);
+    this.activeGeneratePromise = run;
+    try {
+      await run;
+    } finally {
+      if (this.activeGeneratePromise === run) {
+        this.activeGeneratePromise = null;
+      }
+    }
+  }
+
+  private async executeGenerate(
+    msg: LocalLlmGenerateMessage,
+    controller: AbortController,
+  ): Promise<void> {
     let seq = 0;
 
     try {

@@ -39,7 +39,11 @@ export class LocalLlmSupervisorError extends Error {
   constructor(
     code: LocalLlmSupervisorErrorCode,
     message: string,
-    options?: { retryable?: boolean; fallbackToCpuSuggested?: boolean; cause?: unknown },
+    options?: {
+      retryable?: boolean;
+      fallbackToCpuSuggested?: boolean;
+      cause?: unknown;
+    },
   ) {
     super(message, options?.cause ? { cause: options.cause } : undefined);
     this.name = 'LocalLlmSupervisorError';
@@ -129,6 +133,39 @@ interface PendingGenerate {
   cleanupSignal: () => void;
 }
 
+function awaitWithAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) {
+    return promise;
+  }
+  if (signal.aborted) {
+    return Promise.reject(
+      new LocalLlmSupervisorError('ABORTED', '翻译已取消', {
+        cause: signal.reason,
+      }),
+    );
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(
+        new LocalLlmSupervisorError('ABORTED', '翻译已取消', {
+          cause: signal.reason,
+        }),
+      );
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 function createEnvelope() {
   return {
     protocolVersion: LOCAL_LLM_PROTOCOL_VERSION,
@@ -191,7 +228,10 @@ export class LocalLlmSupervisorModule implements AppModule {
   private handshakeTimer: ReturnType<typeof setTimeout> | null = null;
   private shutdownResolve: (() => void) | null = null;
 
-  private inFlightLoad: { modelId: string; promise: Promise<LocalLlmLoadResult> } | null = null;
+  private inFlightLoad: {
+    modelId: string;
+    promise: Promise<LocalLlmLoadResult>;
+  } | null = null;
 
   private readonly pendingLoads = new Map<string, PendingLoad>();
   private readonly pendingUnloads = new Map<string, PendingUnload>();
@@ -422,7 +462,7 @@ export class LocalLlmSupervisorModule implements AppModule {
     }
 
     if (this.inFlightLoad && this.inFlightLoad.modelId === trimmedId) {
-      return this.inFlightLoad.promise;
+      return awaitWithAbortSignal(this.inFlightLoad.promise, options?.signal);
     }
 
     const preference = options?.gpuPreference ?? this.gpuPreference;
@@ -447,8 +487,10 @@ export class LocalLlmSupervisorModule implements AppModule {
     })();
 
     this.inFlightLoad = { modelId: trimmedId, promise: loadTask };
+    // 确保共享加载任务在被某调用方 abort 脱钩后不会产生未处理 rejection
+    loadTask.catch(() => {});
     try {
-      return await loadTask;
+      return await awaitWithAbortSignal(loadTask, options?.signal);
     } finally {
       if (this.inFlightLoad?.promise === loadTask) {
         this.inFlightLoad = null;
