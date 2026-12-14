@@ -66,6 +66,10 @@ msgid "Base URL"
 msgstr "Base URL"
 
 #: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "GPU 已自动降级为 CPU"
+msgstr "GPU 已自动降级为 CPU"
+
+#: src/features/settings/components/LocalEngineCard/index.tsx
 msgid "Snapword 端侧引擎"
 msgstr "Snapword 端侧引擎"
 
@@ -489,6 +493,10 @@ msgstr "出于隐私保护，不会读取密码框内容，也不会读取剪贴
 msgid "切回翻译工作台并开始一次全新翻译"
 msgstr "切回翻译工作台并开始一次全新翻译"
 
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "切换中"
+msgstr "切换中"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "切换主翻译模型"
 msgstr "切换主翻译模型"
@@ -851,6 +859,10 @@ msgstr "命令面板作用域"
 msgid "唤回窗口；默认行为可在「设置 · 通用与语言」中随时调整。"
 msgstr "唤回窗口；默认行为可在「设置 · 通用与语言」中随时调整。"
 
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "唤醒中"
+msgstr "唤醒中"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "回填工作台"
 msgstr "回填工作台"
@@ -1162,6 +1174,10 @@ msgstr "展开剩余 {remainingCount} 条义项"
 msgid "展开原文"
 msgstr "展开原文"
 
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "已休眠"
+msgstr "已休眠"
+
 #. placeholder {0}: protectedTokens.length
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "已保护 {0} 处代码"
@@ -1398,6 +1414,10 @@ msgstr "已输入 {0} 字 · 预计分 {1} 段处理，预估消耗约 {2} token
 msgid "已输入 {0} 字，超过 {1} 字上限。请精简内容或分段粘贴后再翻译。"
 msgstr "已输入 {0} 字，超过 {1} 字上限。请精简内容或分段粘贴后再翻译。"
 
+#: src/features/settings/hooks/useLocalModels.ts
+msgid "已释放端侧模型内存"
+msgstr "已释放端侧模型内存"
+
 #: src/features/history/index.tsx
 msgid "带回翻译页编辑"
 msgstr "带回翻译页编辑"
@@ -1435,6 +1455,7 @@ msgstr "开始导入"
 msgid "开机自动启动"
 msgstr "开机自动启动"
 
+#: src/features/settings/components/LocalEngineCard/index.tsx
 #: src/features/settings/lib/diagnostic-status.ts
 msgid "异常"
 msgstr "异常"
@@ -1530,6 +1551,10 @@ msgstr "当前运行模式不支持开机自启"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "当前配置的 API Key 无效、已过期，或无权访问所选模型。"
 msgstr "当前配置的 API Key 无效、已过期，或无权访问所选模型。"
+
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "当前驻留 {activeModelDisplayName}"
+msgstr "当前驻留 {activeModelDisplayName}"
 
 #: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
@@ -2189,6 +2214,10 @@ msgstr "正在下载 v{version}"
 msgid "正在下载更新"
 msgstr "正在下载更新"
 
+#: src/features/card/components/CardSkeleton/index.tsx
+msgid "正在唤醒本地模型…"
+msgstr "正在唤醒本地模型…"
+
 #: src/features/updater/status-mapping.ts
 msgid "正在检查…"
 msgstr "正在检查…"
@@ -2592,6 +2621,10 @@ msgstr "立即翻译"
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "立即翻译，自动保护代码标识符"
 msgstr "立即翻译，自动保护代码标识符"
+
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "立即释放内存"
+msgstr "立即释放内存"
 
 #: src/features/settings/hooks/useLocalModels.ts
 msgid "端侧模型已下载并校验就绪"
@@ -3060,6 +3093,14 @@ msgstr "输入命令、偏好开关、翻译角色或设置分组…"
 msgid "输入标签后回车"
 msgstr "输入标签后回车"
 
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "运行中"
+msgstr "运行中"
+
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "运行状态"
+msgstr "运行状态"
+
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "运行诊断"
 msgstr "运行诊断"
@@ -3148,6 +3189,10 @@ msgstr "配置保持不译与固定译法术语规则"
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "配置服务商 · {0}"
 msgstr "配置服务商 · {0}"
+
+#: src/features/settings/hooks/useLocalModels.ts
+msgid "释放端侧内存失败: {detail}"
+msgstr "释放端侧内存失败: {detail}"
 
 #: src/features/updater/status-mapping.ts
 msgid "重启并安装"

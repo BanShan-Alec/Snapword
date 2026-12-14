@@ -64,6 +64,8 @@ import type {
   SelfCheckReport,
 } from './diagnostics';
 import type {
+  LocalLlmReleaseRuntimeResult,
+  LocalLlmRuntimeStatus,
   LocalModelCancelResult,
   LocalModelCatalogSnapshot,
   LocalModelDeleteResult,
@@ -322,7 +324,7 @@ export interface ElectronApi {
     clear: (_payload?: void, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
     onChanged: EventChannelSubscriber<TranslationHistoryItem[]>;
   };
-  /** 端侧模型按需下载与管理域（#108） */
+  /** 端侧模型按需下载、管理与运行时生命周期域（#108 / #110） */
   localModel: {
     list: (_payload?: void, options?: IpcCallOptions) => Promise<Result<LocalModelCatalogSnapshot>>;
     download: (
@@ -338,6 +340,15 @@ export interface ElectronApi {
       options?: IpcCallOptions,
     ) => Promise<Result<LocalModelDeleteResult>>;
     onProgress: EventChannelSubscriber<LocalModelProgressEvent>;
+    getRuntimeStatus: (
+      _payload?: void,
+      options?: IpcCallOptions,
+    ) => Promise<Result<LocalLlmRuntimeStatus>>;
+    releaseRuntime: (
+      _payload?: void,
+      options?: IpcCallOptions,
+    ) => Promise<Result<LocalLlmReleaseRuntimeResult>>;
+    onRuntimeStatus: StickyEventSubscriber<LocalLlmRuntimeStatus>;
   };
   // 遵循 specs-electron-fullstack / renderer/ipc-consumption.md 安全规范
   getPathForFile: (file: File) => string;

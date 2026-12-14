@@ -5,20 +5,27 @@ import { LOCAL_LLM_PROVIDER_ID } from '@shared/constants/model-presets';
 import type { AppConfig } from '@shared/schemas/config';
 import type { LocalModelProgressEvent } from '@shared/schemas/local-model';
 import type { UpdateModelAssignmentsInput } from '@shared/schemas/model-providers';
-import type { LocalModelCatalogSnapshot } from '@shared/types/local-model';
+import type {
+  LocalLlmRuntimeState,
+  LocalLlmRuntimeStatus,
+  LocalModelCatalogSnapshot,
+} from '@shared/types/local-model';
 import { App, Button, Popconfirm, Progress } from 'antd';
-import { Check, Cpu, Download, Sparkles, Trash2, X } from 'lucide-react';
+import { Check, Cpu, Download, Power, Sparkles, Trash2, X } from 'lucide-react';
 import { memo, useState } from 'react';
 import { HairlineRow } from '@/components/ui/HairlineRow';
 import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
 import {
+  canReleaseLocalRuntime,
   formatDownloadSpeed,
   formatModelBytes,
+  formatRuntimeBackendTag,
   isLocalModelAssignedAsDefault,
   isLocalModelPrimary,
   resolveModelRowView,
+  resolveRuntimeStateMeta,
 } from '../../lib/local-model-format';
 import {
   SETTINGS_POPUP_CLASS_NAMES,
@@ -50,6 +57,23 @@ function resolveSourceLabel(source?: 'primary' | 'fallback'): string {
   return t`主源`;
 }
 
+function resolveRuntimeStateLabel(state: LocalLlmRuntimeState): string {
+  switch (state) {
+    case 'ready':
+      return t`运行中`;
+    case 'starting':
+      return t`唤醒中`;
+    case 'switching':
+      return t`切换中`;
+    case 'stopped':
+      return t`已休眠`;
+    case 'error':
+      return t`异常`;
+    default:
+      return t`未下载`;
+  }
+}
+
 // 3. 组件本体
 /**
  * 「Snapword 端侧引擎」内置模型管理纸面卡：
@@ -69,6 +93,9 @@ const _LocalEngineCard = (props: LocalEngineCardProps) => {
     errorById,
     deletingModelId,
     cancellingModelId,
+    runtimeStatus = null,
+    isReleasingRuntime = false,
+    onReleaseRuntime,
     onDownload,
     onCancel,
     onDelete,
@@ -84,6 +111,13 @@ const _LocalEngineCard = (props: LocalEngineCardProps) => {
   const installedCount = models.filter((item) => item.status === 'installed').length;
   const diskUsageText =
     installedCount > 0 ? t`已占用 ${formatModelBytes(totalInstalledBytes)}` : t`尚未下载模型`;
+  const runtimeMeta = resolveRuntimeStateMeta(runtimeStatus, installedCount);
+  const backendTag = formatRuntimeBackendTag(runtimeStatus?.backend);
+  const canRelease = canReleaseLocalRuntime(runtimeStatus);
+  const activeModelDisplayName = runtimeStatus?.activeModelId
+    ? (models.find((item) => item.id === runtimeStatus.activeModelId)?.displayName ??
+      runtimeStatus.activeModelId)
+    : null;
 
   // ⑤ 逻辑处理函数
   const handleSetDefaultPrimary = async (modelId: string, displayName: string) => {
@@ -115,184 +149,228 @@ const _LocalEngineCard = (props: LocalEngineCardProps) => {
       {!snapshot && isLoading ? (
         <div className="px-4 py-4 text-13 text-foreground-secondary">{t`正在读取端侧模型目录…`}</div>
       ) : (
-        models.map((item, index) => {
-          const liveEvent = progressById[item.id];
-          const rowView = resolveModelRowView(item, liveEvent);
-          const errorText = errorById[item.id];
-          const isDefault = isLocalModelAssignedAsDefault(appConfig, item.id);
-          const isPrimary = isLocalModelPrimary(appConfig, item.id);
-          const displaySize = formatModelBytes(item.installedSizeBytes ?? item.sizeBytes);
-          const progress = rowView.progress;
-          const percentText = progress ? `${progress.percent.toFixed(1).replace(/\.0$/, '')}%` : '';
-
-          return (
-            <HairlineRow
-              key={item.id}
-              first={index === 0}
-              className="flex-col items-stretch gap-2.5"
-            >
+        <>
+          <HairlineRow first className="flex-col items-stretch gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div
-                data-local-model-id={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap"
+                data-testid="local-engine-runtime-state"
+                className="flex flex-wrap items-center gap-1.5"
               >
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <div
-                    aria-hidden="true"
-                    className="flex size-7 shrink-0 items-center justify-center rounded-chip border border-border-accent bg-background-sunken text-foreground-secondary"
-                  >
-                    <Icon glyph={Cpu} size="sm" />
-                  </div>
-
-                  <div className={SETTINGS_ROW_LABEL_CLASS}>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className={SETTINGS_ROW_TITLE_CLASS}>{item.displayName}</span>
-                      <StatusTag tone="neutral">{resolveTierLabel(item.tier)}</StatusTag>
-                      <span className="font-mono text-xs text-foreground-muted">
-                        {item.quantization}
-                      </span>
-                      {rowView.status === 'installed' ? (
-                        <StatusTag tone="success">{t`已安装`}</StatusTag>
-                      ) : rowView.status === 'downloading' ? (
-                        <StatusTag tone="info">{t`下载中`}</StatusTag>
-                      ) : rowView.status === 'verifying' ? (
-                        <StatusTag tone="warning">{t`校验中`}</StatusTag>
-                      ) : (
-                        <StatusTag tone="neutral">{t`未下载`}</StatusTag>
-                      )}
-                      {isPrimary ? <StatusTag tone="info">{t`当前主翻译`}</StatusTag> : null}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs tabular-nums text-foreground-secondary">
-                        {displaySize}
-                      </span>
-                      <span aria-hidden="true" className="text-foreground-muted">
-                        ·
-                      </span>
-                      <span className={SETTINGS_ROW_DESC_CLASS}>
-                        {resolveHardwareHint(item.tier, item.recommendedHardware)}
-                      </span>
-                      {rowView.status === 'not_installed' && item.partialBytes > 0 ? (
-                        <span className="text-xs text-foreground-muted">
-                          · {t`已缓存 ${formatModelBytes(item.partialBytes)}，可断点续传`}
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
-                  {rowView.status === 'not_installed' ? (
-                    <Button
-                      size="small"
-                      icon={<Icon glyph={Download} size="sm" />}
-                      data-download-local-model={item.id}
-                      onClick={() => void onDownload(item.id)}
-                    >
-                      {item.partialBytes > 0 ? t`继续下载` : t`一键下载`}
-                    </Button>
-                  ) : null}
-
-                  {rowView.status === 'downloading' ? (
-                    <Button
-                      size="small"
-                      icon={<Icon glyph={X} size="sm" />}
-                      loading={cancellingModelId === item.id}
-                      data-cancel-local-model={item.id}
-                      onClick={() => void onCancel(item.id)}
-                    >
-                      {t`取消下载`}
-                    </Button>
-                  ) : null}
-
-                  {rowView.status === 'verifying' ? (
-                    <Button size="small" loading disabled>
-                      {t`校验中…`}
-                    </Button>
-                  ) : null}
-
-                  {rowView.status === 'installed' ? (
-                    <>
-                      {isDefault ? (
-                        <span className="inline-flex items-center gap-1 px-1.5 text-xs text-foreground-muted">
-                          <Icon glyph={Check} size="sm" />
-                          {t`默认主翻译`}
-                        </span>
-                      ) : (
-                        <Button
-                          size="small"
-                          icon={<Icon glyph={Sparkles} size="sm" />}
-                          loading={assigningModelId === item.id}
-                          data-set-default-local-model={item.id}
-                          onClick={() => void handleSetDefaultPrimary(item.id, item.displayName)}
-                        >
-                          {t`设为默认主翻译模型`}
-                        </Button>
-                      )}
-
-                      <Popconfirm
-                        title={t`删除本地模型 ${item.displayName}？删除后将释放磁盘空间，若当前正在使用会自动回退配置`}
-                        classNames={SETTINGS_POPUP_CLASS_NAMES}
-                        onConfirm={() => void onDelete(item.id)}
-                      >
-                        <Button
-                          type="text"
-                          size="small"
-                          danger
-                          icon={<Icon glyph={Trash2} size="sm" />}
-                          loading={deletingModelId === item.id}
-                          className={TEXT_ACTION_CLASS}
-                          data-delete-local-model={item.id}
-                        >
-                          {t`删除`}
-                        </Button>
-                      </Popconfirm>
-                    </>
-                  ) : null}
-                </div>
+                <span className="text-xs font-medium text-foreground-secondary">{t`运行状态`}</span>
+                <StatusTag tone={runtimeMeta.tone} dot={runtimeMeta.dot}>
+                  {resolveRuntimeStateLabel(runtimeMeta.state)}
+                </StatusTag>
+                {backendTag ? <StatusTag tone="info">{backendTag}</StatusTag> : null}
+                {runtimeStatus?.degradedToCpu ? (
+                  <StatusTag tone="warning">{t`GPU 已自动降级为 CPU`}</StatusTag>
+                ) : null}
+                {activeModelDisplayName &&
+                (runtimeMeta.state === 'ready' || runtimeMeta.state === 'switching') ? (
+                  <span className="text-xs text-foreground-muted">
+                    · {t`当前驻留 ${activeModelDisplayName}`}
+                  </span>
+                ) : null}
               </div>
 
-              {rowView.status === 'downloading' && progress ? (
-                <div className="flex flex-col gap-1.5 rounded-control border border-split bg-background-sunken px-3 py-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="text-foreground-secondary">
-                      {resolveSourceLabel(progress.source)} ·{' '}
-                      <span className="font-mono tabular-nums">
-                        {`${formatModelBytes(progress.transferredBytes)} / ${formatModelBytes(progress.totalBytes)}`}
-                      </span>
-                    </span>
-                    <span className="font-mono tabular-nums text-foreground-secondary">
-                      {`${percentText} · ${formatDownloadSpeed(progress.bytesPerSecond)}`}
-                    </span>
-                  </div>
-                  <Progress
-                    percent={progress.percent}
-                    status="normal"
-                    showInfo={false}
-                    size="small"
-                    strokeLinecap="round"
-                  />
-                </div>
-              ) : null}
+              <Button
+                size="small"
+                icon={<Icon glyph={Power} size="sm" />}
+                disabled={!canRelease}
+                loading={isReleasingRuntime}
+                data-testid="release-local-runtime-btn"
+                onClick={() => void onReleaseRuntime?.()}
+              >
+                {t`立即释放内存`}
+              </Button>
+            </div>
 
-              {rowView.status === 'verifying' ? (
-                <div className="flex items-center justify-between rounded-control border border-split bg-background-sunken px-3 py-2 text-xs text-foreground-secondary">
-                  <span>{t`下载完成，正在校验 SHA-256 完整性…`}</span>
-                  <span className="font-mono tabular-nums">100%</span>
-                </div>
-              ) : null}
+            {runtimeMeta.state === 'error' && runtimeStatus?.errorMessage ? (
+              <div
+                role="alert"
+                className="rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger-text"
+              >
+                {runtimeStatus.errorMessage}
+              </div>
+            ) : null}
+          </HairlineRow>
 
-              {errorText ? (
+          {models.map((item) => {
+            const liveEvent = progressById[item.id];
+            const rowView = resolveModelRowView(item, liveEvent);
+            const errorText = errorById[item.id];
+            const isDefault = isLocalModelAssignedAsDefault(appConfig, item.id);
+            const isPrimary = isLocalModelPrimary(appConfig, item.id);
+            const displaySize = formatModelBytes(item.installedSizeBytes ?? item.sizeBytes);
+            const progress = rowView.progress;
+            const percentText = progress
+              ? `${progress.percent.toFixed(1).replace(/\.0$/, '')}%`
+              : '';
+
+            return (
+              <HairlineRow key={item.id} className="flex-col items-stretch gap-2.5">
                 <div
-                  role="alert"
-                  className="rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger-text"
+                  data-local-model-id={item.id}
+                  className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap"
                 >
-                  {errorText}
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <div
+                      aria-hidden="true"
+                      className="flex size-7 shrink-0 items-center justify-center rounded-chip border border-border-accent bg-background-sunken text-foreground-secondary"
+                    >
+                      <Icon glyph={Cpu} size="sm" />
+                    </div>
+
+                    <div className={SETTINGS_ROW_LABEL_CLASS}>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={SETTINGS_ROW_TITLE_CLASS}>{item.displayName}</span>
+                        <StatusTag tone="neutral">{resolveTierLabel(item.tier)}</StatusTag>
+                        <span className="font-mono text-xs text-foreground-muted">
+                          {item.quantization}
+                        </span>
+                        {rowView.status === 'installed' ? (
+                          <StatusTag tone="success">{t`已安装`}</StatusTag>
+                        ) : rowView.status === 'downloading' ? (
+                          <StatusTag tone="info">{t`下载中`}</StatusTag>
+                        ) : rowView.status === 'verifying' ? (
+                          <StatusTag tone="warning">{t`校验中`}</StatusTag>
+                        ) : (
+                          <StatusTag tone="neutral">{t`未下载`}</StatusTag>
+                        )}
+                        {isPrimary ? <StatusTag tone="info">{t`当前主翻译`}</StatusTag> : null}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs tabular-nums text-foreground-secondary">
+                          {displaySize}
+                        </span>
+                        <span aria-hidden="true" className="text-foreground-muted">
+                          ·
+                        </span>
+                        <span className={SETTINGS_ROW_DESC_CLASS}>
+                          {resolveHardwareHint(item.tier, item.recommendedHardware)}
+                        </span>
+                        {rowView.status === 'not_installed' && item.partialBytes > 0 ? (
+                          <span className="text-xs text-foreground-muted">
+                            · {t`已缓存 ${formatModelBytes(item.partialBytes)}，可断点续传`}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+                    {rowView.status === 'not_installed' ? (
+                      <Button
+                        size="small"
+                        icon={<Icon glyph={Download} size="sm" />}
+                        data-download-local-model={item.id}
+                        onClick={() => void onDownload(item.id)}
+                      >
+                        {item.partialBytes > 0 ? t`继续下载` : t`一键下载`}
+                      </Button>
+                    ) : null}
+
+                    {rowView.status === 'downloading' ? (
+                      <Button
+                        size="small"
+                        icon={<Icon glyph={X} size="sm" />}
+                        loading={cancellingModelId === item.id}
+                        data-cancel-local-model={item.id}
+                        onClick={() => void onCancel(item.id)}
+                      >
+                        {t`取消下载`}
+                      </Button>
+                    ) : null}
+
+                    {rowView.status === 'verifying' ? (
+                      <Button size="small" loading disabled>
+                        {t`校验中…`}
+                      </Button>
+                    ) : null}
+
+                    {rowView.status === 'installed' ? (
+                      <>
+                        {isDefault ? (
+                          <span className="inline-flex items-center gap-1 px-1.5 text-xs text-foreground-muted">
+                            <Icon glyph={Check} size="sm" />
+                            {t`默认主翻译`}
+                          </span>
+                        ) : (
+                          <Button
+                            size="small"
+                            icon={<Icon glyph={Sparkles} size="sm" />}
+                            loading={assigningModelId === item.id}
+                            data-set-default-local-model={item.id}
+                            onClick={() => void handleSetDefaultPrimary(item.id, item.displayName)}
+                          >
+                            {t`设为默认主翻译模型`}
+                          </Button>
+                        )}
+
+                        <Popconfirm
+                          title={t`删除本地模型 ${item.displayName}？删除后将释放磁盘空间，若当前正在使用会自动回退配置`}
+                          classNames={SETTINGS_POPUP_CLASS_NAMES}
+                          onConfirm={() => void onDelete(item.id)}
+                        >
+                          <Button
+                            type="text"
+                            size="small"
+                            danger
+                            icon={<Icon glyph={Trash2} size="sm" />}
+                            loading={deletingModelId === item.id}
+                            className={TEXT_ACTION_CLASS}
+                            data-delete-local-model={item.id}
+                          >
+                            {t`删除`}
+                          </Button>
+                        </Popconfirm>
+                      </>
+                    ) : null}
+                  </div>
                 </div>
-              ) : null}
-            </HairlineRow>
-          );
-        })
+
+                {rowView.status === 'downloading' && progress ? (
+                  <div className="flex flex-col gap-1.5 rounded-control border border-split bg-background-sunken px-3 py-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="text-foreground-secondary">
+                        {resolveSourceLabel(progress.source)} ·{' '}
+                        <span className="font-mono tabular-nums">
+                          {`${formatModelBytes(progress.transferredBytes)} / ${formatModelBytes(progress.totalBytes)}`}
+                        </span>
+                      </span>
+                      <span className="font-mono tabular-nums text-foreground-secondary">
+                        {`${percentText} · ${formatDownloadSpeed(progress.bytesPerSecond)}`}
+                      </span>
+                    </div>
+                    <Progress
+                      percent={progress.percent}
+                      status="normal"
+                      showInfo={false}
+                      size="small"
+                      strokeLinecap="round"
+                    />
+                  </div>
+                ) : null}
+
+                {rowView.status === 'verifying' ? (
+                  <div className="flex items-center justify-between rounded-control border border-split bg-background-sunken px-3 py-2 text-xs text-foreground-secondary">
+                    <span>{t`下载完成，正在校验 SHA-256 完整性…`}</span>
+                    <span className="font-mono tabular-nums">100%</span>
+                  </div>
+                ) : null}
+
+                {errorText ? (
+                  <div
+                    role="alert"
+                    className="rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger-text"
+                  >
+                    {errorText}
+                  </div>
+                ) : null}
+              </HairlineRow>
+            );
+          })}
+        </>
       )}
     </PaperCard>
   );
@@ -307,6 +385,9 @@ export interface LocalEngineCardProps {
   errorById: Readonly<Record<string, string | undefined>>;
   deletingModelId: string | null;
   cancellingModelId: string | null;
+  runtimeStatus?: LocalLlmRuntimeStatus | null;
+  isReleasingRuntime?: boolean;
+  onReleaseRuntime?: () => Promise<void>;
   onDownload: (modelId: string) => Promise<void>;
   onCancel: (modelId: string) => Promise<void>;
   onDelete: (modelId: string) => Promise<void>;

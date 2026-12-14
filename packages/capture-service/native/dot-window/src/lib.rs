@@ -6,6 +6,7 @@ use uia_probe::{PointData, RectData, SelectionData};
 
 #[derive(Debug, Clone)]
 pub enum DotEvent {
+    Shown { seq: u32 },
     Clicked(SelectionData),
     Hidden { seq: u32, reason: String },
     ForegroundChanged {
@@ -844,6 +845,7 @@ mod imp {
             };
             TARGET_HWND = target;
 
+            let shown_seq = selection.seq;
             if let Some(ref ctx) = CTX {
                 *ctx.current_sel.lock().unwrap() = Some(selection);
                 ctx.dot_visible.store(true, Ordering::SeqCst);
@@ -866,6 +868,14 @@ mod imp {
             ANIM_HIDE_ON_DONE = None;
             render_current();
             start_anim(1.0, 1.0, 90.0, None);
+
+            // 圆点完成显示后再异步通知主进程，供端侧引擎后台投机预热（绝不阻塞圆点渲染）
+            if let Some(ref ctx) = CTX {
+                let guard = ctx.cb_holder.lock().unwrap();
+                if let Some(ref cb) = *guard {
+                    cb(DotEvent::Shown { seq: shown_seq });
+                }
+            }
         }
     }
 

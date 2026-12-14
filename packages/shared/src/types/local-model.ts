@@ -58,3 +58,30 @@ export interface LocalModelDeleteResult {
   snapshot: LocalModelCatalogSnapshot;
   config: AppConfig;
 }
+
+/** 端侧推理引擎统一运行时状态（#110） */
+export type LocalLlmRuntimeState =
+  | 'uninstalled'
+  | 'stopped'
+  | 'starting'
+  | 'ready'
+  | 'switching'
+  | 'error';
+
+/** 端侧推理引擎当前硬件加速后端标识（#110） */
+export type LocalLlmRuntimeBackend = 'vulkan' | 'metal' | 'cpu' | 'mock' | null;
+
+/** 端侧推理引擎运行时状态快照（主进程向渲染层双窗口推送与查询单一契约） */
+export interface LocalLlmRuntimeStatus {
+  state: LocalLlmRuntimeState;
+  activeModelId: string | null;
+  backend: LocalLlmRuntimeBackend;
+  degradedToCpu: boolean;
+  errorMessage: string | null;
+}
+
+/** 手动释放端侧内存与子进程结果 */
+export interface LocalLlmReleaseRuntimeResult {
+  released: boolean;
+  status: LocalLlmRuntimeStatus;
+}

@@ -1,9 +1,12 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
+import { LOCAL_LLM_PROVIDER_ID } from '@app/shared/constants/model-presets';
+import type { AppConfig } from '@app/shared/schemas/config';
 import {
   cancelLocalModelDownloadInputSchema,
   deleteLocalModelInputSchema,
   downloadLocalModelInputSchema,
 } from '@app/shared/schemas/local-model';
+import { getCaptureSupervisorModule } from '../modules/capture-supervisor.module';
 import { getLocalLlmSupervisorModule } from '../modules/local-llm-supervisor.module';
 import { broadcast } from '../modules/window/window-registry';
 import { configService } from '../services/config.service';
@@ -11,6 +14,47 @@ import { localModelDownloadService } from '../services/local-model-download.serv
 import { handleTraced } from '../telemetry/ipc-tracer';
 
 let progressBridgeRegistered = false;
+let runtimeStatusBridgeRegistered = false;
+let dotPrewarmBridgeRegistered = false;
+
+/**
+ * 解析当前场景指派中是否指向内置端侧引擎，并返回优先预热的端侧模型 ID。
+ * 优先级：主翻译模型 > 语境决策模型；均非端侧时返回 null。
+ */
+export function resolveLocalPrewarmTarget(
+  config: Pick<AppConfig, 'primaryModel' | 'judgeModel'>,
+): string | null {
+  if (config.primaryModel?.providerId === LOCAL_LLM_PROVIDER_ID && config.primaryModel.modelId) {
+    return config.primaryModel.modelId;
+  }
+  if (config.judgeModel?.providerId === LOCAL_LLM_PROVIDER_ID && config.judgeModel.modelId) {
+    return config.judgeModel.modelId;
+  }
+  return null;
+}
+
+/**
+ * 划词圆点浮现触发的后台投机预热：
+ * - 仅当主翻译或语境决策指向 `snapword-local` 且当前运行态为 `stopped` 时触发；
+ * - 通过 microtask 异步发起，绝不阻塞圆点渲染或取词事件派发。
+ */
+export function triggerDotSpeculativePrewarm(): void {
+  try {
+    const targetModelId = resolveLocalPrewarmTarget(configService.getConfig());
+    if (!targetModelId) {
+      return;
+    }
+    const supervisor = getLocalLlmSupervisorModule();
+    if (supervisor.getRuntimeStatus().state !== 'stopped') {
+      return;
+    }
+    queueMicrotask(() => {
+      void supervisor.prewarm(targetModelId);
+    });
+  } catch {
+    // 投机预热容错：绝不影响取词与圆点主路径
+  }
+}
 
 /**
  * 将本地模型管理器接线到 ConfigService（内置 snapword-local 可用模型列表）
@@ -34,6 +78,24 @@ export function registerLocalModelControllers(): void {
     });
   }
 
+  if (!runtimeStatusBridgeRegistered) {
+    runtimeStatusBridgeRegistered = true;
+    getLocalLlmSupervisorModule().onRuntimeStatusChange((status) => {
+      broadcast(IPC_CHANNELS.LOCAL_MODEL_EVENT_RUNTIME_STATUS, status);
+    });
+  }
+
+  if (!dotPrewarmBridgeRegistered) {
+    dotPrewarmBridgeRegistered = true;
+    try {
+      getCaptureSupervisorModule().on('dot_shown', () => {
+        triggerDotSpeculativePrewarm();
+      });
+    } catch {
+      // 取词监督器未就绪时忽略
+    }
+  }
+
   handleTraced(IPC_CHANNELS.LOCAL_MODEL_LIST, () => localModelDownloadService.getCatalogSnapshot());
 
   handleTraced(
@@ -41,7 +103,8 @@ export function registerLocalModelControllers(): void {
     { schema: downloadLocalModelInputSchema },
     async (data) => {
       const result = await localModelDownloadService.downloadModel(data.modelId);
-      // 下载完成后内置 snapword-local.models 实时变化，广播最新配置给所有窗口
+      // 下载完成后内置 snapword-local.models 与运行态（uninstalled -> stopped）实时变化
+      getLocalLlmSupervisorModule().refreshRuntimeStatus();
       broadcast(IPC_CHANNELS.CONFIG_EVENT_CHANGED, configService.getConfig());
       return result;
     },
@@ -65,9 +128,18 @@ export function registerLocalModelControllers(): void {
         });
       }
       const result = await localModelDownloadService.deleteModel(data.modelId);
+      supervisor.refreshRuntimeStatus();
       // 同步广播已更新的 snapword-local.models 与级联回退后的场景指派
       broadcast(IPC_CHANNELS.CONFIG_EVENT_CHANGED, result.config);
       return result;
     },
+  );
+
+  handleTraced(IPC_CHANNELS.LOCAL_MODEL_GET_RUNTIME_STATUS, () =>
+    getLocalLlmSupervisorModule().getRuntimeStatus(),
+  );
+
+  handleTraced(IPC_CHANNELS.LOCAL_MODEL_RELEASE_RUNTIME, () =>
+    getLocalLlmSupervisorModule().releaseRuntime(),
   );
 }

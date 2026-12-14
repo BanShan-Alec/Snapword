@@ -1,15 +1,57 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
+import { LOCAL_LLM_PROVIDER_ID } from '@app/shared/constants/model-presets';
+import type { LocalLlmRuntimeStatus } from '@app/shared/types/local-model';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const handlers = vi.hoisted(() => new Map<string, (data: unknown) => Promise<unknown> | unknown>());
 const broadcastMock = vi.hoisted(() => vi.fn());
 const setLocalModelsResolverMock = vi.hoisted(() => vi.fn());
-const getConfigMock = vi.hoisted(() => vi.fn(() => ({ providers: [], primaryModel: null })));
+const getConfigMock = vi.hoisted(() =>
+  vi.fn(() => ({
+    providers: [],
+    primaryModel: null as { providerId: string; modelId: string } | null,
+    judgeModel: null as { providerId: string; modelId: string } | null,
+  })),
+);
+const updateModelAssignmentsMock = vi.hoisted(() =>
+  vi.fn((input: { primaryModel?: unknown; judgeModel?: unknown }) => ({
+    providers: [],
+    primaryModel: input.primaryModel ?? null,
+    judgeModel: input.judgeModel ?? null,
+  })),
+);
 const setModelResolversMock = vi.hoisted(() => vi.fn());
 const getSupervisorSnapshotMock = vi.hoisted(() =>
   vi.fn(() => ({ activeModelId: null as string | null })),
 );
+const getRuntimeStatusMock = vi.hoisted(() =>
+  vi.fn(
+    (): LocalLlmRuntimeStatus => ({
+      state: 'stopped',
+      activeModelId: null,
+      backend: null,
+      degradedToCpu: false,
+      errorMessage: null,
+    }),
+  ),
+);
+const refreshRuntimeStatusMock = vi.hoisted(() => vi.fn(() => getRuntimeStatusMock()));
+const releaseRuntimeMock = vi.hoisted(() =>
+  vi.fn(async () => ({
+    released: true,
+    status: {
+      state: 'stopped' as const,
+      activeModelId: null,
+      backend: null,
+      degradedToCpu: false,
+      errorMessage: null,
+    },
+  })),
+);
+const prewarmMock = vi.hoisted(() => vi.fn(async (_modelId?: string) => true));
 const unloadModelMock = vi.hoisted(() => vi.fn(async () => null));
+const runtimeStatusListeners = vi.hoisted(() => new Set<(status: LocalLlmRuntimeStatus) => void>());
+const dotShownListeners = vi.hoisted(() => new Set<(msg: unknown) => void>());
 
 const progressListeners = vi.hoisted(() => new Set<(event: unknown) => void>());
 const downloadServiceMock = vi.hoisted(() => ({
@@ -62,14 +104,46 @@ vi.mock('../../src/services/config.service', () => ({
   configService: {
     setLocalModelsResolver: setLocalModelsResolverMock,
     getConfig: getConfigMock,
+    updateModelAssignments: updateModelAssignmentsMock,
   },
+}));
+
+vi.mock('../../src/services/translation.service', () => ({
+  translationService: {
+    testConnection: vi.fn(),
+    fetchProviderModels: vi.fn(),
+  },
+}));
+
+vi.mock('../../src/modules/window/card-window.module', () => ({
+  getCardWindowModule: () => ({
+    reregisterHotkey: vi.fn(),
+  }),
+}));
+
+vi.mock('../../src/modules/capture-supervisor.module', () => ({
+  getCaptureSupervisorModule: () => ({
+    on: vi.fn((event: string, listener: (msg: unknown) => void) => {
+      if (event === 'dot_shown') {
+        dotShownListeners.add(listener);
+      }
+    }),
+  }),
 }));
 
 vi.mock('../../src/modules/local-llm-supervisor.module', () => ({
   getLocalLlmSupervisorModule: () => ({
     setModelResolvers: setModelResolversMock,
     getSnapshot: getSupervisorSnapshotMock,
+    getRuntimeStatus: getRuntimeStatusMock,
+    refreshRuntimeStatus: refreshRuntimeStatusMock,
+    releaseRuntime: releaseRuntimeMock,
+    prewarm: prewarmMock,
     unloadModel: unloadModelMock,
+    onRuntimeStatusChange: vi.fn((listener: (status: LocalLlmRuntimeStatus) => void) => {
+      runtimeStatusListeners.add(listener);
+      return () => runtimeStatusListeners.delete(listener);
+    }),
   }),
 }));
 
@@ -77,6 +151,7 @@ vi.mock('../../src/services/local-model-download.service', () => ({
   localModelDownloadService: downloadServiceMock,
 }));
 
+import { registerConfigControllers } from '../../src/controllers/config.controller';
 import { registerLocalModelControllers } from '../../src/controllers/local-model.controller';
 
 describe('LocalModelController（#108 通道注册、广播与接线）', () => {
@@ -88,6 +163,20 @@ describe('LocalModelController（#108 通道注册、广播与接线）', () => 
     setModelResolversMock.mockClear();
     getSupervisorSnapshotMock.mockReset();
     getSupervisorSnapshotMock.mockReturnValue({ activeModelId: null });
+    getRuntimeStatusMock.mockReset();
+    getRuntimeStatusMock.mockReturnValue({
+      state: 'stopped',
+      activeModelId: null,
+      backend: null,
+      degradedToCpu: false,
+      errorMessage: null,
+    });
+    refreshRuntimeStatusMock.mockClear();
+    releaseRuntimeMock.mockClear();
+    prewarmMock.mockClear();
+    updateModelAssignmentsMock.mockClear();
+    getConfigMock.mockReset();
+    getConfigMock.mockReturnValue({ providers: [], primaryModel: null, judgeModel: null });
     unloadModelMock.mockClear();
     downloadServiceMock.downloadModel.mockClear();
     downloadServiceMock.cancelDownload.mockClear();
@@ -146,5 +235,127 @@ describe('LocalModelController（#108 通道注册、广播与接线）', () => 
       primaryModel: null,
       judgeModel: null,
     });
+  });
+
+  it('注册运行时状态查询与立即释放内存通道，并广播运行状态变更事件（#110）', async () => {
+    registerLocalModelControllers();
+
+    expect(handlers.has(IPC_CHANNELS.LOCAL_MODEL_GET_RUNTIME_STATUS)).toBe(true);
+    expect(handlers.has(IPC_CHANNELS.LOCAL_MODEL_RELEASE_RUNTIME)).toBe(true);
+
+    const status = await handlers.get(IPC_CHANNELS.LOCAL_MODEL_GET_RUNTIME_STATUS)?.(undefined);
+    expect(status).toEqual({
+      state: 'stopped',
+      activeModelId: null,
+      backend: null,
+      degradedToCpu: false,
+      errorMessage: null,
+    });
+
+    const releaseRes = await handlers.get(IPC_CHANNELS.LOCAL_MODEL_RELEASE_RUNTIME)?.(undefined);
+    expect(releaseRuntimeMock).toHaveBeenCalledTimes(1);
+    expect(releaseRes).toMatchObject({ released: true });
+
+    const nextStatus: LocalLlmRuntimeStatus = {
+      state: 'ready',
+      activeModelId: 'qwen3.5-2b',
+      backend: 'vulkan',
+      degradedToCpu: false,
+      errorMessage: null,
+    };
+    for (const listener of runtimeStatusListeners) {
+      listener(nextStatus);
+    }
+    expect(broadcastMock).toHaveBeenCalledWith(
+      IPC_CHANNELS.LOCAL_MODEL_EVENT_RUNTIME_STATUS,
+      nextStatus,
+    );
+  });
+
+  it('圆点浮现投机预热：仅当默认/语境模型指向 snapword-local 且当前处于 stopped 时异步触发 prewarm（#110）', async () => {
+    registerLocalModelControllers();
+
+    // 1. 非端侧模型时不触发预热
+    getConfigMock.mockReturnValue({
+      providers: [],
+      primaryModel: { providerId: 'prov-openai', modelId: 'gpt-4.1-mini' },
+      judgeModel: null,
+    });
+    for (const listener of dotShownListeners) {
+      listener({ type: 'dot_shown', seq: 1 });
+    }
+    await Promise.resolve();
+    expect(prewarmMock).not.toHaveBeenCalled();
+
+    // 2. 主翻译模型指向 snapword-local 且当前 stopped：异步触发 prewarm
+    getConfigMock.mockReturnValue({
+      providers: [],
+      primaryModel: { providerId: LOCAL_LLM_PROVIDER_ID, modelId: 'qwen3.5-2b' },
+      judgeModel: null,
+    });
+    for (const listener of dotShownListeners) {
+      listener({ type: 'dot_shown', seq: 2 });
+    }
+    await Promise.resolve();
+    expect(prewarmMock).toHaveBeenCalledTimes(1);
+    expect(prewarmMock).toHaveBeenCalledWith('qwen3.5-2b');
+
+    // 3. 当前已处于 ready 状态时不重复触发投机预热
+    prewarmMock.mockClear();
+    getRuntimeStatusMock.mockReturnValue({
+      state: 'ready',
+      activeModelId: 'qwen3.5-2b',
+      backend: 'vulkan',
+      degradedToCpu: false,
+      errorMessage: null,
+    });
+    for (const listener of dotShownListeners) {
+      listener({ type: 'dot_shown', seq: 3 });
+    }
+    await Promise.resolve();
+    expect(prewarmMock).not.toHaveBeenCalled();
+
+    // 4. 主翻译非端侧但语境决策指向 snapword-local 且 stopped 时同样触发预热
+    getRuntimeStatusMock.mockReturnValue({
+      state: 'stopped',
+      activeModelId: null,
+      backend: null,
+      degradedToCpu: false,
+      errorMessage: null,
+    });
+    getConfigMock.mockReturnValue({
+      providers: [],
+      primaryModel: { providerId: 'prov-openai', modelId: 'gpt-4.1-mini' },
+      judgeModel: { providerId: LOCAL_LLM_PROVIDER_ID, modelId: 'qwen3.5-4b' },
+    });
+    for (const listener of dotShownListeners) {
+      listener({ type: 'dot_shown', seq: 4 });
+    }
+    await Promise.resolve();
+    expect(prewarmMock).toHaveBeenCalledTimes(1);
+    expect(prewarmMock).toHaveBeenCalledWith('qwen3.5-4b');
+  });
+
+  it('设置页将已下载端侧模型设为默认主翻译模型时后台静默触发 prewarm，云端模型不触发（#110）', async () => {
+    registerConfigControllers();
+    const updateAssignmentsHandler = handlers.get(IPC_CHANNELS.CONFIG_UPDATE_MODEL_ASSIGNMENTS);
+    expect(updateAssignmentsHandler).toBeDefined();
+
+    // 设为云端模型不触发端侧预热
+    await updateAssignmentsHandler?.({
+      primaryModel: { providerId: 'prov-openai', modelId: 'gpt-4.1-mini' },
+      judgeModel: null,
+    });
+    await Promise.resolve();
+    expect(prewarmMock).not.toHaveBeenCalled();
+
+    // 设为端侧模型立即在后台静默触发 prewarm 消化首次 Shader 编译
+    await updateAssignmentsHandler?.({
+      primaryModel: { providerId: LOCAL_LLM_PROVIDER_ID, modelId: 'qwen3.5-2b' },
+      judgeModel: null,
+    });
+    await Promise.resolve();
+    expect(prewarmMock).toHaveBeenCalledTimes(1);
+    expect(prewarmMock).toHaveBeenCalledWith('qwen3.5-2b');
   });
 });
