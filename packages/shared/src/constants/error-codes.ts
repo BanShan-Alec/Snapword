@@ -35,6 +35,10 @@ export const ErrorCode = {
   // 备份与迁移错误码
   BACKUP_INVALID_FORMAT: 'BACKUP_INVALID_FORMAT',
   BACKUP_IMPORT_FAILED: 'BACKUP_IMPORT_FAILED',
+  // 浏览器扩展桥接错误码（B-13 §11）
+  BRIDGE_APP_NOT_RUNNING: 'BRIDGE_APP_NOT_RUNNING',
+  BRIDGE_PROTOCOL_MISMATCH: 'BRIDGE_PROTOCOL_MISMATCH',
+  BRIDGE_BUSY: 'BRIDGE_BUSY',
 } as const;
 
 export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];
