@@ -36,6 +36,11 @@ export class TranslationHistoryService {
     return this.repository.getRecords(filter);
   }
 
+  /** 按单条 id 精确取，未命中返回 null */
+  getRecordById(id: string): TranslationHistoryItem | null {
+    return this.repository.getRecordById(id);
+  }
+
   listRecords(filter?: ListHistoryInput): ListHistoryResult {
     const items = this.repository.getRecords(filter);
     const total = this.repository.countRecords(filter);

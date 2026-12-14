@@ -12,11 +12,23 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.fn();
 
+/** 事件通道监听器登记表（createEventChannel 经 ipcRenderer.on 注册） */
+const listeners = vi.hoisted(() => new Map<string, Set<(...args: unknown[]) => void>>());
+
 vi.mock('electron', () => ({
   ipcRenderer: {
     invoke: (channel: string, payload: unknown) => invoke(channel, payload),
-    on: vi.fn(),
-    removeListener: vi.fn(),
+    on: vi.fn((channel: string, listener: (...args: unknown[]) => void) => {
+      let set = listeners.get(channel);
+      if (!set) {
+        set = new Set();
+        listeners.set(channel, set);
+      }
+      set.add(listener);
+    }),
+    removeListener: vi.fn((channel: string, listener: (...args: unknown[]) => void) => {
+      listeners.get(channel)?.delete(listener);
+    }),
   },
   contextBridge: { exposeInMainWorld: vi.fn() },
   webUtils: { getPathForFile: vi.fn() },
@@ -42,6 +54,7 @@ beforeAll(async () => {
 beforeEach(() => {
   invoke.mockReset();
   invoke.mockResolvedValue(STUB_RESULT);
+  listeners.clear();
 });
 
 function lastInvocation(): { channel: string; payload: TracedPayload } {
@@ -50,6 +63,13 @@ function lastInvocation(): { channel: string; payload: TracedPayload } {
     throw new Error('ipcRenderer.invoke 未被调用');
   }
   return { channel: call[0] as string, payload: call[1] as TracedPayload };
+}
+
+/** 模拟主进程 push 事件（preload 不得改写载荷） */
+function emitPush(channel: string, data: unknown) {
+  for (const listener of listeners.get(channel) ?? []) {
+    listener({}, data);
+  }
 }
 
 describe('apiBridge.modelProvider（服务商池与场景指派桥接）', () => {
@@ -173,5 +193,40 @@ describe('apiBridge.translation.translate（modelOverride 透传）', () => {
       modelId: 'gpt-4.1',
     });
     expect(result).toBe(STUB_RESULT);
+  });
+});
+
+describe('apiBridge.card.readClipboard（剪贴板兜底单次读取，spec #93）', () => {
+  it('转发到 card:read-clipboard，无入参载荷且 Result 原样透传', async () => {
+    const result = await api.card.readClipboard();
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe('card:read-clipboard');
+    expect(payload.data).toBeUndefined();
+    expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
+    expect(result).toBe(STUB_RESULT);
+  });
+});
+
+describe('apiBridge.translation.onAborted（一停全停广播，spec #93）', () => {
+  it('订阅 translation:event:aborted 并原样透传 requestId + reason', () => {
+    const received: Array<{ requestId: string; reason: string }> = [];
+    const unsubscribe = api.translation.onAborted((event) => {
+      received.push(event);
+    });
+
+    emitPush('translation:event:aborted', { requestId: 'req-7', reason: 'superseded' });
+
+    expect(received).toEqual([{ requestId: 'req-7', reason: 'superseded' }]);
+
+    unsubscribe();
+    expect(listeners.get('translation:event:aborted')?.size ?? 0).toBe(0);
+  });
+
+  it('不监听同名的请求侧通道 translation:abort（避免停止操作被误当广播）', () => {
+    const unsubscribe = api.translation.onAborted(() => {});
+    expect(listeners.get('translation:abort')?.size ?? 0).toBe(0);
+    unsubscribe();
   });
 });

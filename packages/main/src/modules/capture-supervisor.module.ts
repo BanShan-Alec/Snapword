@@ -2,8 +2,10 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import {
+  CAPTURE_ERROR_CODES,
   CAPTURE_PROTOCOL_VERSION,
   type CaptureConfig,
+  type CaptureErrorCode,
   type CaptureMessage,
   type CaptureServiceState,
   DEFAULT_CAPTURE_CONFIG,
@@ -62,6 +64,61 @@ interface PendingDiagnoseRequest {
   resolve: (result: DiagnoseResultMessage) => void;
   reject: (err: Error) => void;
   timer: ReturnType<typeof setTimeout>;
+}
+
+const CAPTURE_ERROR_CODE_SET: ReadonlySet<string> = new Set(CAPTURE_ERROR_CODES);
+
+/** 把子进程上报的原始 code 字符串窄化为枚举值；未知码回落 `Internal`，防止下游 switch 漏分支 */
+export function toCaptureErrorCode(raw: string | null | undefined): CaptureErrorCode {
+  return raw && CAPTURE_ERROR_CODE_SET.has(raw) ? (raw as CaptureErrorCode) : 'Internal';
+}
+
+export interface CaptureProbeErrorInit {
+  /** 落日志用的英文底层错误串（不参与界面展示） */
+  message?: string;
+  /** 取词时前台进程名，供卡片提示差异化展示 */
+  processName?: string;
+  /** 子进程标注的可重试性 */
+  retryable?: boolean;
+}
+
+/**
+ * 结构化取词错误：`capture_error` 分支的唯一 reject 载体，
+ * 保留失败码 / 进程名 / 可重试性，供卡片兜底路由判定（spec #93 §3）。
+ */
+export class CaptureProbeError extends Error {
+  readonly code: CaptureErrorCode;
+  readonly processName?: string;
+  readonly retryable: boolean;
+
+  constructor(code: CaptureErrorCode, init: CaptureProbeErrorInit = {}) {
+    super(init.message ?? code);
+    this.name = 'CaptureProbeError';
+    this.code = code;
+    this.processName = init.processName;
+    this.retryable = init.retryable ?? false;
+  }
+
+  /**
+   * 将任意抛出物归一为结构化取词错误。
+   *
+   * 只信任结构化实例：`capture_error` 上报经 `toCaptureErrorCode` 窄化后构造的
+   * `CaptureProbeError` 是唯一可信的失败码来源。supervisor 自身的纯 `Error`（超时
+   * `Timeout` / 握手失败 / 子进程退出等）与底层异常一律回落 `Internal`——它们的
+   * message 与枚举码同名纯属巧合，误窄化会双向出错：
+   * - 巧合命中 `PasswordField` → 非密码场景被硬拦截，用户拿不到兜底翻译；
+   * - 结构化路径缺失时真实密码框降级成 `Internal` → 进剪贴板兜底读敏感内容（PRD §4.2）。
+   *
+   * 残留风险（非缺陷，PRD §4.2 已承认的降级）：子进程崩溃 / 心跳超时 / 握手失败等场景
+   * 里用户很可能正停在密码框，但 supervisor 侧拿不到任何结构化码（`ServiceExited` 等
+   * reject 点构造的都是裸 `Error`），只能回落 `Internal` → 卡片走剪贴板兜底读敏感内容。
+   * 逆向修复方向（未实现）：在子进程崩溃路径上保留 `lastForegroundProcessName`，
+   * 供卡片侧二次判定是否仍应硬拦截。
+   */
+  static fromUnknown(err: unknown): CaptureProbeError {
+    if (err instanceof CaptureProbeError) return err;
+    return new CaptureProbeError('Internal');
+  }
 }
 
 /**
@@ -511,7 +568,23 @@ export class CaptureSupervisorModule implements AppModule {
           if (pending) {
             clearTimeout(pending.timer);
             this.pendingRequests.delete(msg.requestId);
-            pending.reject(new Error(msg.code || 'CaptureFailed'));
+            const code = toCaptureErrorCode(msg.code);
+            if (code === 'Internal' && msg.code && msg.code !== 'Internal') {
+              // 协议边界当前没有运行期 schema 校验（`captureMessageSchema` 尚无消费者，
+              // 报文经 `as CaptureMessage` 裸断言而来）。子进程上报枚举外或拼错的码会
+              // 静默回落 `Internal`，随后卡片进剪贴板兜底——记下码值以便定位协议漂移。
+              // 只记码值，绝不记剪贴板内容。
+              this.logger.warn(
+                `Capture error code not recognized: "${msg.code}", falling back to Internal`,
+              );
+            }
+            pending.reject(
+              new CaptureProbeError(code, {
+                message: msg.message || msg.code,
+                processName: msg.processName,
+                retryable: msg.retryable,
+              }),
+            );
           }
         }
         break;

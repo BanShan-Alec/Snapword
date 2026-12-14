@@ -66,7 +66,7 @@ function stripTagsToText(markup: string): string {
 }
 
 describe('Card 440×320 纸感外壳与顶栏收敛（Issue #84 / spec #74 §6）', () => {
-  it('顶栏 38px 保持紧凑内边距与间距，右侧三枚图标按钮收敛到 26px 且防误关激活叠加浅底', () => {
+  it('顶栏 38px 保持紧凑内边距与间距，右侧三枚图标按钮收敛到 26px 且置顶激活叠加浅底', () => {
     const html = renderToStaticMarkup(createElement(CardHeader, headerProps));
 
     expect(html).toContain('h-9.5');
@@ -77,7 +77,7 @@ describe('Card 440×320 纸感外壳与顶栏收敛（Issue #84 / spec #74 §6�
     expect(html).not.toMatch(/h-7 w-7/);
   });
 
-  it('防误关激活态叠加浅底，未激活态不留浅底', () => {
+  it('置顶激活态叠加浅底，未激活态不留浅底', () => {
     const idleHtml = renderToStaticMarkup(createElement(CardHeader, headerProps));
     const pinnedHtml = renderToStaticMarkup(
       createElement(CardHeader, { ...headerProps, isPinned: true }),
@@ -103,10 +103,10 @@ describe('Card 440×320 纸感外壳与顶栏收敛（Issue #84 / spec #74 §6�
     expect(headerSource).toContain('StatusTag');
   });
 
-  it('自动防误关轻提示改为顶栏下方深墨紧凑浮条，不遮挡顶栏按钮', () => {
-    expect(cardSource).toMatch(/top-10/);
-    expect(cardSource).toContain('bg-foreground');
-    expect(cardSource).not.toMatch(/inset-x-3 top-1\.5/);
+  it('自动防误关浮条随 auto_pin 退场：卡片壳不再渲染顶栏下方的深墨提示条', () => {
+    expect(cardSource).not.toContain('已拖离原位');
+    expect(cardSource).not.toContain('autoPinNotice');
+    expect(cardSource).not.toMatch(/pointer-events-none absolute inset-x-2\.5 top-10/);
   });
 });
 

@@ -7,6 +7,8 @@ import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Icon } from '@/components/ui/Icon';
+import { StatusTag } from '@/components/ui/StatusTag';
+import { historyAbortText } from '@/lib/history-abort-copy';
 import { formatHistoryPreview } from '@/lib/history-preview';
 import { pickRecentItems, resolveRecentModeTone } from '../../lib/translation-workbench';
 
@@ -82,7 +84,8 @@ const _RecentTranslations = (props: RecentTranslationsProps) => {
           <div className="flex flex-col gap-1">
             {recentItems.map((item) => {
               const isActive = activeId === item.id;
-              const preview = formatHistoryPreview(item);
+              // 已终止记录可能没有部分译文：回退展示终止原因，避免第二行空白（spec #93）
+              const preview = formatHistoryPreview(item, historyAbortText());
               const tone = resolveRecentModeTone(item.mode);
 
               return (
@@ -92,6 +95,7 @@ const _RecentTranslations = (props: RecentTranslationsProps) => {
                   data-testid="recent-translation-item"
                   data-active={isActive ? 'true' : 'false'}
                   data-source={item.source}
+                  data-status={item.status ?? 'completed'}
                   onClick={() => onSelect(item)}
                   className={clsx(
                     'group flex w-full cursor-pointer flex-col gap-1 rounded-row border px-2.5 py-2 text-left transition-[background-color,border-color,box-shadow,color] duration-150',
@@ -121,6 +125,7 @@ const _RecentTranslations = (props: RecentTranslationsProps) => {
                     >
                       {item.text}
                     </EllipsisText>
+                    {item.status === 'aborted' && <StatusTag tone="warning">{t`已终止`}</StatusTag>}
                     {item.source === 'card' && (
                       <span className="shrink-0 rounded-chip border border-split bg-background-sunken px-1 py-0.5 text-xs leading-none text-foreground-secondary">
                         {t`划词`}

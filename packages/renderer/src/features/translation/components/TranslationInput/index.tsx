@@ -1,3 +1,4 @@
+import { MAX_TRANSLATABLE_CHARS } from '@app/shared/constants/preferences';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
@@ -8,11 +9,7 @@ import type React from 'react';
 import { memo } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { Keycap } from '@/components/ui/Keycap';
-import {
-  type LongTextEstimate,
-  MAX_TRANSLATION_LENGTH,
-  type TranslationMode,
-} from '../../lib/translation-workbench';
+import type { LongTextEstimate, TranslationMode } from '../../lib/translation-workbench';
 
 // 1. 私有常量
 const TOOLTIP_CLASS_NAMES = { root: 'no-drag' } as const;
@@ -207,12 +204,12 @@ const _TranslationInput = (props: TranslationInputProps) => {
             </button>
           </Dropdown>
 
-          {/* 裸文字等宽字符计数（超 20,000 上限才转危险色） */}
+          {/* 裸文字等宽字符计数（超上限才转危险色） */}
           <Tooltip
             classNames={TOOLTIP_CLASS_NAMES}
             title={
               exceedsLimit
-                ? t`超出单次 20,000 字上限，请精简或分段后翻译`
+                ? t`超出单次 ${formatCount(MAX_TRANSLATABLE_CHARS)} 字上限，请精简或分段后翻译`
                 : t`当前已输入字符数 / 单次上限`
             }
           >
@@ -223,7 +220,7 @@ const _TranslationInput = (props: TranslationInputProps) => {
                 exceedsLimit ? 'font-semibold text-danger' : 'text-foreground-muted',
               )}
             >
-              {formatCount(trimmedLength)} / {formatCount(MAX_TRANSLATION_LENGTH)}
+              {formatCount(trimmedLength)} / {formatCount(MAX_TRANSLATABLE_CHARS)}
             </span>
           </Tooltip>
         </div>
@@ -251,7 +248,7 @@ const _TranslationInput = (props: TranslationInputProps) => {
         >
           <Icon glyph={TriangleAlert} size="sm" className="shrink-0 text-danger" />
           <span>
-            {t`已输入 ${formatCount(trimmedLength)} 字，超过 ${formatCount(MAX_TRANSLATION_LENGTH)} 字上限。请精简内容或分段粘贴后再翻译。`}
+            {t`已输入 ${formatCount(trimmedLength)} 字，超过 ${formatCount(MAX_TRANSLATABLE_CHARS)} 字上限。请精简内容或分段粘贴后再翻译。`}
           </span>
         </div>
       )}

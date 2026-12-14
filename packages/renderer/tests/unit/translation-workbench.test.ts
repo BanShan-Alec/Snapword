@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ErrorCode } from '@app/shared/constants/error-codes';
-import { DEFAULT_PERSONA_ID, DEFAULT_PERSONA_NAME } from '@app/shared/constants/preferences';
+import {
+  DEFAULT_PERSONA_ID,
+  DEFAULT_PERSONA_NAME,
+  MAX_TRANSLATABLE_CHARS,
+} from '@app/shared/constants/preferences';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import type {
@@ -37,7 +41,6 @@ import {
   extractProtectedTokens,
   formatRelativeAge,
   formatWordResultCopyText,
-  MAX_TRANSLATION_LENGTH,
   RECENT_HISTORY_LIMIT,
   resolveEffectiveMode,
   resolveWorkbenchPersona,
@@ -194,7 +197,7 @@ describe('主窗口翻译工作台纯逻辑契约（Issue #53）', () => {
     expect(longEstimate.chunkCount).toBe(4);
     expect(longEstimate.estimatedTokens).toBe(1560);
 
-    const overLimit = estimateLongTextSegmentation('x'.repeat(MAX_TRANSLATION_LENGTH + 1));
+    const overLimit = estimateLongTextSegmentation('x'.repeat(MAX_TRANSLATABLE_CHARS + 1));
     expect(overLimit.exceedsMaxLength).toBe(true);
   });
 

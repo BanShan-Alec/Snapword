@@ -53,6 +53,7 @@ import type { CardActionPayload } from '@app/shared/types/card';
 import type { AppRuntimeEnv } from '@app/shared/types/env';
 import type { IpcCallOptions } from '@app/shared/types/telemetry';
 import type {
+  TranslationAbortedEvent,
   TranslationChunkEvent,
   TranslationDecidedEvent,
   TranslationErrorEvent,
@@ -179,6 +180,7 @@ export const apiBridge: ElectronApi = {
     onDecided: createEventChannel<TranslationDecidedEvent>(IPC_CHANNELS.TRANSLATION_EVENT_DECIDED),
     onFinish: createEventChannel<TranslationFinishEvent>(IPC_CHANNELS.TRANSLATION_EVENT_FINISH),
     onError: createEventChannel<TranslationErrorEvent>(IPC_CHANNELS.TRANSLATION_EVENT_ERROR),
+    onAborted: createEventChannel<TranslationAbortedEvent>(IPC_CHANNELS.TRANSLATION_EVENT_ABORTED),
   },
   card: {
     hide: (_payload, options) => invokeTraced(IPC_CHANNELS.CARD_HIDE, undefined, options),
@@ -186,6 +188,8 @@ export const apiBridge: ElectronApi = {
     copyText: (text: string, options) =>
       invokeTraced(IPC_CHANNELS.CARD_COPY_TEXT, { text }, options),
     openInHome: (data, options) => invokeTraced(IPC_CHANNELS.CARD_OPEN_IN_HOME, data, options),
+    readClipboard: (_payload, options) =>
+      invokeTraced(IPC_CHANNELS.CARD_READ_CLIPBOARD, undefined, options),
     onAction: createStickyChannel<CardActionPayload>(IPC_CHANNELS.CARD_EVENT_ACTION),
     onOpenInHome: createEventChannel<CardOpenInHomeInput>(IPC_CHANNELS.CARD_EVENT_OPEN_IN_HOME),
   },
