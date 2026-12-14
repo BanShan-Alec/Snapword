@@ -21,9 +21,10 @@ let dotPrewarmBridgeRegistered = false;
  * 解析当前场景指派中是否指向内置端侧引擎，并返回优先预热的端侧模型 ID。
  * 优先级：主翻译模型 > 语境决策模型；均非端侧时返回 null。
  */
-export function resolveLocalPrewarmTarget(
-  config: Pick<AppConfig, 'primaryModel' | 'judgeModel'>,
-): string | null {
+export function resolveLocalPrewarmTarget(config: {
+  primaryModel?: AppConfig['primaryModel'];
+  judgeModel?: AppConfig['judgeModel'];
+}): string | null {
   if (config.primaryModel?.providerId === LOCAL_LLM_PROVIDER_ID && config.primaryModel.modelId) {
     return config.primaryModel.modelId;
   }
@@ -40,7 +41,7 @@ export function resolveLocalPrewarmTarget(
  */
 export function triggerDotSpeculativePrewarm(): void {
   try {
-    const targetModelId = resolveLocalPrewarmTarget(configService.getConfig());
+    const targetModelId = resolveLocalPrewarmTarget(configService.getModelAssignmentsSnapshot());
     if (!targetModelId) {
       return;
     }
@@ -120,14 +121,24 @@ export function registerLocalModelControllers(): void {
     IPC_CHANNELS.LOCAL_MODEL_DELETE,
     { schema: deleteLocalModelInputSchema },
     async (data) => {
-      // Windows 句柄保护：若被删模型正常驻在端侧推理子进程中，先卸载释放文件锁再删除
+      // Windows 句柄保护：若被删模型正常驻在端侧推理子进程中，先释放并退出子进程再删除，避免残留空活子进程滞留 ready
       const supervisor = getLocalLlmSupervisorModule();
-      if (supervisor.getSnapshot().activeModelId === data.modelId) {
-        await supervisor.unloadModel().catch(() => {
-          // 卸载失败不阻断后续清理尝试
+      const deletingActiveModel = supervisor.getSnapshot().activeModelId === data.modelId;
+      if (deletingActiveModel) {
+        await supervisor.releaseRuntime().catch(() => {
+          // 释放失败不阻断后续磁盘清理尝试
         });
       }
       const result = await localModelDownloadService.deleteModel(data.modelId);
+      if (
+        !deletingActiveModel &&
+        localModelDownloadService.listInstalledModelIds().length === 0 &&
+        supervisor.getSnapshot().running
+      ) {
+        await supervisor.releaseRuntime().catch(() => {
+          // 删空模型后兜底释放空活子进程
+        });
+      }
       supervisor.refreshRuntimeStatus();
       // 同步广播已更新的 snapword-local.models 与级联回退后的场景指派
       broadcast(IPC_CHANNELS.CONFIG_EVENT_CHANGED, result.config);

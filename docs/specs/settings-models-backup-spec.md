@@ -40,7 +40,7 @@
   - 常规本机项：`minimizeToTray`、`closeBehaviorConfirmed`、`autoCheckUpdate`、`autoLaunch`、`hotkey`、`dotShowLogo`、`dotInverted`、`serverCounter`；
   - 模型服务商池：`providers: Array<{ id: string; name: string; protocol: 'openai-compatible' | 'typesafe-systemone' | 'local-llama'; baseUrl: string; models: string[] }>`；
     - 其中系统内置服务商 `snapword-local`（「Snapword 端侧引擎」，`protocol: 'local-llama'`、`baseUrl: ''`、免 API Key）始终存在于服务商池中，不可删除、不可修改协议/地址/凭据，其 `models` 由主进程按 `<userData>/local-models/models/` 已校验落盘的模型动态解析；
-  - 场景模型指派：`primaryModel: { providerId: string; modelId: string } | null`、`judgeModel: { providerId: string; modelId: string } | null`（`null` 表示跟随主翻译模型）。当已指派的端侧模型被删除时，主进程自动级联回退受影响的场景指派（优先回退至其他已安装端侧模型，否则置 `null`）。
+  - 场景模型指派：`primaryModel: { providerId: string; modelId: string } | null`、`judgeModel: { providerId: string; modelId: string } | null`（`null` 表示跟随主翻译模型）。当已指派的端侧模型被删除时，主进程自动级联回退受影响的场景指派：若 `primaryModel` 引用该模型则回退为 `null`（未选择），若 `judgeModel` 引用该模型则回退为 `null`（跟随主翻译模型）。
   - 旧版平铺字段（`apiBaseUrl` / `apiModel` / `apiTemperature` / `apiTimeoutMs` / `judgeProvider` / `judgeBaseUrl` / `judgeModel`）由 Zod Schema 静默忽略，不维护历史迁移代码。
 - **本机端侧模型目录（`%APPDATA%/Snapword/local-models/models/`）**：
   - 仅存放按需下载并经 64 位 SHA-256 校验通过的 GGUF 权重文件、已安装清单 `manifest.json` 与下载期断点续传临时文件 `*.part`；不随安装包分发，不进入业务备份导出与云同步。

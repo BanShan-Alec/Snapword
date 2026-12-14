@@ -388,4 +388,72 @@ describe('@app/local-llm-service · LocalLlmService utilityProcess protocol seam
 
     await service.stop();
   });
+
+  it('stop() waits for activeGeneratePromise to unwind before calling backend.dispose()', async () => {
+    const port = new InMemoryPort();
+    const events: string[] = [];
+    let activeModelId: string | null = null;
+
+    const slowUnwindBackend: ILocalLlmBackend = {
+      isMock: true,
+      getInfo: () => ({ isMock: true, accelerator: 'mock', activeModelId }),
+      loadModel: async (input) => {
+        activeModelId = input.modelId;
+        return { modelId: input.modelId, accelerator: 'mock', loadTimeMs: 1 };
+      },
+      unloadModel: async () => {
+        const prev = activeModelId;
+        activeModelId = null;
+        return prev;
+      },
+      generate: async (input) => {
+        events.push('generate_start');
+        return new Promise((_resolve, reject) => {
+          input.signal?.addEventListener(
+            'abort',
+            () => {
+              setTimeout(() => {
+                events.push('generate_unwound');
+                reject(new LocalLlmBackendError('ABORTED', 'Unwound on stop'));
+              }, 25);
+            },
+            { once: true },
+          );
+        });
+      },
+      dispose: async () => {
+        events.push('dispose');
+      },
+    };
+
+    const service = new LocalLlmService({
+      port,
+      backend: slowUnwindBackend,
+      exitOnShutdown: false,
+    });
+    service.start();
+    port.deliverFromMain({ ...envelope(), type: 'hello_ack' });
+    await waitForMessage(port, 'ready');
+
+    port.deliverFromMain({
+      ...envelope(),
+      type: 'load_model',
+      requestId: 'load-stop',
+      modelId: 'qwen3.5-2b',
+      modelPath: '/models/qwen3.5-2b.gguf',
+    });
+    await waitForMessage(port, 'model_loaded');
+
+    port.deliverFromMain({
+      ...envelope(),
+      type: 'generate',
+      requestId: 'gen-stop',
+      userPrompt: 'In flight',
+      stream: false,
+    });
+    await new Promise((r) => setTimeout(r, 5));
+
+    await service.stop();
+    expect(events).toEqual(['generate_start', 'generate_unwound', 'dispose']);
+  });
 });

@@ -78,8 +78,15 @@ export function useLocalModels(): UseLocalModelsResult {
         delete next[event.modelId];
         return next;
       });
-      if (event.phase === 'error' && event.error) {
-        setErrorById((prev) => ({ ...prev, [event.modelId]: event.error }));
+      if (event.phase === 'error') {
+        logger.warn('[local-model] Download error event received', {
+          modelId: event.modelId,
+          source: event.source,
+          errorCode: event.errorCode ?? 'UNKNOWN',
+        });
+        if (event.error) {
+          setErrorById((prev) => ({ ...prev, [event.modelId]: event.error }));
+        }
       }
       fetchListRun();
       fetchRuntimeStatusRun();
@@ -94,6 +101,16 @@ export function useLocalModels(): UseLocalModelsResult {
       unbindRuntime();
     };
   }, [fetchListRun, fetchRuntimeStatusRun, setRuntimeStatus]);
+
+  // 「UI 有错 ⇒ 渲染日志必有行」：运行态错误经初始快照或粘性推送到达时补记呈现日志
+  useEffect(() => {
+    if (runtimeStatus?.state === 'error') {
+      logger.warn('[local-model] Runtime error state presented', {
+        degradedToCpu: runtimeStatus.degradedToCpu,
+        hasErrorMessage: Boolean(runtimeStatus.errorMessage),
+      });
+    }
+  }, [runtimeStatus?.state, runtimeStatus?.degradedToCpu, runtimeStatus?.errorMessage]);
 
   const clearModelError = (modelId: string) => {
     setErrorById((prev) => {

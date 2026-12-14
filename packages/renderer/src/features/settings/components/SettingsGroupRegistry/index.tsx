@@ -14,6 +14,7 @@ import { BackupCard } from '../BackupCard';
 import { CaptureDotCard } from '../CaptureDotCard';
 import { GeneralSettingsCard } from '../GeneralSettingsCard';
 import { GlossarySettingsCard } from '../GlossarySettingsCard';
+import { LocalEngineCard } from '../LocalEngineCard';
 import { ModelConfigCard } from '../ModelConfigCard';
 import { PersonasCard } from '../PersonasCard';
 import { SettingsGroupPage } from '../SettingsGroupPage';
@@ -46,7 +47,7 @@ export interface SettingsGroupContext {
   onUpdateConfig: (partial: UpdateConfigInput) => void;
   onResetConfig: () => void;
   /** 模型与接口分组的写入能力（与偏好配置同源，不产生额外往返，由骨架统一注入） */
-  models: Omit<ComponentProps<typeof ModelConfigCard>, 'appConfig' | 'localModels'>;
+  models: Omit<ComponentProps<typeof ModelConfigCard>, 'appConfig' | 'localEngineSlot'>;
 }
 
 /** 单个分组的注册项 */
@@ -65,14 +66,48 @@ export interface SettingsGroupEntry {
  * 该 hook 的挂载请求与订阅也一并消失（这是设置页性能的关键，骨架不再预实例化）。
  */
 
-/** 模型与接口：进入分组才按需拉取端侧模型目录并订阅下载进度 */
+/** 端侧引擎管理区：独立持有 useLocalModels，使 120ms 下载进度刷新仅重渲染 LocalEngineCard */
+function LocalEngineSection(props: {
+  appConfig: AppConfig | null;
+  onUpdateAssignments: SettingsGroupContext['models']['onUpdateAssignments'];
+}) {
+  const { appConfig, onUpdateAssignments } = props;
+  const localModels = useLocalModels();
+  return (
+    <LocalEngineCard
+      appConfig={appConfig}
+      snapshot={localModels.snapshot}
+      isLoading={localModels.isLoading}
+      progressById={localModels.progressById}
+      errorById={localModels.errorById}
+      deletingModelId={localModels.deletingModelId}
+      cancellingModelId={localModels.cancellingModelId}
+      runtimeStatus={localModels.runtimeStatus}
+      isReleasingRuntime={localModels.isReleasingRuntime}
+      onReleaseRuntime={localModels.handleReleaseRuntime}
+      onDownload={localModels.handleDownload}
+      onCancel={localModels.handleCancel}
+      onDelete={localModels.handleDelete}
+      onUpdateAssignments={onUpdateAssignments}
+    />
+  );
+}
+
+/** 模型与接口：将端侧引擎隔离在独立子组件内，避免下载进度更新波及指派表单与服务商池 */
 function ModelsGroup(props: {
   appConfig: AppConfig | null;
   models: SettingsGroupContext['models'];
 }) {
   const { appConfig, models: baseModels } = props;
-  const localModels = useLocalModels();
-  const models = { ...baseModels, localModels };
+  const models = {
+    ...baseModels,
+    localEngineSlot: (
+      <LocalEngineSection
+        appConfig={appConfig}
+        onUpdateAssignments={baseModels.onUpdateAssignments}
+      />
+    ),
+  };
   return (
     <SettingsGroupPage groupId="models">
       <ModelConfigCard appConfig={appConfig} {...models} />

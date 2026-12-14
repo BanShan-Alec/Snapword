@@ -529,4 +529,23 @@ describe('ConfigService 服务商池与密钥存储（ADR-0013 / #63）', () => 
     expect(secretsOnDisk.deviceId).toBe(deviceIdBefore);
     expect(secretsOnDisk.providerKeysEncrypted).toEqual({});
   });
+
+  it('getModelAssignmentsSnapshot 返回轻量场景指派且不触发任何服务商密钥 DPAPI 解密', () => {
+    createProvider();
+    const provider = getUserProviders()[0];
+    const modelId = provider.models[0];
+    service.setProviderApiKey({ providerId: provider.id, apiKey: 'sk-should-not-decrypt' });
+    service.updateModelAssignments({
+      primaryModel: { providerId: provider.id, modelId },
+      judgeModel: null,
+    });
+
+    const decryptSpy = vi.spyOn(secrets, 'getProviderKey');
+    const snapshot = service.getModelAssignmentsSnapshot();
+    expect(snapshot).toEqual({
+      primaryModel: { providerId: provider.id, modelId },
+      judgeModel: null,
+    });
+    expect(decryptSpy).not.toHaveBeenCalled();
+  });
 });

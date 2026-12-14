@@ -3206,6 +3206,10 @@ msgstr "Translate again"
 msgid "重新读取剪贴板"
 msgstr "Read clipboard again"
 
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "重置引擎"
+msgstr "Reset engine"
+
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 msgid "重置筛选条件"
 msgstr "Reset filters"

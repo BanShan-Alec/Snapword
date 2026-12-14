@@ -61,12 +61,83 @@ function verifyDesignSystem(rootDir: string): string[] {
   return problems;
 }
 
-const CAPTURE_SERVICE_SRC_DIR = 'packages/capture-service/src';
+const CAPTURE_SERVICE_DIR = 'packages/capture-service';
 const LOCAL_LLM_SERVICE_DIR = 'packages/local-llm-service';
-const LOCAL_LLM_SERVICE_SRC_DIR = `${LOCAL_LLM_SERVICE_DIR}/src`;
 const FORBIDDEN_DEPENDENCY = '@app/main';
 const FORBIDDEN_ELECTRON_DEPENDENCY = 'electron';
 const EXPECTED_SERVICE_ENTRY = './dist/index.cjs';
+const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies'] as const;
+
+interface ForbiddenDependencyRule {
+  name: string;
+  pkgViolationMessage: (pkgRelPath: string, field: string) => string;
+  importViolationMessage: (relativePath: string, line: number, specifier: string) => string;
+}
+
+interface UtilityServiceBoundaryOptions {
+  packageRelDir: string;
+  serviceLabel: string;
+  adrRef: string;
+  forbiddenDeps: readonly ForbiddenDependencyRule[];
+}
+
+/**
+ * 通用 utilityProcess 独立服务包依赖方向扫描辅助函数（ADR-0012 / ADR-0014）：
+ * 1. 扫描 package.json 全部依赖段，拦截声明禁止依赖；
+ * 2. 扫描 src/** 全部 import / require，拦截引用禁止依赖或相对路径越过本包边界。
+ */
+function scanUtilityServiceBoundary(
+  rootDir: string,
+  options: UtilityServiceBoundaryOptions,
+  parsedPkg?: Record<string, Record<string, unknown> | undefined>,
+): string[] {
+  const problems: string[] = [];
+  const pkgRelPath = `${options.packageRelDir}/package.json`;
+  const pkgPath = join(rootDir, pkgRelPath);
+  const pkg =
+    parsedPkg ?? (fs.existsSync(pkgPath) ? JSON.parse(fs.readFileSync(pkgPath, 'utf8')) : null);
+
+  if (pkg) {
+    for (const field of DEPENDENCY_FIELDS) {
+      for (const rule of options.forbiddenDeps) {
+        if (pkg[field]?.[rule.name]) {
+          problems.push(rule.pkgViolationMessage(pkgRelPath, field));
+        }
+      }
+    }
+  }
+
+  const packageDir = resolve(rootDir, options.packageRelDir);
+  for (const file of listSourceFiles(join(rootDir, `${options.packageRelDir}/src`))) {
+    const content = fs.readFileSync(file, 'utf8');
+    const relativePath = relative(rootDir, file).replace(/\\/g, '/');
+
+    for (const match of content.matchAll(/(?:from|import|require)\s*\(?\s*['"]([^'"]+)['"]/g)) {
+      const specifier = match[1];
+      const line = lineOf(content, match.index);
+
+      const matchedRule = options.forbiddenDeps.find(
+        (rule) => specifier === rule.name || specifier.startsWith(`${rule.name}/`),
+      );
+      if (matchedRule) {
+        problems.push(matchedRule.importViolationMessage(relativePath, line, specifier));
+        continue;
+      }
+
+      if (specifier.startsWith('.')) {
+        const target = resolve(file, '..', specifier);
+        if (target !== packageDir && !target.startsWith(`${packageDir}${sep}`)) {
+          problems.push(
+            `[${options.serviceLabel}依赖方向违规] ${relativePath}:${line} 相对路径越过本包边界: "${specifier}"，` +
+              `${options.serviceLabel}只能引用包内模块（${options.adrRef}）`,
+          );
+        }
+      }
+    }
+  }
+
+  return problems;
+}
 
 /**
  * 取词服务依赖方向门禁：`@app/capture-service` 是 utilityProcess 里独立运行的包，
@@ -77,50 +148,21 @@ const EXPECTED_SERVICE_ENTRY = './dist/index.cjs';
  * ② 源码 import 裸包名或相对路径越界（相对路径 import 不需要声明依赖，靠 tsconfig 拦不住）。
  */
 function verifyCaptureServiceBoundary(rootDir: string): string[] {
-  const problems: string[] = [];
-  const pkgPath = join(rootDir, 'packages/capture-service/package.json');
-  if (fs.existsSync(pkgPath)) {
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    for (const field of ['dependencies', 'devDependencies', 'peerDependencies']) {
-      if (pkg[field]?.[FORBIDDEN_DEPENDENCY]) {
-        problems.push(
-          `[取词服务依赖方向违规] packages/capture-service/package.json 的 ${field} 声明了 ${FORBIDDEN_DEPENDENCY}。\n` +
-            `  -> 规范要求: 依赖方向只能是 @app/main → @app/capture-service。反向依赖会把主进程 bootstrap 拖进 utilityProcess 产物（ADR-0012）。`,
-        );
-      }
-    }
-  }
-
-  const packageDir = resolve(rootDir, 'packages/capture-service');
-  for (const file of listSourceFiles(join(rootDir, CAPTURE_SERVICE_SRC_DIR))) {
-    const content = fs.readFileSync(file, 'utf8');
-    const relativePath = relative(rootDir, file).replace(/\\/g, '/');
-
-    for (const match of content.matchAll(/(?:from|import|require)\s*\(?\s*['"]([^'"]+)['"]/g)) {
-      const specifier = match[1];
-      const line = lineOf(content, match.index);
-
-      if (specifier === FORBIDDEN_DEPENDENCY || specifier.startsWith(`${FORBIDDEN_DEPENDENCY}/`)) {
-        problems.push(
-          `[取词服务依赖方向违规] ${relativePath}:${line} import "${specifier}"，` +
-            `取词服务不得引用主进程（ADR-0012）`,
-        );
-        continue;
-      }
-
-      if (specifier.startsWith('.')) {
-        const target = resolve(file, '..', specifier);
-        if (target !== packageDir && !target.startsWith(`${packageDir}${sep}`)) {
-          problems.push(
-            `[取词服务依赖方向违规] ${relativePath}:${line} 相对路径越过本包边界: "${specifier}"，` +
-              `取词服务只能引用包内模块（ADR-0012）`,
-          );
-        }
-      }
-    }
-  }
-
-  return problems;
+  return scanUtilityServiceBoundary(rootDir, {
+    packageRelDir: CAPTURE_SERVICE_DIR,
+    serviceLabel: '取词服务',
+    adrRef: 'ADR-0012',
+    forbiddenDeps: [
+      {
+        name: FORBIDDEN_DEPENDENCY,
+        pkgViolationMessage: (pkgRelPath, field) =>
+          `[取词服务依赖方向违规] ${pkgRelPath} 的 ${field} 声明了 ${FORBIDDEN_DEPENDENCY}。\n` +
+          `  -> 规范要求: 依赖方向只能是 @app/main → @app/capture-service。反向依赖会把主进程 bootstrap 拖进 utilityProcess 产物（ADR-0012）。`,
+        importViolationMessage: (relativePath, line, specifier) =>
+          `[取词服务依赖方向违规] ${relativePath}:${line} import "${specifier}"，取词服务不得引用主进程（ADR-0012）`,
+      },
+    ],
+  });
 }
 
 /**
@@ -156,20 +198,6 @@ export function verifyLocalLlmServiceBoundary(rootDir: string): string[] {
     );
   }
 
-  for (const field of ['dependencies', 'devDependencies', 'peerDependencies']) {
-    if (pkg[field]?.[FORBIDDEN_DEPENDENCY]) {
-      problems.push(
-        `[端侧推理依赖方向违规] ${LOCAL_LLM_SERVICE_DIR}/package.json 的 ${field} 声明了 ${FORBIDDEN_DEPENDENCY}。\n` +
-          `  -> 规范要求: 依赖方向只能是 @app/main → @app/local-llm-service（ADR-0012 / ADR-0015）。`,
-      );
-    }
-    if (pkg[field]?.[FORBIDDEN_ELECTRON_DEPENDENCY]) {
-      problems.push(
-        `[端侧推理依赖违规] ${LOCAL_LLM_SERVICE_DIR}/package.json 的 ${field} 不得声明 ${FORBIDDEN_ELECTRON_DEPENDENCY}（utilityProcess 内无主进程 Electron 模块）。`,
-      );
-    }
-  }
-
   const viteConfigPath = join(rootDir, LOCAL_LLM_SERVICE_DIR, 'vite.config.ts');
   if (!fs.existsSync(viteConfigPath)) {
     problems.push(`[端侧推理构建违规] 未找到 ${LOCAL_LLM_SERVICE_DIR}/vite.config.ts`);
@@ -187,42 +215,34 @@ export function verifyLocalLlmServiceBoundary(rootDir: string): string[] {
     }
   }
 
-  const packageDir = resolve(rootDir, LOCAL_LLM_SERVICE_DIR);
-  for (const file of listSourceFiles(join(rootDir, LOCAL_LLM_SERVICE_SRC_DIR))) {
-    const content = fs.readFileSync(file, 'utf8');
-    const relativePath = relative(rootDir, file).replace(/\\/g, '/');
-
-    for (const match of content.matchAll(/(?:from|import|require)\s*\(?\s*['"]([^'"]+)['"]/g)) {
-      const specifier = match[1];
-      const line = lineOf(content, match.index);
-
-      if (specifier === FORBIDDEN_DEPENDENCY || specifier.startsWith(`${FORBIDDEN_DEPENDENCY}/`)) {
-        problems.push(
-          `[端侧推理依赖方向违规] ${relativePath}:${line} import "${specifier}"，端侧推理服务不得引用主进程（ADR-0015）`,
-        );
-        continue;
-      }
-
-      if (
-        specifier === FORBIDDEN_ELECTRON_DEPENDENCY ||
-        specifier.startsWith(`${FORBIDDEN_ELECTRON_DEPENDENCY}/`)
-      ) {
-        problems.push(
-          `[端侧推理模块违规] ${relativePath}:${line} import "${specifier}"，utilityProcess 子进程禁止引入 electron 主进程模块（ADR-0015）`,
-        );
-        continue;
-      }
-
-      if (specifier.startsWith('.')) {
-        const target = resolve(file, '..', specifier);
-        if (target !== packageDir && !target.startsWith(`${packageDir}${sep}`)) {
-          problems.push(
-            `[端侧推理依赖方向违规] ${relativePath}:${line} 相对路径越过本包边界: "${specifier}"，端侧推理服务只能引用包内模块（ADR-0015）`,
-          );
-        }
-      }
-    }
-  }
+  problems.push(
+    ...scanUtilityServiceBoundary(
+      rootDir,
+      {
+        packageRelDir: LOCAL_LLM_SERVICE_DIR,
+        serviceLabel: '端侧推理服务',
+        adrRef: 'ADR-0015',
+        forbiddenDeps: [
+          {
+            name: FORBIDDEN_DEPENDENCY,
+            pkgViolationMessage: (pkgRelPath, field) =>
+              `[端侧推理依赖方向违规] ${pkgRelPath} 的 ${field} 声明了 ${FORBIDDEN_DEPENDENCY}。\n` +
+              `  -> 规范要求: 依赖方向只能是 @app/main → @app/local-llm-service（ADR-0012 / ADR-0015）。`,
+            importViolationMessage: (relativePath, line, specifier) =>
+              `[端侧推理依赖方向违规] ${relativePath}:${line} import "${specifier}"，端侧推理服务不得引用主进程（ADR-0015）`,
+          },
+          {
+            name: FORBIDDEN_ELECTRON_DEPENDENCY,
+            pkgViolationMessage: (pkgRelPath, field) =>
+              `[端侧推理依赖违规] ${pkgRelPath} 的 ${field} 不得声明 ${FORBIDDEN_ELECTRON_DEPENDENCY}（utilityProcess 内无主进程 Electron 模块）。`,
+            importViolationMessage: (relativePath, line, specifier) =>
+              `[端侧推理模块违规] ${relativePath}:${line} import "${specifier}"，utilityProcess 子进程禁止引入 electron 主进程模块（ADR-0015）`,
+          },
+        ],
+      },
+      pkg,
+    ),
+  );
 
   return problems;
 }

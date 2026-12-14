@@ -180,7 +180,7 @@ const _LocalEngineCard = (props: LocalEngineCardProps) => {
                 data-testid="release-local-runtime-btn"
                 onClick={() => void onReleaseRuntime?.()}
               >
-                {t`立即释放内存`}
+                {runtimeMeta.state === 'error' ? t`重置引擎` : t`立即释放内存`}
               </Button>
             </div>
 

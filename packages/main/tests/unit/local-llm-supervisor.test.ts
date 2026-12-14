@@ -775,4 +775,258 @@ describe('LocalLlmSupervisorModule 生命周期、预热、降级与退避状态
     expect(quitMock).toHaveBeenCalledTimes(1);
     expect(supervisor.getRuntimeStatus().state).toBe('stopped');
   });
+
+  it('推理期 GPU 后端（vulkan/metal）崩溃时同样自动降级 CPU 并在本次运行持续记住（US#27）', async () => {
+    const loadAttempts: Array<{ modelId: string; gpuPreference?: string }> = [];
+    const pairs: Array<ReturnType<typeof createInMemoryLocalLlmPair>> = [];
+
+    const createRuntimeCrashGpuBackend = (pairRef: {
+      crash?: (code?: number) => void;
+    }): ILocalLlmBackend => {
+      let activeModelId: string | null = null;
+      let accelerator: 'vulkan' | 'cpu' | null = null;
+      return {
+        isMock: false,
+        getInfo: () => ({ isMock: false, accelerator, activeModelId }),
+        loadModel: async (input) => {
+          loadAttempts.push({ modelId: input.modelId, gpuPreference: input.gpuPreference });
+          activeModelId = input.modelId;
+          accelerator = input.gpuPreference === 'cpu' ? 'cpu' : 'vulkan';
+          return { modelId: input.modelId, accelerator, loadTimeMs: 10 };
+        },
+        unloadModel: async () => {
+          const prev = activeModelId;
+          activeModelId = null;
+          return prev;
+        },
+        generate: async () => {
+          if (accelerator === 'vulkan') {
+            // 模型已成功以 Vulkan GPU 加载，但在推理期触发原生驱动崩溃
+            pairRef.crash?.(139);
+            throw new LocalLlmBackendError('GENERATION_FAILED', 'Vulkan device lost');
+          }
+          return {
+            text: 'CPU 降级后译文',
+            accelerator: 'cpu',
+            elapsedMs: 15,
+            finishReason: 'stop',
+          };
+        },
+        dispose: async () => {},
+      };
+    };
+
+    const supervisor = new LocalLlmSupervisorModule({
+      servicePath: '/virtual/local-llm-service/dist/index.cjs',
+      forkFn: () => {
+        const pairRef: { crash?: (code?: number) => void } = {};
+        const pair = createInMemoryLocalLlmPair({
+          backend: createRuntimeCrashGpuBackend(pairRef),
+        });
+        pairRef.crash = (code) => pair.parentProcess.crash(code);
+        pairs.push(pair);
+        queueMicrotask(() => pair.startService());
+        return pair.parentProcess;
+      },
+      resolveModelPath: () => '/models/2b.gguf',
+      listInstalledModels: () => ['qwen3.5-2b'],
+      crashBackoffDelaysMs: [100, 200, 400],
+    });
+
+    await supervisor.ensureModelLoaded('qwen3.5-2b');
+    expect(supervisor.getRuntimeStatus()).toMatchObject({
+      state: 'ready',
+      backend: 'vulkan',
+      degradedToCpu: false,
+    });
+
+    await expect(
+      supervisor.generate({ modelId: 'qwen3.5-2b', userPrompt: 'Crash on vulkan', stream: false }),
+    ).rejects.toMatchObject({ code: 'PROCESS_EXITED' });
+    expect(supervisor.getRuntimeStatus().degradedToCpu).toBe(true);
+
+    // 退避重启后自动使用 cpu 后端加载并成功推理
+    await vi.advanceTimersByTimeAsync(150);
+    expect(supervisor.getRuntimeStatus()).toMatchObject({
+      state: 'ready',
+      backend: 'cpu',
+      degradedToCpu: true,
+    });
+    const recovered = await supervisor.generate({
+      modelId: 'qwen3.5-2b',
+      userPrompt: 'After vulkan runtime crash',
+      stream: false,
+    });
+    expect(recovered.text).toBe('CPU 降级后译文');
+    expect(loadAttempts).toEqual([
+      { modelId: 'qwen3.5-2b', gpuPreference: 'auto' },
+      { modelId: 'qwen3.5-2b', gpuPreference: 'cpu' },
+    ]);
+
+    await supervisor.shutdown();
+  });
+
+  it('GPU 加载失败降级 CPU 重试再次失败时切至 error 态并输出脱敏中文文案（绝不卡死在 starting/switching）', async () => {
+    const alwaysFailBackend: ILocalLlmBackend = {
+      isMock: false,
+      getInfo: () => ({ isMock: false, accelerator: null, activeModelId: null }),
+      loadModel: async (input) => {
+        if (input.gpuPreference !== 'cpu') {
+          throw new LocalLlmBackendError('GPU_INIT_FAILED', 'ggml_vulkan: out of device memory', {
+            retryable: true,
+            fallbackToCpuSuggested: true,
+          });
+        }
+        throw new LocalLlmBackendError(
+          'MODEL_LOAD_FAILED',
+          'llama_model_load: invalid GGUF magic at C:\\Users\\secret\\model.gguf',
+        );
+      },
+      unloadModel: async () => null,
+      generate: async () => {
+        throw new LocalLlmBackendError('MODEL_NOT_LOADED', 'not loaded');
+      },
+      dispose: async () => {},
+    };
+
+    const supervisor = new LocalLlmSupervisorModule({
+      servicePath: '/virtual/local-llm-service/dist/index.cjs',
+      forkFn: () => {
+        const pair = createInMemoryLocalLlmPair({ backend: alwaysFailBackend });
+        queueMicrotask(() => pair.startService());
+        return pair.parentProcess;
+      },
+      resolveModelPath: () => '/models/2b.gguf',
+      listInstalledModels: () => ['qwen3.5-2b'],
+    });
+
+    const statuses: LocalLlmRuntimeStatus[] = [];
+    supervisor.onRuntimeStatusChange((s) => statuses.push({ ...s }));
+
+    await expect(supervisor.ensureModelLoaded('qwen3.5-2b')).rejects.toMatchObject({
+      code: 'MODEL_LOAD_FAILED',
+    });
+
+    const current = supervisor.getRuntimeStatus();
+    expect(current.state).toBe('error');
+    expect(current.degradedToCpu).toBe(true);
+    expect(current.errorMessage).toBeTruthy();
+    // 广播给前端的错误文案已脱敏为友好中文，不得泄露底层英文错误或路径
+    expect(current.errorMessage).not.toContain('llama_model_load');
+    expect(current.errorMessage).not.toContain('C:\\Users');
+    expect(statuses.at(-1)?.state).toBe('error');
+
+    await supervisor.shutdown();
+  });
+
+  it('删空所有已安装模型后 refreshRuntimeStatus 将运行态刷新为 uninstalled 并广播', async () => {
+    let installed = true;
+    const supervisor = new LocalLlmSupervisorModule({
+      servicePath: '/virtual/local-llm-service/dist/index.cjs',
+      forkFn: () => {
+        const pair = createInMemoryLocalLlmPair({
+          mockOptions: { chunkSize: 10, chunkDelayMs: 0, responder: () => 'ok' },
+        });
+        queueMicrotask(() => pair.startService());
+        return pair.parentProcess;
+      },
+      resolveModelPath: (id) => (installed && id === 'qwen3.5-2b' ? '/models/2b.gguf' : null),
+      listInstalledModels: () => (installed ? ['qwen3.5-2b'] : []),
+    });
+
+    const statuses: LocalLlmRuntimeStatus[] = [];
+    supervisor.onRuntimeStatusChange((s) => statuses.push({ ...s }));
+
+    await supervisor.ensureModelLoaded('qwen3.5-2b');
+    expect(supervisor.getRuntimeStatus().state).toBe('ready');
+
+    // 即使只执行 unloadModel 后磁盘删空模型，refreshRuntimeStatus 也必须刷新为 uninstalled 而非滞留 ready
+    await supervisor.unloadModel();
+    installed = false;
+    const refreshed = supervisor.refreshRuntimeStatus();
+    expect(refreshed.state).toBe('uninstalled');
+    expect(statuses.at(-1)?.state).toBe('uninstalled');
+
+    await supervisor.shutdown();
+  });
+
+  it('并发竞态保护：ensureStarted 等待在途 shutdown；shutdown 退出后清理超时定时器；并发 generate 串行排队且支持排队期 AbortSignal 立即出队', async () => {
+    vi.useRealTimers();
+    const pairs: Array<ReturnType<typeof createInMemoryLocalLlmPair>> = [];
+    let forkCount = 0;
+
+    const forkFn = vi.fn(() => {
+      forkCount += 1;
+      let activeModelId: string | null = null;
+      const slowBackend: ILocalLlmBackend = {
+        isMock: true,
+        getInfo: () => ({ isMock: true, accelerator: 'mock', activeModelId }),
+        loadModel: async (input) => {
+          await new Promise((r) => setTimeout(r, 15));
+          activeModelId = input.modelId;
+          return { modelId: input.modelId, accelerator: 'mock', loadTimeMs: 15 };
+        },
+        unloadModel: async () => {
+          const prev = activeModelId;
+          activeModelId = null;
+          return prev;
+        },
+        generate: async (input) => {
+          await new Promise((r) => setTimeout(r, 25));
+          return {
+            text: `res:${activeModelId}:${input.userPrompt}`,
+            accelerator: 'mock',
+            elapsedMs: 25,
+            finishReason: 'stop',
+          };
+        },
+        dispose: async () => {
+          await new Promise((r) => setTimeout(r, 20));
+        },
+      };
+
+      const pair = createInMemoryLocalLlmPair({ backend: slowBackend });
+      pairs.push(pair);
+      queueMicrotask(() => pair.startService());
+      return pair.parentProcess;
+    });
+
+    const supervisor = new LocalLlmSupervisorModule({
+      servicePath: '/virtual/local-llm-service/dist/index.cjs',
+      forkFn,
+      resolveModelPath: (id) => `/models/${id}.gguf`,
+      listInstalledModels: () => ['qwen3.5-2b', 'qwen3.5-4b'],
+      shutdownTimeoutMs: 5_000,
+    });
+
+    // 1. 并发发起 3 个 generate（含中间一个在排队期被 AbortSignal 取消 + 跨模型切换），不得触发 BUSY
+    const abortMiddle = new AbortController();
+    const p1 = supervisor.generate({ modelId: 'qwen3.5-2b', userPrompt: 'first', stream: false });
+    const p2 = supervisor.generate({
+      modelId: 'qwen3.5-2b',
+      userPrompt: 'cancelled-in-queue',
+      stream: false,
+      signal: abortMiddle.signal,
+    });
+    const p3 = supervisor.generate({ modelId: 'qwen3.5-4b', userPrompt: 'third', stream: false });
+
+    abortMiddle.abort('user_stopped');
+    await expect(p2).rejects.toMatchObject({ code: 'ABORTED' });
+
+    const [r1, r3] = await Promise.all([p1, p3]);
+    expect(r1.text).toBe('res:qwen3.5-2b:first');
+    expect(r3.text).toBe('res:qwen3.5-4b:third');
+
+    // 2. shutdown 在途时并发调用 ensureStarted，必须等待 shutdown 完成后再重启新子进程
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    const shutdownPromise = supervisor.shutdown();
+    const restartPromise = supervisor.ensureStarted();
+    await Promise.all([shutdownPromise, restartPromise]);
+    expect(forkCount).toBe(2);
+    expect(supervisor.isReady()).toBe(true);
+    // 验证 shutdown 正常退出时清理了超时定时器
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+
+    await supervisor.shutdown();
+  });
 });

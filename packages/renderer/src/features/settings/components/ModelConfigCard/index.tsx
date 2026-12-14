@@ -10,9 +10,7 @@ import type {
   UpdateModelAssignmentsInput,
   UpdateProviderInput,
 } from '@shared/schemas/model-providers';
-import { memo, useState } from 'react';
-import type { UseLocalModelsResult } from '../../hooks/useLocalModels';
-import { LocalEngineCard } from '../LocalEngineCard';
+import { memo, type ReactNode, useState } from 'react';
 import { ModelAssignmentCard } from '../ModelAssignmentCard';
 import { ProviderPoolCard } from '../ProviderPoolCard';
 import { ProviderWizardModal } from '../ProviderWizardModal';
@@ -43,7 +41,7 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
     onSetProviderApiKey,
     onFetchModels,
     onTestConnection,
-    localModels,
+    localEngineSlot,
   } = props;
 
   // ② 组件状态
@@ -109,26 +107,7 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
         onOpenEditProvider={handleOpenEditProvider}
       />
 
-      {localModels ? (
-        <LocalEngineCard
-          appConfig={appConfig}
-          snapshot={localModels.snapshot}
-          isLoading={localModels.isLoading}
-          progressById={localModels.progressById}
-          errorById={localModels.errorById}
-          deletingModelId={localModels.deletingModelId}
-          cancellingModelId={localModels.cancellingModelId}
-          runtimeStatus={localModels.runtimeStatus}
-          isReleasingRuntime={localModels.isReleasingRuntime}
-          onReleaseRuntime={localModels.handleReleaseRuntime}
-          onDownload={localModels.handleDownload}
-          onCancel={localModels.handleCancel}
-          onDelete={localModels.handleDelete}
-          onUpdateAssignments={(input) =>
-            onUpdateAssignments(input satisfies UpdateModelAssignmentsInput)
-          }
-        />
-      ) : null}
+      {localEngineSlot ?? null}
 
       <ProviderPoolCard
         appConfig={appConfig}
@@ -182,7 +161,7 @@ export interface ModelConfigCardProps {
   onSetProviderApiKey: (input: SetProviderApiKeyInput) => Promise<AppConfig>;
   onFetchModels: (input: FetchProviderModelsInput) => Promise<string[]>;
   onTestConnection: (input: ProviderConnectivityTestInput) => Promise<TestConnectionResult | null>;
-  localModels?: UseLocalModelsResult;
+  localEngineSlot?: ReactNode;
 }
 
 // 5. 导出与 Memo

@@ -155,6 +155,45 @@ interface PendingGenerate {
   cleanupSignal: () => void;
 }
 
+interface GenerateQueueWaiter {
+  grant: () => void;
+  reject: (err: Error) => void;
+  cleanup: () => void;
+}
+
+/**
+ * 将底层异常映射为面向设置页 / 前端卡片的脱敏友好中文文案（原始底层细节仅写入主进程日志）。
+ */
+function formatPublicRuntimeError(err: unknown): string {
+  if (err instanceof LocalLlmSupervisorError) {
+    switch (err.code) {
+      case 'MODEL_NOT_INSTALLED':
+        return '尚未安装可用的端侧模型，请先在设置页下载模型';
+      case 'GPU_INIT_FAILED':
+        return '端侧 GPU 加速初始化失败，请点击重置引擎后重试';
+      case 'MODEL_LOAD_FAILED':
+        return '端侧模型加载失败，请检查模型文件完整度或内存余量后重试';
+      case 'HANDSHAKE_TIMEOUT':
+        return '端侧推理服务启动超时，请点击重置引擎后重试';
+      case 'TIMEOUT':
+        return '端侧推理处理超时，请稍后重试';
+      case 'PROTOCOL_VERSION_MISMATCH':
+        return '端侧推理服务版本不匹配，请重启应用后重试';
+      case 'FORK_FAILED':
+        return '端侧推理服务启动失败，请点击重置引擎后重试';
+      case 'PROCESS_EXITED':
+        return '端侧推理服务意外退出，请点击重置引擎后重试';
+      case 'SERVICE_STOPPED':
+        return '端侧推理服务已停止';
+      case 'ABORTED':
+        return '翻译已取消';
+      default:
+        return '端侧推理引擎发生异常，请点击重置引擎后重试';
+    }
+  }
+  return '端侧推理引擎发生异常，请点击重置引擎后重试';
+}
+
 function awaitWithAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) {
     return promise;
@@ -281,6 +320,7 @@ export class LocalLlmSupervisorModule implements AppModule {
   private startPromise: Promise<void> | null = null;
   private startResolve: (() => void) | null = null;
   private startReject: ((err: Error) => void) | null = null;
+  private stopPromise: Promise<void> | null = null;
   private handshakeTimer: ReturnType<typeof setTimeout> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private crashRestartTimer: ReturnType<typeof setTimeout> | null = null;
@@ -291,6 +331,9 @@ export class LocalLlmSupervisorModule implements AppModule {
     modelId: string;
     promise: Promise<LocalLlmLoadResult>;
   } | null = null;
+
+  private generateBusy = false;
+  private readonly generateWaiters: GenerateQueueWaiter[] = [];
 
   private lastEmittedStatus: LocalLlmRuntimeStatus | null = null;
   private readonly runtimeStatusListeners = new Set<(status: LocalLlmRuntimeStatus) => void>();
@@ -381,10 +424,13 @@ export class LocalLlmSupervisorModule implements AppModule {
    * 查询面向渲染层双窗口的统一运行时状态快照（#110）。
    */
   public getRuntimeStatus(): LocalLlmRuntimeStatus {
+    const hasInstalled = this.listInstalledModels().length > 0;
     const computedState =
-      !this.child && this.runtimeState !== 'error' && this.runtimeState !== 'starting'
-        ? this.resolveIdleRuntimeState()
-        : this.runtimeState;
+      !hasInstalled && (!this.child || (!this.activeModelId && this.runtimeState !== 'starting'))
+        ? 'uninstalled'
+        : !this.child && this.runtimeState !== 'error' && this.runtimeState !== 'starting'
+          ? this.resolveIdleRuntimeState()
+          : this.runtimeState;
     return {
       state: computedState,
       activeModelId: this.activeModelId,
@@ -398,7 +444,14 @@ export class LocalLlmSupervisorModule implements AppModule {
    * 在模型安装/删除清单发生变化后刷新静态运行态（`uninstalled` ↔ `stopped`）并广播。
    */
   public refreshRuntimeStatus(): LocalLlmRuntimeStatus {
-    if (!this.child && this.runtimeState !== 'error' && this.runtimeState !== 'starting') {
+    const hasInstalled = this.listInstalledModels().length > 0;
+    if (
+      !hasInstalled &&
+      (!this.child || (!this.activeModelId && this.runtimeState !== 'starting'))
+    ) {
+      this.runtimeState = 'uninstalled';
+      this.errorMessage = null;
+    } else if (!this.child && this.runtimeState !== 'error' && this.runtimeState !== 'starting') {
       this.runtimeState = this.resolveIdleRuntimeState();
     }
     this.emitRuntimeStatusIfChanged();
@@ -435,7 +488,7 @@ export class LocalLlmSupervisorModule implements AppModule {
       return true;
     }
 
-    if (this.pendingGenerates.size > 0) {
+    if (this.pendingGenerates.size > 0 || this.generateBusy || this.generateWaiters.length > 0) {
       return true;
     }
 
@@ -460,7 +513,8 @@ export class LocalLlmSupervisorModule implements AppModule {
       this.activeModelId !== null ||
       this.runtimeState === 'ready' ||
       this.runtimeState === 'starting' ||
-      this.runtimeState === 'switching';
+      this.runtimeState === 'switching' ||
+      this.runtimeState === 'error';
 
     this.clearIdleTimer();
     this.clearCrashRestartTimer();
@@ -513,7 +567,11 @@ export class LocalLlmSupervisorModule implements AppModule {
    * 按需拉起 `@app/local-llm-service` utilityProcess 并完成 hello -> hello_ack -> ready 握手。
    */
   public async ensureStarted(): Promise<void> {
-    if (this.ready && this.child) {
+    // 若正在关停旧子进程，必须先等待关停彻底收尾，避免向退出中的子进程派发请求
+    while (this.stopPromise !== null) {
+      await this.stopPromise;
+    }
+    if (this.ready && this.child && !this.isStopping) {
       return;
     }
     if (this.startPromise !== null) {
@@ -525,7 +583,7 @@ export class LocalLlmSupervisorModule implements AppModule {
     if (this.consecutiveCrashCount > this.maxCrashRestarts) {
       throw new LocalLlmSupervisorError(
         'PROCESS_EXITED',
-        this.errorMessage ?? '端侧推理子进程多次异常退出，已暂停自动重启，请手动释放后重试',
+        this.errorMessage ?? '端侧推理引擎多次异常退出，已暂停自动重启，请点击「重置引擎」后重试',
       );
     }
 
@@ -537,12 +595,16 @@ export class LocalLlmSupervisorModule implements AppModule {
     try {
       entryPath = this.resolveServicePath();
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
       this.logger.error('Local LLM service entry not resolvable:', err);
+      const publicErr = new LocalLlmSupervisorError(
+        'FORK_FAILED',
+        '端侧推理服务组件缺失或损坏，请重新安装应用后重试',
+        { cause: err },
+      );
       this.runtimeState = 'error';
-      this.errorMessage = message;
+      this.errorMessage = publicErr.message;
       this.emitRuntimeStatusIfChanged();
-      throw new LocalLlmSupervisorError('FORK_FAILED', message, { cause: err });
+      throw publicErr;
     }
 
     this.logger.info(`Starting local-llm utilityProcess on demand from: ${entryPath}`);
@@ -558,13 +620,17 @@ export class LocalLlmSupervisorModule implements AppModule {
           stdio: 'inherit',
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
         this.logger.error('Failed to fork local-llm utilityProcess:', err);
         this.clearStartWaiters();
+        const publicErr = new LocalLlmSupervisorError(
+          'FORK_FAILED',
+          '端侧推理服务启动失败，请点击重置引擎后重试',
+          { cause: err },
+        );
         this.runtimeState = 'error';
-        this.errorMessage = message;
+        this.errorMessage = publicErr.message;
         this.emitRuntimeStatusIfChanged();
-        reject(new LocalLlmSupervisorError('FORK_FAILED', message, { cause: err }));
+        reject(publicErr);
         return;
       }
 
@@ -649,54 +715,59 @@ export class LocalLlmSupervisorModule implements AppModule {
       this.clearIdleTimer();
     }
 
-    await this.ensureStarted();
-
-    if (options?.signal?.aborted) {
-      throw new LocalLlmSupervisorError('ABORTED', '翻译已取消', {
-        cause: options.signal.reason,
-      });
-    }
-
-    if (this.activeModelId === trimmedId && this.ready) {
-      if (!isPrewarm) {
-        this.hasRealRequestSinceLoad = true;
-        this.scheduleIdleUnload('normal');
+    while (true) {
+      if (options?.signal?.aborted) {
+        throw new LocalLlmSupervisorError('ABORTED', '翻译已取消', {
+          cause: options.signal.reason,
+        });
       }
-      return {
-        modelId: trimmedId,
-        accelerator: this.accelerator ?? 'cpu',
-        loadTimeMs: 0,
-        isMock: this.isMock,
-        alreadyLoaded: true,
-      };
-    }
 
-    if (this.inFlightLoad && this.inFlightLoad.modelId === trimmedId) {
-      const res = await awaitWithAbortSignal(this.inFlightLoad.promise, options?.signal);
-      if (!isPrewarm) {
-        this.hasRealRequestSinceLoad = true;
-        this.scheduleIdleUnload('normal');
+      if (!this.child || !this.ready || this.isStopping || this.stopPromise !== null) {
+        await awaitWithAbortSignal(this.ensureStarted(), options?.signal);
       }
-      return res;
-    }
 
-    // 串行化跨模型加载：若已有另一个模型的加载任务在途，等待其收敛避免触发子进程 BUSY
-    if (this.inFlightLoad && this.inFlightLoad.modelId !== trimmedId) {
-      try {
-        await awaitWithAbortSignal(this.inFlightLoad.promise, options?.signal);
-      } catch {
-        // 前一加载失败不阻断本次目标模型加载
+      if (options?.signal?.aborted) {
+        throw new LocalLlmSupervisorError('ABORTED', '翻译已取消', {
+          cause: options.signal.reason,
+        });
       }
-    }
 
-    if (options?.signal?.aborted) {
-      throw new LocalLlmSupervisorError('ABORTED', '翻译已取消', {
-        cause: options.signal.reason,
-      });
-    }
+      if (this.activeModelId === trimmedId && this.ready && !this.inFlightLoad) {
+        if (!isPrewarm) {
+          this.hasRealRequestSinceLoad = true;
+          this.scheduleIdleUnload('normal');
+        }
+        return {
+          modelId: trimmedId,
+          accelerator: this.accelerator ?? 'cpu',
+          loadTimeMs: 0,
+          isMock: this.isMock,
+          alreadyLoaded: true,
+        };
+      }
 
-    if (!this.child || !this.ready) {
-      await this.ensureStarted();
+      if (this.inFlightLoad) {
+        if (this.inFlightLoad.modelId === trimmedId) {
+          const res = await awaitWithAbortSignal(this.inFlightLoad.promise, options?.signal);
+          if (!isPrewarm) {
+            this.hasRealRequestSinceLoad = true;
+            this.scheduleIdleUnload('normal');
+          }
+          return res;
+        }
+        // 串行化跨模型加载：循环等待前序不同模型的加载任务收敛，再重检最新状态
+        try {
+          await awaitWithAbortSignal(this.inFlightLoad.promise, options?.signal);
+        } catch (waitErr) {
+          if (options?.signal?.aborted) {
+            throw waitErr;
+          }
+          // 前一加载失败不阻断本次目标模型加载，继续循环重检
+        }
+        continue;
+      }
+
+      break;
     }
 
     const preference: LocalLlmGpuPreference =
@@ -709,6 +780,7 @@ export class LocalLlmSupervisorModule implements AppModule {
     this.runtimeState = isSwitching ? 'switching' : 'starting';
     this.emitRuntimeStatusIfChanged();
 
+    let loadTaskRef: Promise<LocalLlmLoadResult> | null = null;
     const loadTask = (async (): Promise<LocalLlmLoadResult> => {
       try {
         // 单实例内存治理：跨模型切换时显式先卸载旧模型释放显存与内存，再加载新模型
@@ -731,78 +803,80 @@ export class LocalLlmSupervisorModule implements AppModule {
           this.logger.warn(
             `GPU model load failed (${err.code}); degraded to CPU and retrying local model "${trimmedId}"`,
           );
-          const loaded = await this.sendLoadModel(trimmedId, resolvedPath, 'cpu', timeoutMs);
-          this.lastLoadedModelId = loaded.modelId;
-          this.runtimeState = 'ready';
-          this.errorMessage = null;
-          this.emitRuntimeStatusIfChanged();
-          return loaded;
+          try {
+            const loaded = await this.sendLoadModel(trimmedId, resolvedPath, 'cpu', timeoutMs);
+            this.lastLoadedModelId = loaded.modelId;
+            this.runtimeState = 'ready';
+            this.errorMessage = null;
+            this.emitRuntimeStatusIfChanged();
+            return loaded;
+          } catch (retryErr) {
+            this.handleModelLoadFailure(trimmedId, retryErr);
+            throw retryErr;
+          }
         }
-        if (this.child && this.ready && !this.activeModelId) {
-          this.runtimeState = 'error';
-          this.errorMessage = err instanceof Error ? err.message : String(err);
-          this.emitRuntimeStatusIfChanged();
-        }
+        this.handleModelLoadFailure(trimmedId, err);
         throw err;
+      } finally {
+        if (loadTaskRef && this.inFlightLoad?.promise === loadTaskRef) {
+          this.inFlightLoad = null;
+        }
       }
     })();
 
+    loadTaskRef = loadTask;
     this.inFlightLoad = { modelId: trimmedId, promise: loadTask };
     // 确保共享加载任务在被某调用方 abort 脱钩后不会产生未处理 rejection
     loadTask.catch(() => {});
-    try {
-      const result = await awaitWithAbortSignal(loadTask, options?.signal);
-      if (isPrewarm && !this.hasRealRequestSinceLoad) {
-        this.scheduleIdleUnload('prewarm');
-      } else {
-        this.hasRealRequestSinceLoad = true;
-        this.scheduleIdleUnload('normal');
-      }
-      return result;
-    } finally {
-      if (this.inFlightLoad?.promise === loadTask) {
-        this.inFlightLoad = null;
-      }
+    const result = await awaitWithAbortSignal(loadTask, options?.signal);
+    if (isPrewarm && !this.hasRealRequestSinceLoad) {
+      this.scheduleIdleUnload('prewarm');
+    } else {
+      this.hasRealRequestSinceLoad = true;
+      this.scheduleIdleUnload('normal');
     }
+    return result;
   }
 
   /**
-   * 发起端侧推理生成（支持流式 chunk 回调、AbortSignal 实时取消与超时保护）。
+   * 发起端侧推理生成（支持轻量化串行排队、流式 chunk 回调、AbortSignal 实时取消与超时保护）。
    */
   public async generate(
     input: LocalLlmSupervisorGenerateInput,
   ): Promise<LocalLlmSupervisorGenerateResult> {
-    if (input.signal?.aborted) {
-      throw new LocalLlmSupervisorError('ABORTED', '翻译已取消', {
-        cause: input.signal.reason,
-      });
-    }
-
-    this.hasRealRequestSinceLoad = true;
-    this.clearIdleTimer();
-
-    await this.ensureModelLoaded(input.modelId, {
-      modelPath: input.modelPath,
-      timeoutMs: input.timeoutMs ? Math.max(input.timeoutMs, this.loadModelTimeoutMs) : undefined,
-      signal: input.signal,
-      reason: 'normal',
-    });
-
-    if (input.signal?.aborted) {
-      throw new LocalLlmSupervisorError('ABORTED', '翻译已取消', {
-        cause: input.signal.reason,
-      });
-    }
-
-    if (!this.child || !this.ready) {
-      throw new LocalLlmSupervisorError('PROCESS_EXITED', '端侧推理服务未就绪');
-    }
-
-    this.clearIdleTimer();
-    const requestId = crypto.randomUUID();
-    const timeoutMs = input.timeoutMs;
+    await this.acquireGenerateSlot(input.signal);
 
     try {
+      if (input.signal?.aborted) {
+        throw new LocalLlmSupervisorError('ABORTED', '翻译已取消', {
+          cause: input.signal.reason,
+        });
+      }
+
+      this.hasRealRequestSinceLoad = true;
+      this.clearIdleTimer();
+
+      await this.ensureModelLoaded(input.modelId, {
+        modelPath: input.modelPath,
+        timeoutMs: input.timeoutMs ? Math.max(input.timeoutMs, this.loadModelTimeoutMs) : undefined,
+        signal: input.signal,
+        reason: 'normal',
+      });
+
+      if (input.signal?.aborted) {
+        throw new LocalLlmSupervisorError('ABORTED', '翻译已取消', {
+          cause: input.signal.reason,
+        });
+      }
+
+      if (!this.child || !this.ready) {
+        throw new LocalLlmSupervisorError('PROCESS_EXITED', '端侧推理服务未就绪');
+      }
+
+      this.clearIdleTimer();
+      const requestId = crypto.randomUUID();
+      const timeoutMs = input.timeoutMs;
+
       return await new Promise<LocalLlmSupervisorGenerateResult>((resolve, reject) => {
         const sendAbort = (reason: string) => {
           this.postToChild({
@@ -882,7 +956,14 @@ export class LocalLlmSupervisorModule implements AppModule {
         });
       });
     } finally {
-      if (this.child && this.ready && this.pendingGenerates.size === 0) {
+      this.releaseGenerateSlot();
+      if (
+        this.child &&
+        this.ready &&
+        !this.generateBusy &&
+        this.generateWaiters.length === 0 &&
+        this.pendingGenerates.size === 0
+      ) {
         this.scheduleIdleUnload('normal');
       }
     }
@@ -922,6 +1003,7 @@ export class LocalLlmSupervisorModule implements AppModule {
       };
     } catch (err) {
       const latencyMs = Math.max(0, Math.round(performance.now() - t0));
+      this.logger.warn('Local LLM connection test failed:', err);
       if (err instanceof LocalLlmSupervisorError && err.code === 'TIMEOUT') {
         return {
           ok: false,
@@ -932,7 +1014,7 @@ export class LocalLlmSupervisorModule implements AppModule {
       return {
         ok: false,
         latencyMs,
-        message: `端侧引擎启动失败 · ${err instanceof Error ? err.message : String(err)}`,
+        message: `端侧引擎启动失败 · ${formatPublicRuntimeError(err)}`,
       };
     }
   }
@@ -981,15 +1063,31 @@ export class LocalLlmSupervisorModule implements AppModule {
   }
 
   /**
-   * 优雅关闭端侧推理子进程（超时强杀）。
+   * 优雅关闭端侧推理子进程（超时强杀，并发调用复用同一关停 Promise 并在退出后清理超时定时器）。
    */
-  public async shutdown(): Promise<void> {
+  public shutdown(): Promise<void> {
+    if (this.stopPromise !== null) {
+      return this.stopPromise;
+    }
+    const promise = this.executeShutdown();
+    this.stopPromise = promise;
+    return promise.finally(() => {
+      if (this.stopPromise === promise) {
+        this.stopPromise = null;
+      }
+    });
+  }
+
+  private async executeShutdown(): Promise<void> {
     this.isStopping = true;
     this.clearHandshakeTimer();
     this.clearIdleTimer();
     this.clearCrashRestartTimer();
     this.clearStableResetTimer();
     this.loadingWithGpu = false;
+
+    const stoppedErr = new LocalLlmSupervisorError('SERVICE_STOPPED', '端侧推理服务已停止');
+    this.rejectQueuedGenerates(stoppedErr);
 
     if (!this.child) {
       this.state = 'stopped';
@@ -999,12 +1097,13 @@ export class LocalLlmSupervisorModule implements AppModule {
       this.hasRealRequestSinceLoad = false;
       this.runtimeState = this.resolveIdleRuntimeState();
       this.emitRuntimeStatusIfChanged();
-      this.failStart(new LocalLlmSupervisorError('SERVICE_STOPPED', '端侧推理服务已停止'));
+      this.failStart(stoppedErr);
       return;
     }
 
     const currentChild = this.child;
     const requestId = crypto.randomUUID();
+    let shutdownTimer: ReturnType<typeof setTimeout> | null = null;
 
     try {
       const ackPromise = new Promise<void>((resolve) => {
@@ -1017,11 +1116,17 @@ export class LocalLlmSupervisorModule implements AppModule {
       });
       await Promise.race([
         ackPromise,
-        new Promise<void>((resolve) => setTimeout(resolve, this.shutdownTimeoutMs)),
+        new Promise<void>((resolve) => {
+          shutdownTimer = setTimeout(resolve, this.shutdownTimeoutMs);
+        }),
       ]);
     } catch {
       // 容错
     } finally {
+      if (shutdownTimer !== null) {
+        clearTimeout(shutdownTimer);
+        shutdownTimer = null;
+      }
       this.shutdownResolve = null;
       try {
         currentChild.kill();
@@ -1039,9 +1144,96 @@ export class LocalLlmSupervisorModule implements AppModule {
       this.hasRealRequestSinceLoad = false;
       this.runtimeState = this.resolveIdleRuntimeState();
       this.emitRuntimeStatusIfChanged();
-      const stoppedErr = new LocalLlmSupervisorError('SERVICE_STOPPED', '端侧推理服务已停止');
       this.failStart(stoppedErr);
       this.rejectAllPending(stoppedErr);
+    }
+  }
+
+  private acquireGenerateSlot(signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) {
+      return Promise.reject(
+        new LocalLlmSupervisorError('ABORTED', '翻译已取消', {
+          cause: signal.reason,
+        }),
+      );
+    }
+    if (!this.generateBusy) {
+      this.generateBusy = true;
+      return Promise.resolve();
+    }
+
+    return new Promise<void>((resolve, reject) => {
+      let onAbort: (() => void) | undefined;
+      const waiter: GenerateQueueWaiter = {
+        grant: () => {
+          waiter.cleanup();
+          resolve();
+        },
+        reject: (err: Error) => {
+          waiter.cleanup();
+          reject(err);
+        },
+        cleanup: () => {
+          if (signal && onAbort) {
+            signal.removeEventListener('abort', onAbort);
+          }
+        },
+      };
+
+      if (signal) {
+        onAbort = () => {
+          const idx = this.generateWaiters.indexOf(waiter);
+          if (idx !== -1) {
+            this.generateWaiters.splice(idx, 1);
+          }
+          waiter.reject(
+            new LocalLlmSupervisorError('ABORTED', '翻译已取消', {
+              cause: signal.reason,
+            }),
+          );
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+
+      this.generateWaiters.push(waiter);
+    });
+  }
+
+  private releaseGenerateSlot(): void {
+    const next = this.generateWaiters.shift();
+    if (next) {
+      next.grant();
+      return;
+    }
+    this.generateBusy = false;
+  }
+
+  private rejectQueuedGenerates(err: Error): void {
+    while (this.generateWaiters.length > 0) {
+      const waiter = this.generateWaiters.shift();
+      waiter?.reject(err);
+    }
+  }
+
+  private handleModelLoadFailure(modelId: string, err: unknown): void {
+    this.logger.error(`Failed to load local model "${modelId}":`, {
+      code: err instanceof LocalLlmSupervisorError ? err.code : 'UNKNOWN',
+      message: err instanceof Error ? err.message : String(err),
+    });
+    if (this.isStopping || appLifecycle.isQuitting) {
+      return;
+    }
+    if (this.child && this.activeModelId) {
+      // 跨模型切换前旧模型仍驻留且子进程存活，恢复 ready 态避免卡在 switching
+      this.runtimeState = 'ready';
+      this.errorMessage = null;
+      this.emitRuntimeStatusIfChanged();
+      return;
+    }
+    if (this.child || this.runtimeState === 'starting' || this.runtimeState === 'switching') {
+      this.runtimeState = 'error';
+      this.errorMessage = formatPublicRuntimeError(err);
+      this.emitRuntimeStatusIfChanged();
     }
   }
 
@@ -1272,6 +1464,7 @@ export class LocalLlmSupervisorModule implements AppModule {
         this.state = 'ready';
         this.activeModelId = null;
         if (this.runtimeState !== 'switching') {
+          this.runtimeState = this.resolveIdleRuntimeState();
           this.emitRuntimeStatusIfChanged();
         }
         const pending = this.pendingUnloads.get(msg.requestId);
@@ -1397,10 +1590,21 @@ export class LocalLlmSupervisorModule implements AppModule {
 
   private handleChildExit(code: number): void {
     this.logger.warn(`Local LLM utilityProcess exited with code: ${code}`);
-    const crashedDuringGpuLoad =
-      this.loadingWithGpu && !this.isStopping && !appLifecycle.isQuitting;
+    const previousAccelerator = this.accelerator;
+    const wasLoadingWithGpu = this.loadingWithGpu;
+    const activeGpuBackend =
+      previousAccelerator === 'vulkan' ||
+      previousAccelerator === 'metal' ||
+      previousAccelerator === 'cuda';
+    const crashedOnGpu =
+      (wasLoadingWithGpu || activeGpuBackend) && !this.isStopping && !appLifecycle.isQuitting;
     const modelToRecover =
       this.activeModelId ?? this.inFlightLoad?.modelId ?? this.lastLoadedModelId;
+
+    if (this.shutdownResolve) {
+      this.shutdownResolve();
+      this.shutdownResolve = null;
+    }
 
     this.clearHandshakeTimer();
     this.clearIdleTimer();
@@ -1416,16 +1620,16 @@ export class LocalLlmSupervisorModule implements AppModule {
     const stopping = this.isStopping || appLifecycle.isQuitting;
     this.state = stopping ? 'stopped' : 'error';
 
-    if (crashedDuringGpuLoad && !this.degradedToCpu) {
+    if (crashedOnGpu && !this.degradedToCpu) {
       this.degradedToCpu = true;
       this.logger.warn(
-        `Local LLM utilityProcess crashed during GPU initialization (code=${code}); degraded to CPU for current session`,
+        `Local LLM utilityProcess crashed on GPU (phase=${wasLoadingWithGpu ? 'load' : 'runtime'}, backend=${previousAccelerator ?? 'auto'}, code=${code}); degraded to CPU for current session`,
       );
     }
 
     const err = new LocalLlmSupervisorError(
       stopping ? 'SERVICE_STOPPED' : 'PROCESS_EXITED',
-      stopping ? '端侧推理服务已停止' : `端侧推理子进程意外退出（exit code ${code}）`,
+      stopping ? '端侧推理服务已停止' : '端侧推理服务意外退出',
       { retryable: !stopping },
     );
 
@@ -1442,7 +1646,7 @@ export class LocalLlmSupervisorModule implements AppModule {
     this.consecutiveCrashCount += 1;
     if (this.consecutiveCrashCount > this.maxCrashRestarts) {
       this.runtimeState = 'error';
-      this.errorMessage = `端侧推理子进程多次异常退出（已达重启上限 ${this.maxCrashRestarts} 次），请点击释放后重试`;
+      this.errorMessage = `端侧推理引擎多次异常退出（已达重启上限 ${this.maxCrashRestarts} 次），请点击「重置引擎」后重试`;
       this.logger.error(
         `Local LLM crashed ${this.consecutiveCrashCount} times; automatic restart halted`,
       );
@@ -1455,7 +1659,7 @@ export class LocalLlmSupervisorModule implements AppModule {
       this.crashBackoffDelaysMs.at(-1) ??
       4_000;
     this.runtimeState = 'error';
-    this.errorMessage = `端侧推理子进程异常退出（exit code ${code}），正在自动恢复`;
+    this.errorMessage = '端侧推理引擎意外中断，正在自动恢复';
     this.emitRuntimeStatusIfChanged();
 
     this.logger.warn(

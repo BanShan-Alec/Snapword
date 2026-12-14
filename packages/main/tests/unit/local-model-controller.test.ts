@@ -13,6 +13,12 @@ const getConfigMock = vi.hoisted(() =>
     judgeModel: null as { providerId: string; modelId: string } | null,
   })),
 );
+const getModelAssignmentsSnapshotMock = vi.hoisted(() =>
+  vi.fn(() => ({
+    primaryModel: null as { providerId: string; modelId: string } | null,
+    judgeModel: null as { providerId: string; modelId: string } | null,
+  })),
+);
 const updateModelAssignmentsMock = vi.hoisted(() =>
   vi.fn((input: { primaryModel?: unknown; judgeModel?: unknown }) => ({
     providers: [],
@@ -22,7 +28,7 @@ const updateModelAssignmentsMock = vi.hoisted(() =>
 );
 const setModelResolversMock = vi.hoisted(() => vi.fn());
 const getSupervisorSnapshotMock = vi.hoisted(() =>
-  vi.fn(() => ({ activeModelId: null as string | null })),
+  vi.fn(() => ({ running: false, activeModelId: null as string | null })),
 );
 const getRuntimeStatusMock = vi.hoisted(() =>
   vi.fn(
@@ -104,6 +110,7 @@ vi.mock('../../src/services/config.service', () => ({
   configService: {
     setLocalModelsResolver: setLocalModelsResolverMock,
     getConfig: getConfigMock,
+    getModelAssignmentsSnapshot: getModelAssignmentsSnapshotMock,
     updateModelAssignments: updateModelAssignmentsMock,
   },
 }));
@@ -162,7 +169,7 @@ describe('LocalModelController（#108 通道注册、广播与接线）', () => 
     getConfigMock.mockClear();
     setModelResolversMock.mockClear();
     getSupervisorSnapshotMock.mockReset();
-    getSupervisorSnapshotMock.mockReturnValue({ activeModelId: null });
+    getSupervisorSnapshotMock.mockReturnValue({ running: false, activeModelId: null });
     getRuntimeStatusMock.mockReset();
     getRuntimeStatusMock.mockReturnValue({
       state: 'stopped',
@@ -177,6 +184,8 @@ describe('LocalModelController（#108 通道注册、广播与接线）', () => 
     updateModelAssignmentsMock.mockClear();
     getConfigMock.mockReset();
     getConfigMock.mockReturnValue({ providers: [], primaryModel: null, judgeModel: null });
+    getModelAssignmentsSnapshotMock.mockReset();
+    getModelAssignmentsSnapshotMock.mockReturnValue({ primaryModel: null, judgeModel: null });
     unloadModelMock.mockClear();
     downloadServiceMock.downloadModel.mockClear();
     downloadServiceMock.cancelDownload.mockClear();
@@ -214,7 +223,7 @@ describe('LocalModelController（#108 通道注册、广播与接线）', () => 
     );
   });
 
-  it('下载完成后广播 CONFIG_EVENT_CHANGED；删除已加载模型前先卸载再广播配置更新', async () => {
+  it('下载完成后广播 CONFIG_EVENT_CHANGED；删除已加载模型或删空全部模型时释放子进程并刷新运行态', async () => {
     registerLocalModelControllers();
 
     await handlers.get(IPC_CHANNELS.LOCAL_MODEL_DOWNLOAD)?.({ modelId: 'qwen3.5-2b' });
@@ -224,17 +233,31 @@ describe('LocalModelController（#108 通道注册、广播与接线）', () => 
       getConfigMock.mock.results[0].value,
     );
 
+    // 场景 1：删除当前加载模型 -> 先 releaseRuntime（释放句柄并退出子进程），再删除并刷新状态
     broadcastMock.mockClear();
-    getSupervisorSnapshotMock.mockReturnValue({ activeModelId: 'qwen3.5-2b' });
+    releaseRuntimeMock.mockClear();
+    refreshRuntimeStatusMock.mockClear();
+    getSupervisorSnapshotMock.mockReturnValue({ running: true, activeModelId: 'qwen3.5-2b' });
 
     await handlers.get(IPC_CHANNELS.LOCAL_MODEL_DELETE)?.({ modelId: 'qwen3.5-2b' });
-    expect(unloadModelMock).toHaveBeenCalledTimes(1);
+    expect(releaseRuntimeMock).toHaveBeenCalledTimes(1);
     expect(downloadServiceMock.deleteModel).toHaveBeenCalledWith('qwen3.5-2b');
+    expect(refreshRuntimeStatusMock).toHaveBeenCalledTimes(1);
     expect(broadcastMock).toHaveBeenCalledWith(IPC_CHANNELS.CONFIG_EVENT_CHANGED, {
       providers: [],
       primaryModel: null,
       judgeModel: null,
     });
+
+    // 场景 2：删除的虽不是当前 activeModelId，但删后本机已无任何已安装模型且子进程仍存活 -> 同样释放子进程
+    releaseRuntimeMock.mockClear();
+    refreshRuntimeStatusMock.mockClear();
+    getSupervisorSnapshotMock.mockReturnValue({ running: true, activeModelId: null });
+    downloadServiceMock.listInstalledModelIds.mockReturnValueOnce([]);
+
+    await handlers.get(IPC_CHANNELS.LOCAL_MODEL_DELETE)?.({ modelId: 'qwen3.5-4b' });
+    expect(releaseRuntimeMock).toHaveBeenCalledTimes(1);
+    expect(refreshRuntimeStatusMock).toHaveBeenCalledTimes(1);
   });
 
   it('注册运行时状态查询与立即释放内存通道，并广播运行状态变更事件（#110）', async () => {
@@ -272,12 +295,11 @@ describe('LocalModelController（#108 通道注册、广播与接线）', () => 
     );
   });
 
-  it('圆点浮现投机预热：仅当默认/语境模型指向 snapword-local 且当前处于 stopped 时异步触发 prewarm（#110）', async () => {
+  it('圆点浮现投机预热：使用轻量 getModelAssignmentsSnapshot（不触发 DPAPI 全量解密），仅当端侧指派且 stopped 时触发 prewarm（#110）', async () => {
     registerLocalModelControllers();
 
     // 1. 非端侧模型时不触发预热
-    getConfigMock.mockReturnValue({
-      providers: [],
+    getModelAssignmentsSnapshotMock.mockReturnValue({
       primaryModel: { providerId: 'prov-openai', modelId: 'gpt-4.1-mini' },
       judgeModel: null,
     });
@@ -286,10 +308,10 @@ describe('LocalModelController（#108 通道注册、广播与接线）', () => 
     }
     await Promise.resolve();
     expect(prewarmMock).not.toHaveBeenCalled();
+    expect(getConfigMock).not.toHaveBeenCalled();
 
     // 2. 主翻译模型指向 snapword-local 且当前 stopped：异步触发 prewarm
-    getConfigMock.mockReturnValue({
-      providers: [],
+    getModelAssignmentsSnapshotMock.mockReturnValue({
       primaryModel: { providerId: LOCAL_LLM_PROVIDER_ID, modelId: 'qwen3.5-2b' },
       judgeModel: null,
     });
@@ -299,6 +321,7 @@ describe('LocalModelController（#108 通道注册、广播与接线）', () => 
     await Promise.resolve();
     expect(prewarmMock).toHaveBeenCalledTimes(1);
     expect(prewarmMock).toHaveBeenCalledWith('qwen3.5-2b');
+    expect(getConfigMock).not.toHaveBeenCalled();
 
     // 3. 当前已处于 ready 状态时不重复触发投机预热
     prewarmMock.mockClear();
@@ -323,8 +346,7 @@ describe('LocalModelController（#108 通道注册、广播与接线）', () => 
       degradedToCpu: false,
       errorMessage: null,
     });
-    getConfigMock.mockReturnValue({
-      providers: [],
+    getModelAssignmentsSnapshotMock.mockReturnValue({
       primaryModel: { providerId: 'prov-openai', modelId: 'gpt-4.1-mini' },
       judgeModel: { providerId: LOCAL_LLM_PROVIDER_ID, modelId: 'qwen3.5-4b' },
     });
@@ -334,6 +356,7 @@ describe('LocalModelController（#108 通道注册、广播与接线）', () => 
     await Promise.resolve();
     expect(prewarmMock).toHaveBeenCalledTimes(1);
     expect(prewarmMock).toHaveBeenCalledWith('qwen3.5-4b');
+    expect(getConfigMock).not.toHaveBeenCalled();
   });
 
   it('设置页将已下载端侧模型设为默认主翻译模型时后台静默触发 prewarm，云端模型不触发（#110）', async () => {
