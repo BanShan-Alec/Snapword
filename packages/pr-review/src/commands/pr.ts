@@ -36,8 +36,28 @@ async function handleCommand(
   }
 }
 
+/**
+ * 解析 `--label`：支持重复写，也支持逗号分隔；去重保序。
+ * 标签是 PR 的显式声明（`spec-integration` / `force-ai-review`），
+ * 不在 CI 里自动打——出问题时必须能回答「这个标签是谁打的」。
+ */
+export function parseLabelArgs(args: readonly string[]): string[] {
+  const collected: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    const value = arg === '--label' ? args[i + 1] : arg.startsWith('--label=') ? arg.slice(8) : '';
+    if (!value) continue;
+    for (const raw of value.split(',')) {
+      const label = raw.trim();
+      if (label.length > 0) collected.push(label);
+    }
+  }
+  return [...new Set(collected)];
+}
+
 export async function createPr(): Promise<void> {
-  await handleCommand((engine) => engine.createPr());
+  const labels = parseLabelArgs(process.argv.slice(2));
+  await handleCommand((engine) => engine.createPr({ labels }));
 }
 
 export async function mergePr(): Promise<void> {

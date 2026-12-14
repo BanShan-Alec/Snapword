@@ -59,18 +59,21 @@ Playwright（E2E，真实 Electron 窗口）· pnpm 12 monorepo · Node >= 24
 | 本地调试路由 / MCP 与 E2E 选型                 | [.agents/rules/electron-debugging-routing.md](.agents/rules/electron-debugging-routing.md)                                                                                               |
 | PR 审查 / OpenCodeReview 工作流                | [.agents/skills/pr-review/SKILL.md](.agents/skills/pr-review/SKILL.md)                                                                                                                   |
 | 第三方评审发现的处理 / OCR 裁决                | [CONTRIBUTING.md](CONTRIBUTING.md) §七（`pnpm pr-review verify-run`）                                                                                                                    |     |
+| PR 分层与评审归属 / 集成 PR 来源校验           | [CONTRIBUTING.md](CONTRIBUTING.md) §八（`pnpm pr-review verify-provenance`）                                                                                                             |
 | 工程规范 / Commit 纪律 / 路径推导              | [CONTRIBUTING.md](CONTRIBUTING.md)                                                                                                                                                       |
 
 ## 5. 开发流与验证门禁矩阵（根目录执行）
 
-| 研发场景               | 机器门禁判据与组合命令                                             | 拦截重点与避坑指南                                                     |
-| :--------------------- | :----------------------------------------------------------------- | :--------------------------------------------------------------------- |
-| **日常编码闭环**       | `pnpm typecheck` · `pnpm lint` · `pnpm test`                       | 快速增量校验，运行全仓核心单元测试套件                                 |
-| **PR 提交前全量门禁**  | `pnpm typecheck && pnpm lint && pnpm test && pnpm verify:prebuild` | 必须全绿方可提 PR；CI 将执行相同流水线阻断合并                         |
-| **PR 生命周期管理**    | `pnpm pr-review <create\|status\|pull\|trigger\|merge>`            | 统一收敛命令，严禁手写散装 gh 命令；实现审阅与合并闭环                 |
-| **pr-review 模块改动** | `pnpm test:pr-review`                                              | ⚠️ **关键判据**：根 `pnpm test` 排除了本包，改动后必须单独执行此命令！ |
-| **多语言文案变动**     | `pnpm i18n:extract` ➔ 补译 ➔ `pnpm i18n:check`                     | `messages.po` 缺少英译将直接导致 CI 失败                               |
-| **发版与分发预检**     | `pnpm verify:prebuild` · `pnpm build:unpack`                       | 检查主进程 external 依赖隔离，验证打包产物完整性                       |
+| 研发场景                                                | 机器门禁判据与组合命令                                                                                                                            | 拦截重点与避坑指南                                                                   |
+| :------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------- |
+| **日常编码闭环**                                        | `pnpm typecheck` · `pnpm lint` · `pnpm test`                                                                                                      | 快速增量校验，运行全仓核心单元测试套件                                               |
+| **PR 提交前全量门禁**                                   | `pnpm typecheck && pnpm lint && pnpm test && pnpm verify:prebuild`                                                                                | 必须全绿方可提 PR；CI 将执行相同流水线阻断合并                                       |
+| **PR 生命周期管理**                                     | `pnpm pr-review <create\|status\|pull\|trigger\|merge>`                                                                                           | 统一收敛命令，严禁手写散装 gh 命令；实现审阅与合并闭环                               |
+| **pr-review 模块改动**                                  | `pnpm test:pr-review`                                                                                                                             | ⚠️ **关键判据**：根 `pnpm test` 排除了本包，改动后必须单独执行此命令！               |
+| **多语言文案变动**                                      | `pnpm i18n:extract` ➔ 补译 ➔ `pnpm i18n:check`                                                                                                    | `messages.po` 缺少英译将直接导致 CI 失败                                             |
+| **spec 集成 PR**（>40 文件，或打了 `spec-integration`） | `pnpm pr-review verify-provenance --base origin/main`（目标 `suspicious = 0`，当前只告警）；CI 自动跳过 OCR                                       | 不做逐行评审：逐行评审发生在工单 PR。提交必须能追溯到已合并的工单 PR，否则等于零评审 |
+| **单张工单 PR**                                         | 目标 ≤15 文件（真源：`packages/pr-review` 的 `SIZE_OK_MAX_FILES` / `SIZE_SKIP_ABOVE_FILES`）；16–40 提示、>40 必须拆分或按 expand-contract 分三段 | 文件数**含测试与跨包胶水**；垂直切片优先，不为凑文件数按层横切                       |
+| **发版与分发预检**                                      | `pnpm verify:prebuild` · `pnpm build:unpack`                                                                                                      | 检查主进程 external 依赖隔离，验证打包产物完整性                                     |
 
 ## 6. 指针
 

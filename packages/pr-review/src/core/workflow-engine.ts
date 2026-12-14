@@ -135,7 +135,7 @@ export class PrWorkflowEngine {
     return `${out.join('\n').trim()}\n`;
   }
 
-  async createPr(): Promise<CreatePrResult> {
+  async createPr(options: { labels?: string[] } = {}): Promise<CreatePrResult> {
     const { branch, defaultBranch } = await this.preflight();
     const commits = await this.vcs.getCommitsAgainst(defaultBranch);
     if (commits.length === 0) {
@@ -154,11 +154,13 @@ export class PrWorkflowEngine {
     const body = this.buildBody(commits, commits[0]?.body ?? '');
 
     this.logger.log('→ 创建 PR (标题 = 分支首个提交, 正文 = 模板骨架 + 自动填充)');
+    const labels = options.labels ?? [];
     const result = await this.vcs.createPr({
       base: defaultBranch,
       head: branch,
       title,
       body,
+      ...(labels.length > 0 ? { labels } : {}),
     });
 
     this.logger.log('\n后续: 门禁在 GitHub Actions 运行, 全绿后 pnpm pr-review merge');

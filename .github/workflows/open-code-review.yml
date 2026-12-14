@@ -3,7 +3,9 @@ name: OpenCodeReview
 
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review] # 仅新开 PR 或标为 ready 时自动触发；后续 push 不自动触发
+    # synchronize：每次 push 都自动跑。跨轮增量（checkpoint_range）只在“push 就触发”时
+    # 才真正用得上；靠人手动 /review 等于把这个能力闲置。
+    types: [opened, reopened, ready_for_review, synchronize]
   issue_comment:
     types: [created] # 支持在 PR 评论中回复 /review 或 /ocr 手动触发
 
@@ -43,20 +45,44 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            if (context.eventName === 'issue_comment') {
-              const { data: pr } = await github.rest.pulls.get({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                pull_number: context.issue.number,
-              });
-              core.setOutput('base_ref', pr.base.ref);
-              core.setOutput('head_sha', pr.head.sha);
-              core.setOutput('pr_number', pr.number);
-            } else {
-              core.setOutput('base_ref', context.payload.pull_request.base.ref);
-              core.setOutput('head_sha', context.payload.pull_request.head.sha);
-              core.setOutput('pr_number', context.payload.pull_request.number);
+            const prNumber = context.issue?.number || context.payload.pull_request?.number;
+            if (!prNumber) {
+              core.setFailed('无法确定 PR 编号');
+              return;
             }
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prNumber,
+            });
+            const labels = (pr.labels || []).map((l) => (typeof l === 'string' ? l : l.name));
+            const files = pr.changed_files ?? 0;
+            // 集成 PR 不做逐行 AI 评审：它的内容应该已经过工单 PR 评审（见 CONTRIBUTING §八）。
+            // 判据两级：>40 文件自动判定（不必依赖纪律），标签可提前声明或强制评审。
+            const forced = labels.includes('force-ai-review');
+            const declared = labels.includes('spec-integration');
+            const autoIntegration = files > 40;
+            const skip = !forced && (declared || autoIntegration);
+            if (autoIntegration && !declared && !forced) {
+              core.warning(
+                `PR 改动 ${files} 个文件（>40）：按 PR 分层规则跳过 OCR——逐行评审应发生在工单 PR 上。` +
+                  `确需评审请加 force-ai-review 标签。`,
+              );
+            }
+            core.setOutput('pr_number', pr.number);
+            core.setOutput('pr_title', pr.title || '');
+            core.setOutput('base_ref', pr.base.ref);
+            core.setOutput('head_sha', pr.head.sha);
+            core.setOutput('files', String(files));
+            core.setOutput('skip', skip ? 'true' : 'false');
+            core.setOutput(
+              'skip_reason',
+              forced ? 'forced-review' : declared ? 'label' : autoIntegration ? 'size' : '',
+            );
+            core.info(
+              `PR #${pr.number} "${pr.title}" base=${pr.base.ref} head=${pr.head.sha} ` +
+                `files=${files} skip=${skip} reason=${forced ? 'forced-review' : declared ? 'label' : autoIntegration ? 'size' : 'none'}`,
+            );
 
       # 归一化 LLM base URL：两种协议对 llm_url 的期望前缀不同 ——
       # OpenAI 模式拼 /chat/completions（要求 base 以 /v1 结尾），
@@ -65,6 +91,7 @@ jobs:
       # .../v1/messages/chat/completions → nginx 405 HTML（已实际踩过）。
       - name: Normalize LLM Base URL
         id: llm_base
+        if: steps.pr_info.outputs.skip != 'true'
         env:
           RAW_LLM_URL: ${{ secrets.OCR_LLM_URL }}
         run: |
@@ -99,6 +126,7 @@ jobs:
       # exclude 命中 user_exclude 门（优先级高于 include），当前排除 packages/renderer/docs/prototypes/**
       # ——那里是近 1MB 的单文件 HTML 原型，单次请求必撞 llm_timeout 300s。
       - name: OpenCodeReview PR Review
+        if: steps.pr_info.outputs.skip != 'true'
         # 跟踪上游默认分支（main）拉最新版本，不在本仓锁定 SHA；升级即自动生效。
         # 代价：上游重写 main 会直接影响本 job（它持有 contents/pull-requests/issues write）。
         uses: alibaba/open-code-review@main
@@ -111,6 +139,10 @@ jobs:
           pr_number: ${{ steps.pr_info.outputs.pr_number }}
           base_ref: ${{ steps.pr_info.outputs.base_ref }}
           head_sha: ${{ steps.pr_info.outputs.head_sha }}
+
+          # PR 标题作为评审背景。上游文档称 --background 是「效果最显著的单一参数」，
+          # 而我们此前从未传过——这正是“不知道这个 PR 想干什么”类噪音的来源。
+          background: ${{ steps.pr_info.outputs.pr_title }}
 
           # ===== LLM API 配置 =====
           llm_url: ${{ steps.llm_base.outputs.base }}
@@ -125,24 +157,28 @@ jobs:
           # tool call → 9m07s）。本次 2 文件 18 行的小 PR 被塌成 **1 组**（日志原文：
           # `Skipping LLM grouping for 2 file(s), 18 changed line(s) — reviewing as one group`），
           # 并发参数全程空转。留 2 仅作多组 PR 的温和并行。
-          # 并发度：本次评审把 51 个文件分成 11 个组，单组约 2–2.5min；2 → 3 可把墙钟从 ~25min 压到 ~15min。
-          # 若 provider 开始返回 429，先降回 2 而不是加预算。
-          review_concurrency: "3"
+          # 并发度 3 → 2：把 provider 侧的压力降一档。多 PR 同时评审时这是唯一可控的
+          # 溢出阀门；若 metrics 里开始出现 verdict=provider 再考虑仓库级串行化。
+          review_concurrency: "2"
 
           # effort 决定复核轮数（low/medium/high = 1/2/3），而 --timeout 会乘以轮数。
           # 实测本仓一次“中号”评审 37min 仍未收敛，且 98% 墙钟耗在等模型（183 次工具调用
           # 里的 87 个 LLM 回合）。降到 low 砍掉第二轮复核，是当前版本唯一能线性缩短墙钟的开关
           # （上游 #2117 的 --grouping per-file 能真正吃上并发，但未合并，v1.14.10 无此参数）。
+          # 实测把 medium 否掉了：11 个文件 / 2 轮复核 → 18.4M token、84 分钟、只覆盖 10/11
+          # （撞 20M 护栏判 BUDGET）。折合每文件 1.7M token / 7.6 分钟，是 low 档的 11 倍，
+          # 覆盖率只从 9/14 提到 10/11。low 档同规模是 1.58M / 23 分钟，因此回到 low：
+          # 要更严的复核，正解是让 PR 更小，而不是加轮数。
           effort: "low"
 
           # 单任务预算 = 本值 × 轮数（effort 未设时为 medium=2）。
-          # 20 → 45：撤掉 token 上限后，本值成为唯一的真刹车，而 20min 装不下一次完整评审
-          # （实测 17 文件 / 9 组 / 并发 3 需 ~40min）。撞它 = partial = 不写检查点 = 下轮又是全量，
-          # 与旧 token 死锁同构。给足到 45×1=45min，job 90min 仍留余量。
-          review_task_timeout: "45"
+          # 本值 × 轮数 = 内部预算。low 是 1 轮，30×1 = 30min；实测同规模一次完整评审 23 分钟，
+          # 留 7 分钟余量。写大只会把最坏等待拉长，撞 job 上限被 cancel 与 partial 后果相同。
+          review_task_timeout: "30"
 
-          # 不设 token 上限（0 = 无上限；action 校验口径为 `empty or 0 = unlimited`，
-          # 显式写 0 而不是省略——本仓跟踪上游 @main，省略会随上游默认值漂移）。
+          # 失控护栏：20M = 实测峰值（2.2M）的 9 倍，正常永不触发，只防工具调用风暴。
+          # 绝不能设成能真截断的预算（如 2M）：撞预算 ⇒ partial ⇒ 不写检查点 ⇒ 下轮全量，
+          # 那条死锁我们已经踩过三轮。
           #
           # 为什么撤掉 2M：撞上限的组被标 failed(budget) ⇒ manifest.terminal_state 变 "partial"
           # ⇒ 发布步骤的 buildAdvanceMarker 直接 return null（它第一道 gate 就是
@@ -150,7 +186,7 @@ jobs:
           # `<!-- ocr-checkpoint:v1 ... -->` ⇒ 下一轮 readCheckpointComment 读到「有摘要但无标记」，
           # 判 corrupt_checkpoint（该 reason 同时覆盖「从没写过」和「写坏了」）⇒ 回落 merge-base 全量。
           # 闭环：每轮全量 → 每轮跑不完 → 每轮又全量。spec #93 的 PR #101 三轮都掉在这个坑里。
-          max_tokens_budget: "0"
+          max_tokens_budget: "20000000"
 
           # ===== 输出与语言配置 =====
           language: "Chinese"
@@ -174,21 +210,21 @@ jobs:
       # spec #103 的起因：三轮都只审了 1/4 文件，而 job 却全绿，维护者把它当成全量评审推进。
       # 判定逻辑在 packages/pr-review（有单测，见 verify-run.test.ts / run-metrics.test.ts），
       # 这里只做两件事：把产物路径交给它、把退出码交给 CI。
-      - name: Checkout (for verify-run)
+      - name: Checkout (for verify steps)
         if: always()
         uses: actions/checkout@v4
         with:
           ref: ${{ steps.pr_info.outputs.head_sha }}
           fetch-depth: 1
 
-      - name: Setup Node (for verify-run)
+      - name: Setup Node (for verify steps)
         if: always()
         uses: actions/setup-node@v4
         with:
           node-version: "24"
 
       - name: Verify Review Coverage
-        if: always()
+        if: always() && steps.pr_info.outputs.skip != 'true'
         run: |
           result=$(ls -1 "${{ runner.temp }}"/ocr-review.*/ocr-result.json 2>/dev/null | head -1 || true)
           if [ -z "$result" ]; then
@@ -197,6 +233,23 @@ jobs:
           fi
           # pr-review 零运行时依赖（仅 node 内置模块），所以 npx tsx 就够，无需 pnpm install
           npx --yes tsx packages/pr-review/src/cli.ts verify-run --artifact "$result" --run "${{ github.run_id }}"
+
+      # ===== 集成 PR 的来源校验 =====
+      # 集成 PR 不跑 OCR，它就是唯一的守门人：这些提交要么来自已合并的工单 PR，
+      # 要么等于零评审。默认只告警（Q7′ 决定先收数据，不阻断）。
+      - name: Fetch base ref (for provenance)
+        if: always() && steps.pr_info.outputs.skip == 'true'
+        run: |
+          git fetch --no-tags --depth=200 origin \
+            "+refs/heads/${{ steps.pr_info.outputs.base_ref }}:refs/remotes/origin/${{ steps.pr_info.outputs.base_ref }}"
+
+      - name: Verify Provenance
+        if: always() && steps.pr_info.outputs.skip == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npx --yes tsx packages/pr-review/src/cli.ts verify-provenance \
+            --base "origin/${{ steps.pr_info.outputs.base_ref }}"
 
       # ===== 自定义 Artifact 保存策略（保留 1 天）=====
       # 注意：OCR 把结果写在 $RUNNER_TEMP/ocr-review.<随机后缀>/ 下（OCR_REPORT_DIR），
