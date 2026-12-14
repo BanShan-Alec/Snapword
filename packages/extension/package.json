@@ -1,0 +1,15 @@
+{
+  "name": "@app/extension",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Snapword 浏览器扩展（MV3）：网页翻译。独立构建产物，不进 electron-builder 打包；翻译请求一律经 B-13 转交主进程",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@app/shared": "workspace:*",
+    "@app/tsconfig": "workspace:*",
+    "typescript": "catalog:",
+    "zod": "catalog:"
+  }
+}

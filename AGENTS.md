@@ -20,14 +20,16 @@ Playwright（E2E，真实 Electron 窗口）· pnpm 12 monorepo · Node >= 24
 
 ## 3. 包索引（包级入口在 AGENTS.md，专项细则按指针）
 
-| 包                     | 职责                                                              | 规则入口 / 专项细则                                                                                                  |
-| ---------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `@app/main`            | 主进程：Controller/Service 分层、窗口与系统生命周期               | [packages/main/AGENTS.md](packages/main/AGENTS.md)                                                                   |
-| `@app/capture-service` | 取词服务：Rust N-API 插件 + utilityProcess 守护进程（一包一产物） | [packages/capture-service/AGENTS.md](packages/capture-service/AGENTS.md)                                             |
-| `@app/preload`         | 安全桥接层：contextBridge 暴露 `window.api`                       | [packages/preload/AGENTS.md](packages/preload/AGENTS.md)                                                             |
-| `@app/renderer`        | React 界面层：Feature 驱动 + LinguiJS                             | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md)（视觉另见 [DESIGN.md](packages/renderer/docs/DESIGN.md)） |
-| `@app/shared`          | 跨端契约单一事实源：Schema / 通道 / 类型                          | [packages/shared/AGENTS.md](packages/shared/AGENTS.md)                                                               |
-| `@app/pr-review`       | PR 生命周期与 OCR 审查工具链                                      | [packages/pr-review/AGENTS.md](packages/pr-review/AGENTS.md)                                                         |
+| 包                     | 职责                                                                 | 规则入口 / 专项细则                                                                                                  |
+| ---------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `@app/main`            | 主进程：Controller/Service 分层、窗口与系统生命周期                  | [packages/main/AGENTS.md](packages/main/AGENTS.md)                                                                   |
+| `@app/capture-service` | 取词服务：Rust N-API 插件 + utilityProcess 守护进程（一包一产物）    | [packages/capture-service/AGENTS.md](packages/capture-service/AGENTS.md)                                             |
+| `@app/preload`         | 安全桥接层：contextBridge 暴露 `window.api`                          | [packages/preload/AGENTS.md](packages/preload/AGENTS.md)                                                             |
+| `@app/renderer`        | React 界面层：Feature 驱动 + LinguiJS                                | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md)（视觉另见 [DESIGN.md](packages/renderer/docs/DESIGN.md)） |
+| `@app/shared`          | 跨端契约单一事实源：Schema / 通道 / 类型                             | [packages/shared/AGENTS.md](packages/shared/AGENTS.md)                                                               |
+| `@app/pr-review`       | PR 生命周期与 OCR 审查工具链                                         | [packages/pr-review/AGENTS.md](packages/pr-review/AGENTS.md)                                                         |
+| `@app/extension`       | 浏览器扩展（MV3）：网页翻译；强依赖桌面端主进程作为唯一模型出口      | [packages/extension/AGENTS.md](packages/extension/AGENTS.md)                                                         |
+| `@app/native`          | 原生件工作区（Rust）：UIA 取词插件与扩展桥接二进制，无 TS 运行时入口 | [packages/native/AGENTS.md](packages/native/AGENTS.md)                                                               |
 
 ## 4. 全栈流转范式与任务路由
 
@@ -41,26 +43,27 @@ Playwright（E2E，真实 Electron 窗口）· pnpm 12 monorepo · Node >= 24
 
 ### 4.2 任务路由导航
 
-| 研发任务 / 关注点                              | 核心规则入口 / 专项指引                                                                                                                                                                  |
-| :--------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 新增跨端业务域 (全栈 SOP)                      | 四包各自的 `AGENTS.md`（按上述 4.1 流水线顺序落地）                                                                                                                                      |
-| 新增主进程业务领域骨架                         | [.agents/rules/main-domain-sop.md](.agents/rules/main-domain-sop.md)                                                                                                                     |
-| 主进程模块装配 / 生命周期 / 托盘 / 窗口        | [packages/main/AGENTS.md](packages/main/AGENTS.md)                                                                                                                                       |
-| 安全桥接 / contextBridge / IPC 追踪            | [packages/preload/AGENTS.md](packages/preload/AGENTS.md)                                                                                                                                 |
-| 渲染层 Feature 划分 / manual-only / 组件七段式 | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md)                                                                                                                               |
-| UI 组件选型 / context7 文档查阅 / 防造轮子     | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md) §5                                                                                                                            |
-| 事件推送消费 / 高频流收敛 / 订阅释放           | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md) §4                                                                                                                            |
-| 跨端契约 / Zod Schema / MODE 环境流转          | [packages/shared/AGENTS.md](packages/shared/AGENTS.md)                                                                                                                                   |
-| 视觉 / 设计 Token / 品牌定制                   | [packages/renderer/docs/DESIGN.md](packages/renderer/docs/DESIGN.md)                                                                                                                     |
-| 多语言词条与国际化 (LinguiJS)                  | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md) §7                                                                                                                            |
-| 取词 / 翻译 / 提示词                           | [docs/specs/PRD.md](docs/specs/PRD.md) · [docs/contracts/prompt-contract.md](docs/contracts/prompt-contract.md) · [docs/specs/interaction-spec-v2.md](docs/specs/interaction-spec-v2.md) |
-| 数据模型 / 迁移 / 同步                         | [docs/contracts/data-model.md](docs/contracts/data-model.md) · [docs/adr/](docs/adr/)                                                                                                    |
-| 日志输出 / 异常处理 / 链路追踪规范             | [.agents/rules/logging-specification.md](.agents/rules/logging-specification.md)                                                                                                         |
-| 本地调试路由 / MCP 与 E2E 选型                 | [.agents/rules/electron-debugging-routing.md](.agents/rules/electron-debugging-routing.md)                                                                                               |
-| PR 审查 / OpenCodeReview 工作流                | [.agents/skills/pr-review/SKILL.md](.agents/skills/pr-review/SKILL.md)                                                                                                                   |
-| 第三方评审发现的处理 / OCR 裁决                | [CONTRIBUTING.md](CONTRIBUTING.md) §七（`pnpm pr-review verify-run`）                                                                                                                    |     |
-| PR 分层与评审归属 / 集成 PR 来源校验           | [CONTRIBUTING.md](CONTRIBUTING.md) §八（`pnpm pr-review verify-provenance`）                                                                                                             |
-| 工程规范 / Commit 纪律 / 路径推导              | [CONTRIBUTING.md](CONTRIBUTING.md)                                                                                                                                                       |
+| 研发任务 / 关注点                              | 核心规则入口 / 专项指引                                                                                                                                                                                                                              |
+| :--------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 新增跨端业务域 (全栈 SOP)                      | 四包各自的 `AGENTS.md`（按上述 4.1 流水线顺序落地）                                                                                                                                                                                                  |
+| 新增主进程业务领域骨架                         | [.agents/rules/main-domain-sop.md](.agents/rules/main-domain-sop.md)                                                                                                                                                                                 |
+| 主进程模块装配 / 生命周期 / 托盘 / 窗口        | [packages/main/AGENTS.md](packages/main/AGENTS.md)                                                                                                                                                                                                   |
+| 安全桥接 / contextBridge / IPC 追踪            | [packages/preload/AGENTS.md](packages/preload/AGENTS.md)                                                                                                                                                                                             |
+| 渲染层 Feature 划分 / manual-only / 组件七段式 | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md)                                                                                                                                                                                           |
+| UI 组件选型 / context7 文档查阅 / 防造轮子     | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md) §5                                                                                                                                                                                        |
+| 事件推送消费 / 高频流收敛 / 订阅释放           | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md) §4                                                                                                                                                                                        |
+| 跨端契约 / Zod Schema / MODE 环境流转          | [packages/shared/AGENTS.md](packages/shared/AGENTS.md)                                                                                                                                                                                               |
+| 视觉 / 设计 Token / 品牌定制                   | [packages/renderer/docs/DESIGN.md](packages/renderer/docs/DESIGN.md)                                                                                                                                                                                 |
+| 多语言词条与国际化 (LinguiJS)                  | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md) §7                                                                                                                                                                                        |
+| 取词 / 翻译 / 提示词                           | [docs/specs/PRD.md](docs/specs/PRD.md) · [docs/contracts/prompt-contract.md](docs/contracts/prompt-contract.md) · [docs/specs/interaction-spec-v2.md](docs/specs/interaction-spec-v2.md)                                                             |
+| 网页翻译 / 浏览器扩展 / 桥接协议               | [docs/adr/0014-extension-and-page-translation.md](docs/adr/0014-extension-and-page-translation.md) · [docs/contracts/extension-bridge.md](docs/contracts/extension-bridge.md)（B-13） · [packages/extension/AGENTS.md](packages/extension/AGENTS.md) |
+| 数据模型 / 迁移 / 同步                         | [docs/contracts/data-model.md](docs/contracts/data-model.md) · [docs/adr/](docs/adr/)                                                                                                                                                                |
+| 日志输出 / 异常处理 / 链路追踪规范             | [.agents/rules/logging-specification.md](.agents/rules/logging-specification.md)                                                                                                                                                                     |
+| 本地调试路由 / MCP 与 E2E 选型                 | [.agents/rules/electron-debugging-routing.md](.agents/rules/electron-debugging-routing.md)                                                                                                                                                           |
+| PR 审查 / OpenCodeReview 工作流                | [.agents/skills/pr-review/SKILL.md](.agents/skills/pr-review/SKILL.md)                                                                                                                                                                               |
+| 第三方评审发现的处理 / OCR 裁决                | [CONTRIBUTING.md](CONTRIBUTING.md) §七（`pnpm pr-review verify-run`）                                                                                                                                                                                |
+| PR 分层与评审归属 / 集成 PR 来源校验           | [CONTRIBUTING.md](CONTRIBUTING.md) §八（`pnpm pr-review verify-provenance`）                                                                                                                                                                         |
+| 工程规范 / Commit 纪律 / 路径推导              | [CONTRIBUTING.md](CONTRIBUTING.md)                                                                                                                                                                                                                   |
 
 ## 5. 开发流与验证门禁矩阵（根目录执行）
 

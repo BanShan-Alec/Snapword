@@ -8,6 +8,7 @@
     { "path": "./packages/preload" },
     { "path": "./packages/renderer" },
     { "path": "./packages/shared" },
+    { "path": "./packages/extension" },
     { "path": "./packages/pr-review" },
     { "path": "./scripts" },
     { "path": "./build" },

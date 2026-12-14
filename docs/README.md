@@ -43,9 +43,9 @@ flowchart TD
 ### 核心研发守则
 
 1. **门槛纪律：契约没完成，不写业务代码**：
-   - 契约文档（B-01～B-04）直接决定了界面的数据结构（例如 `context_snippet` 字段的有无，直接反向决定前端卡片语境块的设计）。没有确定契约前编写业务代码属于无效返工。
+   - 契约文档（B-01～B-04，以及网页翻译的 B-13）直接决定了界面的数据结构（例如 `context_snippet` 字段的有无，直接反向决定前端卡片语境块的设计）。没有确定契约前编写业务代码属于无效返工。
 2. **单一事实源（Single Source of Truth）**，四层单向链（详见 [ADR-0008](adr/0008-doc-authority-chain.md)）：
-   - **ADR** 记「为什么」；**contracts**（B-01～B-04）是代码的硬约束与事实真源；**specs** 消费 contracts，只描述行为与验收；**本索引**不写任何事实。
+   - **ADR** 记「为什么」；**contracts**（B-01～B-04、B-13）是代码的硬约束与事实真源；**specs** 消费 contracts，只描述行为与验收；**本索引**不写任何事实。
    - 几何常量、通道目录、表结构以代码为真源（`window-geometry.ts`、`ipc-channels.ts`、`db/schema.ts`），契约只写不变量与指针。
    - **回写规则**：规格若改变契约已冻结的事实（字段、表结构、通道、尺寸/数值、提示词文本），必须同 PR 回写对应 contract；只在规格里改视为未完成。
 3. **文档与代码同 PR 同步**：
@@ -63,15 +63,15 @@ flowchart TD
 
 > **单一事实源原则**：各阶段的实时完成度百分比与当前开工状态统一以 [progress-checklist.md](progress-checklist.md) §1 为唯一真源维护，避免事实多处同步漂移。
 
-| 阶段         | 全称           | 核心目标与交付物                                                     | 进入下一阶段的判据                             |
-| :----------- | :------------- | :------------------------------------------------------------------- | :--------------------------------------------- |
-| **P0**       | **需求定义**   | 确定产品定位、44 条现行 FR 功能需求、明确 17.2 节不支持项            | PRD 现行需求通过 Given-When-Then 验收审查      |
-| **P1 / P1b** | **交互规格**   | 确定三窗口逐帧交互时序、生词本/历史/设置次级页面（IA-01~44）         | 三窗口状态机与像素级坐标算法定稿               |
-| **P2**       | **契约锁定**   | 编写并冻结架构、IPC、数据库 Schema、提示词 4 份核心硬契约            | B-01～B-04 阻塞契约完备且通过技术审查          |
-| **P3**       | **技术验证**   | 自动化验证 UIA 选区取词可行性（D-1 30/30、Q-6 93.3%）                | 核心取词路径成功率 ≥ 90% 且单次 ≤ 50ms         |
-| **P4**       | **工程底座**   | 干净 temp5 基座、纸感版 v3 单浅色令牌链、Electron Fuses、E2E/CI 门禁 | 工程骨架与门禁全绿，窗口底色与视觉回归基线通过 |
-| **P5**       | **主链路开发** | 取词 Addon → Capture 守护 → DB 接线 → 翻译 → 三窗口 → 收藏           | 主链路全通（选中 → 圆点 → 卡片 → 收藏）        |
-| **P6**       | **打包发布**   | 生成 Windows NSIS 安装包、Portable 便携版与发版 Checklist            | CI 构建成功并产出带校验码的分发包              |
+| 阶段         | 全称           | 核心目标与交付物                                                               | 进入下一阶段的判据                             |
+| :----------- | :------------- | :----------------------------------------------------------------------------- | :--------------------------------------------- |
+| **P0**       | **需求定义**   | 确定产品定位、44 条现行 FR 功能需求、明确 17.2 节不支持项                      | PRD 现行需求通过 Given-When-Then 验收审查      |
+| **P1 / P1b** | **交互规格**   | 确定三窗口逐帧交互时序、生词本/历史/设置次级页面（IA-01~44）                   | 三窗口状态机与像素级坐标算法定稿               |
+| **P2**       | **契约锁定**   | 编写并冻结架构、IPC、数据库 Schema、提示词 4 份核心硬契约（网页翻译另增 B-13） | B-01～B-04、B-13 阻塞契约完备且通过技术审查    |
+| **P3**       | **技术验证**   | 自动化验证 UIA 选区取词可行性（D-1 30/30、Q-6 93.3%）                          | 核心取词路径成功率 ≥ 90% 且单次 ≤ 50ms         |
+| **P4**       | **工程底座**   | 干净 temp5 基座、纸感版 v3 单浅色令牌链、Electron Fuses、E2E/CI 门禁           | 工程骨架与门禁全绿，窗口底色与视觉回归基线通过 |
+| **P5**       | **主链路开发** | 取词 Addon → Capture 守护 → DB 接线 → 翻译 → 三窗口 → 收藏                     | 主链路全通（选中 → 圆点 → 卡片 → 收藏）        |
+| **P6**       | **打包发布**   | 生成 Windows NSIS 安装包、Portable 便携版与发版 Checklist                      | CI 构建成功并产出带校验码的分发包              |
 
 ---
 
@@ -79,6 +79,7 @@ flowchart TD
 
 B 类文档代表研发团队的**交付基线与质量屏障**：
 - **B-01 ~ B-04（核心阻塞契约 Blocking Contracts）**：代码实现的硬约束，直接物理收敛在 `docs/contracts/` 目录下。
+- **B-13 浏览器扩展桥接契约**：网页翻译立项（ADR-0014）后新增的第二条跨进程契约；编号跳过 `B-05~B-12`，因为那一段已预留给质量与发布物料。
 - **B-05 ~ B-12（质量与发布配套物料）**：测试用例集、错误码表、评测集、隐私与发布说明。
 
 ```text
@@ -86,6 +87,7 @@ B-01 技术架构契约  ──> docs/contracts/architecture.md    (进程拓扑
 B-02 取词服务协议    ──> docs/contracts/ipc-contract.md    (utilityProcess 消息 / DIP 坐标)
 B-03 数据库 Schema   ──> docs/contracts/data-model.md     (Drizzle ORM / 软删除撤销)
 B-04 提示词契约      ──> docs/contracts/prompt-contract.md (词句双 Prompt / 占位符保护)
+B-13 扩展桥接契约    ──> docs/contracts/extension-bridge.md (NM 消息 / 流式分帧 / 取消语义)
 B-05~B-08 质量规格  ──> 测试用例集 / 错误码表 / 50条评测集 / 构建说明
 B-09~B-12 发布合规  ──> PRIVACY.md / FAQ / CHANGELOG.md / Issue 模板
 ```
@@ -141,7 +143,8 @@ docs/
 │   ├── architecture.md                # B-01 技术架构契约 (进程拓扑、utilityProcess、崩溃恢复)
 │   ├── ipc-contract.md                # B-02 取词服务协议 (主进程 ↔ 取词 utilityProcess 的消息与坐标系)
 │   ├── data-model.md                  # B-03 数据库契约 (Drizzle ORM、软删除/撤销、迁移约定)
-│   └── prompt-contract.md             # B-04 提示词契约 (词/句双 Prompt 模板、JSON Schema 约束)
+│   ├── prompt-contract.md             # B-04 提示词契约 (词/句双 Prompt 模板、JSON Schema 约束)
+│   └── extension-bridge.md            # B-13 浏览器扩展桥接契约 (NM 封帧、流式分帧、取消语义、版本协商)
 │
 ├── adr/                               # 架构决策记录 (Architecture Decision Records)
 │   ├── 0001-placeholder-token-format.md            # 占位符 Token 采用 Unicode 私有区 (PUA)
@@ -156,14 +159,16 @@ docs/
 │   ├── 0010-editorial-paper-shell-and-command-palette-ia.md # 燕子编辑部纸感视觉、统一外壳侧栏与 Ctrl+P 命令面板 IA
 │   ├── 0011-native-addon-workspace-package.md # [部分取代] 原生取词插件升级为独立 workspace 包（包边界见 0012）
 │   ├── 0012-capture-service-package.md # 取词守护进程下沉，收敛为 @app/capture-service 一包一产物
-│   └── 0013-provider-pool-and-zero-tuning-model-config.md # 服务商池 + 场景指派模型配置、内置协议适配器与零高级调参
+│   ├── 0013-provider-pool-and-zero-tuning-model-config.md # 服务商池 + 场景指派模型配置、内置协议适配器与零高级调参
+│   └── 0014-extension-and-page-translation.md # 网页翻译由独立浏览器扩展交付，主进程保留唯一模型请求层
 │
 ├── tasks/                             # [交接任务卡] 原型 → 代码的六道门与完成判据
 │   └── 0010-visual-ia-handoff.md # 视觉与 IA 交接任务卡（门 0–5）
 │
 ├── research/                          # 技术探针与预研数据 (Spikes & Feasibility Reports)
 │   ├── uia-validation-2026-11.md          # Windows UIA 自动化选区取词验证报告 (30/30)
-│   └── immersive-translate-interaction-2026-11.md # 本机沉浸式翻译 1.34.4 交互实测剖析
+│   ├── immersive-translate-interaction-2026-11.md # 本机沉浸式翻译 1.34.4 交互实测剖析
+│   └── youdao-lingdong-translation-2026-12.md # 本机有道灵动翻译 1.1.20 划词圆点与整页翻译剖析
 │
 └── agents/                            # 代理协作规则 (Issue 映射与标签体系)
     ├── domain.md                      # 领域文档导读指引
@@ -184,7 +189,7 @@ flowchart LR
     Step1["1. 根 AGENTS.md<br/>全局红线与任务路由"] --> Step2["2. GLOSSARY.md<br/>统一领域术语"]
     Step2 --> Step3["3. 本 README.md<br/>理解工程玩法"]
     Step3 --> Step4["4. docs/specs/PRD.md<br/>理清功能边界"]
-    Step4 --> Step5["5. 4 份核心契约<br/>docs/contracts/*.md"]
+    Step4 --> Step5["5. 5 份核心契约<br/>docs/contracts/*.md"]
     Step5 --> Step6["6. 包级 AGENTS.md<br/>进入对应包开工"]
 ```
 

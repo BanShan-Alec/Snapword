@@ -1,4 +1,4 @@
-# Snapword 数据库 Schema 与迁移契约 v2.4（B-03）
+# Snapword 数据库 Schema 与迁移契约 v2.5（B-03）
 
 > 文档状态：**已定稿，可据此实现**
 > 数据库：SQLite（Node 内置 `node:sqlite` / `DatabaseSync`；JSON1）
@@ -11,13 +11,14 @@
 > 本版变更（v2.2，2026-12-02）：① 新增 `translation_history` 持久化历史表契约（本地上限 500 条、按创建时间 FIFO 自动淘汰最旧记录，不进备份包与云同步）；② 登记 CSV/JSON 导出与音标（IPA）/TTS 展示已转入待规划 Backlog（`vocabulary.phonetic_us` / `phonetic_uk` 列为保持兼容迁移保留）。
 > 本版变更（v2.3，2026-12-08，ADR-0013）：① 从 `setting` 表可同步白名单移出所有模型与高级参数键（`api.model`、`api.temperature`、`api.timeoutMs`、`judge.provider`、`judge.model`），服务商池与场景模型指派单归口本地 `config.json`；② 明确本机 `secrets.json` 演进为按 `providerId` 索引的 DPAPI 密文映射，且备份快照绝不包含 API Key 或加密凭据区块。
 > 本版变更（v2.4，2026-12-10，spec #93）：`translation_history` 新增 `status`（`'completed' | 'aborted'`，缺省 `'completed'`）与 `abort_reason`（`'user_stopped' | 'superseded'`，可空）两列及对应 CHECK 约束；由 `drizzle-kit generate` 产出增量迁移（建新表 + 拷数据 + 改名，旧库既有记录自动补齐为 `status='completed', abort_reason=NULL`）；新增「终止记录落库不变量」与 §4.6a 缓存语义澄清。
+> 本版变更（v2.5，2026-12-14，ADR-0014）：① 新增 `translation_cache` 网页翻译译文缓存表（§4.6b）：key 仅「原文 + 模型」两维，正确性由 `context_version` 世代校验；TTL 7 天 / 5,000 条 FIFO / 启动清理；② 新增 `page_translation_history` 网页翻译记录表（§4.6c）：按 `record_id` upsert + 同 `url` 30 分钟窗口合并、500 条 FIFO、仅存索引性消耗字段，不存原文与译文；③ 两者均**不进备份、导出与 v1.1 同步**。
 
 ---
 
 ## 1. 范围与原则
 
-- 持久化**用户主动收藏的生词**、**用户维护的术语表**、**翻译角色（`personas`）**、**可同步的设置项**以及**翻译历史（`translation_history`，本地保留上限 500 条 FIFO）**。
-- 收藏**仅适用于单词模式**；`translation_history` 仅用于本地回溯与复查（单词与句子模式），**不参与数据备份导出/导入与 v1.1 云同步**。
+- 持久化**用户主动收藏的生词**、**用户维护的术语表**、**翻译角色（`personas`）**、**可同步的设置项**、**翻译历史（`translation_history`，本地保留上限 500 条 FIFO）**、**网页翻译译文缓存（`translation_cache`，本机 5,000 条 / TTL 7 天，仅供查询加速）**以及**网页翻译记录（`page_translation_history`，本地保留上限 500 条 FIFO，仅存费用与触发索引）**。
+- 收藏**仅适用于单词模式**；`translation_history` 与 `page_translation_history` 仅用于本地回溯与费用可见性，`translation_cache` 仅用于避免重复请求，**三者都不参与数据备份导出/导入与 v1.1 云同步**。
 - 卡片与翻译页工作台的当前展示结果由历史前 5 条与当前请求状态提供支撑；超出 500 条的旧历史记录在写入时同事务 FIFO 自动清理。
 - 模型服务商配置（`providers`、`primaryModel`、`judgeModel`）单归口设备本地 `config.json`，**不进数据库**；各服务商 API Key 由主进程以 `safeStorage` 密文存于独立 `secrets.json`（按 `providerId` 索引，ADR-0007 / ADR-0013），**绝不进数据库、绝不进备份导出与云同步**。
 - 数据库为明文 SQLite（本地个人数据）；README 明示路径；`vocabulary` 仅保存 ≤300 字符的语境片段。
@@ -452,6 +453,64 @@ CREATE TABLE `setting` (
 
 ---
 
+### 4.6b 字段字典：`translation_cache`（网页翻译译文缓存）
+
+承载浏览器扩展整页翻译的**段落级**译文缓存（[ADR-0014](../adr/0014-extension-and-page-translation.md) §7）。主进程是唯一写者；扩展不直接访问数据库，仅经 [`extension-bridge.md`](extension-bridge.md)（B-13）间接读写。
+
+| 字段              | 类型    | 空  | 说明                                                                                     |
+| ----------------- | ------- | --- | ---------------------------------------------------------------------------------------- |
+| `id`              | TEXT    | 否  | 主键（UUID）                                                                             |
+| `cache_key`       | TEXT    | 否  | `sha256(原文 + "\u0000" + 模型名)` 的十六进制；唯一                                      |
+| `model`           | TEXT    | 否  | 产出译文的模型名（场景指派解析结果），仅作诊断用途                                       |
+| `context_version` | TEXT    | 否  | 术语表版本 + 翻译角色版本 + 提示词版本的哈希；**读取时必须与当前值比对，不符视为未命中** |
+| `source_text`     | TEXT    | 否  | 原文（≤1,500 字符）                                                                      |
+| `result_text`     | TEXT    | 否  | 译文（占位符已还原、已按 B-04 §8 校验）                                                  |
+| `created_at`      | TEXT    | 否  | ISO 8601 UTC 创建时间                                                                    |
+| `last_used_at`    | TEXT    | 否  | 最近一次命中时间；TTL 与 FIFO 淘汰的依据                                                 |
+| `hit_count`       | INTEGER | 否  | 命中次数，默认 `0`；仅作诊断，不参与淘汰排序                                             |
+
+- **key 不含术语表 / 角色 / 提示词**：缓存身份只有「原文 + 模型」两维；正确性由 `context_version` 世代校验保证（不符即视为未命中并覆盖写回），而不是把配置维度塞进 key。
+- **`context_version` 的取值**：`hash(PROMPT_CONTRACT_VERSION + terms.max(updated_at) + personas.max(updated_at))`。它只回答"有没有变"、不回答"变了多少"，因此改一个术语会让全表视为未命中——这是正确性要求（术语表变了，同一段原文的正确译文就变了），不是缺陷。
+- **TTL 7 天**：以 `last_used_at` 为准；**启动时清理一次**（过期 + 超限），不设定时器。
+- **容量 5,000 条 FIFO**：超出时同事务按 `(last_used_at ASC, rowid ASC)` 删除最旧部分。
+- **不进备份、不进导出、不参与 v1.1 多设备同步**：缓存是再生数据，且承载用户读过的网页原文；导出/备份泄露的后果远大于其价值。
+- 无软删除墓碑、无 `rev` / `origin_device` / `deleted_at`：不同步即不需要。
+- 写入前校验：`source_text` 长度 1–1,500；`result_text` 非空；`cache_key` 为 64 位小写十六进制；`context_version` 非空。
+- 索引：`ux_translation_cache_key`（UNIQUE `cache_key`）、`ix_translation_cache_last_used_at`（清理与淘汰扫描）。
+- **与桌面端运行期 LRU 解耦**：本表是网页翻译段落级持久化缓存；与 `spec #93` 引入的桌面端主进程 200 条纯内存 LRU（`TRANSLATION_CACHE_MAX_ITEMS`）职责正交、互不读写。
+
+---
+
+### 4.6c 字段字典：`page_translation_history`（网页翻译记录）
+
+承载浏览器扩展整页翻译的**索引性与费用可见性记录**（[ADR-0014](../adr/0014-extension-and-page-translation.md) §8、[`extension-bridge.md`](extension-bridge.md) §7.6）。与划词 `translation_history` 独立建表，避免把网页统计字段强塞进单句/单词表结构；主进程是唯一写者，桌面端主窗口既有历史视图（侧栏 / `Ctrl+P`）只读展示本表记录。
+
+| 字段               | 类型    | 空  | 说明                                                                                             |
+| ------------------ | ------- | --- | ------------------------------------------------------------------------------------------------ |
+| `record_id`        | TEXT    | 否  | 主键；扩展生成的稳定记录 ID（ULID/UUID），同轮触发两步提交（`running` → 终态）的 upsert 冲突目标 |
+| `url`              | TEXT    | 否  | 页面 URL（仅用于索引与 30 分钟窗口合并判定）                                                     |
+| `title`            | TEXT    | 否  | 页面标题快照，截断 ≤200 字符                                                                     |
+| `chars`            | INTEGER | 否  | 本记录累计实际入队翻译的字符数（`>= 0`，不含缓存跳过块）                                         |
+| `segments`         | INTEGER | 否  | 本记录累计实际入队翻译的请求分段数（`>= 0`）                                                     |
+| `estimated_tokens` | INTEGER | 否  | 估算 token 消耗（`ceil(chars / 4)`，`>= 0`）                                                     |
+| `cache_hits`       | INTEGER | 否  | 命中译文缓存的段数（`>= 0`）                                                                     |
+| `status`           | TEXT    | 否  | `'running' \| 'ok' \| 'partial' \| 'aborted' \| 'limit-reached'`                                 |
+| `trigger_count`    | INTEGER | 否  | 30 分钟合并窗口内累计触发次数（`>= 1`）                                                          |
+| `created_at`       | TEXT    | 否  | ISO 8601 UTC 首次触发时间                                                                        |
+| `updated_at`       | TEXT    | 否  | ISO 8601 UTC 最近更新时间；30 分钟合并窗口判定与列表倒序展示依据                                 |
+
+- **两步 upsert + 30 分钟窗口合并语义**：
+  1. 若 `record_id` 已存在：覆盖更新该行的 `title` / `chars` / `segments` / `estimated_tokens` / `cache_hits` / `status` / `updated_at`（同轮触发从 `running` 推进至终态）。
+  2. 若 `record_id` 不存在，但同 `url` 在最近 **30 分钟内**（按 `updated_at` 判定，以主进程时钟为准）已有记录：并入该最新记录，累加 `chars` / `segments` / `estimated_tokens` / `cache_hits`、`trigger_count + 1`，并更新 `status` 与 `updated_at`（同时建立 `record_id` 别名映射或沿用目标行供收尾更新，避免同轮收尾重复累加）。
+  3. 否则插入新行。
+- **不做 `running` 超时自动清理**：长期停留在 `running` 的记录即如实反映该次网页翻译因标签页关闭或 SW 回收未能收尾。
+- **不存原文与译文**：本表只存索引与统计字段；重新翻译走 `translation_cache`。
+- **500 条 FIFO 淘汰不变量**：每次写入后若总行数 `> 500`，同事务按 `(updated_at ASC, rowid ASC)` 删除最旧超出部分。
+- **备份与同步隔离**：属于过程性本地档案，**不进入**设置页数据备份导出/导入，亦不参与 v1.1 云盘同步，不设软删除墓碑。
+- 索引：`ix_page_translation_history_updated_at`（倒序列表与 FIFO 淘汰）、`ix_page_translation_history_url_updated_at`（同 `url` 30 分钟窗口合并查询）。
+
+---
+
 ### 4.7 JSON 形状
 
 `senses_json`：
@@ -820,7 +879,7 @@ word,phonetic_us,phonetic_uk,context_sense,context_snippet,senses_json,source_ti
 - **导出格式不因实现层更换而升版**：Drizzle/软删除是内部变化，不是数据契约变化。
 - 导出前提示「包含你收藏的单词与语境片段」；系统保存对话框；失败内联错误 + 重试。
 - 导出 1000 条 ≤2s；超过显示进度；worker 流式写，不阻塞主进程。
-- **禁止**包含 API Key、Base URL、日志、完整原文。
+- **禁止**包含 API Key、Base URL、日志、完整原文、译文缓存表（`translation_cache`）、网页翻译记录表（`page_translation_history`）。
 
 ---
 
