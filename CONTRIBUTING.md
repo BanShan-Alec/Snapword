@@ -130,4 +130,6 @@ pnpm pr-review verify-provenance --base origin/main   # 默认只告警；--stri
 内部预算 = review_task_timeout × 轮数（low=1 / medium=2 / high=3）
 ```
 
-必须满足 `内部预算 < job 的 timeout-minutes`，否则会撞 job 上限被 cancel——**被 cancel 与 partial 后果相同：都不写检查点，下一轮又是全量**。当前取值：`25 × 2(medium) = 50min`，job 90min。
+必须满足 `内部预算 < job 的 timeout-minutes`，否则会撞 job 上限被 cancel——**被 cancel 与 partial 后果相同：都不写检查点，下一轮又是全量**。当前取值：`30 × 1(low) = 30min`，job 90min。
+
+**为什么不用 medium**：实测 medium（2 轮复核）在 11 个文件上耗 18.4M token / 84 分钟，仍只覆盖 10/11；同规模 low 档是 1.58M / 23 分钟。要更严的复核，正解是让 PR 更小（≤15 文件），不是加轮数。
