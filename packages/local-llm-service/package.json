@@ -1,0 +1,32 @@
+{
+  "name": "@app/local-llm-service",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Snapword 端侧推理服务包：基于 node-llama-cpp 的 Electron utilityProcess 端侧推理守护进程，单一产物 dist/index.cjs",
+  "main": "./dist/index.cjs",
+  "files": [
+    "dist/**",
+    "src/**",
+    "package.json"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.cjs"
+    }
+  },
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "node-llama-cpp": "3.22.3"
+  },
+  "devDependencies": {
+    "@app/tsconfig": "workspace:*",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}
