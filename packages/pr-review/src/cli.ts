@@ -1,6 +1,11 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createPr, mergePr, statusPr, triggerReview } from './commands/pr.ts';
 import { parsePrNumberArg, runPull } from './commands/pull.ts';
+import { runVerifyRun } from './commands/verify-run.ts';
 import { fail, toErrorMessage } from './utils/process.ts';
+
+const REVIEWS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../reviews');
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -24,6 +29,9 @@ async function main(): Promise<void> {
     case 'status':
       await statusPr();
       break;
+    case 'verify-run':
+      runVerifyRun(args.slice(1), REVIEWS_DIR);
+      break;
     default:
       console.log(`
 🛡️ @app/pr-review - PR 生命周期与 AI 代码审查看板套件
@@ -34,6 +42,8 @@ async function main(): Promise<void> {
   pnpm pr-review create    创建 PR 并自动关联模板与分支提交
   pnpm pr-review status    查看当前仓库/分支的 PR 与 checks 状态
   pnpm pr-review merge     等待分支门禁全绿后执行 squash 合并并删除远端分支
+  pnpm pr-review verify-run [--run <RunID>]
+                           裁决一轮 AI Review 是否真的跑完（未跑完则退出码非 0）
 `);
       if (command) {
         fail(`未知子命令: "${command}"`);

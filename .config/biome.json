@@ -40,6 +40,8 @@
         "noImportantStyles": "off"
       },
       "nursery": {
+        "noFloatingPromises": "warn",
+        "noMisusedPromises": "warn",
         "useReactCompiler": "error"
       },
       "performance": {
@@ -97,6 +99,16 @@
         "rules": {
           "style": {
             "noRestrictedImports": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/renderer/**"],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "noFloatingPromises": "off"
           }
         }
       }

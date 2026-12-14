@@ -5,7 +5,32 @@ import type {
   OcrResult,
   RunInfo,
 } from '../types.ts';
+import type { AdoptionStat } from './decisions.ts';
 import { computeFingerprint } from './diff.ts';
+import type { RunMetrics } from './run-metrics.ts';
+import { formatCoverageLine } from './run-metrics.ts';
+
+/** 看板 дополнительные 段落：轮次指标、折叠计数、真实采纳率 */
+export interface DashboardExtras {
+  metrics?: RunMetrics;
+  foldedCount?: number;
+  adoption?: Record<string, AdoptionStat>;
+}
+
+function formatAdoption(adoption: Record<string, AdoptionStat>): string {
+  const order: Array<[string, string]> = [
+    ['high', '高'],
+    ['medium', '中'],
+    ['low', '低'],
+  ];
+  return order
+    .filter(([key]) => (adoption[key]?.total ?? 0) > 0)
+    .map(([key, label]) => {
+      const stat = adoption[key];
+      return `${label} ${Math.round(stat.rate * 100)}%（${stat.accepted}/${stat.total}）`;
+    })
+    .join(' · ');
+}
 
 const CHECK_PRIORITY: Record<string, number> = {
   lint: 1,
@@ -62,6 +87,7 @@ export function formatDashboard(
   commentMap: Map<string, string>,
   historicalMap: Map<string, HistoricalIssueState>,
   ciChecks?: CiCheckItem[],
+  extras?: DashboardExtras,
 ): string {
   const allComments = data.comments ?? [];
 
@@ -91,11 +117,41 @@ export function formatDashboard(
   lines.push(
     `> **审查轮次**: **第 ${runInfo.round} 轮复查** (Run ID: \`${runInfo.id}\`) | **刷新时间**: ${new Date().toLocaleString()}`,
   );
+  // 有指标时以「真实覆盖」为准：summary.files_reviewed 是 selected 数，看它会以为全都审了
+  const coverageText = extras?.metrics
+    ? `覆盖 ${extras.metrics.coverage.completed}/${extras.metrics.coverage.selected} 文件`
+    : `审查文件 ${data.summary?.files_reviewed ?? 0} 个`;
+  // 增量轮次不会重审复用组，未重审文件里的历史问题因此「消失」并不等于已解决
+  const isIncrementalRound = (extras?.metrics?.coverage.reused ?? 0) > 0;
+  const resolvedNote =
+    resolvedList.length > 0 && !isIncrementalRound
+      ? ` | ✨ **成功解决历史问题**: ${resolvedList.length} 项`
+      : '';
   lines.push(
-    `> **审查统计**: 审查文件 ${data.summary?.files_reviewed ?? 0} 个 | 发现问题 ${allComments.length} 项 (🔴 高危 ${highItems.length} · 🟡 中危 ${mediumItems.length} · 🟢 低优 ${lowItems.length})${
-      resolvedList.length > 0 ? ` | ✨ **成功解决历史问题**: ${resolvedList.length} 项` : ''
-    }`,
+    `> **审查统计**: ${coverageText} | 发现问题 ${allComments.length} 项 (🔴 高危 ${highItems.length} · 🟡 中危 ${mediumItems.length} · 🟢 低优 ${lowItems.length})${resolvedNote}`,
   );
+  if (extras?.metrics) {
+    const metrics = extras.metrics;
+    const verdictNote =
+      metrics.verdict === 'complete'
+        ? '✅ COMPLETE'
+        : `⚠️ **${metrics.verdict.toUpperCase()}**（${metrics.reason}）`;
+    lines.push(`> **本轮裁决**: ${verdictNote} ｜ **覆盖**: ${formatCoverageLine(metrics)}`);
+  }
+  if (isIncrementalRound) {
+    lines.push(
+      `> **本轮为增量审查**: 复用 ${extras?.metrics?.coverage.reused} 个文件组，未重审文件里的历史问题不作「已解决」处理`,
+    );
+  }
+  if (extras?.foldedCount) {
+    lines.push(
+      `> **已按账本折叠**: ${extras.foldedCount} 条历史驳回项（只影响展示与分诊，未剔除 OCR 输入）`,
+    );
+  }
+  if (extras?.adoption) {
+    const adoptionLine = formatAdoption(extras.adoption);
+    if (adoptionLine) lines.push(`> **真实采纳率**: ${adoptionLine}`);
+  }
   lines.push('');
   lines.push('---');
   lines.push('');

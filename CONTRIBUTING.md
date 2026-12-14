@@ -57,3 +57,16 @@
 - 包级 `README.md` 只承载高层定位与导航索引，不要复制 `AGENTS.md` 或其指向的专项文档中的规则细节；
 - 规范表述与代码现实冲突时，先改文档使其可执行，再评估是否值得改代码；
 - **会变事实只写一处**：实际命令以 `package.json` 为准，校验规则以 `.config/` 为准；规范性门禁、平台范围与版本事实只在 CONTRIBUTING、根 / 包级 `AGENTS.md` 或其明确链接的专项文档中维护一次，其它文档只写指针。
+
+## 七、第三方评审（OpenCodeReview）发现的处理纪律
+
+OCR 的发现是**调查线索**，不是变更要求。它不构成门禁（`AI Code Review` 为 `required: false`），也不允许绕过人工判断直接落地。
+
+1. **采纳前必须给证据**：每条要修的发现，先在回复或提交信息里写清 `file:line` 或一段可复现实验。没有证据的「按评审说法修」一律视为未验证。
+2. **驳回必须给依据**：要么是代码事实（`file:line`），要么是规格 / 契约原文。**禁止使用自造量级**（例如「亚毫秒窗口，不可能触发」）作为驳回理由——本次就有一条驳回理由是我编的，结论碰巧对，过程不可信。
+3. **禁止把未验证的结论作为指令下发给子代理**：把「我 grep 了一个文件就下的结论」写成任务指令，会把错误放大成返工。给子代理的输入必须标注哪些是「已验证（附证据）」、哪些是「推断」。
+4. **先看裁决，再看内容**：每轮结束执行 `pnpm pr-review verify-run`。裁决不是 `COMPLETE` 时，看板只代表部分覆盖——不得当成全量背书，也不得据此宣布「某模块没问题」。
+5. **驳回要落账**：驳回/采纳都记进 `packages/pr-review/reviews/decisions.json`（`pnpm pr-review pull` 会把旧看板的勾选状态一次性迁入，幂等）。账本用于两件事：下一轮自动折叠已驳回项、按严重度统计**真实采纳率**——后者是校准「哪些级别不值得报」的唯一数据（模型自评 severity 已被证明接近随机）。
+6. **不要为了消警偏离规格**：评审建议与规格冲突时，以规格为准并在账本里写明依据，不要塞占位数据或改契约来「消除告警」。
+
+配套的确定性工具：`.config/biome.json` 的 `nursery.noFloatingPromises` / `noMisusedPromises` 负责「未 await / Promise 用错位置」这类机械缺陷，**不要**再把这类问题留给 LLM 评审。`noFloatingPromises` 在 `packages/renderer/**` 下关闭：存量 88 条全部是 antd `message.error()` 的返回值（UI 通知，非业务异步），保留只会淹没真阳性；开启范围是 `main / preload / shared / pr-review / scripts`，当前存量为 3 条真阳性（`translation.controller.ts` 的流式 IIFE、`backup.service.ts` 的事务回调、`scripts/build.ts` 的 `runBuild()`）。
