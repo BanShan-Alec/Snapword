@@ -22,10 +22,18 @@ export const EXTENSION_BRIDGE_PAGE_MAX_SEGMENTS = 15 as const;
 /** 主进程对单连接在途请求的防呆上限（B-13 §9）。 */
 export const EXTENSION_BRIDGE_MAX_INFLIGHT = 8 as const;
 
+/**
+ * B-13 §5 协议版本格式（major.minor）：保留 major 协商与 minor 兼容空间，
+ * 不在此处写死 literal('1.0')，由握手处理器按 major 比对返回 compatible: false。
+ */
+export const bridgeProtocolVersionSchema = z
+  .string()
+  .regex(/^\d+\.\d+$/, '协议版本必须符合 major.minor 格式');
+
 /** 握手与会话 */
 export const bridgeHelloSchema = z.object({
   type: z.literal('bridge.hello'),
-  protocol: z.string().min(1),
+  protocol: bridgeProtocolVersionSchema,
   extensionVersion: z.string().min(1),
 });
 export type BridgeHello = z.infer<typeof bridgeHelloSchema>;
@@ -35,7 +43,7 @@ export type ExtensionBridgeCapability = z.infer<typeof extensionBridgeCapability
 
 export const bridgeWelcomeSchema = z.object({
   type: z.literal('bridge.welcome'),
-  protocol: z.string().min(1),
+  protocol: bridgeProtocolVersionSchema,
   appVersion: z.string().min(1),
   capabilities: z.array(extensionBridgeCapabilitySchema),
   compatible: z.boolean().optional(),
@@ -109,7 +117,7 @@ export const historyRecordSchema = z.object({
   type: z.literal('history.record'),
   /** 扩展生成的稳定记录 ID；同一 ID 的多次提交为 upsert。 */
   recordId: z.string().min(1),
-  url: z.string().min(1),
+  url: z.string().min(1).max(2048),
   title: z.string().max(200),
   chars: z.number().int().nonnegative(),
   segments: z.number().int().nonnegative(),
