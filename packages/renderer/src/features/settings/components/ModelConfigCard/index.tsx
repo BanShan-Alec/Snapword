@@ -1,3 +1,4 @@
+import { LOCAL_LLM_PROVIDER_ID } from '@shared/constants/model-presets';
 import type { AppConfig, TestConnectionResult } from '@shared/schemas/config';
 import type {
   CreateProviderInput,
@@ -10,6 +11,8 @@ import type {
   UpdateProviderInput,
 } from '@shared/schemas/model-providers';
 import { memo, useState } from 'react';
+import type { UseLocalModelsResult } from '../../hooks/useLocalModels';
+import { LocalEngineCard } from '../LocalEngineCard';
 import { ModelAssignmentCard } from '../ModelAssignmentCard';
 import { ProviderPoolCard } from '../ProviderPoolCard';
 import { ProviderWizardModal } from '../ProviderWizardModal';
@@ -40,6 +43,7 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
     onSetProviderApiKey,
     onFetchModels,
     onTestConnection,
+    localModels,
   } = props;
 
   // ② 组件状态
@@ -62,6 +66,7 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
   };
 
   const handleOpenEditProvider = (providerId: string, initialStep = 0) => {
+    if (providerId === LOCAL_LLM_PROVIDER_ID) return;
     const nextKey = sessionSeq + 1;
     setSessionSeq(nextKey);
     setWizard({ mode: 'edit', providerId, initialStep, key: nextKey });
@@ -103,6 +108,24 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
         onOpenCreateModal={handleOpenCreateModal}
         onOpenEditProvider={handleOpenEditProvider}
       />
+
+      {localModels ? (
+        <LocalEngineCard
+          appConfig={appConfig}
+          snapshot={localModels.snapshot}
+          isLoading={localModels.isLoading}
+          progressById={localModels.progressById}
+          errorById={localModels.errorById}
+          deletingModelId={localModels.deletingModelId}
+          cancellingModelId={localModels.cancellingModelId}
+          onDownload={localModels.handleDownload}
+          onCancel={localModels.handleCancel}
+          onDelete={localModels.handleDelete}
+          onUpdateAssignments={(input) =>
+            onUpdateAssignments(input satisfies UpdateModelAssignmentsInput)
+          }
+        />
+      ) : null}
 
       <ProviderPoolCard
         appConfig={appConfig}
@@ -156,6 +179,7 @@ export interface ModelConfigCardProps {
   onSetProviderApiKey: (input: SetProviderApiKeyInput) => Promise<AppConfig>;
   onFetchModels: (input: FetchProviderModelsInput) => Promise<string[]>;
   onTestConnection: (input: ProviderConnectivityTestInput) => Promise<TestConnectionResult | null>;
+  localModels?: UseLocalModelsResult;
 }
 
 // 5. 导出与 Memo

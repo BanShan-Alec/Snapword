@@ -7,6 +7,7 @@ import { useGlossary } from '@/hooks/useGlossary';
 import type { SettingsSectionId } from '@/lib/settings-sections';
 import { useBackup } from '../../hooks/useBackup';
 import { useDiagnostics } from '../../hooks/useDiagnostics';
+import { useLocalModels } from '../../hooks/useLocalModels';
 import { usePersonas } from '../../hooks/usePersonas';
 import { SETTINGS_GROUP_IDS } from '../../lib/settings-groups';
 import { BackupCard } from '../BackupCard';
@@ -45,7 +46,7 @@ export interface SettingsGroupContext {
   onUpdateConfig: (partial: UpdateConfigInput) => void;
   onResetConfig: () => void;
   /** 模型与接口分组的写入能力（与偏好配置同源，不产生额外往返，由骨架统一注入） */
-  models: Omit<ComponentProps<typeof ModelConfigCard>, 'appConfig'>;
+  models: Omit<ComponentProps<typeof ModelConfigCard>, 'appConfig' | 'localModels'>;
 }
 
 /** 单个分组的注册项 */
@@ -63,6 +64,21 @@ export interface SettingsGroupEntry {
  * 四个「自带数据」的分组把对应 hook 收回本组件内部实例化：分组不被渲染时，
  * 该 hook 的挂载请求与订阅也一并消失（这是设置页性能的关键，骨架不再预实例化）。
  */
+
+/** 模型与接口：进入分组才按需拉取端侧模型目录并订阅下载进度 */
+function ModelsGroup(props: {
+  appConfig: AppConfig | null;
+  models: SettingsGroupContext['models'];
+}) {
+  const { appConfig, models: baseModels } = props;
+  const localModels = useLocalModels();
+  const models = { ...baseModels, localModels };
+  return (
+    <SettingsGroupPage groupId="models">
+      <ModelConfigCard appConfig={appConfig} {...models} />
+    </SettingsGroupPage>
+  );
+}
 
 /** 翻译角色：进入分组才拉角色列表 */
 function PersonasGroup() {
@@ -207,11 +223,7 @@ const SETTINGS_GROUP_DEFINITIONS: Readonly<
   },
   models: {
     icon: <Icon glyph={Plug} size="sm" className="text-sm" />,
-    render: ({ appConfig, models }) => (
-      <SettingsGroupPage groupId="models">
-        <ModelConfigCard appConfig={appConfig} {...models} />
-      </SettingsGroupPage>
-    ),
+    render: ({ appConfig, models }) => <ModelsGroup appConfig={appConfig} models={models} />,
   },
   personas: {
     icon: <Icon glyph={User} size="sm" className="text-sm" />,

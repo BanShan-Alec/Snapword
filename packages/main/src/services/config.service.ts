@@ -628,6 +628,41 @@ export class ConfigService {
     return this.getConfig();
   }
 
+  /**
+   * 端侧模型删除后的场景指派级联回退（#108）：
+   * - 若主翻译指派指向被删端侧模型，安全回退为 null（未选择）；
+   * - 若语境决策指派指向被删端侧模型，安全回退为 null（跟随主翻译模型）；
+   * - 返回最新完整 AppConfig（内置 snapword-local.models 同步反映剩余已安装模型）。
+   */
+  reconcileRemovedLocalModel(modelId: string): AppConfig {
+    const store = this.store;
+    const cfg = store.getAll();
+    const patch: Partial<AppConfig> = {};
+
+    if (
+      cfg.primaryModel?.providerId === LOCAL_LLM_PROVIDER_ID &&
+      cfg.primaryModel.modelId === modelId
+    ) {
+      patch.primaryModel = null;
+    }
+    if (
+      cfg.judgeModel?.providerId === LOCAL_LLM_PROVIDER_ID &&
+      cfg.judgeModel.modelId === modelId
+    ) {
+      patch.judgeModel = null;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      store.set(patch);
+      this.logger.info('Cascaded local model removal to assignments:', {
+        modelId,
+        resetPrimary: patch.primaryModel === null,
+        resetJudge: patch.judgeModel === null,
+      });
+    }
+    return this.getConfig();
+  }
+
   private assertModelRefValid(
     ref: ModelRef,
     providersById: Map<string, { protocol: ModelProtocol; models: string[] }>,

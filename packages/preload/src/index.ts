@@ -17,6 +17,12 @@ import type {
   TranslationHistoryItem,
 } from '@app/shared/schemas/history';
 import type {
+  CancelLocalModelDownloadInput,
+  DeleteLocalModelInput,
+  DownloadLocalModelInput,
+  LocalModelProgressEvent,
+} from '@app/shared/schemas/local-model';
+import type {
   CreateProviderInput,
   DeleteProviderInput,
   FetchProviderModelsInput,
@@ -237,6 +243,19 @@ export const apiBridge: ElectronApi = {
     clear: (_payload?: void, options?: IpcCallOptions) =>
       invokeTraced(IPC_CHANNELS.HISTORY_CLEAR, undefined, options),
     onChanged: createEventChannel<TranslationHistoryItem[]>(IPC_CHANNELS.HISTORY_EVENT_CHANGED),
+  },
+  localModel: {
+    list: (_payload?: void, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.LOCAL_MODEL_LIST, undefined, options),
+    download: (input: DownloadLocalModelInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.LOCAL_MODEL_DOWNLOAD, input, options),
+    cancel: (input: CancelLocalModelDownloadInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.LOCAL_MODEL_CANCEL, input, options),
+    delete: (input: DeleteLocalModelInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.LOCAL_MODEL_DELETE, input, options),
+    onProgress: createEventChannel<LocalModelProgressEvent>(
+      IPC_CHANNELS.LOCAL_MODEL_EVENT_PROGRESS,
+    ),
   },
   // 遵循 specs-electron-fullstack / renderer/ipc-consumption.md 安全规范
   getPathForFile: (file: File) => webUtils.getPathForFile(file),

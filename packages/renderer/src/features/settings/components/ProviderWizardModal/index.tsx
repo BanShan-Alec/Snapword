@@ -1,5 +1,6 @@
 import {
   CUSTOM_PROVIDER_PRESET,
+  LOCAL_LLM_PROVIDER_ID,
   MODEL_PROVIDER_PRESETS,
   type ModelProtocol,
 } from '@app/shared/constants/model-presets';
@@ -432,7 +433,7 @@ const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
       footer={
         <div className="flex items-center justify-between gap-2 pt-2">
           <div>
-            {isEdit ? (
+            {isEdit && initialProvider?.id !== LOCAL_LLM_PROVIDER_ID ? (
               <Popconfirm
                 title={t`删除该服务商？其加密 API Key 将一并清理，场景指派自动回退`}
                 classNames={POPCONFIRM_CLASS_NAMES}
