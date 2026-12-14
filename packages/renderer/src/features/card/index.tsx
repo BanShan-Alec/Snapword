@@ -10,6 +10,10 @@ import { CardSkeleton } from './components/CardSkeleton';
 import { CardSourceText } from './components/CardSourceText';
 import { CardWordResult } from './components/CardWordResult';
 import { useCardTranslation } from './hooks/useCardTranslation';
+import { resolveCardEscapeAction } from './lib/escape-priority';
+
+/** 重译气泡的稳定 DOM 标识：面板与气泡用同一份（气泡已展开时 Esc 先归它） */
+const RETRANSLATE_BUBBLE_SELECTOR = '[data-testid="card-retranslate-bubble"]';
 
 function shouldShowBottomFade(el: HTMLElement): boolean {
   return (
@@ -42,7 +46,11 @@ export const CardFeature = () => {
     isStopped,
     isPinned,
     isFavorite,
-    autoPinNotice,
+    failureCode,
+    processName,
+    inputSource,
+    clipboardFallback,
+    inlineHint,
     personas,
     activePersonaId,
     activePersonaName,
@@ -54,12 +62,13 @@ export const CardFeature = () => {
     stopTranslation,
     retry,
     togglePin,
-    dismissAutoPinNotice,
     hideCard,
     openInHome,
     copyText,
     toggleFavorite,
     saveFavorite,
+    translateFromClipboard,
+    readClipboardAndTranslate,
   } = useCardTranslation();
 
   // ④ 数据转换 / 派生
@@ -91,12 +100,18 @@ export const CardFeature = () => {
   };
 
   // ⑥ 组件 Effect
-  // 自动防误关轻提示：2.5 秒后自动消隐
+  // 卡片获焦按 Esc 关窗（spec #93 §4）；重译气泡已展开时这一下归气泡，卡片不得越级关窗。
+  // 监听必须挂 document（与气泡同层，挂 window 会被气泡的 stopPropagation 架空）。
   useEffect(() => {
-    if (!autoPinNotice) return;
-    const timer = setTimeout(() => dismissAutoPinNotice(), 2500);
-    return () => clearTimeout(timer);
-  }, [autoPinNotice, dismissAutoPinNotice]);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const bubbleOpen = document.querySelector(RETRANSLATE_BUBBLE_SELECTOR) !== null;
+      if (resolveCardEscapeAction({ key: event.key, bubbleOpen }) === 'hide-card') {
+        void hideCard();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [hideCard]);
 
   // 监测固定视口内容溢出状态，控制底部渐变淡出遮罩显隐
   useEffect(() => {
@@ -120,21 +135,11 @@ export const CardFeature = () => {
   // ⑦ 组件渲染
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden border border-border bg-canvas text-foreground select-none">
-      {autoPinNotice && (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="card-auto-pin-notice"
-          className="pointer-events-none absolute inset-x-2.5 top-10 z-40 rounded-control bg-foreground px-2.5 py-1 text-center text-xs font-medium text-canvas shadow-popover"
-        >
-          {t`已拖离原位 · 自动开启防误关`}
-        </div>
-      )}
-
       <CardHeader
         mode={mode}
         personaName={activePersonaName}
         isPinned={isPinned}
+        inputSource={inputSource}
         onTogglePin={togglePin}
         onClose={hideCard}
         onOpenInHome={openInHome}
@@ -158,9 +163,15 @@ export const CardFeature = () => {
                 notice={notice}
                 error={error}
                 text={text}
+                failureCode={failureCode}
+                clipboardFallback={clipboardFallback}
+                inlineHint={inlineHint}
+                processName={processName}
                 onRetry={retry}
                 onCopy={copyText}
                 onClose={hideCard}
+                onTranslateClipboard={translateFromClipboard}
+                onReadClipboard={readClipboardAndTranslate}
               />
             ) : showSkeleton ? (
               <CardSkeleton mode={mode} isSlow={isSlow} />

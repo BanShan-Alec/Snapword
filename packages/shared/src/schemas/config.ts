@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import {
+  CLIPBOARD_FALLBACK_MODES,
+  DEFAULT_CLIPBOARD_FALLBACK_MODE,
   DEFAULT_LANGUAGE,
   DEFAULT_PERSONA_ID,
   DEFAULT_THEME_MODE,
@@ -50,6 +52,8 @@ export const configBaseSchema = z.object({
   dotInverted: z.boolean(),
   // 全局划词热键（accelerator 字符串，如 "Alt+W"）
   hotkey: z.string(),
+  // 划词失效时的剪贴板兜底策略（预览确认 / 自动开译），仅本机保存
+  clipboardFallbackMode: z.enum(CLIPBOARD_FALLBACK_MODES),
 });
 
 export const configSchema = z.object({
@@ -68,6 +72,7 @@ export const configSchema = z.object({
   dotShowLogo: z.boolean().default(false),
   dotInverted: z.boolean().default(false),
   hotkey: z.string().default('Alt+W'),
+  clipboardFallbackMode: z.enum(CLIPBOARD_FALLBACK_MODES).default(DEFAULT_CLIPBOARD_FALLBACK_MODE),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;

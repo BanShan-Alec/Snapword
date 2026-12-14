@@ -1,10 +1,12 @@
 import { EventEmitter } from 'node:events';
 import { CaptureService, type MessagePortLike, MockSelectionEmitter } from '@app/capture-service';
 import {
+  CaptureProbeError,
   CaptureSupervisorModule,
   type UtilityProcessLike,
 } from '@app/main/modules/capture-supervisor.module';
 import {
+  CAPTURE_ERROR_CODES,
   CAPTURE_PROTOCOL_VERSION,
   DEFAULT_CAPTURE_CONFIG,
   selectionPayloadSchema,
@@ -33,6 +35,41 @@ class MockPort extends EventEmitter implements MessagePortLike {
   public postMessage(message: unknown): void {
     this.postedMessages.push(message);
   }
+}
+
+/** 走完 hello → hello_ack → config_ack 三步握手，使 supervisor 进入 ready 态 */
+function completeHandshake(child: MockUtilityProcess): void {
+  child.emit('message', {
+    type: 'hello',
+    protocolVersion: CAPTURE_PROTOCOL_VERSION,
+    sentAt: new Date().toISOString(),
+    serviceVersion: '1.0.0',
+    addonVersion: '1.0.0-mock',
+    pid: 12345,
+    startedAt: new Date().toISOString(),
+    capabilities: {
+      uia: true,
+      dot: true,
+      rangeFromPoint: true,
+      fullscreenDetection: true,
+    },
+  });
+  child.emit('message', {
+    type: 'config_ack',
+    protocolVersion: CAPTURE_PROTOCOL_VERSION,
+    sentAt: new Date().toISOString(),
+    requestId: '',
+    revision: 1,
+    appliedAt: new Date().toISOString(),
+  });
+}
+
+/** 从子进程收到的消息里取出最近一次 capture_current 的 requestId */
+function takeCaptureRequestId(child: MockUtilityProcess): string {
+  const messages = child.postedMessages.filter(
+    (m: unknown) => (m as { type: string }).type === 'capture_current',
+  ) as Array<{ requestId: string }>;
+  return messages[messages.length - 1].requestId;
 }
 
 describe('Capture Subsystem (Slice-01)', () => {
@@ -235,6 +272,34 @@ describe('Capture Subsystem (Slice-01)', () => {
       expect(ack).toBeDefined();
       expect(ack.requestId).toBe('req-shutdown-1');
       expect(service.getState()).toBe('stopping');
+    });
+  });
+
+  describe('CaptureProbeError.fromUnknown 窄化边界 (spec #93 §3 / PRD §4.2)', () => {
+    it('结构化实例原样透传：capture_error 是唯一可信的失败码来源', () => {
+      const structured = new CaptureProbeError('PasswordField', {
+        processName: 'KeePass.exe',
+        retryable: true,
+      });
+      expect(CaptureProbeError.fromUnknown(structured)).toBe(structured);
+    });
+
+    it('纯 Error 的 message 恰好是枚举码也不窄化：PasswordField 必须回落 Internal', () => {
+      const probeError = CaptureProbeError.fromUnknown(new Error('PasswordField'));
+      expect(probeError).toBeInstanceOf(CaptureProbeError);
+      expect(probeError.code).toBe('Internal');
+      expect(probeError.code).not.toBe('PasswordField');
+    });
+
+    it('supervisor 自身的 Timeout / 非 Error 抛出物一律回落 Internal', () => {
+      expect(CaptureProbeError.fromUnknown(new Error('Timeout')).code).toBe('Internal');
+      expect(CaptureProbeError.fromUnknown(new Error('ServiceExited')).code).toBe('Internal');
+      expect(CaptureProbeError.fromUnknown('ServiceNotReady').code).toBe('Internal');
+      expect(CaptureProbeError.fromUnknown(undefined).code).toBe('Internal');
+    });
+
+    it('CAPTURE_ERROR_CODES 无重复项：重复会让 CAPTURE_ERROR_CODE_SET 静默收窄失效', () => {
+      expect(new Set(CAPTURE_ERROR_CODES).size).toBe(CAPTURE_ERROR_CODES.length);
     });
   });
 
@@ -553,6 +618,74 @@ describe('Capture Subsystem (Slice-01)', () => {
       const result = await capturePromise;
       expect(result.text).toBe('CaptureTest');
       expect(result.coordinateSpace).toBe('dip');
+    });
+
+    it('rejects CaptureProbeError carrying capture_error code, processName and retryable', async () => {
+      const supervisor = new CaptureSupervisorModule({
+        servicePath: '/mock/capture-service.cjs',
+        forkFn: () => mockChild,
+      });
+
+      supervisor.start();
+      completeHandshake(mockChild);
+
+      // 先挂上拒绝处理器，避免未处理拒绝告警
+      const errorPromise = supervisor.captureCurrent('hotkey', 500).then(
+        () => null,
+        (err: unknown) => err,
+      );
+      const requestId = takeCaptureRequestId(mockChild);
+
+      mockChild.emit('message', {
+        type: 'capture_error',
+        protocolVersion: CAPTURE_PROTOCOL_VERSION,
+        sentAt: new Date().toISOString(),
+        requestId,
+        code: 'PasswordField',
+        message: 'password field detected',
+        processName: 'KeePass.exe',
+        processId: 4321,
+        retryable: false,
+      });
+
+      const error = await errorPromise;
+      expect(error).toBeInstanceOf(CaptureProbeError);
+      const probeError = error as CaptureProbeError;
+      expect(probeError.code).toBe('PasswordField');
+      expect(probeError.processName).toBe('KeePass.exe');
+      expect(probeError.retryable).toBe(false);
+    });
+
+    it('narrows unknown capture_error codes to Internal instead of leaking raw strings', async () => {
+      const supervisor = new CaptureSupervisorModule({
+        servicePath: '/mock/capture-service.cjs',
+        forkFn: () => mockChild,
+      });
+
+      supervisor.start();
+      completeHandshake(mockChild);
+
+      const errorPromise = supervisor.captureCurrent('hotkey', 500).then(
+        () => null,
+        (err: unknown) => err,
+      );
+      const requestId = takeCaptureRequestId(mockChild);
+
+      mockChild.emit('message', {
+        type: 'capture_error',
+        protocolVersion: CAPTURE_PROTOCOL_VERSION,
+        sentAt: new Date().toISOString(),
+        requestId,
+        code: 'SomeFutureCodeNotInUnion',
+        message: 'unknown failure',
+        retryable: true,
+      });
+
+      const error = await errorPromise;
+      expect(error).toBeInstanceOf(CaptureProbeError);
+      const probeError = error as CaptureProbeError;
+      expect(probeError.code).toBe('Internal');
+      expect(probeError.retryable).toBe(true);
     });
 
     it('emits dot_clicked and immediately replies hide_dot command', () => {

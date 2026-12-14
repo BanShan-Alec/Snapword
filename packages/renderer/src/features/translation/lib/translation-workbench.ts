@@ -3,6 +3,7 @@ import {
   DEFAULT_PERSONA_ID,
   DEFAULT_PERSONA_NAME,
   DEFAULT_PERSONA_PROMPT,
+  MAX_TRANSLATABLE_CHARS,
 } from '@app/shared/constants/preferences';
 import type { HistoryMode } from '@app/shared/schemas/history';
 import type { PersonaDto } from '@app/shared/schemas/personas';
@@ -14,7 +15,6 @@ import { isWordCandidate, type WordTranslationResult } from '@app/shared/schemas
 
 export type TranslationMode = 'auto' | 'word' | 'sentence';
 
-export const MAX_TRANSLATION_LENGTH = 20000;
 export const LONG_TEXT_SEGMENT_THRESHOLD = 1600;
 export const LONG_TEXT_SEGMENT_SIZE = 1600;
 export const RECENT_HISTORY_LIMIT = 8;
@@ -165,7 +165,7 @@ export function estimateTokens(text: string): number {
 export function estimateLongTextSegmentation(text: string): LongTextEstimate {
   const trimmed = text.trim();
   const charCount = trimmed.length;
-  const exceedsMaxLength = charCount > MAX_TRANSLATION_LENGTH;
+  const exceedsMaxLength = charCount > MAX_TRANSLATABLE_CHARS;
   const isLongText = charCount > LONG_TEXT_SEGMENT_THRESHOLD;
   const chunkCount = charCount === 0 ? 0 : Math.ceil(charCount / LONG_TEXT_SEGMENT_SIZE);
   const estimatedTokens = charCount === 0 ? 0 : estimateTokens(trimmed);

@@ -356,11 +356,11 @@ sequenceDiagram
 | 框架 | `frame: false`；自绘头部                                                                                                                 |
 | 透明 | `transparent: false`；`hasShadow: true`；原生无边框窗口依托系统 DWM 投影与 Win11 原生 8px 圆角，底色继承主题色板                         |
 | 显示 | `showInactive()`；首次加载等待首帧渲染就绪（`ready-to-show`）后再展示，彻底杜绝白屏/黑屏闪烁；不抢键盘焦点                               |
-| 层级 | `alwaysOnTop: true`；`skipTaskbar: true`                                                                                                 |
+| 层级 | 默认 `alwaysOnTop: false`，唤起时瞬态置前一次后复位（不夺焦）；图钉开启才真正置顶；`skipTaskbar: true`                                   |
 | 焦点 | 点击后获焦；未获焦时鼠标操作仍可用                                                                                                       |
 | 位置 | 屏幕 DIP 坐标；默认选区右下，越界回退；仅主显示器                                                                                        |
 | 全屏 | 不保证显示；失败托盘提示 + 主窗口（Q-2 暂不支持）                                                                                        |
-| 关闭 | 关闭按钮 / 外部点击 / 切换应用；防误关只阻止外部点击                                                                                     |
+| 关闭 | 只有显式路径：顶栏 `✕` / 「在主窗口打开」/ 获焦 `Esc`；图钉 = 窗口置顶（`setAlwaysOnTop`），不再是防误关开关                             |
 
 卡片窗口**按需创建**：首次打开时创建，记录 `card.createMs` 与 `card.firstPaintMs` 到诊断日志；关闭只隐藏并复用同一实例。**不预创建**，首次创建允许超过 200ms，后续再优化预热/预创建。
 

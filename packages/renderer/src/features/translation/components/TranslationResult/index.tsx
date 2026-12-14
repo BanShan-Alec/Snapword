@@ -1,3 +1,4 @@
+import type { HistoryAbortReason } from '@app/shared/schemas/history';
 import type {
   SentenceTranslationResult,
   WordTranslationResult,
@@ -7,11 +8,12 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { App, Button, Skeleton, Tooltip } from 'antd';
 import { clsx } from 'clsx';
-import { Check, CircleX, Code, Copy, Redo2, Settings, Star } from 'lucide-react';
+import { Check, CircleStop, CircleX, Code, Copy, Redo2, Settings, Star } from 'lucide-react';
 import { memo, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { StatusTag } from '@/components/ui/StatusTag';
 import { splitHighlightSegments } from '@/lib/highlight';
+import { abortReasonLabel } from '@/lib/history-abort-copy';
 import {
   buildOrderedSenses,
   classifyTranslationError,
@@ -125,6 +127,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
     lookupPhase = 'decided',
     error,
     errorCode,
+    abortReason = null,
     isFavorite,
     onToggleFavorite,
     onRetry,
@@ -141,6 +144,12 @@ const _TranslationResult = (props: TranslationResultProps) => {
   const hasWordContent = Boolean(wordResult);
   const hasSentenceContent = Boolean(displaySentenceText);
   const hasContent = hasWordContent || hasSentenceContent;
+  // 已终止记录可能只落库空结构（`senses: []` / 空串译文）——「有内容」只算真能显示的部分
+  const wordSenses = wordResult ? buildOrderedSenses(wordResult) : [];
+  const hasWordDetail = Boolean(
+    wordResult && (wordSenses.length > 0 || wordResult.context_sense?.trim()),
+  );
+  const hasPartialContent = hasWordDetail || hasSentenceContent;
 
   const sentenceSegments = hasSentenceContent ? tokenizeCodeProtectedText(displaySentenceText) : [];
   // 复用同一份切分结果，避免流式更新时每 chunk 重复 tokenize 一遍
@@ -178,6 +187,36 @@ const _TranslationResult = (props: TranslationResultProps) => {
   // ⑥ 组件 Effect
 
   // ⑦ 组件渲染
+  // 已终止历史（spec #93）：中性/警示原因提示条 + 「重新翻译」（走 bypassCache）
+  const abortNotice = abortReason ? (
+    <div
+      role="status"
+      data-testid="translation-aborted-notice"
+      data-abort-reason={abortReason}
+      className="flex flex-wrap items-start justify-between gap-3 rounded-card border border-warning-border bg-warning-soft px-4 py-3"
+    >
+      <div className="flex min-w-0 items-start gap-2.5">
+        <Icon glyph={CircleStop} size="md" className="mt-0.5 shrink-0 text-warning-icon" />
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-sm font-semibold text-warning-text">
+            {abortReasonLabel(abortReason)}
+          </span>
+          <span className="text-xs leading-relaxed text-foreground-secondary">
+            {t`本次请求未跑完，仅保留终止前已生成的内容；可点「重新翻译」重新发起。`}
+          </span>
+        </div>
+      </div>
+      <Button
+        size="small"
+        data-testid="aborted-retranslate-btn"
+        icon={<Icon glyph={Redo2} size="sm" />}
+        onClick={onRetry}
+      >
+        {t`重新翻译`}
+      </Button>
+    </div>
+  ) : null;
+
   // 异常态：严格遵循三段式排错规范（发生了什么 + 为什么 + 怎么办），并始终提供「复制原文」兜底
   if (error) {
     const errorInfo = classifyTranslationError(error, errorCode);
@@ -248,6 +287,11 @@ const _TranslationResult = (props: TranslationResultProps) => {
     );
   }
 
+  // 已终止历史但没有任何可显示内容：只留原因提示条，不退化为空闲空态
+  if (abortReason && !hasPartialContent && !isLoading) {
+    return <div className="flex flex-col gap-3">{abortNotice}</div>;
+  }
+
   // 初始加载态：静态骨架屏（严禁 shimmer 闪烁动画）
   if (isLoading && !hasContent) {
     return (
@@ -296,7 +340,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
   // 单词模式结果区：词头独占一行 + 3px 栗棕左刻线中性语境义块 + 仅划词来源的只读原句 + 纯白义项卡
   // 按 v1.0 Backlog 范围，不渲染音标（IPA）、朗读（TTS）与「在悬浮卡片预览」
   if (wordResult) {
-    const orderedSenses = buildOrderedSenses(wordResult);
+    const hasSenses = wordSenses.length > 0;
 
     return (
       <div
@@ -305,6 +349,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
         data-lookup-phase={lookupPhase}
         data-lookup-source={wordResult.source ?? 'llm'}
       >
+        {abortNotice}
         {/* 词头独占一行（28px/700），来源与阶段胶囊、动作钮排在其下一行 */}
         <h2 className="m-0 text-2xl font-bold tracking-tight text-foreground break-words">
           {wordResult.word}
@@ -443,45 +488,49 @@ const _TranslationResult = (props: TranslationResultProps) => {
           )}
         </section>
 
-        <div aria-hidden="true" className="border-t border-split" />
+        {hasSenses && (
+          <>
+            <div aria-hidden="true" className="border-t border-split" />
 
-        {/* 义项纯白卡：浅底词性标签 + 无圆点命中胶囊 + 2px 左侧细竖线例句 */}
-        <section
-          data-testid="word-senses-list"
-          aria-label={t`常用词典义项`}
-          className="flex flex-col gap-2"
-        >
-          <div className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
-            {t`常用词典义项`}
-          </div>
+            {/* 义项纯白卡：浅底词性标签 + 无圆点命中胶囊 + 2px 左侧细竖线例句 */}
+            <section
+              data-testid="word-senses-list"
+              aria-label={t`常用词典义项`}
+              className="flex flex-col gap-2"
+            >
+              <div className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
+                {t`常用词典义项`}
+              </div>
 
-          <ol className="m-0 flex list-none flex-col gap-2 p-0">
-            {orderedSenses.map((sense) => (
-              <li
-                key={`${sense.pos}-${sense.originalIndex}`}
-                data-sense-index={sense.originalIndex}
-                data-matched={sense.isMatched ? 'true' : 'false'}
-                className={clsx(
-                  'flex flex-col gap-1.5 rounded-card border px-3.5 py-3 transition-[background-color,border-color] duration-150',
-                  sense.isMatched ? 'border-border-accent bg-canvas' : 'border-split bg-paper',
-                )}
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="shrink-0 rounded-chip border border-border-accent bg-background-sunken px-1.5 py-0.5 font-mono text-xs font-semibold leading-none text-primary-text">
-                    {sense.pos}
-                  </span>
-                  <span className="text-sm leading-relaxed text-foreground">{sense.def}</span>
-                  {sense.isMatched && <StatusTag tone="neutral">{t`语境命中`}</StatusTag>}
-                </div>
-                {sense.example && (
-                  <p className="m-0 border-l-2 border-split pl-2.5 text-13 leading-relaxed text-foreground-secondary not-italic">
-                    {sense.example}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ol>
-        </section>
+              <ol className="m-0 flex list-none flex-col gap-2 p-0">
+                {wordSenses.map((sense) => (
+                  <li
+                    key={`${sense.pos}-${sense.originalIndex}`}
+                    data-sense-index={sense.originalIndex}
+                    data-matched={sense.isMatched ? 'true' : 'false'}
+                    className={clsx(
+                      'flex flex-col gap-1.5 rounded-card border px-3.5 py-3 transition-[background-color,border-color] duration-150',
+                      sense.isMatched ? 'border-border-accent bg-canvas' : 'border-split bg-paper',
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="shrink-0 rounded-chip border border-border-accent bg-background-sunken px-1.5 py-0.5 font-mono text-xs font-semibold leading-none text-primary-text">
+                        {sense.pos}
+                      </span>
+                      <span className="text-sm leading-relaxed text-foreground">{sense.def}</span>
+                      {sense.isMatched && <StatusTag tone="neutral">{t`语境命中`}</StatusTag>}
+                    </div>
+                    {sense.example && (
+                      <p className="m-0 border-l-2 border-split pl-2.5 text-13 leading-relaxed text-foreground-secondary not-italic">
+                        {sense.example}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          </>
+        )}
       </div>
     );
   }
@@ -492,6 +541,7 @@ const _TranslationResult = (props: TranslationResultProps) => {
       className="card-content-fade flex flex-col gap-3 select-text"
       data-testid="translation-sentence-result"
     >
+      {abortNotice}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
@@ -616,6 +666,8 @@ export interface TranslationResultProps {
   lookupPhase?: WordLookupPhase;
   error: string | null;
   errorCode?: string;
+  /** 已终止历史记录的终止原因（spec #93）；null/undefined 表示正常结果或实时停止态 */
+  abortReason?: HistoryAbortReason | null;
   isFavorite: boolean;
   onToggleFavorite: () => Promise<boolean>;
   onRetry: () => void;

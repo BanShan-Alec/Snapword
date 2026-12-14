@@ -24,3 +24,14 @@ describe('IPC 通道 · 服务商池与场景指派（ADR-0013）', () => {
     expect(new Set(values).size).toBe(values.length);
   });
 });
+
+describe('IPC 通道 · 剪贴板兜底与请求终止（spec #93）', () => {
+  it('剪贴板单次读取走独立 invoke 通道', () => {
+    expect(IPC_CHANNELS.CARD_READ_CLIPBOARD).toBe('card:read-clipboard');
+  });
+
+  it('一停全停终止广播归入 translation:event: 事件前缀', () => {
+    expect(IPC_CHANNELS.TRANSLATION_EVENT_ABORTED).toBe('translation:event:aborted');
+    expect(IPC_CHANNELS.TRANSLATION_EVENT_ABORTED).not.toBe(IPC_CHANNELS.TRANSLATION_ABORT);
+  });
+});

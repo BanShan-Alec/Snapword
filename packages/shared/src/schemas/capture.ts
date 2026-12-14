@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_TRANSLATABLE_CHARS } from '../constants/preferences';
 
 export const CAPTURE_PROTOCOL_VERSION = 1 as const;
 
@@ -29,7 +30,7 @@ export type DipPoint = z.infer<typeof dipPointSchema>;
 export const selectionPayloadSchema = z.object({
   source: z.enum(['hotkey', 'dot']),
   seq: z.number().int().nonnegative(),
-  text: z.string().max(20000),
+  text: z.string().max(MAX_TRANSLATABLE_CHARS),
   textTruncated: z.boolean(),
   rects: z.array(dipRectSchema).max(4096),
   anchor: dipPointSchema,
@@ -59,7 +60,7 @@ export const captureConfigSchema = z.object({
   captureTimeoutMs: z.number().int().positive().default(500),
   dedupeWindowMs: z.number().int().positive().default(300),
   minEnglishRatio: z.number().default(0.3),
-  maxTextChars: z.number().int().positive().default(20000),
+  maxTextChars: z.number().int().positive().default(MAX_TRANSLATABLE_CHARS),
   paragraphReadLimit: z.number().int().positive().default(2000),
   contextMaxChars: z.number().int().positive().default(300),
 });

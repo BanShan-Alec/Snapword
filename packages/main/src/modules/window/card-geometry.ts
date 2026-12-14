@@ -7,17 +7,6 @@ import {
 } from '@app/shared/constants/window-geometry';
 import type { DipPoint, DipRect } from '@app/shared/schemas/capture';
 
-/**
- * 判断拖拽位移是否超过阈值（DIP）。用于卡片拖离原位自动开启防误关。
- */
-export function exceedsDragThreshold(
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-  threshold = 6,
-): boolean {
-  return Math.hypot(to.x - from.x, to.y - from.y) > threshold;
-}
-
 export interface RectangleLike {
   x: number;
   y: number;
