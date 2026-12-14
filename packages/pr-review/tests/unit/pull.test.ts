@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { parseLabelArgs } from '../../src/commands/pr.ts';
 import {
   formatSizeHint,
   parsePrNumberArg,
@@ -84,5 +85,19 @@ describe('formatSizeHint', () => {
 
   it('ignores the line count: 17 files already failed to finish in one run', () => {
     expect(formatSizeHint({ files: 17, lines: 40 })).not.toBeNull();
+  });
+});
+
+describe('parseLabelArgs', () => {
+  it('collects repeated --label flags', () => {
+    expect(parseLabelArgs(['--label', 'a', '--label', 'b'])).toEqual(['a', 'b']);
+  });
+
+  it('accepts a comma-separated value and deduplicates', () => {
+    expect(parseLabelArgs(['--label=a,b,a'])).toEqual(['a', 'b']);
+  });
+
+  it('returns an empty list when no label is given', () => {
+    expect(parseLabelArgs([])).toEqual([]);
   });
 });

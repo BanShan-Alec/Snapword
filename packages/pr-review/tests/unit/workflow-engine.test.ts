@@ -70,6 +70,18 @@ describe('PrWorkflowEngine', () => {
       expect(vcs.createdPrs[0]?.body).toContain('- feat: add new feature');
       expect(result.number).toBe(1);
     });
+
+    it('passes labels through so an integration PR can be declared at creation time', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/spec-93',
+        commits: [{ sha: 'sha1', subject: 'feat: spec 收口', body: '' }],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await engine.createPr({ labels: ['spec-integration'] });
+
+      expect(vcs.createdPrs[0]?.labels).toEqual(['spec-integration']);
+    });
   });
 
   describe('conflict preflight', () => {

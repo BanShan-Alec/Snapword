@@ -56,15 +56,32 @@ jobs:
               pull_number: prNumber,
             });
             const labels = (pr.labels || []).map((l) => (typeof l === 'string' ? l : l.name));
-            // 集成 PR 不做逐行 AI 评审：它的内容应该已经过工单 PR 评审（见 CONTRIBUTING「PR 分层与评审归属」）
-            const skip = labels.includes('spec-integration');
+            const files = pr.changed_files ?? 0;
+            // 集成 PR 不做逐行 AI 评审：它的内容应该已经过工单 PR 评审（见 CONTRIBUTING §八）。
+            // 判据两级：>40 文件自动判定（不必依赖纪律），标签可提前声明或强制评审。
+            const forced = labels.includes('force-ai-review');
+            const declared = labels.includes('spec-integration');
+            const autoIntegration = files > 40;
+            const skip = !forced && (declared || autoIntegration);
+            if (autoIntegration && !declared && !forced) {
+              core.warning(
+                `PR 改动 ${files} 个文件（>40）：按 PR 分层规则跳过 OCR——逐行评审应发生在工单 PR 上。` +
+                  `确需评审请加 force-ai-review 标签。`,
+              );
+            }
             core.setOutput('pr_number', pr.number);
             core.setOutput('pr_title', pr.title || '');
             core.setOutput('base_ref', pr.base.ref);
             core.setOutput('head_sha', pr.head.sha);
+            core.setOutput('files', String(files));
             core.setOutput('skip', skip ? 'true' : 'false');
+            core.setOutput(
+              'skip_reason',
+              forced ? 'forced-review' : declared ? 'label' : autoIntegration ? 'size' : '',
+            );
             core.info(
-              `PR #${pr.number} "${pr.title}" base=${pr.base.ref} head=${pr.head.sha} skip=${skip}`,
+              `PR #${pr.number} "${pr.title}" base=${pr.base.ref} head=${pr.head.sha} ` +
+                `files=${files} skip=${skip} reason=${forced ? 'forced-review' : declared ? 'label' : autoIntegration ? 'size' : 'none'}`,
             );
 
       # 归一化 LLM base URL：两种协议对 llm_url 的期望前缀不同 ——
@@ -157,8 +174,9 @@ jobs:
           # 写 45 会变成 45×2 = 90min，正好撞 job 上限 → cancelled → 不写检查点 → 死锁复现。
           review_task_timeout: "25"
 
-          # 不设 token 上限（0 = 无上限；action 校验口径为 `empty or 0 = unlimited`，
-          # 显式写 0 而不是省略——本仓跟踪上游 @main，省略会随上游默认值漂移）。
+          # 失控护栏：20M = 实测峰值（2.2M）的 9 倍，正常永不触发，只防工具调用风暴。
+          # 绝不能设成能真截断的预算（如 2M）：撞预算 ⇒ partial ⇒ 不写检查点 ⇒ 下轮全量，
+          # 那条死锁我们已经踩过三轮。
           #
           # 为什么撤掉 2M：撞上限的组被标 failed(budget) ⇒ manifest.terminal_state 变 "partial"
           # ⇒ 发布步骤的 buildAdvanceMarker 直接 return null（它第一道 gate 就是
@@ -166,7 +184,7 @@ jobs:
           # `<!-- ocr-checkpoint:v1 ... -->` ⇒ 下一轮 readCheckpointComment 读到「有摘要但无标记」，
           # 判 corrupt_checkpoint（该 reason 同时覆盖「从没写过」和「写坏了」）⇒ 回落 merge-base 全量。
           # 闭环：每轮全量 → 每轮跑不完 → 每轮又全量。spec #93 的 PR #101 三轮都掉在这个坑里。
-          max_tokens_budget: "0"
+          max_tokens_budget: "20000000"
 
           # ===== 输出与语言配置 =====
           language: "Chinese"
