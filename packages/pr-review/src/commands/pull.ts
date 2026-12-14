@@ -7,9 +7,12 @@ import {
   foldRejected,
   loadLedger,
   migrateFromDashboard,
+  recordDecision,
   saveLedger,
 } from '../core/decisions.ts';
 import { findLatestReviewFile, parseExistingDashboard } from '../core/diff.ts';
+import type { VerificationIo } from '../core/finding-verification.ts';
+import { verifyFindings } from '../core/finding-verification.ts';
 import { fetchOcrResult, fetchPrComments, getLatestRunInfo, getRunHeadSha } from '../core/ocr.ts';
 import { cleanOldReviewFiles } from '../core/review-storage.ts';
 import { extractRunMetrics, formatVerdictLine } from '../core/run-metrics.ts';
@@ -32,15 +35,30 @@ const ARTIFACT_CACHE_DIR = path.join(REVIEWS_DIR, '.cache');
 const METRICS_DIR = path.join(REVIEWS_DIR, 'metrics');
 const DECISIONS_FILE = path.join(REVIEWS_DIR, 'decisions.json');
 
-/** 超阈值就提醒拆 PR：评审成本 ≈ 待审文件数 × 每文件 agent 循环，与改动行数几乎无关 */
-export const SIZE_HINT_MAX_FILES = 20;
-export const SIZE_HINT_MAX_LINES = 400;
+/**
+ * 评审成本的单位是「待审文件数」，不是行数：OCR 按文件分组派子 agent，
+ * 每组的 agent 循环才是 token 与时间的开销。实测 17 个文件在 low 档也要
+ * 23 分钟且仍有 4 组超时，因此分档按文件数取 15 / 40。
+ * 行数只作说明用：本仓大 PR 都是几千行、工具 PR 都是几百行，行数没有判别力。
+ */
+export const SIZE_OK_MAX_FILES = 15;
+export const SIZE_SKIP_ABOVE_FILES = 40;
+
+export type SizeTier = 'ok' | 'warn' | 'skip';
+
+export function sizeTier(files: number): SizeTier {
+  if (files <= SIZE_OK_MAX_FILES) return 'ok';
+  if (files <= SIZE_SKIP_ABOVE_FILES) return 'warn';
+  return 'skip';
+}
 
 export function formatSizeHint(changed: { files: number; lines: number }): string | null {
-  const tooManyFiles = changed.files > SIZE_HINT_MAX_FILES;
-  const tooManyLines = changed.lines > SIZE_HINT_MAX_LINES;
-  if (!tooManyFiles && !tooManyLines) return null;
-  return `⚠️ 本次改动 ${changed.files} 个文件 / ${changed.lines} 行，超出评审友好尺寸（参考 Google eng-practices：100 行合理、1000+ 过大、跨 50 个文件通常太大）。建议拆分为更小的 PR，否则覆盖率会被预算截断。`;
+  const tier = sizeTier(changed.files);
+  if (tier === 'ok') return null;
+  if (tier === 'warn') {
+    return `⚠️ 本次改动 ${changed.files} 个文件（${changed.lines} 行），超过单轮可跑完的规模（约 15 个文件）。建议拆分为更小的 PR，否则覆盖率会被时间/预算截断。`;
+  }
+  return `⛔ 本次改动 ${changed.files} 个文件（${changed.lines} 行），属于集成级 PR：它不该由 OCR 逐行评审，评审应发生在工单 PR 上（参考 CONTRIBUTING「PR 分层与评审归属」）。`;
 }
 
 /** 拉到的轮次必须对应 PR 当前 head，否则很可能在拿旧看板给新代码开药 */
@@ -89,12 +107,13 @@ export function runPull(prNumberOverride?: number): void {
     'view',
     prLookupTarget,
     '--json',
-    'number,headRefName,headRefOid,statusCheckRollup,changedFiles,additions,deletions',
+    'number,headRefName,headRefOid,baseRefName,statusCheckRollup,changedFiles,additions,deletions',
   ]);
   const prInfo = safeParseJson<{
     number?: number;
     headRefName?: string;
     headRefOid?: string;
+    baseRefName?: string;
     changedFiles?: number;
     additions?: number;
     deletions?: number;
@@ -228,7 +247,58 @@ export function runPull(prNumberOverride?: number): void {
     saveLedger(DECISIONS_FILE, ledger);
     if (migrated > 0) console.log(`🗂️ 已从历史看板迁移 ${migrated} 条决策进账本`);
     if (folded.length > 0) {
-      console.log(`🙈 已按账本折叠 ${folded.length} 条历史驳回项（不影响 OCR 输入，只省分诊）`);
+      const byClaim = folded.filter((f) => f.matchedBy === 'claim').length;
+      console.log(
+        `🙈 已按账本折叠 ${folded.length} 条历史驳回项（其中 ${byClaim} 条是换个说法重提；不影响 OCR 输入，只省分诊）`,
+      );
+    }
+
+    // 机检层：引用代码在评审提交里不存在 → 直接折叠并记账（唯一可被确定性证伪的情形）
+    const baseRef = prInfo?.baseRefName ?? 'main';
+    const diffBase = probe('git', ['rev-parse', '--verify', `origin/${baseRef}`])
+      ? `origin/${baseRef}`
+      : baseRef;
+    const verificationIo: VerificationIo = {
+      readFileAtCommit: (p) => probe('git', ['show', `${headSha}:${p}`]),
+      readDiff: () =>
+        probe('git', ['diff', `${diffBase}...${headSha}`, '-U0']) ??
+        probe('git', ['diff', `${baseRef}...${headSha}`, '-U0']) ??
+        '',
+    };
+    const checks = verifyFindings(
+      kept.map((c) => ({
+        path: c.path,
+        startLine: c.start_line ?? c.line,
+        endLine: c.end_line ?? c.start_line ?? c.line,
+        existingCode: c.existing_code,
+      })),
+      verificationIo,
+    );
+    const confirmed: typeof kept = [];
+    const refuted: Array<{ comment: (typeof kept)[number]; reason: string }> = [];
+    kept.forEach((comment, index) => {
+      const check = checks[index];
+      if (check?.status === 'refuted') {
+        refuted.push({ comment, reason: check.reasons.join(',') });
+      } else {
+        confirmed.push(comment);
+      }
+    });
+    if (refuted.length > 0) {
+      let nextLedger = ledger;
+      for (const item of refuted) {
+        nextLedger = recordDecision(nextLedger, {
+          path: item.comment.path,
+          summary: item.comment.content,
+          severity: item.comment.severity,
+          verdict: 'rejected',
+          reason: `机检证伪：${item.reason}（引用的代码在 ${headSha.slice(0, 7)} 中不存在）`,
+          evidence: `${item.comment.path}:${item.comment.start_line ?? item.comment.line ?? 0}`,
+          runId: runInfo.id,
+        });
+      }
+      saveLedger(DECISIONS_FILE, nextLedger);
+      console.log(`🧪 机检证伪 ${refuted.length} 条（引用代码在提交里不存在），已折叠并记账`);
     }
 
     const markdown = formatDashboard(
@@ -237,7 +307,7 @@ export function runPull(prNumberOverride?: number): void {
       ownerRepo,
       headSha,
       runInfo,
-      { ...data, comments: kept },
+      { ...data, comments: confirmed },
       commentMap,
       historicalMap,
       ciChecks,
@@ -252,7 +322,7 @@ export function runPull(prNumberOverride?: number): void {
     console.log(`📄 看板路径: \x1b[36m${outputFile}\x1b[0m\n`);
 
     // 简报与看板必须口径一致：都用折叠后的列表，否则会报出已驳回的条数
-    const comments = kept;
+    const comments = confirmed;
     const highCount = comments.filter(
       (c) => c.severity === 'critical' || c.severity === 'high',
     ).length;

@@ -42,6 +42,8 @@ export interface CreatePrInput {
   head: string;
   title: string;
   body: string;
+  /** 创建时一并打上的标签，用于声明 PR 类型（如 `spec-integration`） */
+  labels?: string[];
 }
 
 export interface CreatePrResult {

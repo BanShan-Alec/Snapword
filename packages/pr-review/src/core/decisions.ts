@@ -104,36 +104,131 @@ export function recordDecision(ledger: DecisionLedger, input: DecisionInput): De
   return { ...ledger, decisions };
 }
 
+const CJK_STOP_BIGRAMS = new Set([
+  '应该',
+  '可以',
+  '需要',
+  '建议',
+  '这里',
+  '如果',
+  '否则',
+  '以及',
+  '但是',
+  '可能',
+  '因为',
+  '所以',
+  '问题',
+  '存在',
+]);
+
+function cjkBigrams(run: string): string[] {
+  if (run.length < 2) return run.length === 1 ? [run] : [];
+  const out: string[] = [];
+  for (let i = 0; i + 1 < run.length; i++) out.push(run.slice(i, i + 2));
+  return out;
+}
+
+/**
+ * 「主张原子」：标识符 + 中文二元组。
+ *
+ * 精确指纹只能拦住逐字重复；而评审把同一条建议换个说法再提一遍是常态
+ * （spec #93 的 `aborted` 建议被提了三次、三次措辞都不同）。中文没有词边界，
+ * 所以用二元组近似，再叠上代码标识符——两者都无需外部依赖。
+ */
+export function claimAtoms(content: string): string[] {
+  const ascii = (content.match(/[A-Za-z_][A-Za-z0-9_]{2,}/g) ?? []).map((s) => s.toLowerCase());
+  const runs = content.match(/[\u4e00-\u9fa5]+/g) ?? [];
+  const cjk = runs.flatMap(cjkBigrams).filter((b) => !CJK_STOP_BIGRAMS.has(b));
+  return [...new Set([...ascii, ...cjk])].sort();
+}
+
+/** Jaccard 相似度；任一侧为空则视为不相似，避免把空主张当成同一件事 */
+export function claimSimilarity(a: readonly string[], b: readonly string[]): number {
+  if (a.length === 0 || b.length === 0) return 0;
+  const setB = new Set(b);
+  let intersection = 0;
+  for (const atom of a) {
+    if (setB.has(atom)) intersection += 1;
+  }
+  const union = a.length + b.length - intersection;
+  return union === 0 ? 0 : intersection / union;
+}
+
+function normalizePath(p: string): string {
+  return p.replace(/\\/g, '/').toLowerCase();
+}
+
+export const DEFAULT_CLAIM_SIMILARITY_THRESHOLD = 0.5;
+
+export interface FoldOptions {
+  /** 主张级相似度阈值；调到 0.95 附近等于关掉主张级匹配 */
+  claimSimilarityThreshold?: number;
+}
+
 export interface FoldableComment {
   path: string;
   content: string;
   severity?: string;
 }
 
+export interface FoldedEntry<T extends FoldableComment> {
+  comment: T;
+  decision: Decision;
+  /** 精确指纹命中，还是主张级相似命中 */
+  matchedBy: 'fingerprint' | 'claim';
+}
+
 export interface FoldResult<T extends FoldableComment> {
   kept: T[];
-  folded: Array<{ comment: T; decision: Decision }>;
+  folded: FoldedEntry<T>[];
 }
 
 /**
  * 按账本折叠「已驳回」的发现。只影响展示与分诊，不改变 OCR 的输入——
  * 因此它省的是人的时间，不是 token。
+ *
+ * 两级匹配：先精确指纹（逐字重复），再主张级相似（换个说法）+ 同路径。
  */
 export function foldRejected<T extends FoldableComment>(
   comments: T[],
   ledger: DecisionLedger,
+  options: FoldOptions = {},
 ): FoldResult<T> {
-  const rejected = new Map<string, Decision>();
+  const threshold = options.claimSimilarityThreshold ?? DEFAULT_CLAIM_SIMILARITY_THRESHOLD;
+
+  const byFingerprint = new Map<string, Decision>();
+  const rejected: Array<{ decision: Decision; path: string; atoms: string[] }> = [];
   for (const decision of ledger.decisions) {
-    if (decision.verdict === 'rejected') rejected.set(decision.fingerprint, decision);
+    if (decision.verdict !== 'rejected') continue;
+    byFingerprint.set(decision.fingerprint, decision);
+    rejected.push({
+      decision,
+      path: normalizePath(decision.path),
+      atoms: claimAtoms(decision.summary),
+    });
   }
 
   const kept: T[] = [];
-  const folded: Array<{ comment: T; decision: Decision }> = [];
+  const folded: FoldedEntry<T>[] = [];
   for (const comment of comments) {
-    const decision = rejected.get(computeFingerprint(comment.path, comment.content));
-    if (decision) {
-      folded.push({ comment, decision });
+    const exact = byFingerprint.get(computeFingerprint(comment.path, comment.content));
+    if (exact) {
+      folded.push({ comment, decision: exact, matchedBy: 'fingerprint' });
+      continue;
+    }
+
+    const commentPath = normalizePath(comment.path);
+    const commentAtoms = claimAtoms(comment.content);
+    let best: { decision: Decision; score: number } | null = null;
+    for (const candidate of rejected) {
+      if (candidate.path !== commentPath) continue;
+      const score = claimSimilarity(commentAtoms, candidate.atoms);
+      if (score >= threshold && (best === null || score > best.score)) {
+        best = { decision: candidate.decision, score };
+      }
+    }
+    if (best) {
+      folded.push({ comment, decision: best.decision, matchedBy: 'claim' });
     } else {
       kept.push(comment);
     }

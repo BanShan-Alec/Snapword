@@ -158,6 +158,7 @@ export class CliVcsAdapter implements VcsProvider {
       input.title,
       '--body',
       input.body,
+      ...(input.labels ?? []).flatMap((label) => ['--label', label]),
     ]);
 
     const created = probe('gh', ['pr', 'view', input.head, '--json', 'number,url']);
