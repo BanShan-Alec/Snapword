@@ -1,0 +1,149 @@
+import { ErrorCode } from '@app/shared/constants/error-codes';
+import { t } from '@lingui/core/macro';
+import type { LocalModelProgressEvent } from '@shared/schemas/local-model';
+import type { LocalModelCatalogSnapshot } from '@shared/types/local-model';
+import { App } from 'antd';
+import { useEffect, useState } from 'react';
+import { useIpc } from '@/hooks/useIpc';
+import { callIpc, IpcError, subscribeIpc } from '@/lib/ipc';
+
+export interface UseLocalModelsResult {
+  snapshot: LocalModelCatalogSnapshot | null;
+  isLoading: boolean;
+  progressById: Readonly<Record<string, LocalModelProgressEvent | undefined>>;
+  errorById: Readonly<Record<string, string | undefined>>;
+  deletingModelId: string | null;
+  cancellingModelId: string | null;
+  handleDownload: (modelId: string) => Promise<void>;
+  handleCancel: (modelId: string) => Promise<void>;
+  handleDelete: (modelId: string) => Promise<void>;
+  refresh: () => void;
+}
+
+/**
+ * 端侧模型按需下载与管理 Hook：
+ * - 遵循 manual-only 与「事件不是状态源」纪律：挂载与终态事件统一回查 `localModel.list`；
+ * - 订阅 `localModel.onProgress` 并在 cleanup 成对释放；
+ * - 下载失败（磁盘空间不足 / SHA-256 校验失败 / 网络错误）回填模型行内联错误并 toast 提示。
+ */
+export function useLocalModels(): UseLocalModelsResult {
+  const { message } = App.useApp();
+
+  const [progressById, setProgressById] = useState<
+    Record<string, LocalModelProgressEvent | undefined>
+  >({});
+  const [errorById, setErrorById] = useState<Record<string, string | undefined>>({});
+  const [deletingModelId, setDeletingModelId] = useState<string | null>(null);
+  const [cancellingModelId, setCancellingModelId] = useState<string | null>(null);
+
+  const {
+    data: snapshot,
+    loading: isLoading,
+    run: fetchListRun,
+    refresh,
+    mutate: setSnapshot,
+  } = useIpc('localModel.list', {
+    onError: (err) => {
+      const detail = err.message;
+      message.error(t`读取端侧模型目录失败: ${detail}`);
+    },
+  });
+
+  useEffect(() => {
+    fetchListRun();
+  }, [fetchListRun]);
+
+  useEffect(() => {
+    const unbind = subscribeIpc('localModel.onProgress', (event) => {
+      if (event.phase === 'downloading' || event.phase === 'verifying') {
+        setProgressById((prev) => ({ ...prev, [event.modelId]: event }));
+        return;
+      }
+
+      // 终态（completed / cancelled / error）：清掉瞬时进度覆盖并回拉真源快照
+      setProgressById((prev) => {
+        if (!(event.modelId in prev)) return prev;
+        const next = { ...prev };
+        delete next[event.modelId];
+        return next;
+      });
+      if (event.phase === 'error' && event.error) {
+        setErrorById((prev) => ({ ...prev, [event.modelId]: event.error }));
+      }
+      fetchListRun();
+    });
+
+    return () => {
+      unbind();
+    };
+  }, [fetchListRun]);
+
+  const clearModelError = (modelId: string) => {
+    setErrorById((prev) => {
+      if (!(modelId in prev)) return prev;
+      const next = { ...prev };
+      delete next[modelId];
+      return next;
+    });
+  };
+
+  const handleDownload = async (modelId: string) => {
+    clearModelError(modelId);
+    try {
+      const result = await callIpc('localModel.download', { modelId });
+      setSnapshot(result.snapshot);
+      message.success(t`端侧模型已下载并校验就绪`);
+    } catch (err) {
+      if (err instanceof IpcError && err.code === ErrorCode.LOCAL_MODEL_DOWNLOAD_ABORTED) {
+        message.info(t`已取消模型下载，下次可断点续传`);
+        fetchListRun();
+        return;
+      }
+      const detail = err instanceof Error ? err.message : String(err);
+      setErrorById((prev) => ({ ...prev, [modelId]: detail }));
+      message.error(detail);
+      fetchListRun();
+    }
+  };
+
+  const handleCancel = async (modelId: string) => {
+    setCancellingModelId(modelId);
+    try {
+      await callIpc('localModel.cancel', { modelId });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      message.error(t`取消下载失败: ${detail}`);
+    } finally {
+      setCancellingModelId((prev) => (prev === modelId ? null : prev));
+    }
+  };
+
+  const handleDelete = async (modelId: string) => {
+    clearModelError(modelId);
+    setDeletingModelId(modelId);
+    try {
+      const result = await callIpc('localModel.delete', { modelId });
+      setSnapshot(result.snapshot);
+      message.success(t`已删除本地模型并释放磁盘空间`);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      setErrorById((prev) => ({ ...prev, [modelId]: detail }));
+      message.error(t`删除本地模型失败: ${detail}`);
+    } finally {
+      setDeletingModelId((prev) => (prev === modelId ? null : prev));
+    }
+  };
+
+  return {
+    snapshot: snapshot ?? null,
+    isLoading,
+    progressById,
+    errorById,
+    deletingModelId,
+    cancellingModelId,
+    handleDownload,
+    handleCancel,
+    handleDelete,
+    refresh,
+  };
+}

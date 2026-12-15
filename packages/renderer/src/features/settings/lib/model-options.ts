@@ -46,7 +46,10 @@ export function buildAssignmentGroups(
   capability: ModelCapability,
 ): AssignmentOptionGroup[] {
   return providers
-    .filter((provider) => protocolSupportsCapability(provider.protocol, capability))
+    .filter(
+      (provider) =>
+        provider.models.length > 0 && protocolSupportsCapability(provider.protocol, capability),
+    )
     .map((provider) => ({
       label: provider.name,
       options: provider.models.map((modelId) => ({

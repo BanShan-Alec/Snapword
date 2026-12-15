@@ -116,6 +116,13 @@ export const IPC_CHANNELS = {
   TERMS_DELETE: 'terms:delete',
   TERMS_UNDO_DELETE: 'terms:undo-delete',
   TERMS_EVENT_CHANGED: 'terms:event:changed',
+
+  // 端侧模型下载与管理通道 (Local Model IPC Channels, #108)
+  LOCAL_MODEL_LIST: 'local-model:list',
+  LOCAL_MODEL_DOWNLOAD: 'local-model:download',
+  LOCAL_MODEL_CANCEL: 'local-model:cancel',
+  LOCAL_MODEL_DELETE: 'local-model:delete',
+  LOCAL_MODEL_EVENT_PROGRESS: 'local-model:event:progress',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

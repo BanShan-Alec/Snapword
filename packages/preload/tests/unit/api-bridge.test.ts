@@ -230,3 +230,66 @@ describe('apiBridge.translation.onAborted（一停全停广播，spec #93）', (
     unsubscribe();
   });
 });
+
+describe('apiBridge.localModel（端侧模型下载与管理桥接，#108）', () => {
+  it('list 转发到 local-model:list，无入参载荷且 Result 原样透传', async () => {
+    const result = await api.localModel.list();
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe('local-model:list');
+    expect(payload.data).toBeUndefined();
+    expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
+    expect(result).toBe(STUB_RESULT);
+  });
+
+  it.each([
+    ['download', { modelId: 'qwen3.5-2b' }, 'local-model:download'],
+    ['cancel', { modelId: 'qwen3.5-2b' }, 'local-model:cancel'],
+    ['delete', { modelId: 'qwen3.5-4b' }, 'local-model:delete'],
+  ])('%s：转发到正确通道且入参零加工', async (method, input, expectedChannel) => {
+    const result = await (api.localModel as Record<string, (input: unknown) => unknown>)[method](
+      input,
+    );
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe(expectedChannel);
+    expect(payload.data).toBe(input);
+    expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
+    expect(result).toBe(STUB_RESULT);
+  });
+
+  it('onProgress 订阅 local-model:event:progress 并成对释放监听', () => {
+    const received: unknown[] = [];
+    const unsubscribe = api.localModel.onProgress((event) => {
+      received.push(event);
+    });
+
+    const sample = {
+      modelId: 'qwen3.5-2b',
+      phase: 'downloading',
+      source: 'primary',
+      percent: 50,
+      transferredBytes: 512,
+      totalBytes: 1024,
+      bytesPerSecond: 128,
+    };
+    emitPush('local-model:event:progress', sample);
+
+    expect(received).toEqual([sample]);
+
+    unsubscribe();
+    expect(listeners.get('local-model:event:progress')?.size ?? 0).toBe(0);
+  });
+
+  it('域形状与契约一一对应：恰为五个成员，无额外暴露', () => {
+    expect(Object.keys(api.localModel).sort()).toEqual([
+      'cancel',
+      'delete',
+      'download',
+      'list',
+      'onProgress',
+    ]);
+  });
+});
