@@ -125,20 +125,21 @@ function verifyCaptureServiceBoundary(rootDir: string): string[] {
  * 既有取词原生工作区也必须已从 `@app/capture-service` 迁出，避免双轨 Cargo 工作区。
  */
 function verifyNativeWorkspaceBoundary(rootDir: string): string[] {
+  const adrRef = 'ADR-0014 §2';
   const problems: string[] = [];
   const nativeDir = join(rootDir, 'packages/native');
   const pkgPath = join(nativeDir, 'package.json');
 
   if (!fs.existsSync(pkgPath)) {
     problems.push(
-      '[原生件工作区违规] 缺少 packages/native/package.json：@app/native 必须作为独立原生二进制工作区存在（ADR-0014 §2）',
+      `[原生件工作区违规] 缺少 packages/native/package.json：@app/native 必须作为独立原生二进制工作区存在（${adrRef}）`,
     );
   } else {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as Record<string, unknown>;
     for (const forbidden of ['main', 'module', 'exports', 'browser']) {
       if (pkg[forbidden] !== undefined) {
         problems.push(
-          `[原生件工作区违规] packages/native/package.json 声明了 ${forbidden}：@app/native 不得包含任何 TypeScript 运行时入口（ADR-0014 §2）`,
+          `[原生件工作区违规] packages/native/package.json 声明了 ${forbidden}：@app/native 不得包含任何 TypeScript 运行时入口（${adrRef}）`,
         );
       }
     }
@@ -151,7 +152,7 @@ function verifyNativeWorkspaceBoundary(rootDir: string): string[] {
       const value = pkg[field];
       if (value && typeof value === 'object' && Object.keys(value).length > 0) {
         problems.push(
-          `[原生件工作区违规] packages/native/package.json 的 ${field} 非空：@app/native 不得携带 Node 依赖（ADR-0014 §2）`,
+          `[原生件工作区违规] packages/native/package.json 的 ${field} 非空：@app/native 不得携带 Node 依赖（${adrRef}）`,
         );
       }
     }
@@ -162,13 +163,13 @@ function verifyNativeWorkspaceBoundary(rootDir: string): string[] {
     problems.push(
       `[原生件工作区违规] packages/native/src 下存在 TypeScript 运行时文件：${nativeRuntimeSources
         .map((file) => relative(rootDir, file).replace(/\\/g, '/'))
-        .join(', ')}（ADR-0014 §2）`,
+        .join(', ')}（${adrRef}）`,
     );
   }
 
   if (fs.existsSync(join(rootDir, 'packages/capture-service/native'))) {
     problems.push(
-      '[原生件工作区违规] packages/capture-service/native 仍存在：既有取词原生 crates 必须统一收敛到 packages/native（ADR-0014 §2）',
+      `[原生件工作区违规] packages/capture-service/native 仍存在：既有取词原生 crates 必须统一收敛到 packages/native（${adrRef}）`,
     );
   }
 
@@ -177,6 +178,28 @@ function verifyNativeWorkspaceBoundary(rootDir: string): string[] {
     problems.push(
       '[原生件工作区违规] 缺少 packages/native/Cargo.toml：@app/native 必须建立统一 Cargo workspace',
     );
+  } else {
+    const cargoText = fs.readFileSync(cargoToml, 'utf8');
+    const membersMatch = cargoText.match(/\[workspace\][\s\S]*?members\s*=\s*\[([\s\S]*?)\]/);
+    if (!membersMatch) {
+      problems.push(
+        '[原生件工作区违规] packages/native/Cargo.toml 未声明 [workspace].members：无法确认原生 crates 收敛关系',
+      );
+    } else {
+      const members = Array.from(membersMatch[1].matchAll(/"([^"]+)"/g))
+        .map((match) => match[1])
+        .filter((member): member is string => Boolean(member));
+      if (members.length === 0) {
+        problems.push('[原生件工作区违规] packages/native/Cargo.toml 的 [workspace].members 为空');
+      }
+      for (const member of members) {
+        if (!fs.existsSync(join(nativeDir, member, 'Cargo.toml'))) {
+          problems.push(
+            `[原生件工作区违规] packages/native/Cargo.toml 声明的成员 "${member}" 缺少 Cargo.toml`,
+          );
+        }
+      }
+    }
   }
 
   return problems;

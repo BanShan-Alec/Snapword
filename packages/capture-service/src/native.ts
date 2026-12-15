@@ -606,7 +606,7 @@ export function loadNativeAddon(options?: LoadNativeAddonOptions): INativeAddon 
   for (const candidate of resolveNativeAddonCandidates()) {
     let loadPath = candidate;
 
-    // cargo 产物为 .dll，加载前重命名为 .node 同级文件
+    // 包内 dist 遗留的 cargo .dll 产物：N-API 要求以 .node 结尾，加载前复制为同级 .node
     if (candidate.endsWith('.dll')) {
       if (!fs.existsSync(candidate)) {
         continue;

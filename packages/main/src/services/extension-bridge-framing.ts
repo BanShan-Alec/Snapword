@@ -26,9 +26,17 @@ export class BridgeFrameError extends Error {
 
 /** 把一条出站消息编码为完整帧。 */
 export function encodeBridgeFrame(message: unknown): Buffer {
-  const serialized = JSON.stringify(message);
+  let serialized: string | undefined;
+  try {
+    serialized = JSON.stringify(message);
+  } catch (err) {
+    throw new BridgeFrameError(
+      `帧编码失败：消息无法序列化为 JSON（${err instanceof Error ? err.message : String(err)}）`,
+      { reason: 'unserializable' },
+    );
+  }
   if (typeof serialized !== 'string') {
-    throw new BridgeFrameError('帧编码失败：消息序列化结果为 undefined', {
+    throw new BridgeFrameError('帧编码失败：消息序列化结果为 undefined，无法编码为 JSON 帧', {
       reason: 'unserializable',
     });
   }
@@ -66,6 +74,13 @@ export class BridgeFrameDecoder {
       ? chunk
       : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
     this.buffer = this.buffer.length > 0 ? Buffer.concat([this.buffer, incoming]) : incoming;
+    // 任一合法帧的最大在途字节为 4 + MAX_FRAME_BYTES；超过说明对端从未补齐 header 或发出病态分片
+    if (this.buffer.length > BRIDGE_MAX_FRAME_BYTES + BRIDGE_FRAME_LENGTH_BYTES) {
+      throw new BridgeFrameError('帧过长：累积缓冲超过单帧上限', {
+        reason: 'too-large',
+        length: this.buffer.length,
+      });
+    }
 
     const payloads: Buffer[] = [];
     let offset = 0;

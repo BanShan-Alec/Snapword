@@ -26,13 +26,7 @@ function resolveBridgePersona(personaId?: string | null): BridgePersona {
     if (matched) {
       return { id: matched.id, name: matched.name, prompt: matched.prompt };
     }
-    if (trimmedId) {
-      return {
-        id: trimmedId,
-        name: defaultPersona.name,
-        prompt: defaultPersona.prompt,
-      };
-    }
+    // 未知 personaId 不保留悬空 ID，统一回落默认角色避免「不存在 ID + 默认提示词」不一致
     return {
       id: defaultPersona.id,
       name: defaultPersona.name,

@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST_DIR = path.join(PKG_ROOT, 'dist');
 
+const bridgeSuffix = process.platform === 'win32' ? '.exe' : '';
+
 const ARTIFACTS = [
   {
     label: 'uia-probe.node',
@@ -24,20 +26,17 @@ const ARTIFACTS = [
     dest: path.join(DIST_DIR, 'uia-probe.node'),
   },
   {
-    label: 'snapword-bridge.exe',
+    label: `snapword-bridge${bridgeSuffix}`,
     sources: [
-      path.join(PKG_ROOT, 'target', 'release', 'snapword-bridge.exe'),
-      path.join(PKG_ROOT, 'target', 'debug', 'snapword-bridge.exe'),
-      path.join(PKG_ROOT, 'target', 'release', 'snapword-bridge'),
-      path.join(PKG_ROOT, 'target', 'debug', 'snapword-bridge'),
+      path.join(PKG_ROOT, 'target', 'release', `snapword-bridge${bridgeSuffix}`),
+      path.join(PKG_ROOT, 'target', 'debug', `snapword-bridge${bridgeSuffix}`),
     ],
-    dest: path.join(
-      DIST_DIR,
-      process.platform === 'win32' ? 'snapword-bridge.exe' : 'snapword-bridge',
-    ),
+    dest: path.join(DIST_DIR, `snapword-bridge${bridgeSuffix}`),
   },
 ];
 
+// 仅以 size + mtimeMs 判定是否需要复制，服务于 dev watch 与显式 native:build；
+// 跨机器同步或 mtime 精度丢失场景可能误判为无需复制，必要时可加内容哈希强校验。
 function copyIfNewer(srcFile, destFile) {
   if (fs.existsSync(destFile)) {
     const srcStat = fs.statSync(srcFile);
