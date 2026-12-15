@@ -47,3 +47,22 @@ packages/local-llm-service/
 - `@app/main` 在 `dependencies` 声明 `@app/local-llm-service`，根 `package.json` `dependencies` 继续严格仅含 `@app/main`。
 - `scripts/build.ts` 与 `scripts/dev.ts` 必须先构建 `@app/capture-service` 与 `@app/local-llm-service`，再构建 `@app/main`。
 - `build/electron-builder.ts` 收集 `local-llm-service`、解包 `node-llama-cpp` / `@node-llama-cpp`、显式排除 `*-cuda-ext` 与 `*-cuda`，并按 ADR-0015 仅放开 `runAsNode: true`。（门禁：`pnpm verify:prebuild` 的 `verifyLocalLlmPackagingRules()`）
+
+## 6. 可选本机真实权重抽样基准校验指引（非 CI 阻断项）
+
+> 本节用于开发者在本机具备真实 GGUF 权重时，对 `Qwen3.5-2B`（极速轻量）与 `Qwen3.5-4B`（均衡高质）做人工抽样验真与延迟/准确率复核，**不纳入日常 CI 阻断流水线**（单测与 CI 始终走 `MockLocalLlmBackend`）。
+
+### 6.1 准备真实权重与运行环境
+
+1. **安装或准备权重**：通过 `pnpm preview` 或解包产物 `dist/win-unpacked/Snapword.exe` 打开主窗口「设置 → 模型与接口 → Snapword 端侧引擎」，一键下载 `Qwen3.5-2B` 与 `Qwen3.5-4B`（落盘位置 `%APPDATA%/Snapword/local-models/models/`，文件名与 64 位 SHA-256 校验真源见 `packages/shared/src/constants/local-models.ts`）。
+2. **确认未开启 Mock**：确保环境变量中未设置 `SNAPWORD_LOCAL_LLM_MOCK=1`，且 `NODE_ENV` 不为 `test`（避免回落 `MockLocalLlmBackend`）。
+3. **记录宿主机硬件基线**：记录 CPU 型号、内存容量、GPU 型号（核显/独显）及设置页端侧引擎卡片展示的实际后端标签（`Vulkan GPU` / `Metal GPU` / `CPU`）。
+
+### 6.2 抽样样本与验收维度
+
+| 抽样维度                         | 建议样本规模与覆盖面                                                                                       | 验收判据与观测指标                                                                                                                 |
+| :------------------------------- | :--------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------- |
+| **句子模式：技术英文占位符保护** | 20 条技术文档英文句（覆盖内联代码 `` `foo()` ``、URL、Windows/POSIX 路径、`camelCase` / `snake_case`）     | ① PUA 占位符（ADR-0001）100% 完整还原，无标识符误译/丢失；② 无 `<think>` 思考链泄漏与截断；③ 记录冷唤醒耗时、热态 TTFT 与生成速率  |
+| **单词模式：两阶段语境决策**     | 20 条多义词句境样本（覆盖如 `branch` / `commit` / `stream` / `state` / `pool` 在不同技术语境下的义项）     | ① GBNF JSON Schema 100% 合法 JSON 输出；② `matched_index` 严格落在候选义项下标内且命中准确；③ 记录热态单次决策延迟（预期百毫秒级） |
+| **硬件加速与 GPU→CPU 降级对比**  | 分别在默认硬件加速（Vulkan / Metal）与强制纯 CPU 下复跑上述部分样本                                        | 对比两档模型的 TTFT 与总耗时；确认驱动异常或模拟 GPU 加载失败时自动降级 CPU 且设置页状态提示准确                                   |
+| **内存治理、预热与文件句柄安全** | 依次测试：切换场景指派静默预热 → 划词圆点浮现投机预热（2 分钟自动回收）→ 翻译后 10 分钟空闲卸载 → 手动释放 | 确认任务管理器中端侧 `utilityProcess` 按预期退出归还内存/显存；删除正常驻内存的模型时先卸载再删盘，不触发 Windows 文件句柄占用报错 |

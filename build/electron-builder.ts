@@ -118,6 +118,7 @@ const config: Configuration = {
     '!**/*.map', // 严禁将 SourceMap 源码映射文件打包进 asar，彻底防止源码泄露
     '!**/node_modules/@node-llama-cpp/*-cuda-ext/**', // 排除百 MB 级 CUDA 扩展运行时，Windows 统一走 Vulkan / CPU（ADR-0015）
     '!**/node_modules/@node-llama-cpp/*-cuda/**', // 排除独立 CUDA 运行时，Windows 统一走 Vulkan / CPU（ADR-0015）
+    '!**/node_modules/node-llama-cpp/llama/gitRelease.bundle', // 排除仅用于本地 CMake 源码编译的 36MB llama.cpp git bundle（运行时恒定 build: 'never'）
     '!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,changelog.md}',
     '!**/node_modules/*/{test,__tests__,tests,docs,example,examples}/**',
     '!**/node_modules/**/*.d.ts',
