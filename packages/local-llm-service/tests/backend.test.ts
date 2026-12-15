@@ -293,6 +293,48 @@ describe('@app/local-llm-service · NodeLlamaCppBackend dynamic ESM loader & con
     );
   });
 
+  it('recreates LlamaChatSession on same sequence when systemPrompt changes and respects disableThinking=false', async () => {
+    const { fakeModule, calls } = createFakeNodeLlamaCppModule({ gpu: 'vulkan' });
+    const backend = new NodeLlamaCppBackend({
+      moduleLoader: async () => fakeModule,
+    });
+
+    await backend.loadModel({
+      modelId: 'qwen3.5-2b',
+      modelPath: '/models/qwen3.5-2b.gguf',
+    });
+
+    await backend.generate({
+      systemPrompt: 'Prompt A',
+      userPrompt: 'First',
+      stream: false,
+    });
+    await backend.generate({
+      systemPrompt: 'Prompt A',
+      userPrompt: 'Second',
+      stream: false,
+    });
+    // 同 systemPrompt 复用同一会话并按初始系统历史复位（KV 前缀缓存复用）
+    expect(calls.sessionConstructs).toHaveLength(1);
+    expect(calls.setChatHistory).toEqual([[{ type: 'system', text: 'Prompt A' }]]);
+    expect(calls.prompts[0].options.budgets).toEqual({ thoughtTokens: 0 });
+    expect(calls.prompts[1].options.budgets).toEqual({ thoughtTokens: 0 });
+
+    // 切换 systemPrompt 时仅释放旧 session 并在同一 contextSequence 上重建
+    await backend.generate({
+      systemPrompt: 'Prompt B',
+      userPrompt: 'Third',
+      disableThinking: false,
+      stream: false,
+    });
+    expect(calls.sessionConstructs).toHaveLength(2);
+    expect(calls.disposed).toContain('session');
+    expect(calls.disposed).not.toContain('sequence');
+    expect(calls.prompts[2].options.budgets).toBeUndefined();
+
+    await backend.dispose();
+  });
+
   it('passes gpu: false when cpu preference is requested and suggests CPU fallback when GPU init fails', async () => {
     const cpuSetup = createFakeNodeLlamaCppModule({ gpu: false });
     const cpuBackend = new NodeLlamaCppBackend({

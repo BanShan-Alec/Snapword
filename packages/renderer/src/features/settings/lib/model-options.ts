@@ -109,6 +109,7 @@ export function classifyTestConnectionResult(result: {
  * 减少配置中转站时误填/漏填 `/v1` 或尾部斜杠的试错。
  */
 export function previewProviderEndpoint(baseUrl: string, protocol: ModelProtocol): string {
+  if (protocol === 'local-llama') return '';
   const trimmed = baseUrl.trim().replace(/\/+$/, '');
   if (!trimmed) return '';
   if (protocol === 'typesafe-systemone') {
