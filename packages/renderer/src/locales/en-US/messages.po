@@ -66,6 +66,10 @@ msgid "Base URL"
 msgstr "Base URL"
 
 #: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "GPU 已自动降级为 CPU"
+msgstr "GPU automatically fell back to CPU"
+
+#: src/features/settings/components/LocalEngineCard/index.tsx
 msgid "Snapword 端侧引擎"
 msgstr "Snapword Local Engine"
 
@@ -489,6 +493,10 @@ msgstr "For privacy, password fields are never read — neither their content no
 msgid "切回翻译工作台并开始一次全新翻译"
 msgstr "Return to Translate workbench and start fresh"
 
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "切换中"
+msgstr "Switching"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "切换主翻译模型"
 msgstr "Switch primary translation model"
@@ -851,6 +859,10 @@ msgstr "Command palette scopes"
 msgid "唤回窗口；默认行为可在「设置 · 通用与语言」中随时调整。"
 msgstr "any time to bring the window back. You can change this default in Settings · General & Language."
 
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "唤醒中"
+msgstr "Starting"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "回填工作台"
 msgstr "Load in workbench"
@@ -1162,6 +1174,10 @@ msgstr "Show {remainingCount} more senses"
 msgid "展开原文"
 msgstr "Show more"
 
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "已休眠"
+msgstr "Idle"
+
 #. placeholder {0}: protectedTokens.length
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "已保护 {0} 处代码"
@@ -1398,6 +1414,10 @@ msgstr "{0} chars · ~{1} segments, est. ~{2} tokens"
 msgid "已输入 {0} 字，超过 {1} 字上限。请精简内容或分段粘贴后再翻译。"
 msgstr "{0} chars exceeds the {1}-char limit. Shorten or split the text before translating."
 
+#: src/features/settings/hooks/useLocalModels.ts
+msgid "已释放端侧模型内存"
+msgstr "Local model memory released"
+
 #: src/features/history/index.tsx
 msgid "带回翻译页编辑"
 msgstr "Send back to translate page"
@@ -1435,6 +1455,7 @@ msgstr "Start Import"
 msgid "开机自动启动"
 msgstr "Launch on startup"
 
+#: src/features/settings/components/LocalEngineCard/index.tsx
 #: src/features/settings/lib/diagnostic-status.ts
 msgid "异常"
 msgstr "Failed"
@@ -1530,6 +1551,10 @@ msgstr "Launch at login is unavailable in this mode"
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "当前配置的 API Key 无效、已过期，或无权访问所选模型。"
 msgstr "The configured API key is invalid, expired, or lacks permission for the selected model."
+
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "当前驻留 {activeModelDisplayName}"
+msgstr "Loaded: {activeModelDisplayName}"
 
 #: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
@@ -2189,6 +2214,10 @@ msgstr "Downloading v{version}"
 msgid "正在下载更新"
 msgstr "Downloading update"
 
+#: src/features/card/components/CardSkeleton/index.tsx
+msgid "正在唤醒本地模型…"
+msgstr "Waking up local model…"
+
 #: src/features/updater/status-mapping.ts
 msgid "正在检查…"
 msgstr "Checking…"
@@ -2592,6 +2621,10 @@ msgstr "Translate now"
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "立即翻译，自动保护代码标识符"
 msgstr "Translate now, protecting code identifiers automatically"
+
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "立即释放内存"
+msgstr "Release Memory"
 
 #: src/features/settings/hooks/useLocalModels.ts
 msgid "端侧模型已下载并校验就绪"
@@ -3060,6 +3093,14 @@ msgstr "Filter commands, live toggles, personas, or settings…"
 msgid "输入标签后回车"
 msgstr "Enter tag and press Enter"
 
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "运行中"
+msgstr "Running"
+
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "运行状态"
+msgstr "Runtime Status"
+
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "运行诊断"
 msgstr "Run Diagnostics"
@@ -3148,6 +3189,10 @@ msgstr "Configure preserve-original and fixed-translation terms"
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "配置服务商 · {0}"
 msgstr "Configure Provider · {0}"
+
+#: src/features/settings/hooks/useLocalModels.ts
+msgid "释放端侧内存失败: {detail}"
+msgstr "Failed to release local model memory: {detail}"
 
 #: src/features/updater/status-mapping.ts
 msgid "重启并安装"

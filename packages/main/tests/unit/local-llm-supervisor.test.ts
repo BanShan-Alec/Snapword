@@ -14,6 +14,7 @@ import {
   LocalLlmSupervisorModule,
 } from '@app/main/modules/local-llm-supervisor.module';
 import * as logModule from '@app/main/modules/log.module';
+import type { LocalLlmRuntimeStatus } from '@app/shared/types/local-model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -385,5 +386,393 @@ describe('LocalLlmSupervisorModule 端侧推理监督器（#107）', () => {
     expect(forkFn).toHaveBeenCalledTimes(2);
 
     await supervisor.shutdown();
+  });
+});
+
+describe('LocalLlmSupervisorModule 生命周期、预热、降级与退避状态机（#110）', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(logModule, 'getLogManager').mockReturnValue({
+      scoped: () => ({
+        warn: vi.fn(),
+        info: vi.fn(),
+        error: vi.fn(),
+        debug: vi.fn(),
+      }),
+    } as unknown as logModule.LogManager);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('冷启动区分 uninstalled 与 stopped，并在投机预热后 2 分钟无请求自动卸载退出子进程', async () => {
+    const pairs: Array<ReturnType<typeof createInMemoryLocalLlmPair>> = [];
+    const forkFn = vi.fn(() => {
+      const pair = createInMemoryLocalLlmPair({
+        mockOptions: { chunkSize: 4, chunkDelayMs: 0, responder: () => 'ok' },
+      });
+      pairs.push(pair);
+      queueMicrotask(() => pair.startService());
+      return pair.parentProcess;
+    });
+
+    let installed = false;
+    const supervisor = new LocalLlmSupervisorModule({
+      servicePath: '/virtual/local-llm-service/dist/index.cjs',
+      forkFn,
+      resolveModelPath: (id) => (installed && id === 'qwen3.5-2b' ? '/models/2b.gguf' : null),
+      listInstalledModels: () => (installed ? ['qwen3.5-2b'] : []),
+      prewarmIdleUnloadMs: 120_000,
+      idleUnloadMs: 600_000,
+    });
+
+    const transitions: LocalLlmRuntimeStatus[] = [];
+    const unsubscribe = supervisor.onRuntimeStatusChange((status) => {
+      transitions.push({ ...status });
+    });
+
+    // 未安装时为 uninstalled，prewarm 静默跳过不 fork
+    expect(supervisor.getRuntimeStatus()).toEqual({
+      state: 'uninstalled',
+      activeModelId: null,
+      backend: null,
+      degradedToCpu: false,
+      errorMessage: null,
+    });
+    expect(await supervisor.prewarm('qwen3.5-2b')).toBe(false);
+    expect(forkFn).not.toHaveBeenCalled();
+
+    // 安装后刷新状态为 stopped
+    installed = true;
+    supervisor.refreshRuntimeStatus();
+    expect(supervisor.getRuntimeStatus().state).toBe('stopped');
+
+    // 投机预热唤醒模型：stopped -> starting -> ready
+    expect(await supervisor.prewarm('qwen3.5-2b')).toBe(true);
+    expect(forkFn).toHaveBeenCalledTimes(1);
+    expect(supervisor.getRuntimeStatus()).toEqual({
+      state: 'ready',
+      activeModelId: 'qwen3.5-2b',
+      backend: 'mock',
+      degradedToCpu: false,
+      errorMessage: null,
+    });
+    expect(transitions.map((s) => s.state)).toContain('starting');
+    expect(transitions.at(-1)?.state).toBe('ready');
+
+    // 推进 1 分 59 秒仍保持常驻
+    await vi.advanceTimersByTimeAsync(119_000);
+    expect(supervisor.isReady()).toBe(true);
+    expect(supervisor.getRuntimeStatus().state).toBe('ready');
+
+    // 满 2 分钟无实际翻译请求：自动卸载并退出子进程，回到 stopped
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(supervisor.isReady()).toBe(false);
+    expect(pairs[0].mainToChildMessages.some((m) => m.type === 'shutdown')).toBe(true);
+    expect(supervisor.getRuntimeStatus()).toEqual({
+      state: 'stopped',
+      activeModelId: null,
+      backend: null,
+      degradedToCpu: false,
+      errorMessage: null,
+    });
+
+    unsubscribe();
+  });
+
+  it('投机预热后命中实际翻译请求则转为 10 分钟空闲卸载，期间续约重置计时器', async () => {
+    const pairs: Array<ReturnType<typeof createInMemoryLocalLlmPair>> = [];
+    const supervisor = new LocalLlmSupervisorModule({
+      servicePath: '/virtual/local-llm-service/dist/index.cjs',
+      forkFn: () => {
+        const pair = createInMemoryLocalLlmPair({
+          mockOptions: { chunkSize: 10, chunkDelayMs: 0, responder: () => '译文' },
+        });
+        pairs.push(pair);
+        queueMicrotask(() => pair.startService());
+        return pair.parentProcess;
+      },
+      resolveModelPath: () => '/models/2b.gguf',
+      listInstalledModels: () => ['qwen3.5-2b'],
+      prewarmIdleUnloadMs: 120_000,
+      idleUnloadMs: 600_000,
+    });
+
+    await supervisor.prewarm('qwen3.5-2b');
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    // 1 分钟时收到实际翻译请求：切换为 10 分钟正常空闲计时
+    const res = await supervisor.generate({
+      modelId: 'qwen3.5-2b',
+      userPrompt: 'Hello',
+      stream: false,
+    });
+    expect(res.text).toBe('译文');
+
+    // 经过 3 分钟（早已超过原 2 分钟预热快收窗口）仍应保持运行中
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(supervisor.isReady()).toBe(true);
+    expect(supervisor.getRuntimeStatus().state).toBe('ready');
+
+    // 第 8 分钟再来一次翻译，重置 10 分钟空闲计时器
+    await vi.advanceTimersByTimeAsync(300_000);
+    await supervisor.generate({
+      modelId: 'qwen3.5-2b',
+      userPrompt: 'Again',
+      stream: false,
+    });
+
+    // 再过 9 分钟仍存活，满 10 分钟才卸载退出
+    await vi.advanceTimersByTimeAsync(540_000);
+    expect(supervisor.isReady()).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(supervisor.isReady()).toBe(false);
+    expect(supervisor.getRuntimeStatus().state).toBe('stopped');
+    expect(pairs[0].mainToChildMessages.some((m) => m.type === 'shutdown')).toBe(true);
+  });
+
+  it('单实例模型切换：跨端侧模型请求切至 switching、先卸载旧模型再加载新模型', async () => {
+    const pairs: Array<ReturnType<typeof createInMemoryLocalLlmPair>> = [];
+    const supervisor = new LocalLlmSupervisorModule({
+      servicePath: '/virtual/local-llm-service/dist/index.cjs',
+      forkFn: () => {
+        const pair = createInMemoryLocalLlmPair({
+          mockOptions: { chunkSize: 10, chunkDelayMs: 0, responder: () => 'ok' },
+        });
+        pairs.push(pair);
+        queueMicrotask(() => pair.startService());
+        return pair.parentProcess;
+      },
+      resolveModelPath: (id) => `/models/${id}.gguf`,
+      listInstalledModels: () => ['qwen3.5-2b', 'qwen3.5-4b'],
+    });
+
+    const states: string[] = [];
+    supervisor.onRuntimeStatusChange((s) => states.push(s.state));
+
+    await supervisor.ensureModelLoaded('qwen3.5-2b');
+    expect(supervisor.getRuntimeStatus().activeModelId).toBe('qwen3.5-2b');
+
+    await supervisor.ensureModelLoaded('qwen3.5-4b');
+    expect(supervisor.getRuntimeStatus().activeModelId).toBe('qwen3.5-4b');
+    expect(supervisor.getRuntimeStatus().state).toBe('ready');
+    expect(states).toContain('switching');
+
+    // 验证消息顺序：先 load 2b -> unload -> load 4b
+    const modelOps = pairs[0].mainToChildMessages
+      .filter((m) => m.type === 'load_model' || m.type === 'unload_model')
+      .map((m) => (m.type === 'load_model' ? `load:${m.modelId}` : 'unload'));
+    expect(modelOps).toEqual(['load:qwen3.5-2b', 'unload', 'load:qwen3.5-4b']);
+
+    await supervisor.shutdown();
+  });
+
+  it('GPU 初始化失败或驱动导致子进程崩溃时自动降级 CPU 并在本次运行内持续记住该状态', async () => {
+    const loadAttempts: Array<{ modelId: string; gpuPreference?: string }> = [];
+    let forkCount = 0;
+
+    const createCrashingGpuBackend = (pairRef: {
+      crash?: (code?: number) => void;
+    }): ILocalLlmBackend => {
+      let activeModelId: string | null = null;
+      let accelerator: 'cpu' | null = null;
+      return {
+        isMock: false,
+        getInfo: () => ({ isMock: false, accelerator, activeModelId }),
+        loadModel: async (input) => {
+          loadAttempts.push({ modelId: input.modelId, gpuPreference: input.gpuPreference });
+          if (input.gpuPreference !== 'cpu') {
+            // 模拟 Vulkan/Metal 驱动导致子进程直接原生崩溃退出
+            pairRef.crash?.(139);
+            throw new LocalLlmBackendError('GPU_INIT_FAILED', 'Driver segfault');
+          }
+          activeModelId = input.modelId;
+          accelerator = 'cpu';
+          return { modelId: input.modelId, accelerator: 'cpu', loadTimeMs: 15 };
+        },
+        unloadModel: async () => {
+          const prev = activeModelId;
+          activeModelId = null;
+          return prev;
+        },
+        generate: async () => ({
+          text: 'CPU 安全译文',
+          accelerator: 'cpu',
+          elapsedMs: 12,
+          finishReason: 'stop',
+        }),
+        dispose: async () => {},
+      };
+    };
+
+    const supervisor = new LocalLlmSupervisorModule({
+      servicePath: '/virtual/local-llm-service/dist/index.cjs',
+      forkFn: () => {
+        forkCount += 1;
+        const pairRef: { crash?: (code?: number) => void } = {};
+        const pair = createInMemoryLocalLlmPair({
+          backend: createCrashingGpuBackend(pairRef),
+        });
+        pairRef.crash = (code) => pair.parentProcess.crash(code);
+        queueMicrotask(() => pair.startService());
+        return pair.parentProcess;
+      },
+      resolveModelPath: () => '/models/2b.gguf',
+      listInstalledModels: () => ['qwen3.5-2b'],
+      crashBackoffDelaysMs: [100, 200, 400],
+    });
+
+    // 首次 GPU 加载因驱动崩溃，进程退出并自动记住 degradedToCpu = true
+    await expect(supervisor.ensureModelLoaded('qwen3.5-2b')).rejects.toMatchObject({
+      code: 'PROCESS_EXITED',
+    });
+    expect(supervisor.getRuntimeStatus().degradedToCpu).toBe(true);
+
+    // 退避 100ms 后自动拉起并直接用 CPU 完成加载
+    await vi.advanceTimersByTimeAsync(150);
+    expect(forkCount).toBe(2);
+    expect(supervisor.getRuntimeStatus()).toMatchObject({
+      state: 'ready',
+      backend: 'cpu',
+      degradedToCpu: true,
+      activeModelId: 'qwen3.5-2b',
+    });
+
+    // 手动释放后再翻译：本次运行内仍记住 degradedToCpu = true，直接用 cpu 不再碰 GPU
+    await supervisor.releaseRuntime();
+    expect(supervisor.getRuntimeStatus()).toMatchObject({
+      state: 'stopped',
+      degradedToCpu: true,
+    });
+
+    const result = await supervisor.generate({
+      modelId: 'qwen3.5-2b',
+      userPrompt: 'After release',
+      stream: false,
+    });
+    expect(result.text).toBe('CPU 安全译文');
+    expect(loadAttempts).toEqual([
+      { modelId: 'qwen3.5-2b', gpuPreference: 'auto' },
+      { modelId: 'qwen3.5-2b', gpuPreference: 'cpu' },
+      { modelId: 'qwen3.5-2b', gpuPreference: 'cpu' },
+    ]);
+
+    await supervisor.shutdown();
+  });
+
+  it('子进程连续崩溃按退避延时自动重启，达到上限进入 error 态并停止重试，手动释放可复位', async () => {
+    const pairs: Array<ReturnType<typeof createInMemoryLocalLlmPair>> = [];
+    const forkFn = vi.fn(() => {
+      const pair = createInMemoryLocalLlmPair({
+        mockOptions: { chunkSize: 10, chunkDelayMs: 0, responder: () => 'ok' },
+      });
+      pairs.push(pair);
+      queueMicrotask(() => pair.startService());
+      return pair.parentProcess;
+    });
+
+    const supervisor = new LocalLlmSupervisorModule({
+      servicePath: '/virtual/local-llm-service/dist/index.cjs',
+      forkFn,
+      resolveModelPath: () => '/models/2b.gguf',
+      listInstalledModels: () => ['qwen3.5-2b'],
+      maxCrashRestarts: 2,
+      crashBackoffDelaysMs: [100, 200],
+      crashWindowResetMs: 60_000,
+    });
+
+    await supervisor.ensureModelLoaded('qwen3.5-2b');
+    expect(forkFn).toHaveBeenCalledTimes(1);
+
+    // 第 1 次崩溃：100ms 后自动重启
+    pairs[0].parentProcess.crash(139);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(forkFn).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(forkFn).toHaveBeenCalledTimes(2);
+    expect(supervisor.getRuntimeStatus().state).toBe('ready');
+
+    // 第 2 次崩溃：200ms 后自动重启
+    pairs[1].parentProcess.crash(139);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(forkFn).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(forkFn).toHaveBeenCalledTimes(3);
+    expect(supervisor.getRuntimeStatus().state).toBe('ready');
+
+    // 第 3 次崩溃：超过 maxCrashRestarts=2，进入 error 态且不再自动重启
+    pairs[2].parentProcess.crash(139);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(forkFn).toHaveBeenCalledTimes(3);
+    expect(supervisor.getRuntimeStatus().state).toBe('error');
+    expect(supervisor.getRuntimeStatus().errorMessage).toBeTruthy();
+
+    await expect(
+      supervisor.generate({ modelId: 'qwen3.5-2b', userPrompt: 'blocked', stream: false }),
+    ).rejects.toMatchObject({ code: 'PROCESS_EXITED' });
+
+    // 手动释放复位崩溃上限，可重新按需启动
+    const released = await supervisor.releaseRuntime();
+    expect(released.status.state).toBe('stopped');
+    const recovered = await supervisor.generate({
+      modelId: 'qwen3.5-2b',
+      userPrompt: 'after reset',
+      stream: false,
+    });
+    expect(recovered.text).toBe('ok');
+    expect(forkFn).toHaveBeenCalledTimes(4);
+
+    await supervisor.shutdown();
+  });
+
+  it('手动 releaseRuntime 与 before-quit 优雅销毁子进程并清理全部挂起定时器', async () => {
+    const pairs: Array<ReturnType<typeof createInMemoryLocalLlmPair>> = [];
+    const forkFn = vi.fn(() => {
+      const pair = createInMemoryLocalLlmPair({
+        mockOptions: { chunkSize: 10, chunkDelayMs: 0, responder: () => 'ok' },
+      });
+      pairs.push(pair);
+      queueMicrotask(() => pair.startService());
+      return pair.parentProcess;
+    });
+
+    const supervisor = new LocalLlmSupervisorModule({
+      servicePath: '/virtual/local-llm-service/dist/index.cjs',
+      forkFn,
+      resolveModelPath: () => '/models/2b.gguf',
+      listInstalledModels: () => ['qwen3.5-2b'],
+    });
+
+    const beforeQuitHandlers: Array<(event: { preventDefault: () => void }) => void> = [];
+    const quitMock = vi.fn();
+    supervisor.enable({
+      app: {
+        on: (event: string, cb: (e: { preventDefault: () => void }) => void) => {
+          if (event === 'before-quit') beforeQuitHandlers.push(cb);
+        },
+        quit: quitMock,
+      } as never,
+    });
+
+    await supervisor.ensureModelLoaded('qwen3.5-2b');
+    const releaseRes = await supervisor.releaseRuntime();
+    expect(releaseRes.released).toBe(true);
+    expect(releaseRes.status.state).toBe('stopped');
+    expect(pairs[0].parentProcess.killed).toBe(true);
+
+    // 再次加载后触发 before-quit 优雅关闭并继续退出
+    await supervisor.ensureModelLoaded('qwen3.5-2b');
+    const preventDefault = vi.fn();
+    expect(beforeQuitHandlers).toHaveLength(1);
+    beforeQuitHandlers[0]({ preventDefault });
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(pairs[1].parentProcess.killed).toBe(true);
+    expect(quitMock).toHaveBeenCalledTimes(1);
+    expect(supervisor.getRuntimeStatus().state).toBe('stopped');
   });
 });

@@ -2,10 +2,14 @@ import { LOCAL_LLM_PROVIDER_ID } from '@shared/constants/model-presets';
 import type { AppConfig } from '@shared/schemas/config';
 import type { LocalModelProgressEvent } from '@shared/schemas/local-model';
 import type {
+  LocalLlmRuntimeBackend,
+  LocalLlmRuntimeState,
+  LocalLlmRuntimeStatus,
   LocalModelCatalogItem,
   LocalModelDownloadProgress,
   LocalModelInstallStatus,
 } from '@shared/types/local-model';
+import type { StatusTone } from '@/components/ui/StatusTag/tone';
 
 /**
  * 端侧模型管理卡片纯格式化与派生工具（零 React / 零 IPC）。
@@ -96,4 +100,61 @@ export function resolveModelRowView(
     status: item.status,
     progress: item.progress,
   };
+}
+
+export interface LocalRuntimeStateMeta {
+  state: LocalLlmRuntimeState;
+  tone: StatusTone;
+  dot: boolean;
+}
+
+/**
+ * 将端侧引擎运行时状态映射为统一视觉语义（与 StatusTag 五档对齐，不含文案以保持零 i18n 耦合）。
+ */
+export function resolveRuntimeStateMeta(
+  runtimeStatus: LocalLlmRuntimeStatus | null | undefined,
+  installedCount: number,
+): LocalRuntimeStateMeta {
+  const state: LocalLlmRuntimeState =
+    runtimeStatus?.state ?? (installedCount > 0 ? 'stopped' : 'uninstalled');
+
+  switch (state) {
+    case 'ready':
+      return { state, tone: 'success', dot: true };
+    case 'starting':
+    case 'switching':
+      return { state, tone: 'warning', dot: true };
+    case 'error':
+      return { state, tone: 'danger', dot: true };
+    case 'stopped':
+      return { state, tone: 'neutral', dot: true };
+    default:
+      return { state: 'uninstalled', tone: 'neutral', dot: false };
+  }
+}
+
+/** 判定当前运行态下「立即释放内存」按钮是否可用（仅活跃态可点） */
+export function canReleaseLocalRuntime(
+  runtimeStatus: LocalLlmRuntimeStatus | null | undefined,
+): boolean {
+  const state = runtimeStatus?.state;
+  return state === 'ready' || state === 'starting' || state === 'switching';
+}
+
+/** 格式化硬件加速后端展示标签（Vulkan GPU / Metal GPU / CPU / Mock） */
+export function formatRuntimeBackendTag(
+  backend: LocalLlmRuntimeBackend | null | undefined,
+): string | null {
+  switch (backend) {
+    case 'vulkan':
+      return 'Vulkan GPU';
+    case 'metal':
+      return 'Metal GPU';
+    case 'cpu':
+      return 'CPU';
+    case 'mock':
+      return 'Mock';
+    default:
+      return null;
+  }
 }

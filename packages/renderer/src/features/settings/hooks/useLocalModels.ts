@@ -1,7 +1,7 @@
 import { ErrorCode } from '@app/shared/constants/error-codes';
 import { t } from '@lingui/core/macro';
 import type { LocalModelProgressEvent } from '@shared/schemas/local-model';
-import type { LocalModelCatalogSnapshot } from '@shared/types/local-model';
+import type { LocalLlmRuntimeStatus, LocalModelCatalogSnapshot } from '@shared/types/local-model';
 import { App } from 'antd';
 import { useEffect, useState } from 'react';
 import { useIpc } from '@/hooks/useIpc';
@@ -14,9 +14,12 @@ export interface UseLocalModelsResult {
   errorById: Readonly<Record<string, string | undefined>>;
   deletingModelId: string | null;
   cancellingModelId: string | null;
+  runtimeStatus: LocalLlmRuntimeStatus | null;
+  isReleasingRuntime: boolean;
   handleDownload: (modelId: string) => Promise<void>;
   handleCancel: (modelId: string) => Promise<void>;
   handleDelete: (modelId: string) => Promise<void>;
+  handleReleaseRuntime: () => Promise<void>;
   refresh: () => void;
 }
 
@@ -35,6 +38,7 @@ export function useLocalModels(): UseLocalModelsResult {
   const [errorById, setErrorById] = useState<Record<string, string | undefined>>({});
   const [deletingModelId, setDeletingModelId] = useState<string | null>(null);
   const [cancellingModelId, setCancellingModelId] = useState<string | null>(null);
+  const [isReleasingRuntime, setIsReleasingRuntime] = useState(false);
 
   const {
     data: snapshot,
@@ -49,9 +53,16 @@ export function useLocalModels(): UseLocalModelsResult {
     },
   });
 
+  const {
+    data: runtimeStatus,
+    run: fetchRuntimeStatusRun,
+    mutate: setRuntimeStatus,
+  } = useIpc('localModel.getRuntimeStatus');
+
   useEffect(() => {
     fetchListRun();
-  }, [fetchListRun]);
+    fetchRuntimeStatusRun();
+  }, [fetchListRun, fetchRuntimeStatusRun]);
 
   useEffect(() => {
     const unbind = subscribeIpc('localModel.onProgress', (event) => {
@@ -71,12 +82,18 @@ export function useLocalModels(): UseLocalModelsResult {
         setErrorById((prev) => ({ ...prev, [event.modelId]: event.error }));
       }
       fetchListRun();
+      fetchRuntimeStatusRun();
+    });
+
+    const unbindRuntime = subscribeIpc('localModel.onRuntimeStatus', (status) => {
+      setRuntimeStatus(status);
     });
 
     return () => {
       unbind();
+      unbindRuntime();
     };
-  }, [fetchListRun]);
+  }, [fetchListRun, fetchRuntimeStatusRun, setRuntimeStatus]);
 
   const clearModelError = (modelId: string) => {
     setErrorById((prev) => {
@@ -124,6 +141,7 @@ export function useLocalModels(): UseLocalModelsResult {
     try {
       const result = await callIpc('localModel.delete', { modelId });
       setSnapshot(result.snapshot);
+      fetchRuntimeStatusRun();
       message.success(t`已删除本地模型并释放磁盘空间`);
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
@@ -134,6 +152,21 @@ export function useLocalModels(): UseLocalModelsResult {
     }
   };
 
+  const handleReleaseRuntime = async () => {
+    setIsReleasingRuntime(true);
+    try {
+      const result = await callIpc('localModel.releaseRuntime');
+      setRuntimeStatus(result.status);
+      message.success(t`已释放端侧模型内存`);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      message.error(t`释放端侧内存失败: ${detail}`);
+      fetchRuntimeStatusRun();
+    } finally {
+      setIsReleasingRuntime(false);
+    }
+  };
+
   return {
     snapshot: snapshot ?? null,
     isLoading,
@@ -141,9 +174,12 @@ export function useLocalModels(): UseLocalModelsResult {
     errorById,
     deletingModelId,
     cancellingModelId,
+    runtimeStatus: runtimeStatus ?? null,
+    isReleasingRuntime,
     handleDownload,
     handleCancel,
     handleDelete,
+    handleReleaseRuntime,
     refresh,
   };
 }

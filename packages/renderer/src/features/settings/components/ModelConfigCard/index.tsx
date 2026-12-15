@@ -118,6 +118,9 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
           errorById={localModels.errorById}
           deletingModelId={localModels.deletingModelId}
           cancellingModelId={localModels.cancellingModelId}
+          runtimeStatus={localModels.runtimeStatus}
+          isReleasingRuntime={localModels.isReleasingRuntime}
+          onReleaseRuntime={localModels.handleReleaseRuntime}
           onDownload={localModels.handleDownload}
           onCancel={localModels.handleCancel}
           onDelete={localModels.handleDelete}

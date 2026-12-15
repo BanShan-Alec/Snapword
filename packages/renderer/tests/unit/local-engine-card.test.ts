@@ -9,7 +9,10 @@ import {
 } from '@app/shared/constants/model-presets';
 import type { AppConfig } from '@app/shared/schemas/config';
 import type { LocalModelProgressEvent } from '@app/shared/schemas/local-model';
-import type { LocalModelCatalogSnapshot } from '@app/shared/types/local-model';
+import type {
+  LocalLlmRuntimeStatus,
+  LocalModelCatalogSnapshot,
+} from '@app/shared/types/local-model';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -71,10 +74,13 @@ vi.mock('antd', async (importOriginal) => {
 import { LocalEngineCard } from '@/features/settings/components/LocalEngineCard';
 import { ProviderPoolCard } from '@/features/settings/components/ProviderPoolCard';
 import {
+  canReleaseLocalRuntime,
   formatDownloadSpeed,
   formatModelBytes,
+  formatRuntimeBackendTag,
   isLocalModelAssignedAsDefault,
   resolveModelRowView,
+  resolveRuntimeStateMeta,
 } from '@/features/settings/lib/local-model-format';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
 
@@ -446,5 +452,202 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
     expect(src).not.toContain('--ant-');
     expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(src).not.toContain('border-primary');
+  });
+
+  it('实时运行态、加速后端标签、GPU 降级提示与「立即释放内存」按钮交互（#110）', async () => {
+    expect(canReleaseLocalRuntime(null)).toBe(false);
+    expect(
+      canReleaseLocalRuntime({
+        state: 'stopped',
+        activeModelId: null,
+        backend: null,
+        degradedToCpu: false,
+        errorMessage: null,
+      }),
+    ).toBe(false);
+    expect(
+      canReleaseLocalRuntime({
+        state: 'starting',
+        activeModelId: null,
+        backend: null,
+        degradedToCpu: false,
+        errorMessage: null,
+      }),
+    ).toBe(true);
+    expect(
+      canReleaseLocalRuntime({
+        state: 'switching',
+        activeModelId: 'qwen3.5-2b',
+        backend: 'vulkan',
+        degradedToCpu: false,
+        errorMessage: null,
+      }),
+    ).toBe(true);
+    expect(
+      canReleaseLocalRuntime({
+        state: 'ready',
+        activeModelId: 'qwen3.5-2b',
+        backend: 'vulkan',
+        degradedToCpu: false,
+        errorMessage: null,
+      }),
+    ).toBe(true);
+    expect(formatRuntimeBackendTag('vulkan')).toBe('Vulkan GPU');
+    expect(formatRuntimeBackendTag('metal')).toBe('Metal GPU');
+    expect(formatRuntimeBackendTag('cpu')).toBe('CPU');
+    expect(formatRuntimeBackendTag(null)).toBeNull();
+    expect(resolveRuntimeStateMeta(null, 0).state).toBe('uninstalled');
+    expect(resolveRuntimeStateMeta(null, 1).state).toBe('stopped');
+
+    // 1. 运行中 + Vulkan GPU：展示「运行中」「Vulkan GPU」与可用的「立即释放内存」按钮
+    const onReleaseRuntime = vi.fn().mockResolvedValue(undefined);
+    const readyStatus: LocalLlmRuntimeStatus = {
+      state: 'ready',
+      activeModelId: 'qwen3.5-2b',
+      backend: 'vulkan',
+      degradedToCpu: false,
+      errorMessage: null,
+    };
+    const readyHtml = renderToStaticMarkup(
+      createElement(LocalEngineCard, {
+        appConfig: makeAppConfig(),
+        snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
+        isLoading: false,
+        progressById: {},
+        errorById: {},
+        deletingModelId: null,
+        cancellingModelId: null,
+        runtimeStatus: readyStatus,
+        isReleasingRuntime: false,
+        onReleaseRuntime,
+        onDownload: vi.fn(),
+        onCancel: vi.fn(),
+        onDelete: vi.fn(),
+        onUpdateAssignments: vi.fn(),
+      }),
+    );
+
+    expect(readyHtml).toContain('运行中');
+    expect(readyHtml).toContain('Vulkan GPU');
+    expect(readyHtml).toContain('立即释放内存');
+
+    const releaseBtn = capturedButtons.find(
+      (btn) => btn['data-testid'] === 'release-local-runtime-btn',
+    );
+    expect(releaseBtn).toBeDefined();
+    expect(releaseBtn?.disabled).toBe(false);
+    (releaseBtn?.onClick as () => void)?.();
+    expect(onReleaseRuntime).toHaveBeenCalledTimes(1);
+
+    // 2. 已休眠 + GPU 降级记忆：展示「已休眠」与 GPU 降级提示，「立即释放内存」按钮禁用
+    capturedButtons.length = 0;
+    const stoppedDegradedHtml = renderToStaticMarkup(
+      createElement(LocalEngineCard, {
+        appConfig: makeAppConfig(),
+        snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
+        isLoading: false,
+        progressById: {},
+        errorById: {},
+        deletingModelId: null,
+        cancellingModelId: null,
+        runtimeStatus: {
+          state: 'stopped',
+          activeModelId: null,
+          backend: null,
+          degradedToCpu: true,
+          errorMessage: null,
+        },
+        isReleasingRuntime: false,
+        onReleaseRuntime,
+        onDownload: vi.fn(),
+        onCancel: vi.fn(),
+        onDelete: vi.fn(),
+        onUpdateAssignments: vi.fn(),
+      }),
+    );
+    expect(stoppedDegradedHtml).toContain('已休眠');
+    expect(stoppedDegradedHtml).toContain('已自动降级');
+    const disabledReleaseBtn = capturedButtons.find(
+      (btn) => btn['data-testid'] === 'release-local-runtime-btn',
+    );
+    expect(disabledReleaseBtn?.disabled).toBe(true);
+
+    // 3. 唤醒中 / 切换中 / 异常态均可正确展示
+    const startingHtml = renderToStaticMarkup(
+      createElement(LocalEngineCard, {
+        appConfig: makeAppConfig(),
+        snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
+        isLoading: false,
+        progressById: {},
+        errorById: {},
+        deletingModelId: null,
+        cancellingModelId: null,
+        runtimeStatus: {
+          state: 'starting',
+          activeModelId: null,
+          backend: null,
+          degradedToCpu: false,
+          errorMessage: null,
+        },
+        onReleaseRuntime,
+        onDownload: vi.fn(),
+        onCancel: vi.fn(),
+        onDelete: vi.fn(),
+        onUpdateAssignments: vi.fn(),
+      }),
+    );
+    expect(startingHtml).toContain('唤醒中');
+
+    const switchingHtml = renderToStaticMarkup(
+      createElement(LocalEngineCard, {
+        appConfig: makeAppConfig(),
+        snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b', 'qwen3.5-4b'] }),
+        isLoading: false,
+        progressById: {},
+        errorById: {},
+        deletingModelId: null,
+        cancellingModelId: null,
+        runtimeStatus: {
+          state: 'switching',
+          activeModelId: 'qwen3.5-2b',
+          backend: 'metal',
+          degradedToCpu: false,
+          errorMessage: null,
+        },
+        onReleaseRuntime,
+        onDownload: vi.fn(),
+        onCancel: vi.fn(),
+        onDelete: vi.fn(),
+        onUpdateAssignments: vi.fn(),
+      }),
+    );
+    expect(switchingHtml).toContain('切换中');
+    expect(switchingHtml).toContain('Metal GPU');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(LocalEngineCard, {
+        appConfig: makeAppConfig(),
+        snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
+        isLoading: false,
+        progressById: {},
+        errorById: {},
+        deletingModelId: null,
+        cancellingModelId: null,
+        runtimeStatus: {
+          state: 'error',
+          activeModelId: null,
+          backend: null,
+          degradedToCpu: true,
+          errorMessage: '端侧推理子进程多次异常退出',
+        },
+        onReleaseRuntime,
+        onDownload: vi.fn(),
+        onCancel: vi.fn(),
+        onDelete: vi.fn(),
+        onUpdateAssignments: vi.fn(),
+      }),
+    );
+    expect(errorHtml).toContain('异常');
+    expect(errorHtml).toContain('端侧推理子进程多次异常退出');
   });
 });

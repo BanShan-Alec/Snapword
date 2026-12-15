@@ -57,6 +57,7 @@ import type {
 import type { ElectronApi } from '@app/shared/types/api';
 import type { CardActionPayload } from '@app/shared/types/card';
 import type { AppRuntimeEnv } from '@app/shared/types/env';
+import type { LocalLlmRuntimeStatus } from '@app/shared/types/local-model';
 import type { IpcCallOptions } from '@app/shared/types/telemetry';
 import type {
   TranslationAbortedEvent,
@@ -255,6 +256,13 @@ export const apiBridge: ElectronApi = {
       invokeTraced(IPC_CHANNELS.LOCAL_MODEL_DELETE, input, options),
     onProgress: createEventChannel<LocalModelProgressEvent>(
       IPC_CHANNELS.LOCAL_MODEL_EVENT_PROGRESS,
+    ),
+    getRuntimeStatus: (_payload?: void, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.LOCAL_MODEL_GET_RUNTIME_STATUS, undefined, options),
+    releaseRuntime: (_payload?: void, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.LOCAL_MODEL_RELEASE_RUNTIME, undefined, options),
+    onRuntimeStatus: createStickyChannel<LocalLlmRuntimeStatus>(
+      IPC_CHANNELS.LOCAL_MODEL_EVENT_RUNTIME_STATUS,
     ),
   },
   // 遵循 specs-electron-fullstack / renderer/ipc-consumption.md 安全规范
