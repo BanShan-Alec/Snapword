@@ -118,14 +118,15 @@ describe('扩展桥接宿主幂等落位与 Native Messaging 自注册', () => {
       ),
     );
 
+    const currentDir = path.join(path.sep, 'repo', 'packages', 'main', 'dist');
     const candidates = resolveBundledBridgeBinaryCandidates({
       platform: 'win32',
       resourcesPath: 'C:\\App\\resources',
-      currentDir: path.join('H:\\repo', 'packages', 'main', 'dist'),
+      currentDir,
     });
     expect(candidates[0]).toBe(path.join('C:\\App\\resources', 'native', 'snapword-bridge.exe'));
     expect(candidates).toContain(
-      path.join('H:\\repo', 'packages', 'native', 'dist', 'snapword-bridge.exe'),
+      path.resolve(currentDir, '../../native/dist', 'snapword-bridge.exe'),
     );
   });
 
