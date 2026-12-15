@@ -29,6 +29,7 @@ import type { StreamCallbacks } from '../../src/services/translation.service';
 class MemoryEndpoint extends EventEmitter {
   peer!: MemoryEndpoint;
   closed = false;
+  backpressured = false;
 
   write(chunk: Uint8Array): boolean {
     if (this.closed || this.peer.closed) return false;
@@ -37,7 +38,7 @@ class MemoryEndpoint extends EventEmitter {
     queueMicrotask(() => {
       if (!peer.closed) peer.emit('data', data);
     });
-    return true;
+    return !this.backpressured;
   }
 
   end(): void {
@@ -422,6 +423,48 @@ describe('B-13 主进程桥接处理器（缝 B）', () => {
     harness.client.send({ type: 'translate.abort', requestId: 'does-not-exist' });
     await flushMicrotasks();
     expect(harness.client.frames).toHaveLength(0);
+  });
+
+  it('慢速消费者 write 返回 false 时排队出站帧，drain 后按序补发', async () => {
+    const harness = createHarness();
+    await handshake(harness.client);
+    harness.client.send({ type: 'translate.segment', requestId: 'bp-1', text: 'Backpressure' });
+    await flushMicrotasks();
+    expect(harness.calls).toHaveLength(1);
+    const call = harness.calls[0];
+
+    // 首个 chunk 写入返回 false 触发背压，后续两帧进入队列
+    harness.server.backpressured = true;
+    call.callbacks.onChunk?.('一');
+    call.callbacks.onChunk?.('二');
+    call.callbacks.onChunk?.('三');
+    await flushMicrotasks();
+    expect(harness.client.frames).toHaveLength(1);
+
+    harness.server.backpressured = false;
+    harness.server.emit('drain');
+    const flushedFrames: Array<Record<string, unknown>> = [];
+    for (let i = 0; i < 3; i += 1) {
+      flushedFrames.push((await harness.client.nextFrame()) as Record<string, unknown>);
+    }
+    expect(flushedFrames.map((frame) => frame.delta)).toEqual(['一', '二', '三']);
+    expect(flushedFrames.map((frame) => frame.seq)).toEqual([0, 1, 2]);
+
+    call.resolve({ mode: 'sentence', data: { text: '一二三' } });
+    const done = (await harness.client.nextFrame()) as Record<string, unknown>;
+    expect(done).toMatchObject({ type: 'translate.done', requestId: 'bp-1' });
+  });
+
+  it('出站消息不可序列化时抛出 BridgeFrameError 且不破坏连接', async () => {
+    const harness = createHarness();
+    await handshake(harness.client);
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    expect(() => encodeBridgeFrame(circular)).toThrowError();
+
+    harness.client.send({ type: 'translate.abort', requestId: 'unknown' });
+    await flushMicrotasks();
+    expect(harness.client.closed).toBe(false);
   });
 
   it('连接断开立即中止该连接全部在途请求且不写缓存', async () => {

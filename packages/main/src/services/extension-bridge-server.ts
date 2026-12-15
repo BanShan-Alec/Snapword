@@ -111,6 +111,51 @@ export function resolveExtensionBridgePipePath(options: ResolvePipePathOptions =
     : `/tmp/snapword-ext-${userId}.sock`;
 }
 
+class SocketBridgeConnection implements BridgeConnectionLike {
+  constructor(private readonly socket: net.Socket) {}
+
+  on(event: 'data', listener: (chunk: Buffer | Uint8Array | string) => void): this;
+  on(event: 'close' | 'end' | 'drain', listener: () => void): this;
+  on(event: 'error', listener: (err: Error) => void): this;
+  on(
+    event: 'data' | 'close' | 'end' | 'drain' | 'error',
+    listener:
+      | ((chunk: Buffer | Uint8Array | string) => void)
+      | (() => void)
+      | ((err: Error) => void),
+  ): this {
+    if (event === 'data') {
+      const onData = listener as (chunk: Buffer) => void;
+      this.socket.on('data', (chunk: Buffer) => onData(chunk));
+    } else if (event === 'close') {
+      const onClose = listener as () => void;
+      this.socket.on('close', () => onClose());
+    } else if (event === 'end') {
+      const onEnd = listener as () => void;
+      this.socket.on('end', () => onEnd());
+    } else if (event === 'drain') {
+      const onDrain = listener as () => void;
+      this.socket.on('drain', () => onDrain());
+    } else {
+      const onError = listener as (err: Error) => void;
+      this.socket.on('error', (err: Error) => onError(err));
+    }
+    return this;
+  }
+
+  write(chunk: Uint8Array): boolean {
+    return this.socket.write(chunk);
+  }
+
+  end(): void {
+    this.socket.end();
+  }
+
+  destroy(): void {
+    this.socket.destroy();
+  }
+}
+
 /**
  * 限定当前用户权限的本机命名管道服务端（不监听任何网络端口）。
  * Windows 监听 `\\.\pipe\snapword-ext-<userSid>`，POSIX 以 0600 Unix domain socket 监听。
@@ -142,7 +187,7 @@ export class ExtensionBridgeServer {
   async start(): Promise<string> {
     if (this.listening) return this.pipePath;
 
-    if (process.platform !== 'win32' && !this.pipePath.startsWith('\\\\.\\pipe\\')) {
+    if (process.platform !== 'win32') {
       try {
         if (fs.existsSync(this.pipePath)) {
           fs.unlinkSync(this.pipePath);
@@ -165,7 +210,7 @@ export class ExtensionBridgeServer {
         server.on('error', (err) => {
           this.logger.warn('[ExtensionBridge] 管道服务端错误:', err.message);
         });
-        if (process.platform !== 'win32' && !this.pipePath.startsWith('\\\\.\\pipe\\')) {
+        if (process.platform !== 'win32') {
           try {
             fs.chmodSync(this.pipePath, 0o600);
           } catch {
@@ -199,7 +244,7 @@ export class ExtensionBridgeServer {
       });
     }
 
-    if (process.platform !== 'win32' && !this.pipePath.startsWith('\\\\.\\pipe\\')) {
+    if (process.platform !== 'win32') {
       try {
         if (fs.existsSync(this.pipePath)) {
           fs.unlinkSync(this.pipePath);

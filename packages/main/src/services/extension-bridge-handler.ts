@@ -15,11 +15,7 @@ import type { TranslationInput } from '@app/shared/schemas/translate';
 import type { TranslationResult } from '@app/shared/types/translate';
 import type { UpsertPageTranslationHistoryInput } from '../db/repository';
 import { AppError } from '../errors/AppError';
-import {
-  BridgeFrameDecoder,
-  BridgeFrameError,
-  encodeBridgeFrame,
-} from './extension-bridge-framing';
+import { BridgeFrameDecoder, encodeBridgeFrame } from './extension-bridge-framing';
 import type { StreamCallbacks } from './translation.service';
 
 export interface BridgeLogger {
@@ -33,6 +29,7 @@ export interface BridgeConnectionLike {
   on(event: 'data', listener: (chunk: Buffer | Uint8Array | string) => void): unknown;
   on(event: 'close', listener: () => void): unknown;
   on(event: 'end', listener: () => void): unknown;
+  on(event: 'drain', listener: () => void): unknown;
   on(event: 'error', listener: (err: Error) => void): unknown;
   write(chunk: Uint8Array): boolean;
   end?(): void;
@@ -148,6 +145,8 @@ export class ExtensionBridgeHandler {
   private readonly maxInflight: number;
   private readonly decoder = new BridgeFrameDecoder();
   private readonly activeRequests = new Map<string, ActiveRequest>();
+  private readonly writeQueue: Buffer[] = [];
+  private backpressured = false;
 
   private handshaken = false;
   private started = false;
@@ -172,6 +171,7 @@ export class ExtensionBridgeHandler {
     this.stream.on('data', this.handleData);
     this.stream.on('close', this.handleDisconnect);
     this.stream.on('end', this.handleDisconnect);
+    this.stream.on('drain', this.handleDrain);
     this.stream.on('error', this.handleStreamError);
   }
 
@@ -216,7 +216,14 @@ export class ExtensionBridgeHandler {
     if (this.disconnected) return;
     this.disconnected = true;
     this.terminating = true;
+    this.writeQueue.length = 0;
+    this.backpressured = false;
     this.abortAllActive();
+  };
+
+  private readonly handleDrain = (): void => {
+    this.backpressured = false;
+    this.flushWriteQueue();
   };
 
   private readonly handleStreamError = (err: Error): void => {
@@ -344,6 +351,7 @@ export class ExtensionBridgeHandler {
   private async executeSegment(segment: TranslateSegment, active: ActiveRequest): Promise<void> {
     const { requestId, text } = segment;
     try {
+      // 客户端 abort 已由 handleAbort 同步回发 TRANSLATION_ABORTED；连接断开后流不可再写。
       if (active.aborted || this.disconnected) return;
 
       const persona = this.deps.resolvePersona(segment.options?.personaId ?? null);
@@ -498,11 +506,40 @@ export class ExtensionBridgeHandler {
       this.logger.warn('[ExtensionBridge] 出站消息编码失败:', err);
       return;
     }
+    if (this.backpressured) {
+      this.writeQueue.push(frame);
+      return;
+    }
+    this.writeFrameNow(frame);
+  }
+
+  private writeFrameNow(frame: Buffer): void {
     try {
-      this.stream.write(frame);
+      const flushed = this.stream.write(frame);
+      if (!flushed) {
+        this.backpressured = true;
+      }
     } catch (err) {
       this.logger.warn('[ExtensionBridge] 出站消息写入失败:', err);
       this.handleDisconnect();
+    }
+  }
+
+  private flushWriteQueue(): void {
+    while (this.writeQueue.length > 0 && !this.disconnected) {
+      const frame = this.writeQueue.shift();
+      if (!frame) break;
+      try {
+        const flushed = this.stream.write(frame);
+        if (!flushed) {
+          this.backpressured = true;
+          return;
+        }
+      } catch (err) {
+        this.logger.warn('[ExtensionBridge] 出站队列写入失败:', err);
+        this.handleDisconnect();
+        return;
+      }
     }
   }
 
@@ -532,5 +569,3 @@ export class ExtensionBridgeHandler {
     }
   }
 }
-
-export { BridgeFrameError };

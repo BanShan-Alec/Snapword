@@ -19,7 +19,7 @@ export function copyNativeAddon(): boolean {
   const srcFile = SOURCES.find((src) => fs.existsSync(src));
   if (!srcFile) {
     console.warn(
-      '⚠️ [@app/capture-service] 未找到 @app/native 产物（packages/native/dist/uia-probe.node），跳过落位，运行时将回落 MockNativeAdapter。请先执行 pnpm native:build。',
+      `⚠️ [@app/capture-service] 未找到 @app/native 产物（${SOURCES[0]}），跳过落位，运行时将回落 MockNativeAdapter。请先执行 pnpm native:build。`,
     );
     return false;
   }
