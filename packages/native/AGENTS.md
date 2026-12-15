@@ -1,6 +1,6 @@
 # @app/native — 原生件工作区（Rust）
 
-> 状态：**Cargo workspace 已落地**（`uia-probe` / `dot-window` / `uia-probe-addon` 已从 `@app/capture-service` 迁入；`snapword-bridge` 由后续桥接实现 PR 补齐）。
+> 状态：**Cargo workspace 与全部四个 crates 已落地**（`uia-probe` / `dot-window` / `uia-probe-addon` / `snapword-bridge`）。
 >
 > 上游决策：[ADR-0014](../../docs/adr/0014-extension-and-page-translation.md) §2（原生件归属）· [`extension-bridge.md`](../../docs/contracts/extension-bridge.md)（B-13）。
 
@@ -24,7 +24,7 @@ packages/native/
 │   ├── uia-probe/               # UIA 选区探测 lib
 │   ├── dot-window/              # 圆点宿主窗口 lib
 │   ├── uia-probe-addon/         # N-API cdylib（uia-probe.node）
-│   └── snapword-bridge/         # 待后续桥接 PR 新增（bin）
+│   └── snapword-bridge/         # stdio 帧 ↔ 主进程命名管道透传薄二进制（bin）
 ├── scripts/copy-native.mjs      # cargo 产物落位到 dist/（缺产物仅告警）
 ├── dist/                        # 统一产物目录（不入库）
 └── package.json                 # 仅挂 cargo 构建脚本，无 main/exports/依赖
@@ -59,7 +59,7 @@ packages/native/
 
 - `pnpm --filter @app/native run native:build`（`cargo build --release --manifest-path Cargo.toml` + `scripts/copy-native.mjs` 落位到 `dist/`）。
 - 根 `pnpm native:build`：先构建 `@app/native`，再把 `dist/uia-probe.node` 落位进 `@app/capture-service/dist/`。
-- 单元测试在 crate 内：`pnpm --filter @app/native run native:test`（`cargo test --manifest-path Cargo.toml`）。
+- 单元测试在 crate 内：`pnpm --filter @app/native run native:test`（`cargo test --manifest-path Cargo.toml`，覆盖 `snapword-bridge` 封帧/半帧多帧透传/管道不可达回写 `BRIDGE_APP_NOT_RUNNING`/双工转发与断连传播）。
 - **CI 不安装 Rust、不跑 cargo**（与现状一致）；接进流水线需单独立项并同时更新本文件与 `.github/`。
 - 预构建静态门禁（`pnpm verify:prebuild`）校验：本包不得声明 `main`/`exports` 等 TS 运行时入口与 Node 依赖，且 `@app/capture-service/native` 不得复活。
 
@@ -67,7 +67,7 @@ packages/native/
 
 - [x] `Cargo.toml`（workspace）+ `Cargo.lock` + `crates/{uia-probe,dot-window,uia-probe-addon}`
 - [x] 从 `@app/capture-service` 迁出 `native/` 并同步 `copy-native.ts` 与根 `native:build`
-- [ ] `snapword-bridge`（stdio JSON ↔ 命名管道；macOS 走 Unix domain socket）
+- [x] `snapword-bridge`（stdio JSON ↔ 命名管道；macOS 预留 Unix domain socket；stdout 仅写帧、诊断走 stderr）
 - [x] 落位脚本（`.node` 回消费包 / `.exe` 落 `dist/` 供主进程固定用户目录同步）
 - [ ] 主进程启动幂等落位与 Native Messaging 自注册（见 `@app/main`）
 - [ ] 卸载清理（注册表项与 `bin/` 目录）
