@@ -364,6 +364,7 @@ export class ExtensionBridgeHandler {
         if (cached !== null) {
           if (active.aborted || this.disconnected) return;
           this.sendDone(segment, cached, true);
+          this.releaseActive(active);
           return;
         }
       }
@@ -408,12 +409,20 @@ export class ExtensionBridgeHandler {
         }
       }
       this.sendDone(segment, resultText, false);
+      this.releaseActive(active);
     } catch (err) {
       if (active.aborted || this.disconnected || active.errorSent) return;
       if (active.controller.signal.aborted) return;
       const { code, message, retryable } = mapBridgeError(err);
       active.errorSent = true;
       this.sendError(requestId, code, message, retryable);
+      this.releaseActive(active);
+    }
+  }
+
+  private releaseActive(active: ActiveRequest): void {
+    if (this.activeRequests.get(active.requestId) === active) {
+      this.activeRequests.delete(active.requestId);
     }
   }
 
