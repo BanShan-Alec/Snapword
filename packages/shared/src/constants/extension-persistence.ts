@@ -1,0 +1,7 @@
+/**
+ * 网页翻译持久化治理常量（B-03 §4.6b / §4.6c）。
+ */
+export const TRANSLATION_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const TRANSLATION_CACHE_MAX_ENTRIES = 5000;
+export const PAGE_TRANSLATION_HISTORY_MAX_ITEMS = 500;
+export const PAGE_TRANSLATION_HISTORY_MERGE_WINDOW_MS = 30 * 60 * 1000;

@@ -4,6 +4,7 @@ import type { ModuleContext } from '../ModuleContext';
 import { configService } from '../services/config.service';
 import { dictService } from '../services/dict.service';
 import { personasService } from '../services/personas.service';
+import { translationCacheService } from '../services/translation-cache.service';
 import { getLogManager } from './log.module';
 
 export class DatabaseModule implements AppModule {
@@ -15,6 +16,16 @@ export class DatabaseModule implements AppModule {
       initDatabase();
       personasService.ensureInitialized();
       configService.syncFromDatabase();
+      try {
+        const cleanup = translationCacheService.cleanupOnStartup();
+        if (cleanup.expired > 0 || cleanup.evicted > 0) {
+          this.logger.info(
+            `Translation cache startup cleanup: expired=${cleanup.expired}, evicted=${cleanup.evicted}`,
+          );
+        }
+      } catch (cleanupErr) {
+        this.logger.warn('Translation cache startup cleanup failed:', cleanupErr);
+      }
       this.logger.info('Database initialized, personas seeded, and settings synced successfully');
     } catch (err) {
       this.logger.error('Failed to initialize database:', err);
