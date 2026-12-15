@@ -96,24 +96,44 @@ function matchesGlossaryTerm(
   return false;
 }
 
+function sanitizeGlossaryPromptText(value: string): string {
+  // 转义单引号并折叠控制字符，避免用户输入（如 `don't` 或换行）破坏 `'term': 'translation'` 提示词结构
+  return value
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .trim();
+}
+
 export function buildGlossaryPromptBlock(
   rawText: string,
   terms: readonly GlossaryTermEntry[],
 ): string {
+  // 按契约 prompt-contract.md §5.2 排序：exact 优先于 contains，同级按词条长度降序
+  const ordered = [...terms]
+    .filter((item) => item.enabled && item.matchType !== 'regex')
+    .sort((a, b) => {
+      const rankDiff = (a.matchType === 'exact' ? 0 : 1) - (b.matchType === 'exact' ? 0 : 1);
+      if (rankDiff !== 0) return rankDiff;
+      return b.term.trim().length - a.term.trim().length;
+    });
+
   const matched: string[] = [];
   const seen = new Set<string>();
   const rawTextLower = rawText.toLowerCase();
 
-  for (const item of terms) {
-    if (!item.enabled || item.matchType === 'regex') continue;
+  for (const item of ordered) {
     const trimmed = item.term.trim();
     if (!trimmed) continue;
     const key = trimmed.toLowerCase();
     if (seen.has(key)) continue;
     if (!matchesGlossaryTerm(rawText, rawTextLower, trimmed, key, item.matchType)) continue;
     const target = item.action === 'keep' ? trimmed : item.translation?.trim() || trimmed;
+    const safeTerm = sanitizeGlossaryPromptText(trimmed);
+    const safeTarget = sanitizeGlossaryPromptText(target);
+    if (!safeTerm || !safeTarget) continue;
     seen.add(key);
-    matched.push(`'${trimmed}': '${target}'`);
+    matched.push(`'${safeTerm}': '${safeTarget}'`);
     if (matched.length >= 50) break;
   }
 
@@ -911,7 +931,7 @@ export class TranslationService {
     const cleaned = stripCodeFence(rawContent);
     const rawParsed: unknown = JSON.parse(cleaned);
     if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
-      throw new AppError('语境决策响应格式异常', ErrorCode.TRANSLATION_INVALID_JSON);
+      throw new AppError('语境决策响应顶层不是 JSON 对象', ErrorCode.TRANSLATION_INVALID_JSON);
     }
     const parsed = rawParsed as Record<string, unknown>;
     const contextSense =

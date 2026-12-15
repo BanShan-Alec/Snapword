@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ErrorCode } from '@app/shared/constants/error-codes';
+import { LOCAL_LLM_PROTOCOL } from '@app/shared/constants/model-presets';
 import type { AppConfig, TestConnectionResult } from '@app/shared/schemas/config';
 import type {
   LogInput,
@@ -333,7 +334,7 @@ export class DiagnosticsService {
       // 免鉴权（本地回环或内置端侧引擎）同样需要真实探测，否则不可用时会误报 pass
       shouldTestConnection &&
       primaryProvider &&
-      (primaryProvider.protocol === 'local-llama' ||
+      (primaryProvider.protocol === LOCAL_LLM_PROTOCOL ||
         primaryProvider.apiKeyStatus.configured ||
         isLocalEndpoint(primaryProvider.baseUrl))
         ? this.deps.testConnection({ providerId: primaryProvider.id }).catch((err: unknown) => ({
@@ -452,7 +453,7 @@ export class DiagnosticsService {
         nextStep: '前往「模型与接口」添加服务商、配置 API Key 并指派主翻译模型。',
       };
     } else if (
-      primaryProvider.protocol !== 'local-llama' &&
+      primaryProvider.protocol !== LOCAL_LLM_PROTOCOL &&
       !primaryProvider.apiKeyStatus.configured &&
       !isLocalEndpoint(primaryProvider.baseUrl)
     ) {

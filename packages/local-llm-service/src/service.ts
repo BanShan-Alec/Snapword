@@ -271,18 +271,24 @@ export class LocalLlmService {
     }
   }
 
+  private hasAbortingGeneration(): boolean {
+    return (
+      this.busy &&
+      Boolean(this.activeAbortController?.controller.signal.aborted) &&
+      this.activeGeneratePromise !== null
+    );
+  }
+
   /**
    * 若上一条生成已被显式 abort 但底层尚未完成异步退栈清理，等待其收尾后再承接新请求，
    * 避免超时/取消后紧随其后的下一条推理收到误报 BUSY。
    */
   private async waitForAbortingGenerationIfAny(): Promise<void> {
-    while (
-      this.busy &&
-      this.activeAbortController?.controller.signal.aborted &&
-      this.activeGeneratePromise
-    ) {
+    while (this.hasAbortingGeneration()) {
+      const pending = this.activeGeneratePromise;
+      if (!pending) break;
       try {
-        await this.activeGeneratePromise;
+        await pending;
       } catch {
         // ignore cleanup errors from the aborted operation
       }
@@ -290,7 +296,9 @@ export class LocalLlmService {
   }
 
   private async handleLoadModel(msg: LocalLlmLoadModelMessage): Promise<void> {
-    await this.waitForAbortingGenerationIfAny();
+    if (this.hasAbortingGeneration()) {
+      await this.waitForAbortingGenerationIfAny();
+    }
     if (this.busy) {
       this.postError(msg.requestId, 'BUSY', 'Local LLM service is busy with another operation', {
         retryable: true,
@@ -337,7 +345,9 @@ export class LocalLlmService {
   }
 
   private async handleUnloadModel(msg: LocalLlmUnloadModelMessage): Promise<void> {
-    await this.waitForAbortingGenerationIfAny();
+    if (this.hasAbortingGeneration()) {
+      await this.waitForAbortingGenerationIfAny();
+    }
     if (this.busy) {
       this.postError(msg.requestId, 'BUSY', 'Cannot unload model while service is busy', {
         retryable: true,
@@ -366,7 +376,9 @@ export class LocalLlmService {
   }
 
   private async handleGenerate(msg: LocalLlmGenerateMessage): Promise<void> {
-    await this.waitForAbortingGenerationIfAny();
+    if (this.hasAbortingGeneration()) {
+      await this.waitForAbortingGenerationIfAny();
+    }
     if (this.busy) {
       this.postError(msg.requestId, 'BUSY', 'Local LLM service is already handling a request', {
         retryable: true,

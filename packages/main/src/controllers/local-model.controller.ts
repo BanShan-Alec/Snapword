@@ -8,6 +8,7 @@ import {
 } from '@app/shared/schemas/local-model';
 import { getCaptureSupervisorModule } from '../modules/capture-supervisor.module';
 import { getLocalLlmSupervisorModule } from '../modules/local-llm-supervisor.module';
+import { getLogManager } from '../modules/log.module';
 import { broadcast } from '../modules/window/window-registry';
 import { configService } from '../services/config.service';
 import { localModelDownloadService } from '../services/local-model-download.service';
@@ -52,8 +53,9 @@ export function triggerDotSpeculativePrewarm(): void {
     queueMicrotask(() => {
       void supervisor.prewarm(targetModelId);
     });
-  } catch {
-    // 投机预热容错：绝不影响取词与圆点主路径
+  } catch (err) {
+    // 投机预热容错：绝不影响取词与圆点主路径，但记录告警便于排障
+    getLogManager().scoped('LocalModelController').warn('dot speculative prewarm failed:', err);
   }
 }
 
@@ -87,13 +89,16 @@ export function registerLocalModelControllers(): void {
   }
 
   if (!dotPrewarmBridgeRegistered) {
-    dotPrewarmBridgeRegistered = true;
     try {
       getCaptureSupervisorModule().on('dot_shown', () => {
         triggerDotSpeculativePrewarm();
       });
-    } catch {
-      // 取词监督器未就绪时忽略
+      dotPrewarmBridgeRegistered = true;
+    } catch (err) {
+      // 取词监督器未就绪时忽略，不置位以便后续重试
+      getLogManager()
+        .scoped('LocalModelController')
+        .warn('dot_shown prewarm bridge registration skipped:', err);
     }
   }
 

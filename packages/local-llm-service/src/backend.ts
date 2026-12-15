@@ -818,6 +818,18 @@ export class NodeLlamaCppBackend implements ILocalLlmBackend {
       this.activeModelId = input.modelId;
     } catch (err) {
       await this.unloadModel();
+      // 模型或上下文加载失败时释放 llama 实例，避免残留失效 GPU 上下文占用显存/句柄
+      if (this.llama) {
+        this.grammarCache.clear();
+        try {
+          await this.llama.dispose();
+        } catch {
+          // ignore llama disposal errors on failed load
+        }
+        this.llama = null;
+        this.currentGpuPreference = null;
+        this.accelerator = null;
+      }
       throw new LocalLlmBackendError(
         'MODEL_LOAD_FAILED',
         err instanceof Error ? err.message : `Failed to load local model: ${input.modelId}`,

@@ -22,7 +22,12 @@ import {
   TRANSLATE_TIMEOUT_MS,
 } from '@app/main/services/protocol-adapter.service';
 import { SecretStorageService } from '@app/main/services/secret-storage.service';
-import { PUA_END, PUA_START, TranslationService } from '@app/main/services/translation.service';
+import {
+  buildGlossaryPromptBlock,
+  PUA_END,
+  PUA_START,
+  TranslationService,
+} from '@app/main/services/translation.service';
 import { ErrorCode } from '@app/shared/constants/error-codes';
 import { LOCAL_LLM_PROVIDER_ID } from '@app/shared/constants/model-presets';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -522,5 +527,42 @@ describe('端侧协议适配器与句子模式流式英译中闭环（#107 Trace
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
     await supervisor.shutdown();
+  });
+
+  it('buildGlossaryPromptBlock 按 exact 优先与词条长度降序排序，并转义单引号与换行防止提示词结构错位', () => {
+    const block = buildGlossaryPromptBlock("Don't break React Hook state in React.", [
+      {
+        term: 'React',
+        matchType: 'contains',
+        action: 'translate',
+        translation: '含匹配-短词',
+        enabled: true,
+      },
+      {
+        term: 'React Hook',
+        matchType: 'contains',
+        action: 'translate',
+        translation: 'React 钩子',
+        enabled: true,
+      },
+      {
+        term: "don't",
+        matchType: 'exact',
+        action: 'translate',
+        translation: "不要'换行\n注入",
+        enabled: true,
+      },
+      {
+        term: 'React',
+        matchType: 'exact',
+        action: 'keep',
+        translation: null,
+        enabled: true,
+      },
+    ]);
+
+    expect(block).toBe(
+      "'don\\'t': '不要\\'换行 注入', 'React': 'React', 'React Hook': 'React 钩子'",
+    );
   });
 });

@@ -115,7 +115,7 @@ export function verifyLocalLlmPackagedArtifacts(asarPath: string): LocalLlmPacka
 interface PostbuildVerificationOptions {
   /**
    * asar 体积阈值（MB），超过则判定为防劣化门禁失败
-   * 默认 10MB（可通过环境变量 MAX_ASAR_SIZE_MB 覆盖）
+   * 默认 16MB（可通过环境变量 MAX_ASAR_SIZE_MB 覆盖）
    */
   maxAsarSizeMb?: number;
   /**
@@ -433,20 +433,44 @@ async function verifyPostbuild(options: PostbuildVerificationOptions = {}): Prom
         const req = nodeModule.createRequire(`${process.resourcesPath}/app.asar/package.json`);
         const resolved = req.resolve('@app/local-llm-service');
         return await new Promise<{ ok: boolean; resolved: string; detail?: string }>((resolve) => {
+          const cleanEnv: Record<string, string> = {};
+          for (const [key, value] of Object.entries(process.env)) {
+            if (key === 'ELECTRON_RUN_AS_NODE' || value === undefined) continue;
+            cleanEnv[key] = value;
+          }
+          cleanEnv.SNAPWORD_LOCAL_LLM_MOCK = '1';
+
           const child = utilityProcess.fork(resolved, [], {
             serviceName: 'snapword-local-llm-postbuild-probe',
             stdio: 'pipe',
-            env: { ...process.env, SNAPWORD_LOCAL_LLM_MOCK: '1' },
+            env: cleanEnv,
           });
           let stderr = '';
+          let settled = false;
+          let killTimer: ReturnType<typeof setTimeout> | null = null;
+          const finish = (result: { ok: boolean; resolved: string; detail?: string }) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (killTimer) {
+              clearTimeout(killTimer);
+              killTimer = null;
+            }
+            resolve(result);
+          };
+
           child.stderr?.on('data', (chunk) => {
             stderr += String(chunk);
           });
           const timer = setTimeout(() => {
-            child.kill();
-            resolve({ ok: false, resolved, detail: `握手超时${stderr ? `: ${stderr}` : ''}` });
+            try {
+              child.kill();
+            } catch {
+              // ignore
+            }
+            finish({ ok: false, resolved, detail: `握手超时${stderr ? `: ${stderr}` : ''}` });
           }, 10000);
-          child.on('message', (msg: { type?: string }) => {
+          child.on('message', (msg: { type?: string; message?: string }) => {
             if (msg?.type === 'hello') {
               child.postMessage({
                 type: 'hello_ack',
@@ -454,26 +478,37 @@ async function verifyPostbuild(options: PostbuildVerificationOptions = {}): Prom
                 sentAt: new Date().toISOString(),
               });
             } else if (msg?.type === 'ready') {
-              clearTimeout(timer);
               child.postMessage({
                 type: 'shutdown',
                 protocolVersion: 1,
                 sentAt: new Date().toISOString(),
                 requestId: 'postbuild-probe',
               });
-              setTimeout(() => {
+              killTimer = setTimeout(() => {
                 try {
                   child.kill();
                 } catch {
                   // ignore
                 }
+                finish({ ok: true, resolved });
               }, 200);
-              resolve({ ok: true, resolved });
+            } else if (msg?.type === 'shutdown_ack') {
+              finish({ ok: true, resolved });
+            } else if (msg?.type === 'error') {
+              try {
+                child.kill();
+              } catch {
+                // ignore
+              }
+              finish({
+                ok: false,
+                resolved,
+                detail: `子进程返回错误: ${msg.message ?? 'unknown'}${stderr ? ` (${stderr})` : ''}`,
+              });
             }
           });
           child.on('exit', (code) => {
-            clearTimeout(timer);
-            resolve({
+            finish({
               ok: false,
               resolved,
               detail: `子进程提前退出 (code=${code})${stderr ? `: ${stderr}` : ''}`,
