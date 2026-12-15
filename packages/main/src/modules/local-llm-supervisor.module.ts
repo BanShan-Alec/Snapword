@@ -37,6 +37,8 @@ export const DEFAULT_LOCAL_LLM_MAX_CRASH_RESTARTS = 3;
 export const DEFAULT_LOCAL_LLM_CRASH_BACKOFF_DELAYS_MS = [1_000, 2_000, 4_000] as const;
 /** 稳定运行满该窗口后清零连续崩溃计数 */
 export const DEFAULT_LOCAL_LLM_CRASH_WINDOW_RESET_MS = 60_000;
+/** 调用方未显式传入 timeoutMs 时的兜底生成超时，防止子进程无响应导致 Promise 永久挂起 */
+export const DEFAULT_LOCAL_LLM_GENERATE_TIMEOUT_MS = 120_000;
 
 export type LocalLlmSupervisorErrorCode =
   | LocalLlmErrorCode
@@ -875,7 +877,8 @@ export class LocalLlmSupervisorModule implements AppModule {
 
       this.clearIdleTimer();
       const requestId = crypto.randomUUID();
-      const timeoutMs = input.timeoutMs;
+      const timeoutMs =
+        input.timeoutMs === undefined ? DEFAULT_LOCAL_LLM_GENERATE_TIMEOUT_MS : input.timeoutMs;
 
       return await new Promise<LocalLlmSupervisorGenerateResult>((resolve, reject) => {
         const sendAbort = (reason: string) => {
@@ -1221,6 +1224,8 @@ export class LocalLlmSupervisorModule implements AppModule {
       message: err instanceof Error ? err.message : String(err),
     });
     if (this.isStopping || appLifecycle.isQuitting) {
+      this.runtimeState = this.resolveIdleRuntimeState();
+      this.emitRuntimeStatusIfChanged();
       return;
     }
     if (this.child && this.activeModelId) {
@@ -1596,8 +1601,8 @@ export class LocalLlmSupervisorModule implements AppModule {
       previousAccelerator === 'vulkan' ||
       previousAccelerator === 'metal' ||
       previousAccelerator === 'cuda';
-    const crashedOnGpu =
-      (wasLoadingWithGpu || activeGpuBackend) && !this.isStopping && !appLifecycle.isQuitting;
+    const stopping = this.isStopping || appLifecycle.isQuitting || this.stopPromise !== null;
+    const crashedOnGpu = (wasLoadingWithGpu || activeGpuBackend) && !stopping;
     const modelToRecover =
       this.activeModelId ?? this.inFlightLoad?.modelId ?? this.lastLoadedModelId;
 
@@ -1616,8 +1621,6 @@ export class LocalLlmSupervisorModule implements AppModule {
     this.accelerator = null;
     this.inFlightLoad = null;
     this.hasRealRequestSinceLoad = false;
-
-    const stopping = this.isStopping || appLifecycle.isQuitting;
     this.state = stopping ? 'stopped' : 'error';
 
     if (crashedOnGpu && !this.degradedToCpu) {

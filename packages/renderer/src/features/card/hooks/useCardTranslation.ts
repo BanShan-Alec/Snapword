@@ -259,7 +259,7 @@ export function useCardTranslation() {
     setCurrentRequestUsesLocalModel(
       doesRequestUseLocalModel({
         mode: inferredMode,
-        primaryModel: primaryModelRefRef.current,
+        primaryModel: primaryModelRef ?? primaryModelRefRef.current,
         judgeModel: judgeModelRefRef.current,
         modelOverride: targetModelOverride,
       }),

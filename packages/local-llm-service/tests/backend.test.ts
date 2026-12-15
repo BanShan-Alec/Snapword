@@ -379,7 +379,7 @@ describe('@app/local-llm-service · NodeLlamaCppBackend dynamic ESM loader & con
       LlamaChatSession: FakeLlamaChatSession as never,
     };
 
-    return { fakeModule, calls };
+    return { fakeModule, fakeLlama, calls };
   }
 
   it('selects NodeLlamaCppBackend when VITEST, NODE_ENV=test, and SNAPWORD_LOCAL_LLM_MOCK are inactive', () => {
@@ -772,5 +772,32 @@ describe('@app/local-llm-service · NodeLlamaCppBackend dynamic ESM loader & con
     await backend.dispose();
     expect(calls.disposed.filter((d) => d === 'session')).toHaveLength(4);
     expect(calls.disposed.filter((d) => d.startsWith('sequence:'))).toHaveLength(3);
+  });
+
+  it('disposes llama instance when llama.loadModel fails so GPU context is not leaked', async () => {
+    const { fakeModule, calls, fakeLlama } = createFakeNodeLlamaCppModule({ gpu: 'vulkan' });
+    fakeLlama.loadModel.mockRejectedValueOnce(new Error('VRAM allocation failed'));
+
+    const backend = new NodeLlamaCppBackend({
+      moduleLoader: async () => fakeModule,
+    });
+
+    await expect(
+      backend.loadModel({
+        modelId: 'qwen3.5-4b',
+        modelPath: '/models/qwen3.5-4b.gguf',
+        gpuPreference: 'auto',
+      }),
+    ).rejects.toMatchObject({
+      code: 'MODEL_LOAD_FAILED',
+      fallbackToCpuSuggested: true,
+    });
+
+    expect(calls.disposed).toContain('llama');
+    expect(backend.getInfo()).toEqual({
+      isMock: false,
+      accelerator: null,
+      activeModelId: null,
+    });
   });
 });

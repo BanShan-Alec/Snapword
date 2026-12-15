@@ -192,9 +192,15 @@ export function verifyLocalLlmServiceBoundary(rootDir: string): string[] {
       `[端侧推理入口违规] ${LOCAL_LLM_SERVICE_DIR}/package.json 的 exports["."].default 必须为 "${EXPECTED_SERVICE_ENTRY}"（当前: "${defaultExport}"）`,
     );
   }
-  if (!pkg.dependencies?.['node-llama-cpp']) {
+  const nodeLlamaVersion = pkg.dependencies?.['node-llama-cpp'];
+  if (
+    typeof nodeLlamaVersion !== 'string' ||
+    !nodeLlamaVersion.trim() ||
+    nodeLlamaVersion.trim() === '*' ||
+    nodeLlamaVersion.trim() === 'latest'
+  ) {
     problems.push(
-      `[端侧推理依赖违规] ${LOCAL_LLM_SERVICE_DIR}/package.json 的 dependencies 必须声明 node-llama-cpp 以便运行时动态加载并保留原生二进制结构（ADR-0015）`,
+      `[端侧推理依赖违规] ${LOCAL_LLM_SERVICE_DIR}/package.json 的 dependencies 必须声明明确版本的 node-llama-cpp（不得为空或通配符）以便运行时动态加载并保留原生二进制结构（ADR-0015）`,
     );
   }
 
@@ -279,7 +285,9 @@ export function verifyLocalLlmPackagingRules(rootDir: string): string[] {
       '[端侧推理打包违规] build/electron-builder.ts 未在 workspace 打包名单中包含 "local-llm-service"',
     );
   }
-  if (!builderContent.includes('node_modules/@node-llama-cpp/**')) {
+  const asarUnpackBlockMatch = /\basarUnpack\s*:\s*\[([\s\S]*?)\]/.exec(builderContent);
+  const asarUnpackBlock = asarUnpackBlockMatch?.[1] ?? '';
+  if (!asarUnpackBlock.includes('node_modules/@node-llama-cpp/**')) {
     problems.push(
       '[端侧推理打包违规] build/electron-builder.ts 的 asarUnpack 未包含 "**/node_modules/@node-llama-cpp/**"',
     );
@@ -289,22 +297,24 @@ export function verifyLocalLlmPackagingRules(rootDir: string): string[] {
       '[端侧推理打包违规] build/electron-builder.ts 的 files 未显式排除 *-cuda-ext（禁止百 MB 级 CUDA 扩展进入安装包，ADR-0015）',
     );
   }
-  if (!/\brunAsNode\s*:\s*true\b/.test(builderContent)) {
+  const fusesBlockMatch = /\belectronFuses\s*:\s*\{([\s\S]*?)\}/.exec(builderContent);
+  const fusesBlock = fusesBlockMatch?.[1] ?? '';
+  if (!/\brunAsNode\s*:\s*true\b/.test(fusesBlock)) {
     problems.push(
       '[端侧推理熔丝违规] build/electron-builder.ts 需按 ADR-0015 将 electronFuses.runAsNode 设为 true 以兼容 utilityProcess 内二进制自检',
     );
   }
-  if (!/\benableNodeOptionsEnvironmentVariable\s*:\s*false\b/.test(builderContent)) {
+  if (!/\benableNodeOptionsEnvironmentVariable\s*:\s*false\b/.test(fusesBlock)) {
     problems.push(
       '[端侧推理熔丝违规] build/electron-builder.ts 必须保持 enableNodeOptionsEnvironmentVariable: false',
     );
   }
-  if (!/\bonlyLoadAppFromAsar\s*:\s*true\b/.test(builderContent)) {
+  if (!/\bonlyLoadAppFromAsar\s*:\s*true\b/.test(fusesBlock)) {
     problems.push(
       '[端侧推理熔丝违规] build/electron-builder.ts 必须保持 onlyLoadAppFromAsar: true',
     );
   }
-  if (!/\benableEmbeddedAsarIntegrityValidation\s*:\s*true\b/.test(builderContent)) {
+  if (!/\benableEmbeddedAsarIntegrityValidation\s*:\s*true\b/.test(fusesBlock)) {
     problems.push(
       '[端侧推理熔丝违规] build/electron-builder.ts 必须保持 enableEmbeddedAsarIntegrityValidation: true',
     );

@@ -146,4 +146,48 @@ describe('verify-prebuild · @app/local-llm-service boundary & packaging gates',
     expect(problems.some((p) => p.includes('runAsNode'))).toBe(true);
     expect(problems.some((p) => p.includes('enableNodeOptionsEnvironmentVariable'))).toBe(true);
   });
+
+  it('rejects wildcard node-llama-cpp dependency and checks asarUnpack/electronFuses strictly inside their own blocks', () => {
+    const rootDir = createTempRepoFixture();
+    tempDirs.push(rootDir);
+
+    fs.writeFileSync(
+      path.join(rootDir, 'packages', 'local-llm-service', 'package.json'),
+      JSON.stringify({
+        name: '@app/local-llm-service',
+        main: './dist/index.cjs',
+        exports: { '.': { default: './dist/index.cjs' } },
+        dependencies: { 'node-llama-cpp': '*' },
+      }),
+      'utf8',
+    );
+    const boundaryProblems = verifyLocalLlmServiceBoundary(rootDir);
+    expect(boundaryProblems.some((p) => p.includes('明确版本的 node-llama-cpp'))).toBe(true);
+
+    // 即使 files 排除规则或其它区块写了类似字符串，asarUnpack 与 electronFuses 自身缺失仍必须拦截
+    fs.writeFileSync(
+      path.join(rootDir, 'build', 'electron-builder.ts'),
+      `export default {
+        asarUnpack: ['**/*.node'],
+        otherBlock: {
+          runAsNode: true,
+          enableNodeOptionsEnvironmentVariable: false,
+          onlyLoadAppFromAsar: true,
+          enableEmbeddedAsarIntegrityValidation: true,
+        },
+        electronFuses: {},
+        files: [
+          ...getListOfFilesFromEachWorkspace(['main', 'local-llm-service']),
+          '!**/node_modules/@node-llama-cpp/*-cuda-ext/**',
+          '!**/node_modules/@node-llama-cpp/**',
+        ],
+      };\n`,
+      'utf8',
+    );
+
+    const packagingProblems = verifyLocalLlmPackagingRules(rootDir);
+    expect(packagingProblems.some((p) => p.includes('@node-llama-cpp'))).toBe(true);
+    expect(packagingProblems.some((p) => p.includes('runAsNode'))).toBe(true);
+    expect(packagingProblems.some((p) => p.includes('onlyLoadAppFromAsar'))).toBe(true);
+  });
 });
