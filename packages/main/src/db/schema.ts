@@ -191,6 +191,75 @@ export const translationHistory = sqliteTable(
   ],
 );
 
+export const translationCache = sqliteTable(
+  'translation_cache',
+  {
+    id: text('id').notNull().primaryKey(),
+    cacheKey: text('cache_key').notNull(),
+    model: text('model').notNull(),
+    contextVersion: text('context_version').notNull(),
+    sourceText: text('source_text').notNull(),
+    resultText: text('result_text').notNull(),
+    createdAt: text('created_at').notNull(),
+    lastUsedAt: text('last_used_at').notNull(),
+    hitCount: integer('hit_count').notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex('ux_translation_cache_key').on(t.cacheKey),
+    index('ix_translation_cache_last_used_at').on(t.lastUsedAt),
+
+    check('ck_translation_cache_source_text_len', sql`length(${t.sourceText}) BETWEEN 1 AND 1500`),
+    check('ck_translation_cache_result_text_nonempty', sql`length(trim(${t.resultText})) >= 1`),
+    check(
+      'ck_translation_cache_key_format',
+      sql`length(${t.cacheKey}) = 64 AND ${t.cacheKey} NOT GLOB '*[^0-9a-f]*'`,
+    ),
+    check(
+      'ck_translation_cache_context_version_nonempty',
+      sql`length(trim(${t.contextVersion})) >= 1`,
+    ),
+    check('ck_translation_cache_hit_count_nonnegative', sql`${t.hitCount} >= 0`),
+  ],
+);
+
+export const pageTranslationHistory = sqliteTable(
+  'page_translation_history',
+  {
+    recordId: text('record_id').notNull().primaryKey(),
+    url: text('url').notNull(),
+    title: text('title').notNull(),
+    chars: integer('chars').notNull(),
+    segments: integer('segments').notNull(),
+    estimatedTokens: integer('estimated_tokens').notNull(),
+    cacheHits: integer('cache_hits').notNull(),
+    status: text('status', {
+      enum: ['running', 'ok', 'partial', 'aborted', 'limit-reached'],
+    }).notNull(),
+    triggerCount: integer('trigger_count').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('ix_page_translation_history_updated_at').on(desc(t.updatedAt)),
+    index('ix_page_translation_history_url_updated_at').on(t.url, desc(t.updatedAt)),
+
+    check('ck_page_translation_history_url_len', sql`length(${t.url}) BETWEEN 1 AND 2048`),
+    check('ck_page_translation_history_title_len', sql`length(${t.title}) <= 200`),
+    check('ck_page_translation_history_chars_nonnegative', sql`${t.chars} >= 0`),
+    check('ck_page_translation_history_segments_nonnegative', sql`${t.segments} >= 0`),
+    check(
+      'ck_page_translation_history_estimated_tokens_nonnegative',
+      sql`${t.estimatedTokens} >= 0`,
+    ),
+    check('ck_page_translation_history_cache_hits_nonnegative', sql`${t.cacheHits} >= 0`),
+    check(
+      'ck_page_translation_history_status',
+      sql`${t.status} IN ('running','ok','partial','aborted','limit-reached')`,
+    ),
+    check('ck_page_translation_history_trigger_count_positive', sql`${t.triggerCount} >= 1`),
+  ],
+);
+
 export type VocabularyTable = typeof vocabulary.$inferSelect;
 export type NewVocabularyTable = typeof vocabulary.$inferInsert;
 export type TermTable = typeof term.$inferSelect;
@@ -201,3 +270,7 @@ export type PersonaTable = typeof personas.$inferSelect;
 export type NewPersonaTable = typeof personas.$inferInsert;
 export type TranslationHistoryTable = typeof translationHistory.$inferSelect;
 export type NewTranslationHistoryTable = typeof translationHistory.$inferInsert;
+export type TranslationCacheTable = typeof translationCache.$inferSelect;
+export type NewTranslationCacheTable = typeof translationCache.$inferInsert;
+export type PageTranslationHistoryTable = typeof pageTranslationHistory.$inferSelect;
+export type NewPageTranslationHistoryTable = typeof pageTranslationHistory.$inferInsert;
