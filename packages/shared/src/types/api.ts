@@ -15,6 +15,12 @@ import type {
   TranslationHistoryItem,
 } from '../schemas/history';
 import type {
+  CancelLocalModelDownloadInput,
+  DeleteLocalModelInput,
+  DownloadLocalModelInput,
+  LocalModelProgressEvent,
+} from '../schemas/local-model';
+import type {
   CreateProviderInput,
   DeleteProviderInput,
   FetchProviderModelsInput,
@@ -57,6 +63,14 @@ import type {
   OpenLogFolderResult,
   SelfCheckReport,
 } from './diagnostics';
+import type {
+  LocalLlmReleaseRuntimeResult,
+  LocalLlmRuntimeStatus,
+  LocalModelCancelResult,
+  LocalModelCatalogSnapshot,
+  LocalModelDeleteResult,
+  LocalModelDownloadResult,
+} from './local-model';
 import type { Result } from './result';
 import type { AutoLaunchStatus, PingResult, SystemInfo } from './system';
 import type { IpcCallOptions } from './telemetry';
@@ -309,6 +323,32 @@ export interface ElectronApi {
     ) => Promise<Result<{ success: boolean }>>;
     clear: (_payload?: void, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
     onChanged: EventChannelSubscriber<TranslationHistoryItem[]>;
+  };
+  /** 端侧模型按需下载、管理与运行时生命周期域（#108 / #110） */
+  localModel: {
+    list: (_payload?: void, options?: IpcCallOptions) => Promise<Result<LocalModelCatalogSnapshot>>;
+    download: (
+      input: DownloadLocalModelInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<LocalModelDownloadResult>>;
+    cancel: (
+      input: CancelLocalModelDownloadInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<LocalModelCancelResult>>;
+    delete: (
+      input: DeleteLocalModelInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<LocalModelDeleteResult>>;
+    onProgress: EventChannelSubscriber<LocalModelProgressEvent>;
+    getRuntimeStatus: (
+      _payload?: void,
+      options?: IpcCallOptions,
+    ) => Promise<Result<LocalLlmRuntimeStatus>>;
+    releaseRuntime: (
+      _payload?: void,
+      options?: IpcCallOptions,
+    ) => Promise<Result<LocalLlmReleaseRuntimeResult>>;
+    onRuntimeStatus: StickyEventSubscriber<LocalLlmRuntimeStatus>;
   };
   // 遵循 specs-electron-fullstack / renderer/ipc-consumption.md 安全规范
   getPathForFile: (file: File) => string;

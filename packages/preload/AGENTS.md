@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld('api', apiBridge);
 
 **卡片兜底 / 置顶 / 终止事件桥接要点（spec #93）**：`card.readClipboard`（`CARD_READ_CLIPBOARD`）是**用户显式触发的一次性只读**，preload 侧同样零参数解析、零加工透传，任何「后台监听剪贴板」的改造都属于红线违规；`card.setPin(pin)` 直转 `CARD_PIN_TOGGLE`（窗口置顶，不是旧「防误关」）；`translation.onAborted` 与其余 `translation.on*` 一样声明为**事件通道**（`createEventChannel`，错过即错过，不缓存重放），消费侧必须成对释放订阅、并按请求归属判据过滤。
 
+**端侧模型按需下载与运行状态域桥接要点（#108 / #110）**：`localModel`（`list` / `download` / `cancel` / `delete` / `getRuntimeStatus` / `releaseRuntime`）经 `invokeTraced` 透明转发，严禁泄露 Node 文件系统模块；`localModel.onProgress` 声明为普通事件通道（`createEventChannel`，订阅必须成对释放，消费侧以 `localModel.list` 为状态真源），`localModel.onRuntimeStatus` 声明为粘性状态通道（`createStickyChannel`，挂载即得最新运行态快照并支持 `localModel.getRuntimeStatus` 回拉真源），由 `tests/unit/api-bridge.test.ts` 契约测试守护。
+
 ## 4. 提交前门禁
 
 - 根目录执行：`pnpm typecheck`（重点校验 `apiBridge` 与 `@app/shared` 契约是否 100% 对齐）。

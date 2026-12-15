@@ -46,15 +46,23 @@ interface TracedPayload {
 }
 
 let api: ElectronApi;
+/** 模块求值期由 createStickyChannel 注册的常驻底层监听器快照（不随 beforeEach 清空） */
+const stickyChannelsSnapshot = new Map<string, Set<(...args: unknown[]) => void>>();
 
 beforeAll(async () => {
   ({ apiBridge: api } = await import('../../src/index'));
+  for (const [channel, set] of listeners.entries()) {
+    stickyChannelsSnapshot.set(channel, new Set(set));
+  }
 });
 
 beforeEach(() => {
   invoke.mockReset();
   invoke.mockResolvedValue(STUB_RESULT);
   listeners.clear();
+  for (const [channel, set] of stickyChannelsSnapshot.entries()) {
+    listeners.set(channel, new Set(set));
+  }
 });
 
 function lastInvocation(): { channel: string; payload: TracedPayload } {
@@ -228,5 +236,119 @@ describe('apiBridge.translation.onAborted（一停全停广播，spec #93）', (
     const unsubscribe = api.translation.onAborted(() => {});
     expect(listeners.get('translation:abort')?.size ?? 0).toBe(0);
     unsubscribe();
+  });
+});
+
+describe('apiBridge.localModel（端侧模型下载与管理桥接，#108）', () => {
+  it('list 转发到 local-model:list，无入参载荷且 Result 原样透传', async () => {
+    const result = await api.localModel.list();
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe('local-model:list');
+    expect(payload.data).toBeUndefined();
+    expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
+    expect(result).toBe(STUB_RESULT);
+  });
+
+  it.each([
+    ['download', { modelId: 'qwen3.5-2b' }, 'local-model:download'],
+    ['cancel', { modelId: 'qwen3.5-2b' }, 'local-model:cancel'],
+    ['delete', { modelId: 'qwen3.5-4b' }, 'local-model:delete'],
+  ])('%s：转发到正确通道且入参零加工', async (method, input, expectedChannel) => {
+    const result = await (api.localModel as Record<string, (input: unknown) => unknown>)[method](
+      input,
+    );
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe(expectedChannel);
+    expect(payload.data).toBe(input);
+    expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
+    expect(result).toBe(STUB_RESULT);
+  });
+
+  it('onProgress 订阅 local-model:event:progress 并成对释放监听', () => {
+    const received: unknown[] = [];
+    const unsubscribe = api.localModel.onProgress((event) => {
+      received.push(event);
+    });
+
+    const sample = {
+      modelId: 'qwen3.5-2b',
+      phase: 'downloading',
+      source: 'primary',
+      percent: 50,
+      transferredBytes: 512,
+      totalBytes: 1024,
+      bytesPerSecond: 128,
+    };
+    emitPush('local-model:event:progress', sample);
+
+    expect(received).toEqual([sample]);
+
+    unsubscribe();
+    expect(listeners.get('local-model:event:progress')?.size ?? 0).toBe(0);
+  });
+
+  it('getRuntimeStatus 转发到 local-model:get-runtime-status，无入参载荷且 Result 原样透传', async () => {
+    const result = await api.localModel.getRuntimeStatus();
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe('local-model:get-runtime-status');
+    expect(payload.data).toBeUndefined();
+    expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
+    expect(result).toBe(STUB_RESULT);
+  });
+
+  it('releaseRuntime 转发到 local-model:release-runtime，无入参载荷且 Result 原样透传', async () => {
+    const result = await api.localModel.releaseRuntime();
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe('local-model:release-runtime');
+    expect(payload.data).toBeUndefined();
+    expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
+    expect(result).toBe(STUB_RESULT);
+  });
+
+  it('onRuntimeStatus 声明为粘性通道订阅 local-model:event:runtime-status 并对晚订阅者重放最新状态', async () => {
+    const sample = {
+      state: 'ready' as const,
+      activeModelId: 'qwen3.5-2b',
+      backend: 'vulkan' as const,
+      degradedToCpu: false,
+      errorMessage: null,
+    };
+    const firstReceived: unknown[] = [];
+    const unsub1 = api.localModel.onRuntimeStatus((status) => {
+      firstReceived.push(status);
+    });
+    emitPush('local-model:event:runtime-status', sample);
+    expect(firstReceived).toEqual([sample]);
+    unsub1();
+
+    // 粘性重放：晚挂载的订阅者通过微任务拿到最新状态
+    const lateReceived: unknown[] = [];
+    const unsub2 = api.localModel.onRuntimeStatus((status) => {
+      lateReceived.push(status);
+    });
+    await Promise.resolve();
+    expect(lateReceived).toEqual([sample]);
+    unsub2();
+  });
+
+  it('域形状与契约一一对应：恰为八个成员，无额外暴露', () => {
+    expect(Object.keys(api.localModel).sort()).toEqual([
+      'cancel',
+      'delete',
+      'download',
+      'getRuntimeStatus',
+      'list',
+      'onProgress',
+      'onRuntimeStatus',
+      'releaseRuntime',
+    ]);
   });
 });

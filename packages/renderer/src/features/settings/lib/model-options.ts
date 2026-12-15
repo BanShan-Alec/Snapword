@@ -1,4 +1,8 @@
-import type { ModelCapability, ModelProtocol } from '@shared/constants/model-presets';
+import {
+  LOCAL_LLM_PROTOCOL,
+  type ModelCapability,
+  type ModelProtocol,
+} from '@shared/constants/model-presets';
 import type { ModelProviderDto, ModelRef } from '@shared/schemas/model-providers';
 import { protocolSupportsCapability } from '@/lib/model-capability';
 
@@ -46,7 +50,10 @@ export function buildAssignmentGroups(
   capability: ModelCapability,
 ): AssignmentOptionGroup[] {
   return providers
-    .filter((provider) => protocolSupportsCapability(provider.protocol, capability))
+    .filter(
+      (provider) =>
+        provider.models.length > 0 && protocolSupportsCapability(provider.protocol, capability),
+    )
     .map((provider) => ({
       label: provider.name,
       options: provider.models.map((modelId) => ({
@@ -109,6 +116,7 @@ export function classifyTestConnectionResult(result: {
  * 减少配置中转站时误填/漏填 `/v1` 或尾部斜杠的试错。
  */
 export function previewProviderEndpoint(baseUrl: string, protocol: ModelProtocol): string {
+  if (protocol === LOCAL_LLM_PROTOCOL) return '';
   const trimmed = baseUrl.trim().replace(/\/+$/, '');
   if (!trimmed) return '';
   if (protocol === 'typesafe-systemone') {

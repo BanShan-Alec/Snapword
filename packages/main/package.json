@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@app/capture-service": "workspace:*",
+    "@app/local-llm-service": "workspace:*",
     "drizzle-orm": "1.0.0-rc.5",
     "electron-updater": "^6.8.11"
   },

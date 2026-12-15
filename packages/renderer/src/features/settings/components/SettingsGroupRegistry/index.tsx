@@ -7,12 +7,14 @@ import { useGlossary } from '@/hooks/useGlossary';
 import type { SettingsSectionId } from '@/lib/settings-sections';
 import { useBackup } from '../../hooks/useBackup';
 import { useDiagnostics } from '../../hooks/useDiagnostics';
+import { useLocalModels } from '../../hooks/useLocalModels';
 import { usePersonas } from '../../hooks/usePersonas';
 import { SETTINGS_GROUP_IDS } from '../../lib/settings-groups';
 import { BackupCard } from '../BackupCard';
 import { CaptureDotCard } from '../CaptureDotCard';
 import { GeneralSettingsCard } from '../GeneralSettingsCard';
 import { GlossarySettingsCard } from '../GlossarySettingsCard';
+import { LocalEngineCard } from '../LocalEngineCard';
 import { ModelConfigCard } from '../ModelConfigCard';
 import { PersonasCard } from '../PersonasCard';
 import { SettingsGroupPage } from '../SettingsGroupPage';
@@ -45,7 +47,7 @@ export interface SettingsGroupContext {
   onUpdateConfig: (partial: UpdateConfigInput) => void;
   onResetConfig: () => void;
   /** 模型与接口分组的写入能力（与偏好配置同源，不产生额外往返，由骨架统一注入） */
-  models: Omit<ComponentProps<typeof ModelConfigCard>, 'appConfig'>;
+  models: Omit<ComponentProps<typeof ModelConfigCard>, 'appConfig' | 'localEngineSlot'>;
 }
 
 /** 单个分组的注册项 */
@@ -63,6 +65,55 @@ export interface SettingsGroupEntry {
  * 四个「自带数据」的分组把对应 hook 收回本组件内部实例化：分组不被渲染时，
  * 该 hook 的挂载请求与订阅也一并消失（这是设置页性能的关键，骨架不再预实例化）。
  */
+
+/** 端侧引擎管理区：独立持有 useLocalModels，使 120ms 下载进度刷新仅重渲染 LocalEngineCard */
+function LocalEngineSection(props: {
+  appConfig: AppConfig | null;
+  onUpdateAssignments: SettingsGroupContext['models']['onUpdateAssignments'];
+}) {
+  const { appConfig, onUpdateAssignments } = props;
+  const localModels = useLocalModels();
+  return (
+    <LocalEngineCard
+      appConfig={appConfig}
+      snapshot={localModels.snapshot}
+      isLoading={localModels.isLoading}
+      progressById={localModels.progressById}
+      errorById={localModels.errorById}
+      deletingModelId={localModels.deletingModelId}
+      cancellingModelId={localModels.cancellingModelId}
+      runtimeStatus={localModels.runtimeStatus}
+      isReleasingRuntime={localModels.isReleasingRuntime}
+      onReleaseRuntime={localModels.handleReleaseRuntime}
+      onDownload={localModels.handleDownload}
+      onCancel={localModels.handleCancel}
+      onDelete={localModels.handleDelete}
+      onUpdateAssignments={onUpdateAssignments}
+    />
+  );
+}
+
+/** 模型与接口：将端侧引擎隔离在独立子组件内，避免下载进度更新波及指派表单与服务商池 */
+function ModelsGroup(props: {
+  appConfig: AppConfig | null;
+  models: SettingsGroupContext['models'];
+}) {
+  const { appConfig, models: baseModels } = props;
+  const models = {
+    ...baseModels,
+    localEngineSlot: (
+      <LocalEngineSection
+        appConfig={appConfig}
+        onUpdateAssignments={baseModels.onUpdateAssignments}
+      />
+    ),
+  };
+  return (
+    <SettingsGroupPage groupId="models">
+      <ModelConfigCard appConfig={appConfig} {...models} />
+    </SettingsGroupPage>
+  );
+}
 
 /** 翻译角色：进入分组才拉角色列表 */
 function PersonasGroup() {
@@ -207,11 +258,7 @@ const SETTINGS_GROUP_DEFINITIONS: Readonly<
   },
   models: {
     icon: <Icon glyph={Plug} size="sm" className="text-sm" />,
-    render: ({ appConfig, models }) => (
-      <SettingsGroupPage groupId="models">
-        <ModelConfigCard appConfig={appConfig} {...models} />
-      </SettingsGroupPage>
-    ),
+    render: ({ appConfig, models }) => <ModelsGroup appConfig={appConfig} models={models} />,
   },
   personas: {
     icon: <Icon glyph={User} size="sm" className="text-sm" />,

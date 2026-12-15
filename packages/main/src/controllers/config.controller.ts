@@ -9,11 +9,13 @@ import {
   updateModelAssignmentsInputSchema,
   updateProviderInputSchema,
 } from '@app/shared/schemas/model-providers';
+import { getLocalLlmSupervisorModule } from '../modules/local-llm-supervisor.module';
 import { getCardWindowModule } from '../modules/window/card-window.module';
 import { broadcast } from '../modules/window/window-registry';
 import { configService } from '../services/config.service';
 import { translationService } from '../services/translation.service';
 import { handleTraced } from '../telemetry/ipc-tracer';
+import { resolveLocalPrewarmTarget } from './local-model.controller';
 
 export function registerConfigControllers(): void {
   handleTraced(IPC_CHANNELS.CONFIG_GET, () => configService.getConfig());
@@ -92,6 +94,13 @@ export function registerConfigControllers(): void {
     (data) => {
       const updated = configService.updateModelAssignments(data);
       broadcast(IPC_CHANNELS.CONFIG_EVENT_CHANGED, updated);
+      // 设为默认主翻译模型（或语境模型指向端侧）时，后台静默预加载提前消化首次 Vulkan Shader 编译
+      const assignedLocalModelId = resolveLocalPrewarmTarget(data);
+      if (assignedLocalModelId) {
+        queueMicrotask(() => {
+          void getLocalLlmSupervisorModule().prewarm(assignedLocalModelId);
+        });
+      }
       return updated;
     },
   );

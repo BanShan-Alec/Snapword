@@ -76,7 +76,11 @@ const config: Configuration = {
    */
   // biome-ignore lint/suspicious/noTemplateCurlyInString: electron-builder placeholder template
   artifactName: '${name}-${version}-${os}-${arch}.${ext}',
-  asarUnpack: ['**/*.node'],
+  asarUnpack: [
+    '**/*.node',
+    '**/node_modules/node-llama-cpp/**',
+    '**/node_modules/@node-llama-cpp/**',
+  ],
   /**
    * 目录型构建（build:unpack / 便携分发）没有 nsis 这类 updater-aware target，
    * electron-builder 自带的 app-update.yml 写入逻辑会被跳过，导致打包后的应用
@@ -88,13 +92,14 @@ const config: Configuration = {
   },
   /**
    * Electron Fuses（构建期写入二进制熔丝开关）
-   * - runAsNode / enableNodeOptionsEnvironmentVariable：防止客户端被当作通用 Node 运行器或注入 NODE_OPTIONS
+   * - runAsNode: true — 仅放开此项以兼容 node-llama-cpp 在 utilityProcess 内执行预编译二进制自检时回落 child_process.fork（安全取舍与回撤条件见 ADR-0015）
+   * - enableNodeOptionsEnvironmentVariable: false — 禁止外部经 NODE_OPTIONS 注入参数
    * - onlyLoadAppFromAsar + enableEmbeddedAsarIntegrityValidation：锁死仅从 app.asar 加载并校验完整性（Win/Mac 生效；防篡改需配合 OS 代码签名）
    * - resetAdHocDarwinSignature：无正式 Apple 签名时保证 macOS arm64 修改 Fuse 后仍可正常启动
    * - 未关闭 enableNodeCliInspectArguments：verify-postbuild 依赖 Playwright electron.launch(--inspect=0) 验真
    */
   electronFuses: {
-    runAsNode: false,
+    runAsNode: true,
     enableNodeOptionsEnvironmentVariable: false,
     onlyLoadAppFromAsar: true,
     enableEmbeddedAsarIntegrityValidation: true,
@@ -103,8 +108,17 @@ const config: Configuration = {
   files: [
     'LICENSE*',
     '!node_modules/@app/**',
-    ...getListOfFilesFromEachWorkspace(['main', 'preload', 'renderer', 'capture-service']),
+    ...getListOfFilesFromEachWorkspace([
+      'main',
+      'preload',
+      'renderer',
+      'capture-service',
+      'local-llm-service',
+    ]),
     '!**/*.map', // 严禁将 SourceMap 源码映射文件打包进 asar，彻底防止源码泄露
+    '!**/node_modules/@node-llama-cpp/*-cuda-ext/**', // 排除百 MB 级 CUDA 扩展运行时，Windows 统一走 Vulkan / CPU（ADR-0015）
+    '!**/node_modules/@node-llama-cpp/*-cuda/**', // 排除独立 CUDA 运行时，Windows 统一走 Vulkan / CPU（ADR-0015）
+    '!**/node_modules/node-llama-cpp/llama/gitRelease.bundle', // 排除仅用于本地 CMake 源码编译的 36MB llama.cpp git bundle（运行时恒定 build: 'never'）
     '!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,changelog.md}',
     '!**/node_modules/*/{test,__tests__,tests,docs,example,examples}/**',
     '!**/node_modules/**/*.d.ts',
