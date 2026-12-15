@@ -80,3 +80,10 @@
 - **仓储与服务**：`db/repository.ts` 提供 `TranslationCacheRepository` / `PageTranslationHistoryRepository`；`services/translation-cache.service.ts` 计算 `context_version = hash(PROMPT_CONTRACT_VERSION + terms.max(updated_at) + personas.max(updated_at))`（`PROMPT_CONTRACT_VERSION` 真源在 `@app/shared/constants/prompt-contract.ts`），`services/page-translation-history.service.ts` 封装 upsert 与只读列表。两表与桌面端 200 条本次运行内存 LRU 完全正交、互不读写。
 - **启动清理**：`DatabaseModule.enable()` 在迁移完成后执行一次 `translationCacheService.cleanupOnStartup()`（过期 + 超容量 FIFO），不设定时器；失败仅记日志不阻塞启动。
 - **备份隔离**：`BackupService` 快照只含 vocabulary/terms/personas/settings，`translation_cache` 与 `page_translation_history` 显式排除在导出/导入与未来同步之外。
+
+## 10. 浏览器扩展桥接服务端（B-13 / spec #115）
+
+- **分层落位**：`services/extension-bridge-framing.ts`（4 字节小端长度前缀封帧/流式解帧，零长度与超限帧抛 `BridgeFrameError`）、`services/extension-bridge-handler.ts`（单连接会话状态机，只依赖注入的 `ExtensionBridgeHandlerDeps`，无 Electron 依赖可直接单测）、`services/extension-bridge-server.ts`（限定当前用户的命名管道 / Unix domain socket 服务端，无任何网络端口）、`services/extension-bridge-runtime.ts`（生产装配：复用 `translationService` 句子管线与 `translationCacheService`/`pageTranslationHistoryService`，**绕过**划词协调器与本次运行内存 LRU）。
+- **协议纪律**：首条消息必须 `bridge.hello`，主版本不同回 `bridge.welcome(compatible:false)` 并关闭、次版本不同兼容；入站统一走 `@app/shared/schemas/extension-bridge.ts` 的 Zod 校验，非法载荷回 `VALIDATION_ERROR` 且不断连；业务单连接在途上限 8（`EXTENSION_BRIDGE_MAX_INFLIGHT`），超限立即 `BRIDGE_BUSY` 不排队；`translate.abort` 与连接断开均触发 `AbortController` 真中断，未知 `requestId` 静默忽略。
+- **缓存与记账**：先按「原文 + 模型」与请求起始时捕获的 `context_version` 查缓存，命中直接 `translate.done(fromCache:true)` 不调上游；仅完整 `translate.done` 返回前写缓存，失败/中断/断连绝不写；`history.record` 委托 `pageTranslationHistoryService.upsertRecord` 完成两步 upsert 与窗口合并。
+- **管道命名**：Windows `\\.\pipe\snapword-ext-<userSid>`，POSIX `/tmp/snapword-ext-<uid>.sock`（0600）；支持 `SNAPWORD_BRIDGE_ENDPOINT` 本地联调覆写（与 Rust `snapword-bridge` 同口径）。启动/停止由 `modules/extension-bridge.module.ts` 接入生命周期（见 §11）。
