@@ -4,18 +4,14 @@
 
 ## 1. 职责与结构
 
-`@app/capture-service` 是 Windows 取词能力的自包含一等 workspace 包：**取词守护进程**（跑在 Electron `utilityProcess` 里的主循环）与**原生取词插件**（Rust N-API：UIA 选区探测 + 分层圆点窗口）同属一包，**一个包 = 一个运行时产物 `dist/index.cjs`**。
+`@app/capture-service` 是 Windows 取词服务的 workspace 包：**取词守护进程**（跑在 Electron `utilityProcess` 里的主循环）与**原生取词插件加载层**同属一包，**一个包 = 一个运行时产物 `dist/index.cjs`**。Rust 原生 crates（`uia-probe` / `dot-window` / `uia-probe-addon`）已统一迁出到纯原生工作区 `@app/native`（见 [packages/native/AGENTS.md](../native/AGENTS.md)）。
 
 ```text
 packages/capture-service/
 ├── src/index.ts             # 唯一公开出口 + utilityProcess 自启入口（唯一入口 → dist/index.cjs）
 ├── src/service.ts           # CaptureService 守护进程：握手 / 心跳 / 配置 / 取词 / 圆点事件转发
 ├── src/native.ts            # 原生层深模块：INativeAddon 契约 + 真实/Mock 适配器 + loadNativeAddon + 圆点几何
-├── native/                  # Rust Cargo 工作区（uia-probe 选区探测 / dot-window 圆点宿主窗口）
-│   ├── Cargo.toml · Cargo.lock · build.rs
-│   ├── uia-probe/           # UIA 选区探测 crate
-│   └── dot-window/          # 原生小圆点窗口 crate
-├── scripts/copy-native.ts   # cargo 产物 uia_probe_addon.dll → dist/uia-probe.node（缺产物仅告警）
+├── scripts/copy-native.ts   # 从 @app/native/dist/uia-probe.node 落位到本包 dist/（缺产物仅告警）
 ├── tests/                   # TypeScript 契约单测（loadNativeAddon / 适配器 / 圆点几何）
 ├── vite.config.ts           # node24 / CJS 产物，external=electron，node: 内置外置
 └── package.json             # main→dist/index.cjs，exports types→src/index.ts
@@ -38,8 +34,8 @@ packages/capture-service/
 2. **禁止依赖 `@app/main`**：本包不得在 `package.json` 声明、也不得 import `@app/main`（含其内部模块），源码中的相对路径也不得越出本包边界。依赖方向只能是 `@app/main → @app/capture-service`，反向依赖会把主进程 bootstrap 重新拖进子进程。（门禁：`pnpm verify:prebuild` 的 `verifyCaptureServiceBoundary()`）
 3. **子进程里没有 Electron**：`dist/index.cjs` 只允许 require Node 内置模块，`external` 仅 `electron` 一项且**实际不得出现**（构建产物里出现 `require("electron")` 即意味着有人把主进程模块引进了本包）。`process.parentPort` 一律经 `getParentPort()` 结构化读取，不引 electron 类型包。
 4. **禁止新增桶文件**：`src/index.ts` 是对外出口（本地 import + 具名 `export {}` + 自启语句），不得引入 `export *`（Biome `noBarrelFile` / `noReExportAll` 为 error）。
-5. **路径推导自包含**：所有 `.node` / Cargo 布局 / ASAR 解包路径推导只在本包内（基于 `import.meta.dirname`/`__dirname`），**严禁**让主进程感知 `native/target`、`app.asar.unpacked` 等物理路径。
-6. **默认构建零阻塞**：`pnpm build` 仅 `vite build` 的 TypeScript 层，**绝不**自动 `cargo build`；`scripts/copy-native.ts` 在缺失 cargo 产物时必须优雅跳过（返回 `false`）、不抛异常、不退出非 0。Rust 编译只走显式 `native:build`。
+5. **路径推导自包含**：所有 `.node` / ASAR 解包路径推导只在本包内（基于 `import.meta.dirname`/`__dirname`）；Cargo 构建与产物布局归 `@app/native`，本包只消费其 `dist/uia-probe.node`，**严禁**让主进程感知 `native/target`、`app.asar.unpacked` 等物理路径。
+6. **默认构建零阻塞**：`pnpm build` 仅 `vite build` 的 TypeScript 层，**绝不**自动 `cargo build`；`scripts/copy-native.ts` 在缺失 `@app/native/dist/uia-probe.node` 时必须优雅跳过（返回 `false`）、不抛异常、不退出非 0。Rust 编译只走显式根命令 `pnpm native:build`（先构建 `@app/native` 再落位回本包）。
 7. **降级安全**：`loadNativeAddon` 在测试环境（`VITEST`）、`SNAPWORD_NATIVE_MOCK=1`、非 `win32`、缺失有效 `.node` 时**必须**返回 `MockNativeAdapter` 且不抛未捕获异常。
 8. **CJS 产物 + ESM 源码**：与 `main`/`preload` 同构，`vite build` 输出 `dist/index.cjs`；`package.json` 的 `main`/`exports.default` 指向 `dist/index.cjs`，`exports.types` 指向 `src/index.ts`。
 
@@ -50,8 +46,10 @@ packages/capture-service/
 | `pnpm --filter @app/capture-service run build`       | 编译 TypeScript 层 + 落位 cargo 产物（无 Rust 时跳过，零阻塞）                    |
 | `pnpm --filter @app/capture-service run typecheck`   | 本包 TypeScript 类型检查                                                          |
 | `pnpm --filter @app/capture-service run test`        | 本包 Vitest 契约单测（根 `pnpm test` 亦覆盖 `packages/capture-service/tests/**`） |
-| `pnpm native:build`（根）                            | 显式 Rust 编译（`cargo build --release`）+ 落位 `dist/uia-probe.node`             |
-| `pnpm --filter @app/capture-service run native:test` | Rust `cargo test`（uia-probe / dot-window 全部原生断言）                          |
+| `pnpm native:build`（根）                            | 先构建 `@app/native` 再落位 `dist/uia-probe.node`（缺 Rust 优雅跳过）             |
+| `pnpm --filter @app/native run native:build`         | 仅 Rust 编译 + 落位 `@app/native/dist/`                                           |
+| `pnpm --filter @app/native run native:test`          | Rust `cargo test`（uia-probe / dot-window 全部原生断言）                          |
+| `pnpm --filter @app/capture-service run copy:native` | 仅从 `@app/native/dist/` 同步 `uia-probe.node` 到本包 `dist/`（缺产物仅告警）     |
 
 ## 5. 打包、解包与定位
 
@@ -66,4 +64,4 @@ packages/capture-service/
 
 ## 7. 提交前门禁
 
-`pnpm typecheck && pnpm lint && pnpm test && pnpm verify:prebuild`；改 Rust 时另跑 `pnpm --filter @app/capture-service run native:test`；改产物布局后跑 `pnpm build:unpack` 确认打包态能解析并 fork 本包。
+`pnpm typecheck && pnpm lint && pnpm test && pnpm verify:prebuild`；改 Rust 时另跑 `pnpm --filter @app/native run native:test`；改产物布局后跑 `pnpm build:unpack` 确认打包态能解析并 fork 本包。

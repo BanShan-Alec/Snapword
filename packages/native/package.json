@@ -1,0 +1,10 @@
+{
+  "name": "@app/native",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Snapword 原生二进制工作区（Rust）：uia-probe / dot-window / uia-probe-addon / snapword-bridge，不含任何 TypeScript 运行时入口或 Node 依赖",
+  "scripts": {
+    "native:build": "cargo build --release --manifest-path Cargo.toml && node scripts/copy-native.mjs",
+    "native:test": "cargo test --manifest-path Cargo.toml"
+  }
+}

@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/uia-probe-addon",
+    "crates/uia-probe",
+    "crates/dot-window",
+    "crates/snapword-bridge",
+]

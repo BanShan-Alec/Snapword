@@ -24,6 +24,10 @@ import type {
   UpdateProviderInput,
 } from '../schemas/model-providers';
 import type {
+  ListPageTranslationHistoryInput,
+  ListPageTranslationHistoryResult,
+} from '../schemas/page-translation-history';
+import type {
   DeletePersonaInput,
   PersonaDto,
   SavePersonaInput,
@@ -309,6 +313,12 @@ export interface ElectronApi {
     ) => Promise<Result<{ success: boolean }>>;
     clear: (_payload?: void, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
     onChanged: EventChannelSubscriber<TranslationHistoryItem[]>;
+  };
+  pageTranslationHistory: {
+    list: (
+      input?: ListPageTranslationHistoryInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<ListPageTranslationHistoryResult>>;
   };
   // 遵循 specs-electron-fullstack / renderer/ipc-consumption.md 安全规范
   getPathForFile: (file: File) => string;

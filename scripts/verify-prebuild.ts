@@ -120,6 +120,92 @@ function verifyCaptureServiceBoundary(rootDir: string): string[] {
 }
 
 /**
+ * 原生件工作区边界门禁（ADR-0014 §2）：
+ * `@app/native` 只承载 Rust 原生件与产物，不得新增 TypeScript 运行时入口或 Node 依赖；
+ * 既有取词原生工作区也必须已从 `@app/capture-service` 迁出，避免双轨 Cargo 工作区。
+ */
+function verifyNativeWorkspaceBoundary(rootDir: string): string[] {
+  const adrRef = 'ADR-0014 §2';
+  const problems: string[] = [];
+  const nativeDir = join(rootDir, 'packages/native');
+  const pkgPath = join(nativeDir, 'package.json');
+
+  if (!fs.existsSync(pkgPath)) {
+    problems.push(
+      `[原生件工作区违规] 缺少 packages/native/package.json：@app/native 必须作为独立原生二进制工作区存在（${adrRef}）`,
+    );
+  } else {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as Record<string, unknown>;
+    for (const forbidden of ['main', 'module', 'exports', 'browser']) {
+      if (pkg[forbidden] !== undefined) {
+        problems.push(
+          `[原生件工作区违规] packages/native/package.json 声明了 ${forbidden}：@app/native 不得包含任何 TypeScript 运行时入口（${adrRef}）`,
+        );
+      }
+    }
+    for (const field of [
+      'dependencies',
+      'peerDependencies',
+      'optionalDependencies',
+      'devDependencies',
+    ]) {
+      const value = pkg[field];
+      if (value && typeof value === 'object' && Object.keys(value).length > 0) {
+        problems.push(
+          `[原生件工作区违规] packages/native/package.json 的 ${field} 非空：@app/native 不得携带 Node 依赖（${adrRef}）`,
+        );
+      }
+    }
+  }
+
+  const nativeRuntimeSources = listSourceFiles(join(nativeDir, 'src'));
+  if (nativeRuntimeSources.length > 0) {
+    problems.push(
+      `[原生件工作区违规] packages/native/src 下存在 TypeScript 运行时文件：${nativeRuntimeSources
+        .map((file) => relative(rootDir, file).replace(/\\/g, '/'))
+        .join(', ')}（${adrRef}）`,
+    );
+  }
+
+  if (fs.existsSync(join(rootDir, 'packages/capture-service/native'))) {
+    problems.push(
+      `[原生件工作区违规] packages/capture-service/native 仍存在：既有取词原生 crates 必须统一收敛到 packages/native（${adrRef}）`,
+    );
+  }
+
+  const cargoToml = join(nativeDir, 'Cargo.toml');
+  if (!fs.existsSync(cargoToml)) {
+    problems.push(
+      '[原生件工作区违规] 缺少 packages/native/Cargo.toml：@app/native 必须建立统一 Cargo workspace',
+    );
+  } else {
+    const cargoText = fs.readFileSync(cargoToml, 'utf8');
+    const membersMatch = cargoText.match(/\[workspace\][\s\S]*?members\s*=\s*\[([\s\S]*?)\]/);
+    if (!membersMatch) {
+      problems.push(
+        '[原生件工作区违规] packages/native/Cargo.toml 未声明 [workspace].members：无法确认原生 crates 收敛关系',
+      );
+    } else {
+      const members = Array.from(membersMatch[1].matchAll(/"([^"]+)"/g))
+        .map((match) => match[1])
+        .filter((member): member is string => Boolean(member));
+      if (members.length === 0) {
+        problems.push('[原生件工作区违规] packages/native/Cargo.toml 的 [workspace].members 为空');
+      }
+      for (const member of members) {
+        if (!fs.existsSync(join(nativeDir, member, 'Cargo.toml'))) {
+          problems.push(
+            `[原生件工作区违规] packages/native/Cargo.toml 声明的成员 "${member}" 缺少 Cargo.toml`,
+          );
+        }
+      }
+    }
+  }
+
+  return problems;
+}
+
+/**
  * 打包构建前置门禁（Pre-build Verification）
  *
  * 核心职责：在打包开始前（0 毫秒）执行静态拦截，防止配置违规导致的构建失败、体积膨胀或生产崩溃。
@@ -185,6 +271,14 @@ export async function verifyPrebuild(): Promise<VerificationResult> {
     errors.push(...captureBoundaryProblems);
   } else {
     console.log('  ✅ 取词服务依赖方向校验通过 (不引用 @app/main)');
+  }
+
+  // 5. 原生件工作区边界门禁（ADR-0014 §2：@app/native 只装原生件，无 TS 运行时入口/Node 依赖）
+  const nativeBoundaryProblems = verifyNativeWorkspaceBoundary(rootDir);
+  if (nativeBoundaryProblems.length > 0) {
+    errors.push(...nativeBoundaryProblems);
+  } else {
+    console.log('  ✅ 原生件工作区边界校验通过 (@app/native 无 TS 运行时入口与 Node 依赖)');
   }
 
   // en-US 词条门禁不在此处：缺译/空译由 CI 的 `pnpm i18n:check`（lingui check missing）负责

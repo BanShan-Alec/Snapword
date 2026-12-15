@@ -109,6 +109,9 @@ export const IPC_CHANNELS = {
   HISTORY_DELETE: 'history:delete',
   HISTORY_EVENT_CHANGED: 'history:event:changed',
 
+  // 网页翻译记录只读查询通道（Spec B 桌面端历史视图复用，spec #115 预留）
+  PAGE_TRANSLATION_HISTORY_LIST: 'page-translation-history:list',
+
   // 术语表通道 (Glossary / Terms IPC Channels)
   TERMS_LIST: 'terms:list',
   TERMS_SAVE: 'terms:save',
