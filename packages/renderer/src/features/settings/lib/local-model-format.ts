@@ -133,12 +133,12 @@ export function resolveRuntimeStateMeta(
   }
 }
 
-/** 判定当前运行态下「立即释放内存」按钮是否可用（仅活跃态可点） */
+/** 判定当前运行态下「立即释放内存 / 重置引擎」按钮是否可用（活跃态或异常态均可点击复位） */
 export function canReleaseLocalRuntime(
   runtimeStatus: LocalLlmRuntimeStatus | null | undefined,
 ): boolean {
   const state = runtimeStatus?.state;
-  return state === 'ready' || state === 'starting' || state === 'switching';
+  return state === 'ready' || state === 'starting' || state === 'switching' || state === 'error';
 }
 
 /** 格式化硬件加速后端展示标签（Vulkan GPU / Metal GPU / CPU / Mock） */

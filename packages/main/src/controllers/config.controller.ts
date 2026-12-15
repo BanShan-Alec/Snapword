@@ -1,5 +1,4 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import { LOCAL_LLM_PROVIDER_ID } from '@app/shared/constants/model-presets';
 import { updateConfigInputSchema } from '@app/shared/schemas/config';
 import {
   createProviderInputSchema,
@@ -16,6 +15,7 @@ import { broadcast } from '../modules/window/window-registry';
 import { configService } from '../services/config.service';
 import { translationService } from '../services/translation.service';
 import { handleTraced } from '../telemetry/ipc-tracer';
+import { resolveLocalPrewarmTarget } from './local-model.controller';
 
 export function registerConfigControllers(): void {
   handleTraced(IPC_CHANNELS.CONFIG_GET, () => configService.getConfig());
@@ -95,12 +95,7 @@ export function registerConfigControllers(): void {
       const updated = configService.updateModelAssignments(data);
       broadcast(IPC_CHANNELS.CONFIG_EVENT_CHANGED, updated);
       // 设为默认主翻译模型（或语境模型指向端侧）时，后台静默预加载提前消化首次 Vulkan Shader 编译
-      const assignedLocalModelId =
-        data.primaryModel?.providerId === LOCAL_LLM_PROVIDER_ID && data.primaryModel.modelId
-          ? data.primaryModel.modelId
-          : data.judgeModel?.providerId === LOCAL_LLM_PROVIDER_ID && data.judgeModel.modelId
-            ? data.judgeModel.modelId
-            : null;
+      const assignedLocalModelId = resolveLocalPrewarmTarget(data);
       if (assignedLocalModelId) {
         queueMicrotask(() => {
           void getLocalLlmSupervisorModule().prewarm(assignedLocalModelId);

@@ -624,6 +624,8 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
     expect(switchingHtml).toContain('切换中');
     expect(switchingHtml).toContain('Metal GPU');
 
+    capturedButtons.length = 0;
+    onReleaseRuntime.mockClear();
     const errorHtml = renderToStaticMarkup(
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
@@ -649,5 +651,62 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
     );
     expect(errorHtml).toContain('异常');
     expect(errorHtml).toContain('端侧推理子进程多次异常退出');
+    expect(
+      canReleaseLocalRuntime({
+        state: 'error',
+        activeModelId: null,
+        backend: null,
+        degradedToCpu: true,
+        errorMessage: '端侧推理子进程多次异常退出',
+      }),
+    ).toBe(true);
+    const errorReleaseBtn = capturedButtons.find(
+      (btn) => btn['data-testid'] === 'release-local-runtime-btn',
+    );
+    expect(errorReleaseBtn).toBeDefined();
+    expect(errorReleaseBtn?.disabled).toBe(false);
+    (errorReleaseBtn?.onClick as () => void)?.();
+    expect(onReleaseRuntime).toHaveBeenCalledTimes(1);
+  });
+
+  it('useLocalModels 补齐错误态呈现 logger.warn 且在 SettingsGroupRegistry 内与服务商池重渲染隔离', () => {
+    const hookSrc = readFileSync(
+      fileURLToPath(
+        new URL('../../src/features/settings/hooks/useLocalModels.ts', import.meta.url),
+      ),
+      'utf8',
+    );
+    const registrySrc = readFileSync(
+      fileURLToPath(
+        new URL(
+          '../../src/features/settings/components/SettingsGroupRegistry/index.tsx',
+          import.meta.url,
+        ),
+      ),
+      'utf8',
+    );
+    const modelConfigCardSrc = readFileSync(
+      fileURLToPath(
+        new URL(
+          '../../src/features/settings/components/ModelConfigCard/index.tsx',
+          import.meta.url,
+        ),
+      ),
+      'utf8',
+    );
+
+    // 1. 遵循 logging-specification §5：运行态错误与下载错误事件均记英文 logger.warn
+    expect(hookSrc).toContain("logger.warn('[local-model] Download error event received'");
+    expect(hookSrc).toContain("logger.warn('[local-model] Runtime error state presented'");
+
+    // 2. 120ms 进度刷新重渲染隔离：useLocalModels 仅在 LocalEngineSection 内部调用，不留在 ModelsGroup 上层
+    expect(registrySrc).toContain('function LocalEngineSection');
+    const modelsGroupBlock = registrySrc.slice(
+      registrySrc.indexOf('function ModelsGroup'),
+      registrySrc.indexOf('function PersonasGroup'),
+    );
+    expect(modelsGroupBlock).not.toContain('useLocalModels(');
+    expect(modelsGroupBlock).toContain('LocalEngineSection');
+    expect(modelConfigCardSrc).not.toContain('useLocalModels');
   });
 });

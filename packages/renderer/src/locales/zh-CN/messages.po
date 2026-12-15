@@ -3206,6 +3206,10 @@ msgstr "重新翻译"
 msgid "重新读取剪贴板"
 msgstr "重新读取剪贴板"
 
+#: src/features/settings/components/LocalEngineCard/index.tsx
+msgid "重置引擎"
+msgstr "重置引擎"
+
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 msgid "重置筛选条件"
 msgstr "重置筛选条件"

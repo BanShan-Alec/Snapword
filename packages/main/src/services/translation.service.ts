@@ -71,16 +71,24 @@ function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function matchesGlossaryTerm(rawText: string, term: string, matchType: TermMatchType): boolean {
-  const trimmed = term.trim();
-  if (!trimmed) return false;
+function matchesGlossaryTerm(
+  rawText: string,
+  rawTextLower: string,
+  trimmedTerm: string,
+  termLower: string,
+  matchType: TermMatchType,
+): boolean {
+  if (!trimmedTerm) return false;
   if (matchType === 'contains') {
-    return rawText.toLowerCase().includes(trimmed.toLowerCase());
+    return rawTextLower.includes(termLower);
   }
   if (matchType === 'exact') {
-    const escaped = escapeRegExp(trimmed);
-    const startsWithWord = /^[A-Za-z0-9_]/.test(trimmed);
-    const endsWithWord = /[A-Za-z0-9_]$/.test(trimmed);
+    if (!rawTextLower.includes(termLower)) {
+      return false;
+    }
+    const escaped = escapeRegExp(trimmedTerm);
+    const startsWithWord = /^[A-Za-z0-9_]/.test(trimmedTerm);
+    const endsWithWord = /[A-Za-z0-9_]$/.test(trimmedTerm);
     const prefix = startsWithWord ? '(?<![A-Za-z0-9_])' : '';
     const suffix = endsWithWord ? '(?![A-Za-z0-9_])' : '';
     return new RegExp(`${prefix}${escaped}${suffix}`, 'i').test(rawText);
@@ -94,6 +102,7 @@ export function buildGlossaryPromptBlock(
 ): string {
   const matched: string[] = [];
   const seen = new Set<string>();
+  const rawTextLower = rawText.toLowerCase();
 
   for (const item of terms) {
     if (!item.enabled || item.matchType === 'regex') continue;
@@ -101,7 +110,7 @@ export function buildGlossaryPromptBlock(
     if (!trimmed) continue;
     const key = trimmed.toLowerCase();
     if (seen.has(key)) continue;
-    if (!matchesGlossaryTerm(rawText, trimmed, item.matchType)) continue;
+    if (!matchesGlossaryTerm(rawText, rawTextLower, trimmed, key, item.matchType)) continue;
     const target = item.action === 'keep' ? trimmed : item.translation?.trim() || trimmed;
     seen.add(key);
     matched.push(`'${trimmed}': '${target}'`);

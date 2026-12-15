@@ -156,6 +156,14 @@ export class LocalLlmService {
       }
       this.messageListener = null;
     }
+    while (this.activeGeneratePromise !== null) {
+      const pendingGenerate = this.activeGeneratePromise;
+      try {
+        await pendingGenerate;
+      } catch {
+        // ignore abort/cleanup errors from in-flight generation before disposing backend
+      }
+    }
     try {
       await this.backend.dispose();
     } catch {

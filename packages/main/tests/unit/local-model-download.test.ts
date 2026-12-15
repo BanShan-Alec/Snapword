@@ -197,11 +197,11 @@ describe('LocalModelDownloadService（#108 端侧模型按需下载与管理）'
     expect(service.resolveInstalledModelPath('qwen3.5-2b')).toBe(finalPath);
     expect(service.getCatalogSnapshot().totalInstalledBytes).toBe(payload2b.length);
 
-    // 手工删除磁盘文件后，双重核验立即感知未安装（防止 manifest 与磁盘漂移）
+    // 手工删除磁盘文件后，经外部核验刷新（getCatalogSnapshot / refreshInstalledCache）立即感知未安装（防止 manifest 与磁盘漂移）
     fs.unlinkSync(finalPath);
+    expect(service.getCatalogSnapshot().models[0].status).toBe('not_installed');
     expect(service.listInstalledModelIds()).toEqual([]);
     expect(service.resolveInstalledModelPath('qwen3.5-2b')).toBeNull();
-    expect(service.getCatalogSnapshot().models[0].status).toBe('not_installed');
   });
 
   it('ModelScope 主源失败时自动故障转移至 HuggingFace 备源完成下载', async () => {
@@ -564,5 +564,127 @@ describe('LocalModelDownloadService（#108 端侧模型按需下载与管理）'
     expect(downloadingEvents[1].percent).toBe(100);
     expect(events.some((e) => e.phase === 'verifying')).toBe(true);
     expect(events.at(-1)?.phase).toBe('completed');
+  });
+
+  it('热路径缓存：listInstalledModelIds/resolveInstalledModelPath 命中内存缓存零重复同步 IO，写入/删除自动失效且支持 refreshInstalledCache', async () => {
+    const fetchFn = vi.fn(async () =>
+      makeStreamResponse([payload2b], {
+        status: 200,
+        headers: { 'content-length': String(payload2b.length) },
+      }),
+    );
+    const service = new LocalModelDownloadService({
+      modelsDir,
+      catalog: testCatalog,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      diskSpaceChecker: async () => payload2b.length * 10,
+      progressThrottleMs: 0,
+    });
+
+    await service.downloadModel('qwen3.5-2b');
+
+    const readSpy = vi.spyOn(fs, 'readFileSync');
+    const statSpy = vi.spyOn(fs, 'statSync');
+    try {
+      // 首次查询命中 downloadModel 末尾 getCatalogSnapshot 填充的内存缓存，后续高频调用零磁盘同步 IO
+      expect(service.listInstalledModelIds()).toEqual(['qwen3.5-2b']);
+      expect(service.listInstalledModelIds()).toEqual(['qwen3.5-2b']);
+      expect(service.resolveInstalledModelPath('qwen3.5-2b')).toBe(
+        path.join(modelsDir, testCatalog[0].fileName),
+      );
+      expect(readSpy).not.toHaveBeenCalled();
+      expect(statSpy).not.toHaveBeenCalled();
+
+      // 主动 refreshInstalledCache 触发磁盘核验并感知外部删除
+      fs.unlinkSync(path.join(modelsDir, testCatalog[0].fileName));
+      expect(service.refreshInstalledCache()).toEqual([]);
+      expect(readSpy).toHaveBeenCalledTimes(1);
+      expect(service.resolveInstalledModelPath('qwen3.5-2b')).toBeNull();
+    } finally {
+      readSpy.mockRestore();
+      statSpy.mockRestore();
+    }
+  });
+
+  it('全新下载边写边算 SHA-256 免二次全盘重读（1MB 缓冲），删除在途下载先等写入流关闭再清理 .part', async () => {
+    const createReadStreamSpy = vi.spyOn(fs, 'createReadStream');
+    const createWriteStreamSpy = vi.spyOn(fs, 'createWriteStream');
+
+    try {
+      const fetchFn = vi.fn(async () =>
+        makeStreamResponse([payload2b.subarray(0, 256), payload2b.subarray(256)], {
+          status: 200,
+          headers: { 'content-length': String(payload2b.length) },
+        }),
+      );
+      const service = new LocalModelDownloadService({
+        modelsDir,
+        catalog: testCatalog,
+        fetchFn: fetchFn as unknown as typeof fetch,
+        diskSpaceChecker: async () => payload2b.length * 10,
+        progressThrottleMs: 0,
+      });
+
+      const res = await service.downloadModel('qwen3.5-2b');
+      expect(res.sha256).toBe(testCatalog[0].sha256);
+      // 非断点续传边写边哈希，不调用 createReadStream 二次重读
+      expect(createReadStreamSpy).not.toHaveBeenCalled();
+      expect(createWriteStreamSpy).toHaveBeenCalledWith(
+        expect.stringContaining('.part'),
+        expect.objectContaining({ flags: 'w', highWaterMark: 1024 * 1024 }),
+      );
+    } finally {
+      createReadStreamSpy.mockRestore();
+      createWriteStreamSpy.mockRestore();
+    }
+
+    // 删除正在下载中的模型：必须等待写入流彻底关闭后再删 .part（无 Windows EBUSY）
+    let firstChunkReady!: () => void;
+    const firstChunkPromise = new Promise<void>((resolve) => {
+      firstChunkReady = resolve;
+    });
+    const inFlightFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const signal = init?.signal;
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(payload4b.subarray(0, 256)));
+          firstChunkReady();
+          signal?.addEventListener('abort', () => {
+            controller.error(new DOMException('Aborted', 'AbortError'));
+          });
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { 'content-length': String(payload4b.length) },
+      });
+    });
+
+    const cfgDir = path.join(tmpDir, 'cfg-inflight-del');
+    fs.mkdirSync(cfgDir, { recursive: true });
+    const configService = new ConfigService({
+      store: new ConfigStore(cfgDir),
+      secrets: createFakeSecrets(),
+    });
+    const service2 = new LocalModelDownloadService({
+      modelsDir,
+      catalog: testCatalog,
+      fetchFn: inFlightFetch as unknown as typeof fetch,
+      diskSpaceChecker: async () => payload4b.length * 10,
+      configService,
+      progressThrottleMs: 0,
+    });
+
+    const downloadPromise = service2.downloadModel('qwen3.5-4b');
+    const downloadRejection = downloadPromise.catch((err) => err);
+    await firstChunkPromise;
+    await new Promise((r) => setTimeout(r, 15));
+
+    const deleteRes = await service2.deleteModel('qwen3.5-4b');
+    expect(await downloadRejection).toMatchObject({
+      code: ErrorCode.LOCAL_MODEL_DOWNLOAD_ABORTED,
+    });
+    expect(deleteRes.deleted).toBe(true);
+    expect(fs.existsSync(path.join(modelsDir, `${testCatalog[1].fileName}.part`))).toBe(false);
   });
 });

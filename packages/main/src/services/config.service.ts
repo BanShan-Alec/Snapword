@@ -282,6 +282,17 @@ export class ConfigService {
     };
   }
 
+  /**
+   * 轻量读取当前场景模型指派快照（不触发服务商池 DPAPI 解密，供划词圆点投机预热等热路径消费）。
+   */
+  getModelAssignmentsSnapshot(): Pick<AppConfig, 'primaryModel' | 'judgeModel'> {
+    const base = this.store.getAll();
+    return {
+      primaryModel: base.primaryModel,
+      judgeModel: base.judgeModel,
+    };
+  }
+
   private buildProviderKeyStatus(
     providerId: string,
     cfg: AppConfig,

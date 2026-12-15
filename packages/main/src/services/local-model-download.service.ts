@@ -27,6 +27,13 @@ import { type ConfigService, configService as defaultConfigService } from './con
 
 const MANIFEST_FILE_NAME = 'manifest.json';
 const DEFAULT_PROGRESS_THROTTLE_MS = 120;
+const IO_HIGH_WATER_MARK = 1024 * 1024;
+
+interface VerifiedInstalledEntry {
+  filePath: string;
+  sizeBytes: number;
+  installedAt: number;
+}
 
 interface InstalledModelManifestEntry {
   modelId: string;
@@ -44,6 +51,7 @@ interface LocalModelsManifest {
 interface ActiveDownloadState {
   controller: AbortController;
   cancelledByUser: boolean;
+  settled: Promise<void>;
   progress: LocalModelDownloadProgress;
 }
 
@@ -96,7 +104,7 @@ async function defaultDiskSpaceChecker(targetDir: string): Promise<number> {
 async function computeFileSha256(filePath: string): Promise<string> {
   return await new Promise<string>((resolve, reject) => {
     const hash = crypto.createHash('sha256');
-    const stream = fs.createReadStream(filePath);
+    const stream = fs.createReadStream(filePath, { highWaterMark: IO_HIGH_WATER_MARK });
     stream.on('data', (chunk) => hash.update(chunk));
     stream.on('end', () => resolve(hash.digest('hex')));
     stream.on('error', reject);
@@ -106,8 +114,16 @@ async function computeFileSha256(filePath: string): Promise<string> {
 async function closeWriteStream(stream: fs.WriteStream): Promise<void> {
   if (stream.closed) return;
   await new Promise<void>((resolve, reject) => {
-    stream.once('finish', resolve);
-    stream.once('error', reject);
+    const onClose = () => {
+      stream.off('error', onError);
+      resolve();
+    };
+    const onError = (err: Error) => {
+      stream.off('close', onClose);
+      reject(err);
+    };
+    stream.once('close', onClose);
+    stream.once('error', onError);
     stream.end();
   });
 }
@@ -115,10 +131,18 @@ async function closeWriteStream(stream: fs.WriteStream): Promise<void> {
 async function abortWriteStream(stream: fs.WriteStream): Promise<void> {
   if (stream.closed) return;
   await new Promise<void>((resolve) => {
-    const done = () => resolve();
+    const done = () => {
+      stream.off('close', done);
+      resolve();
+    };
     stream.once('close', done);
-    stream.once('error', done);
+    stream.on('error', () => {
+      // 吞掉销毁期的流错误，继续等待 close 以确保 Windows 文件句柄彻底释放
+    });
     stream.destroy();
+    if (stream.closed) {
+      done();
+    }
   });
 }
 
@@ -165,6 +189,8 @@ export class LocalModelDownloadService {
 
   private readonly activeDownloads = new Map<string, ActiveDownloadState>();
   private readonly progressListeners = new Set<LocalModelProgressListener>();
+  private manifestCache: LocalModelsManifest | null = null;
+  private installedCache: Map<string, VerifiedInstalledEntry> | null = null;
 
   constructor(deps: LocalModelDownloadServiceDeps = {}) {
     this.customModelsDir = deps.modelsDir;
@@ -207,9 +233,29 @@ export class LocalModelDownloadService {
     return entry;
   }
 
-  private readManifest(): LocalModelsManifest {
+  /** 清空已安装模型与 manifest 内存缓存（供外部磁盘核验或测试主动触发重读） */
+  public invalidateInstalledCache(): void {
+    this.manifestCache = null;
+    this.installedCache = null;
+  }
+
+  /** 主动从磁盘重新核验 manifest 与模型文件存在性，刷新内存缓存并返回最新已安装模型 ID 列表 */
+  public refreshInstalledCache(): string[] {
+    this.invalidateInstalledCache();
+    return Array.from(this.getInstalledCache(true).keys());
+  }
+
+  private readManifest(forceRefresh = false): LocalModelsManifest {
+    if (!forceRefresh && this.manifestCache) {
+      return {
+        version: 1,
+        models: { ...this.manifestCache.models },
+      };
+    }
     const manifestPath = this.getManifestPath();
     if (!fs.existsSync(manifestPath)) {
+      const empty: LocalModelsManifest = { version: 1, models: {} };
+      this.manifestCache = empty;
       return { version: 1, models: {} };
     }
     try {
@@ -221,11 +267,15 @@ export class LocalModelDownloadService {
         parsed.models &&
         typeof parsed.models === 'object'
       ) {
-        return { version: 1, models: parsed.models };
+        const normalized: LocalModelsManifest = { version: 1, models: { ...parsed.models } };
+        this.manifestCache = normalized;
+        return { version: 1, models: { ...normalized.models } };
       }
     } catch (err) {
       this.logger.warn('Failed to parse local models manifest, treating as empty:', err);
     }
+    const empty: LocalModelsManifest = { version: 1, models: {} };
+    this.manifestCache = empty;
     return { version: 1, models: {} };
   }
 
@@ -236,6 +286,23 @@ export class LocalModelDownloadService {
     const tmpPath = `${manifestPath}.tmp`;
     fs.writeFileSync(tmpPath, JSON.stringify(manifest, null, 2), 'utf-8');
     fs.renameSync(tmpPath, manifestPath);
+    this.invalidateInstalledCache();
+  }
+
+  private getInstalledCache(forceRefresh = false): Map<string, VerifiedInstalledEntry> {
+    if (!forceRefresh && this.installedCache) {
+      return this.installedCache;
+    }
+    const manifest = this.readManifest(forceRefresh);
+    const verifiedMap = new Map<string, VerifiedInstalledEntry>();
+    for (const entry of this.catalog) {
+      const verified = this.inspectInstalledEntry(entry, manifest);
+      if (verified) {
+        verifiedMap.set(entry.id, verified);
+      }
+    }
+    this.installedCache = verifiedMap;
+    return verifiedMap;
   }
 
   /**
@@ -292,35 +359,27 @@ export class LocalModelDownloadService {
     }
   }
 
-  /** 返回本机通过双重核验的已安装端侧模型 ID 列表（供 ConfigService / LocalLlmSupervisorModule 实时消费） */
-  public listInstalledModelIds(): string[] {
-    const manifest = this.readManifest();
-    const installed: string[] = [];
-    for (const entry of this.catalog) {
-      if (this.inspectInstalledEntry(entry, manifest)) {
-        installed.push(entry.id);
-      }
-    }
-    return installed;
+  /** 返回本机通过双重核验的已安装端侧模型 ID 列表（默认走内存缓存避免热路径同步 IO；传 refresh 可强制磁盘复核） */
+  public listInstalledModelIds(options?: { refresh?: boolean }): string[] {
+    return Array.from(this.getInstalledCache(options?.refresh).keys());
   }
 
-  /** 解析指定已安装端侧模型的本地绝对路径（未安装或磁盘缺失返回 null） */
-  public resolveInstalledModelPath(modelId: string): string | null {
-    const entry = this.catalog.find((item) => item.id === modelId);
-    if (!entry) return null;
-    const manifest = this.readManifest();
-    const verified = this.inspectInstalledEntry(entry, manifest);
-    return verified ? verified.filePath : null;
+  /** 解析指定已安装端侧模型的本地绝对路径（默认走内存缓存；传 refresh 可强制磁盘复核） */
+  public resolveInstalledModelPath(
+    modelId: string,
+    options?: { refresh?: boolean },
+  ): string | null {
+    return this.getInstalledCache(options?.refresh).get(modelId)?.filePath ?? null;
   }
 
-  /** 返回完整端侧模型目录快照（含各模型安装态、在途进度与已安装总磁盘占用） */
+  /** 返回完整端侧模型目录快照（每次触发磁盘双重核验并同步刷新内存缓存） */
   public getCatalogSnapshot(): LocalModelCatalogSnapshot {
-    const manifest = this.readManifest();
+    const installedMap = this.getInstalledCache(true);
     let totalInstalledBytes = 0;
 
     const models: LocalModelCatalogItem[] = this.catalog.map((entry) => {
       const active = this.activeDownloads.get(entry.id);
-      const verified = this.inspectInstalledEntry(entry, manifest);
+      const verified = installedMap.get(entry.id) ?? null;
       const partialBytes = active ? 0 : this.getPartSize(entry);
 
       let status: LocalModelInstallStatus = 'not_installed';
@@ -378,9 +437,14 @@ export class LocalModelDownloadService {
     }
 
     const controller = new AbortController();
+    let resolveSettled!: () => void;
+    const settled = new Promise<void>((resolve) => {
+      resolveSettled = resolve;
+    });
     const activeState: ActiveDownloadState = {
       controller,
       cancelledByUser: false,
+      settled,
       progress: {
         phase: 'downloading',
         source: 'primary',
@@ -398,7 +462,7 @@ export class LocalModelDownloadService {
     try {
       const transfer = await this.downloadWithFailover(entry, partPath, activeState);
 
-      // 2. 流式校验 SHA-256
+      // 2. 校验 SHA-256（全新下载已边写边算免二次全盘重读；断点续传仍完整重读校验）
       activeState.progress = {
         phase: 'verifying',
         source: transfer.source,
@@ -412,7 +476,7 @@ export class LocalModelDownloadService {
         ...activeState.progress,
       });
 
-      const actualSha256 = await computeFileSha256(partPath);
+      const actualSha256 = transfer.sha256 ?? (await computeFileSha256(partPath));
       if (actualSha256.toLowerCase() !== entry.sha256.toLowerCase()) {
         await fs.promises.rm(partPath, { force: true });
         const message = `模型 ${entry.displayName} 完整性校验失败（SHA-256 不匹配），已自动清理损坏文件，请重新下载`;
@@ -434,7 +498,7 @@ export class LocalModelDownloadService {
       const partStat = await fs.promises.stat(partPath);
       await fs.promises.rename(partPath, finalPath);
 
-      const manifest = this.readManifest();
+      const manifest = this.readManifest(true);
       manifest.models[entry.id] = {
         modelId: entry.id,
         fileName: entry.fileName,
@@ -472,9 +536,9 @@ export class LocalModelDownloadService {
         resumed: transfer.resumed,
         snapshot: this.getCatalogSnapshot(),
       };
-    } catch (err) {
+    } finally {
       this.activeDownloads.delete(modelId);
-      throw err;
+      resolveSettled();
     }
   }
 
@@ -482,7 +546,12 @@ export class LocalModelDownloadService {
     entry: LocalModelCatalogEntry,
     partPath: string,
     activeState: ActiveDownloadState,
-  ): Promise<{ source: LocalModelDownloadSource; resumed: boolean; totalBytes: number }> {
+  ): Promise<{
+    source: LocalModelDownloadSource;
+    resumed: boolean;
+    totalBytes: number;
+    sha256: string | null;
+  }> {
     const sources: ReadonlyArray<{ source: LocalModelDownloadSource; url: string }> = [
       { source: 'primary', url: entry.primaryUrl },
       { source: 'fallback', url: entry.fallbackUrl },
@@ -559,7 +628,7 @@ export class LocalModelDownloadService {
     url: string,
     partPath: string,
     activeState: ActiveDownloadState,
-  ): Promise<{ resumed: boolean; totalBytes: number }> {
+  ): Promise<{ resumed: boolean; totalBytes: number; sha256: string | null }> {
     let existingPartBytes = this.getPartSize(entry);
     let response = await this.requestUrl(url, existingPartBytes, activeState.controller.signal);
 
@@ -589,7 +658,11 @@ export class LocalModelDownloadService {
       : (contentLength ?? entry.sizeBytes);
 
     let transferredBytes = resumed ? existingPartBytes : 0;
-    const writeStream = fs.createWriteStream(partPath, { flags: resumed ? 'a' : 'w' });
+    const inlineHash = resumed ? null : crypto.createHash('sha256');
+    const writeStream = fs.createWriteStream(partPath, {
+      flags: resumed ? 'a' : 'w',
+      highWaterMark: IO_HIGH_WATER_MARK,
+    });
     const reader = response.body.getReader();
 
     let lastEmitAt = 0;
@@ -634,6 +707,7 @@ export class LocalModelDownloadService {
         const { done, value } = await reader.read();
         if (done) break;
         if (value && value.byteLength > 0) {
+          inlineHash?.update(value);
           await writeChunkWithBackpressure(writeStream, value);
           transferredBytes += value.byteLength;
           pushProgress(false);
@@ -641,7 +715,11 @@ export class LocalModelDownloadService {
       }
       await closeWriteStream(writeStream);
       pushProgress(true);
-      return { resumed, totalBytes: transferredBytes };
+      return {
+        resumed,
+        totalBytes: transferredBytes,
+        sha256: inlineHash ? inlineHash.digest('hex') : null,
+      };
     } catch (err) {
       try {
         await reader.cancel();
@@ -686,6 +764,8 @@ export class LocalModelDownloadService {
     if (active) {
       active.cancelledByUser = true;
       active.controller.abort();
+      // 等待在途写入流彻底关闭后再删 .part，防止 Windows EBUSY 文件句柄占用
+      await active.settled;
     }
 
     const finalPath = this.getModelFilePath(entry);
@@ -695,11 +775,13 @@ export class LocalModelDownloadService {
     await fs.promises.rm(finalPath, { force: true });
     await fs.promises.rm(partPath, { force: true });
 
-    const manifest = this.readManifest();
+    const manifest = this.readManifest(true);
     const hadManifest = Boolean(manifest.models[modelId]);
     if (hadManifest) {
       delete manifest.models[modelId];
       this.writeManifest(manifest);
+    } else {
+      this.invalidateInstalledCache();
     }
 
     // 级联回退：若 primaryModel 或 judgeModel 引用了该被删模型则自动安全回退
