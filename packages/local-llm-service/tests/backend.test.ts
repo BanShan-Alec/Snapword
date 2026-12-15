@@ -6,6 +6,7 @@ import {
   MockLocalLlmBackend,
   NodeLlamaCppBackend,
   type NodeLlamaCppModule,
+  normalizeJsonSchemaForLlama,
 } from '../src/index.ts';
 
 describe('@app/local-llm-service · createLocalLlmBackend & MockLocalLlmBackend contract', () => {
@@ -110,6 +111,148 @@ describe('@app/local-llm-service · createLocalLlmBackend & MockLocalLlmBackend 
     expect(unloaded).toBe('qwen3.5-2b');
     expect(backend.getInfo().activeModelId).toBeNull();
   });
+
+  it('produces deterministic schema-valid word-judge-v1 and word-v1 JSON by default and supports delay/abort fault injection', async () => {
+    const wordJudgeSchema = {
+      type: 'object',
+      additionalProperties: false,
+      required: ['context_sense', 'matched_index'],
+      properties: {
+        context_sense: { type: 'string' },
+        matched_index: { type: ['integer', 'null'] },
+      },
+    };
+    const wordV1Schema = {
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'word',
+        'phonetic_us',
+        'phonetic_uk',
+        'context_sense',
+        'context_snippet',
+        'senses',
+      ],
+      properties: {
+        word: { type: 'string' },
+        phonetic_us: { type: 'string' },
+        phonetic_uk: { type: ['string', 'null'] },
+        context_sense: { type: ['string', 'null'] },
+        context_snippet: { type: ['string', 'null'] },
+        senses: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 5,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['pos', 'def', 'example'],
+            properties: {
+              pos: { type: 'string' },
+              def: { type: 'string' },
+              example: { type: 'string' },
+            },
+          },
+        },
+      },
+    };
+
+    const backend = new MockLocalLlmBackend();
+    await backend.loadModel({
+      modelId: 'qwen3.5-2b',
+      modelPath: '/models/qwen3.5-2b.gguf',
+    });
+
+    // 1. word-judge-v1 默认确定性输出：从候选列表提取语义并返回合法下标
+    const judgeRes = await backend.generate({
+      userPrompt:
+        'Word: <<<TEXT>>>thread<<<END>>>\nContext: <<<CONTEXT>>>Spawn a worker thread.<<<END>>>\nCandidate senses:\n0: n. 线；细丝\n1: [计] 线程；线索\nPersona: 技术专家',
+      jsonSchema: wordJudgeSchema,
+      stream: false,
+    });
+    const judgeJson = JSON.parse(judgeRes.text) as Record<string, unknown>;
+    expect(judgeJson.matched_index).toBe(0);
+    expect(typeof judgeJson.context_sense).toBe('string');
+    expect(judgeJson.context_sense).toBe('线；细丝');
+
+    // 2. word-v1 带语境默认确定性输出：保留目标词、原句片段与非空例句
+    const wordWithContextRes = await backend.generate({
+      userPrompt:
+        'Selected word:\n<<<TEXT>>>\nturbopack\n<<<END>>>\n\nContext (optional; may be empty):\n<<<CONTEXT>>>\nWe migrated to turbopack for faster builds.\n<<<END>>>',
+      jsonSchema: wordV1Schema,
+      stream: true,
+    });
+    const wordWithContext = JSON.parse(wordWithContextRes.text) as {
+      word: string;
+      phonetic_us: string;
+      phonetic_uk: string | null;
+      context_sense: string | null;
+      context_snippet: string | null;
+      senses: Array<{ pos: string; def: string; example: string }>;
+    };
+    expect(wordWithContext.word).toBe('turbopack');
+    expect(wordWithContext.phonetic_us.length).toBeGreaterThan(0);
+    expect(wordWithContext.context_sense).not.toBeNull();
+    expect(wordWithContext.context_snippet).toBe('We migrated to turbopack for faster builds.');
+    expect(wordWithContext.senses.length).toBeGreaterThanOrEqual(1);
+    expect(wordWithContext.senses[0].example).toContain('turbopack');
+
+    // 3. word-v1 无语境时 context_sense 与 context_snippet 均为 null
+    const wordNoContextRes = await backend.generate({
+      userPrompt:
+        'Selected word:\n<<<TEXT>>>\nquxify\n<<<END>>>\n\nContext (optional; may be empty):\n<<<CONTEXT>>>\n\n<<<END>>>',
+      jsonSchema: wordV1Schema,
+      stream: false,
+    });
+    const wordNoContext = JSON.parse(wordNoContextRes.text) as Record<string, unknown>;
+    expect(wordNoContext.word).toBe('quxify');
+    expect(wordNoContext.context_sense).toBeNull();
+    expect(wordNoContext.context_snippet).toBeNull();
+
+    // 4. responseDelayMs 支持超时/中止注入（非流式亦可被 AbortSignal 立刻中断）
+    const slowBackend = new MockLocalLlmBackend({ responseDelayMs: 200 });
+    await slowBackend.loadModel({
+      modelId: 'qwen3.5-2b',
+      modelPath: '/models/qwen3.5-2b.gguf',
+    });
+    const ac = new AbortController();
+    setTimeout(() => ac.abort('timeout'), 15);
+    await expect(
+      slowBackend.generate({
+        userPrompt: 'slow judge',
+        jsonSchema: wordJudgeSchema,
+        stream: false,
+        signal: ac.signal,
+      }),
+    ).rejects.toMatchObject({ code: 'ABORTED' });
+
+    // 5. responder 支持异步注入越界 matched_index 或非法 JSON
+    const faultyBackend = new MockLocalLlmBackend({
+      responder: async (input) =>
+        input.userPrompt.includes('oob')
+          ? JSON.stringify({ context_sense: '越界测试', matched_index: 99 })
+          : '{invalid-json',
+    });
+    await faultyBackend.loadModel({
+      modelId: 'qwen3.5-2b',
+      modelPath: '/models/qwen3.5-2b.gguf',
+    });
+    const oobRes = await faultyBackend.generate({
+      userPrompt: 'oob',
+      jsonSchema: wordJudgeSchema,
+      stream: false,
+    });
+    expect(JSON.parse(oobRes.text)).toEqual({
+      context_sense: '越界测试',
+      matched_index: 99,
+    });
+    const badRes = await faultyBackend.generate({
+      userPrompt: 'broken',
+      jsonSchema: wordJudgeSchema,
+      stream: false,
+    });
+    expect(badRes.text).toBe('{invalid-json');
+  });
 });
 
 describe('@app/local-llm-service · NodeLlamaCppBackend dynamic ESM loader & contract', () => {
@@ -120,26 +263,45 @@ describe('@app/local-llm-service · NodeLlamaCppBackend dynamic ESM loader & con
   function createFakeNodeLlamaCppModule(options?: {
     gpu?: 'vulkan' | 'metal' | false;
     failGpuInit?: boolean;
+    multiSequence?: boolean;
   }) {
     const calls = {
       getLlama: [] as unknown[],
       loadModel: [] as unknown[],
       createContext: [] as unknown[],
       createGrammarForJsonSchema: [] as unknown[],
-      sessionConstructs: [] as unknown[],
+      sessionConstructs: [] as Array<{
+        contextSequence: unknown;
+        systemPrompt?: string;
+      }>,
       setChatHistory: [] as unknown[],
-      prompts: [] as Array<{ prompt: string; options: Record<string, unknown> }>,
+      prompts: [] as Array<{
+        prompt: string;
+        options: Record<string, unknown>;
+      }>,
       disposed: [] as string[],
     };
 
-    const fakeSequence = {
+    let sequenceCounter = 0;
+    const makeSequence = () => {
+      const id = `seq-${++sequenceCounter}`;
+      return {
+        id,
+        dispose: vi.fn(async () => {
+          calls.disposed.push(`sequence:${id}`);
+        }),
+      };
+    };
+
+    const sharedSequence = {
+      id: 'seq-shared',
       dispose: vi.fn(async () => {
         calls.disposed.push('sequence');
       }),
     };
 
     const fakeContext = {
-      getSequence: vi.fn(() => fakeSequence),
+      getSequence: vi.fn(() => (options?.multiSequence ? makeSequence() : sharedSequence)),
       dispose: vi.fn(async () => {
         calls.disposed.push('context');
       }),
@@ -234,7 +396,9 @@ describe('@app/local-llm-service · NodeLlamaCppBackend dynamic ESM loader & con
   });
 
   it('loads model excluding cuda by default, reuses KV session for same systemPrompt, disables thinking, and passes JSON schema grammar', async () => {
-    const { fakeModule, calls } = createFakeNodeLlamaCppModule({ gpu: 'vulkan' });
+    const { fakeModule, calls } = createFakeNodeLlamaCppModule({
+      gpu: 'vulkan',
+    });
     const backend = new NodeLlamaCppBackend({
       moduleLoader: async () => fakeModule,
     });
@@ -294,7 +458,9 @@ describe('@app/local-llm-service · NodeLlamaCppBackend dynamic ESM loader & con
   });
 
   it('recreates LlamaChatSession on same sequence when systemPrompt changes and respects disableThinking=false', async () => {
-    const { fakeModule, calls } = createFakeNodeLlamaCppModule({ gpu: 'vulkan' });
+    const { fakeModule, calls } = createFakeNodeLlamaCppModule({
+      gpu: 'vulkan',
+    });
     const backend = new NodeLlamaCppBackend({
       moduleLoader: async () => fakeModule,
     });
@@ -365,5 +531,246 @@ describe('@app/local-llm-service · NodeLlamaCppBackend dynamic ESM loader & con
         err.fallbackToCpuSuggested === true
       );
     });
+  });
+
+  it('normalizes word-judge-v1, word-v1, anyOf, nullable, and composite object/array unions while rejecting invalid schemas', () => {
+    const wordJudgeSchema = {
+      type: 'object',
+      additionalProperties: false,
+      required: ['context_sense', 'matched_index'],
+      properties: {
+        context_sense: { type: 'string' },
+        matched_index: { type: ['integer', 'null'] },
+      },
+    };
+    expect(normalizeJsonSchemaForLlama(wordJudgeSchema)).toEqual(wordJudgeSchema);
+
+    const wordV1Schema = {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      title: 'SnapwordWord',
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'word',
+        'phonetic_us',
+        'phonetic_uk',
+        'context_sense',
+        'context_snippet',
+        'senses',
+      ],
+      properties: {
+        word: { type: 'string' },
+        phonetic_us: { type: 'string' },
+        phonetic_uk: { type: ['string', 'null'] },
+        context_sense: { type: ['string', 'null'] },
+        context_snippet: { type: ['string', 'null'] },
+        senses: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 5,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['pos', 'def', 'example'],
+            properties: {
+              pos: { type: 'string' },
+              def: { type: 'string' },
+              example: { type: 'string' },
+            },
+          },
+        },
+      },
+    };
+    const normalizedWord = normalizeJsonSchemaForLlama(wordV1Schema);
+    expect(normalizedWord).not.toHaveProperty('$schema');
+    expect(normalizedWord).not.toHaveProperty('title');
+    expect(normalizedWord).toMatchObject({
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'word',
+        'phonetic_us',
+        'phonetic_uk',
+        'context_sense',
+        'context_snippet',
+        'senses',
+      ],
+      properties: {
+        phonetic_uk: { type: ['string', 'null'] },
+        senses: { type: 'array', minItems: 1, maxItems: 5 },
+      },
+    });
+
+    // anyOf、nullable: true 与 ['object', 'null'] 均归一化为 node-llama-cpp 原生可编译结构
+    const compatSchema = {
+      type: 'object',
+      properties: {
+        choice: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
+        note: { type: 'string', nullable: true },
+        meta: {
+          type: ['object', 'null'],
+          properties: { tag: { type: 'string' } },
+          additionalProperties: false,
+        },
+      },
+    };
+    expect(normalizeJsonSchemaForLlama(compatSchema)).toEqual({
+      type: 'object',
+      properties: {
+        choice: { oneOf: [{ type: 'integer' }, { type: 'null' }] },
+        note: { type: ['string', 'null'] },
+        meta: {
+          oneOf: [
+            {
+              type: 'object',
+              properties: { tag: { type: 'string' } },
+              additionalProperties: false,
+            },
+            { type: 'null' },
+          ],
+        },
+      },
+    });
+
+    // 非法/空 Schema 必须在语法编译前被拦截为 INVALID_SCHEMA
+    expect(() => normalizeJsonSchemaForLlama({})).toThrowError(LocalLlmBackendError);
+    expect(() => normalizeJsonSchemaForLlama({ type: 'unknown_type' })).toThrowError(
+      LocalLlmBackendError,
+    );
+  });
+
+  it('caches compiled JSON schema grammars across repeated generations and clears cache on dispose', async () => {
+    const { fakeModule, calls } = createFakeNodeLlamaCppModule({
+      gpu: 'vulkan',
+    });
+    const backend = new NodeLlamaCppBackend({
+      moduleLoader: async () => fakeModule,
+    });
+
+    await backend.loadModel({
+      modelId: 'qwen3.5-2b',
+      modelPath: '/models/qwen3.5-2b.gguf',
+    });
+
+    const wordJudgeSchema = {
+      type: 'object',
+      additionalProperties: false,
+      required: ['context_sense', 'matched_index'],
+      properties: {
+        context_sense: { type: 'string' },
+        matched_index: { type: ['integer', 'null'] },
+      },
+    };
+
+    await backend.generate({
+      systemPrompt: 'word-judge-v1',
+      userPrompt: 'Word 1',
+      jsonSchema: wordJudgeSchema,
+      stream: false,
+    });
+    await backend.generate({
+      systemPrompt: 'word-judge-v1',
+      userPrompt: 'Word 2',
+      jsonSchema: structuredClone(wordJudgeSchema),
+      stream: false,
+    });
+
+    // 同结构 Schema 复用已编译 GBNF 语法对象，只编译一次
+    expect(calls.createGrammarForJsonSchema).toHaveLength(1);
+    expect(calls.prompts[0].options.temperature).toBe(0);
+    expect(calls.prompts[0].options.budgets).toEqual({ thoughtTokens: 0 });
+    expect(calls.prompts[1].options.grammar).toBe(calls.prompts[0].options.grammar);
+
+    // 传入非法 Schema 抛出 INVALID_SCHEMA
+    await expect(
+      backend.generate({
+        systemPrompt: 'word-judge-v1',
+        userPrompt: 'Bad schema',
+        jsonSchema: {},
+        stream: false,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_SCHEMA' });
+
+    await backend.dispose();
+  });
+
+  it('maintains isolated KV prefix sessions for alternating system prompts and applies LRU eviction beyond slot cap', async () => {
+    const { fakeModule, calls } = createFakeNodeLlamaCppModule({
+      gpu: 'vulkan',
+      multiSequence: true,
+    });
+    const backend = new NodeLlamaCppBackend({
+      moduleLoader: async () => fakeModule,
+    });
+
+    await backend.loadModel({
+      modelId: 'qwen3.5-2b',
+      modelPath: '/models/qwen3.5-2b.gguf',
+      contextSize: 4096,
+    });
+
+    expect(calls.createContext[0]).toMatchObject({
+      contextSize: 4096,
+      sequences: 3,
+    });
+
+    // 交替调用 sentence-v1 / word-judge-v1 / word-v1：各自独占 sequence，互不销毁、无串话
+    await backend.generate({
+      systemPrompt: 'sentence-v1',
+      userPrompt: 'S1',
+      stream: false,
+    });
+    await backend.generate({
+      systemPrompt: 'word-judge-v1',
+      userPrompt: 'J1',
+      stream: false,
+    });
+    await backend.generate({
+      systemPrompt: 'sentence-v1',
+      userPrompt: 'S2',
+      stream: false,
+    });
+    await backend.generate({
+      systemPrompt: 'word-judge-v1',
+      userPrompt: 'J2',
+      stream: false,
+    });
+    await backend.generate({
+      systemPrompt: 'word-v1',
+      userPrompt: 'W1',
+      stream: false,
+    });
+    await backend.generate({
+      systemPrompt: 'word-judge-v1',
+      userPrompt: 'J3',
+      stream: false,
+    });
+
+    expect(calls.sessionConstructs).toHaveLength(3);
+    const seqIds = calls.sessionConstructs.map((c) => (c.contextSequence as { id: string }).id);
+    expect(new Set(seqIds).size).toBe(3);
+    expect(calls.disposed.filter((d) => d === 'session')).toHaveLength(0);
+    // 每次复用都把各自会话历史复位回对应的固定 systemPrompt 初始历史（防上下文串话）
+    expect(calls.setChatHistory).toEqual([
+      [{ type: 'system', text: 'sentence-v1' }],
+      [{ type: 'system', text: 'word-judge-v1' }],
+      [{ type: 'system', text: 'word-judge-v1' }],
+    ]);
+
+    // 第 4 个不同 systemPrompt 到达：按 LRU 驱逐最久未用的 sentence-v1（seq-1），复用其 sequence 而不销毁 sequence
+    await backend.generate({
+      systemPrompt: 'sentence-v1-custom-persona',
+      userPrompt: 'S3',
+      stream: false,
+    });
+    expect(calls.sessionConstructs).toHaveLength(4);
+    expect(calls.disposed.filter((d) => d === 'session')).toHaveLength(1);
+    expect((calls.sessionConstructs[3].contextSequence as { id: string }).id).toBe(seqIds[0]);
+    expect(calls.disposed.filter((d) => d.startsWith('sequence:'))).toHaveLength(0);
+
+    // 卸载与释放时，全部活跃会话与全部 sequence 均被释放
+    await backend.dispose();
+    expect(calls.disposed.filter((d) => d === 'session')).toHaveLength(4);
+    expect(calls.disposed.filter((d) => d.startsWith('sequence:'))).toHaveLength(3);
   });
 });

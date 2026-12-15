@@ -26,6 +26,7 @@ import {
   type NodeLlamaCppModelLike,
   type NodeLlamaCppModule,
   type NodeLlamaCppSequenceLike,
+  normalizeJsonSchemaForLlama,
   shouldUseMockLocalLlm,
 } from './backend.ts';
 import {
@@ -118,6 +119,7 @@ export {
   type NodeLlamaCppModelLike,
   type NodeLlamaCppModule,
   type NodeLlamaCppSequenceLike,
+  normalizeJsonSchemaForLlama,
   shouldUseMockLocalLlm,
 };
 

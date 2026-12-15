@@ -79,7 +79,11 @@ describe('@app/local-llm-service · LocalLlmService utilityProcess protocol seam
     expect(ready.activeModelId).toBeNull();
     expect(service.getState()).toBe('ready');
 
-    port.deliverFromMain({ ...envelope(), type: 'status', requestId: 'status-1' });
+    port.deliverFromMain({
+      ...envelope(),
+      type: 'status',
+      requestId: 'status-1',
+    });
     const status = await waitForMessage(port, 'status_result');
     expect(status.requestId).toBe('status-1');
     expect(status.state).toBe('ready');
@@ -97,7 +101,10 @@ describe('@app/local-llm-service · LocalLlmService utilityProcess protocol seam
       responder: (input) => {
         receivedInputs.push(input);
         if (input.jsonSchema) {
-          return JSON.stringify({ selectedIndex: 1, contextualMeaning: '执行' });
+          return JSON.stringify({
+            selectedIndex: 1,
+            contextualMeaning: '执行',
+          });
         }
         return '端侧流式译文输出';
       },
@@ -244,7 +251,11 @@ describe('@app/local-llm-service · LocalLlmService utilityProcess protocol seam
     const port = new InMemoryPort();
     const failingBackend: ILocalLlmBackend = {
       isMock: false,
-      getInfo: () => ({ isMock: false, accelerator: null, activeModelId: null }),
+      getInfo: () => ({
+        isMock: false,
+        accelerator: null,
+        activeModelId: null,
+      }),
       loadModel: async () => {
         throw new LocalLlmBackendError('GPU_INIT_FAILED', 'Vulkan unavailable', {
           retryable: true,
@@ -277,6 +288,103 @@ describe('@app/local-llm-service · LocalLlmService utilityProcess protocol seam
     expect(errMsg.code).toBe('GPU_INIT_FAILED');
     expect(errMsg.fallbackToCpuSuggested).toBe(true);
     expect(service.getState()).toBe('ready');
+
+    await service.stop();
+  });
+
+  it('awaits unwinding of an aborted generation so an immediately following generate succeeds without spurious BUSY', async () => {
+    const port = new InMemoryPort();
+    let activeModelId: string | null = null;
+    let callCount = 0;
+
+    const slowAbortBackend: ILocalLlmBackend = {
+      isMock: true,
+      getInfo: () => ({ isMock: true, accelerator: 'mock', activeModelId }),
+      loadModel: async (input) => {
+        activeModelId = input.modelId;
+        return { modelId: input.modelId, accelerator: 'mock', loadTimeMs: 1 };
+      },
+      unloadModel: async () => {
+        const prev = activeModelId;
+        activeModelId = null;
+        return prev;
+      },
+      generate: async (input) => {
+        callCount++;
+        if (callCount === 1) {
+          return new Promise((_resolve, reject) => {
+            input.signal?.addEventListener(
+              'abort',
+              () => {
+                // 模拟底层推理在收到 abort 后延迟 20ms 才完全退栈清理
+                setTimeout(() => {
+                  reject(new LocalLlmBackendError('ABORTED', 'Unwound after abort'));
+                }, 20);
+              },
+              { once: true },
+            );
+          });
+        }
+        return {
+          text: '{"context_sense":"线程","matched_index":1}',
+          accelerator: 'mock',
+          elapsedMs: 3,
+          finishReason: 'stop',
+        };
+      },
+      dispose: async () => {},
+    };
+
+    const service = new LocalLlmService({
+      port,
+      backend: slowAbortBackend,
+      exitOnShutdown: false,
+    });
+    service.start();
+    port.deliverFromMain({ ...envelope(), type: 'hello_ack' });
+    await waitForMessage(port, 'ready');
+
+    port.deliverFromMain({
+      ...envelope(),
+      type: 'load_model',
+      requestId: 'load-unwind',
+      modelId: 'qwen3.5-2b',
+      modelPath: '/models/qwen3.5-2b.gguf',
+    });
+    await waitForMessage(port, 'model_loaded');
+
+    port.deliverFromMain({
+      ...envelope(),
+      type: 'generate',
+      requestId: 'gen-1',
+      userPrompt: 'Slow request',
+      stream: false,
+    });
+    await new Promise((r) => setTimeout(r, 5));
+
+    // 发送 abort 后立刻紧跟下一条 generate（此时 gen-1 尚未完成 20ms 退栈）
+    port.deliverFromMain({
+      ...envelope(),
+      type: 'abort',
+      requestId: 'gen-1',
+      reason: 'timeout',
+    });
+    port.deliverFromMain({
+      ...envelope(),
+      type: 'generate',
+      requestId: 'gen-2',
+      userPrompt: 'Next word judge',
+      stream: false,
+    });
+
+    const aborted = await waitForMessage(port, 'aborted', (m) => m.requestId === 'gen-1');
+    expect(aborted.reason).toBe('timeout');
+
+    const done = await waitForMessage(port, 'done', (m) => m.requestId === 'gen-2');
+    expect(done.text).toBe('{"context_sense":"线程","matched_index":1}');
+    expect(
+      port.sent.some((m) => m.type === 'error' && m.requestId === 'gen-2' && m.code === 'BUSY'),
+    ).toBe(false);
 
     await service.stop();
   });
