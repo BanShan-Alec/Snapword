@@ -26,6 +26,10 @@ import type {
   UpdateProviderInput,
 } from '@app/shared/schemas/model-providers';
 import type {
+  ListPageTranslationHistoryInput,
+  ListPageTranslationHistoryResult,
+} from '@app/shared/schemas/page-translation-history';
+import type {
   DeletePersonaInput,
   PersonaDto,
   SavePersonaInput,
@@ -237,6 +241,10 @@ export const apiBridge: ElectronApi = {
     clear: (_payload?: void, options?: IpcCallOptions) =>
       invokeTraced(IPC_CHANNELS.HISTORY_CLEAR, undefined, options),
     onChanged: createEventChannel<TranslationHistoryItem[]>(IPC_CHANNELS.HISTORY_EVENT_CHANGED),
+  },
+  pageTranslationHistory: {
+    list: (input?: ListPageTranslationHistoryInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST, input, options),
   },
   // 遵循 specs-electron-fullstack / renderer/ipc-consumption.md 安全规范
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
