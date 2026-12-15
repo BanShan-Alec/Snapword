@@ -69,6 +69,13 @@ const config: Configuration = {
       to: 'dict',
       filter: ['**/*.db'],
     },
+    // 浏览器扩展桥接薄二进制：独立非 asar 外部资源（与 **/*.node 的 asarUnpack 规则分离）。
+    // 无 Rust 工具链时 packages/native/dist 不存在 → electron-builder 仅告警跳过，不阻断打包。
+    {
+      from: 'packages/native/dist',
+      to: 'native',
+      filter: ['snapword-bridge*'],
+    },
   ],
   /**
    * 采用 package.json 的 name (snapword)，零空格小写规范

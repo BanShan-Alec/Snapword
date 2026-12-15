@@ -23,10 +23,10 @@ import {
 import type { StreamCallbacks } from './translation.service';
 
 export interface BridgeLogger {
-  info(...args: unknown[]): void;
-  warn(...args: unknown[]): void;
-  error(...args: unknown[]): void;
-  debug?(...args: unknown[]): void;
+  info(message: string, ...args: unknown[]): void;
+  warn(message: string, ...args: unknown[]): void;
+  error(message: string, ...args: unknown[]): void;
+  debug?(message: string, ...args: unknown[]): void;
 }
 
 export interface BridgeConnectionLike {
@@ -364,6 +364,7 @@ export class ExtensionBridgeHandler {
         if (cached !== null) {
           if (active.aborted || this.disconnected) return;
           this.sendDone(segment, cached, true);
+          this.releaseActive(active);
           return;
         }
       }
@@ -408,12 +409,20 @@ export class ExtensionBridgeHandler {
         }
       }
       this.sendDone(segment, resultText, false);
+      this.releaseActive(active);
     } catch (err) {
       if (active.aborted || this.disconnected || active.errorSent) return;
       if (active.controller.signal.aborted) return;
       const { code, message, retryable } = mapBridgeError(err);
       active.errorSent = true;
       this.sendError(requestId, code, message, retryable);
+      this.releaseActive(active);
+    }
+  }
+
+  private releaseActive(active: ActiveRequest): void {
+    if (this.activeRequests.get(active.requestId) === active) {
+      this.activeRequests.delete(active.requestId);
     }
   }
 

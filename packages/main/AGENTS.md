@@ -87,3 +87,10 @@
 - **协议纪律**：首条消息必须 `bridge.hello`，主版本不同回 `bridge.welcome(compatible:false)` 并关闭、次版本不同兼容；入站统一走 `@app/shared/schemas/extension-bridge.ts` 的 Zod 校验，非法载荷回 `VALIDATION_ERROR` 且不断连；业务单连接在途上限 8（`EXTENSION_BRIDGE_MAX_INFLIGHT`），超限立即 `BRIDGE_BUSY` 不排队；`translate.abort` 与连接断开均触发 `AbortController` 真中断，未知 `requestId` 静默忽略。
 - **缓存与记账**：先按「原文 + 模型」与请求起始时捕获的 `context_version` 查缓存，命中直接 `translate.done(fromCache:true)` 不调上游；仅完整 `translate.done` 返回前写缓存，失败/中断/断连绝不写；`history.record` 委托 `pageTranslationHistoryService.upsertRecord` 完成两步 upsert 与窗口合并。
 - **管道命名**：Windows `\\.\pipe\snapword-ext-<userSid>`，POSIX `/tmp/snapword-ext-<uid>.sock`（0600）；支持 `SNAPWORD_BRIDGE_ENDPOINT` 本地联调覆写（与 Rust `snapword-bridge` 同口径）。启动/停止由 `modules/extension-bridge.module.ts` 接入生命周期（见 §11）。
+
+## 11. 扩展桥接启动生命周期与宿主自注册（B-13 §3 / spec #115）
+
+- **模块装配**：`modules/extension-bridge.module.ts`（`createExtensionBridgeModule()`）在 `index.ts` 的 `DatabaseModule` / `IPCModule` 之后 `.init()`：启动时同步执行一次 `services/extension-bridge-host.service.ts` 的幂等落位 + 宿主清单 + HKCU 注册表写入（Chrome 与 Edge 两键，共用同一 manifest），随后启动 `ExtensionBridgeServer`；应用 `before-quit` 调用 `stop()` 有序关闭管道并中止全部连接在途请求。宿主注册或管道启动失败仅记录诊断日志，绝不阻塞桌面端启动。
+- **固定路径与幂等**：桥接二进制固定落位 `%LOCALAPPDATA%\Snapword\bin\snapword-bridge.exe`（安装版/便携版/OTA 共用），宿主清单 `com.snapword.bridge.json` 与二进制同目录，`allowed_origins` 绑定固定扩展 ID（`@app/shared/constants/extension-bridge.ts`，由随包公钥派生）；二进制按字节内容比对跳过或覆盖，清单按序列化文本比对跳过或覆盖，注册表值一致跳过。
+- **随包资源**：`build/electron-builder.ts` 的 `extraResources` 将 `packages/native/dist` 中 `snapword-bridge*` 复制到 `resources/native/`（与 `asarUnpack: ['**/*.node']` 分离）；无 Rust 产物时 electron-builder 告警跳过，不阻断打包。`resolveBundledBridgeBinaryCandidates` 打包态优先读 `process.resourcesPath/native/`，开发态回落 `packages/native/dist/`。
+- **只读查询预留**：`controllers/page-translation-history.controller.ts` 注册 `IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST`（Zod `listPageTranslationHistoryInputSchema`），委托 `pageTranslationHistoryService.listRecords`，preload 暴露 `window.api.pageTranslationHistory.list` 供 Spec B 桌面端历史视图复用；写入仍只归桥接处理器。

@@ -69,5 +69,5 @@ packages/native/
 - [x] 从 `@app/capture-service` 迁出 `native/` 并同步 `copy-native.ts` 与根 `native:build`
 - [x] `snapword-bridge`（stdio JSON ↔ 命名管道；macOS 预留 Unix domain socket；stdout 仅写帧、诊断走 stderr）
 - [x] 落位脚本（`.node` 回消费包 / `.exe` 落 `dist/` 供主进程固定用户目录同步）
-- [ ] 主进程启动幂等落位与 Native Messaging 自注册（见 `@app/main`）
+- [x] 主进程启动幂等落位与 Native Messaging 自注册（见 `@app/main`）
 - [ ] 卸载清理（注册表项与 `bin/` 目录）

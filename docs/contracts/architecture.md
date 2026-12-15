@@ -68,6 +68,8 @@ flowchart LR
 │   ├── app.asar.unpacked/
 │   │   └── node_modules/@app/capture-service/dist/
 │   │       └── uia-probe.node   # @app/capture-service 原生插件（Rust napi-rs）
+│   ├── native/
+│   │   └── snapword-bridge.exe  # @app/native 扩展桥接薄二进制（extraResources，非 asar；缺 Rust 时缺省）
 │   └── drizzle/                 # Drizzle 迁移（migrate() 运行时读盘）
 │       └── 20261104120000_init/
 │           ├── migration.sql
