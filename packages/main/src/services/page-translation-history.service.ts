@@ -1,6 +1,9 @@
 import { PAGE_TRANSLATION_HISTORY_MAX_ITEMS } from '@app/shared/constants/extension-persistence';
+import type {
+  ListPageTranslationHistoryInput,
+  ListPageTranslationHistoryResult,
+} from '@app/shared/schemas/page-translation-history';
 import {
-  type PageTranslationHistoryListOptions,
   type PageTranslationHistoryRecord,
   PageTranslationHistoryRepository,
   type UpsertPageTranslationHistoryInput,
@@ -11,12 +14,6 @@ export interface PageTranslationHistoryServiceOptions {
   now?: () => Date;
   maxItems?: number;
   mergeWindowMs?: number;
-}
-
-export interface ListPageTranslationHistoryResult {
-  items: PageTranslationHistoryRecord[];
-  total: number;
-  maxItems: number;
 }
 
 export class PageTranslationHistoryService {
@@ -45,7 +42,7 @@ export class PageTranslationHistoryService {
     return this.repository.getRecord(recordId);
   }
 
-  listRecords(options: PageTranslationHistoryListOptions = {}): ListPageTranslationHistoryResult {
+  listRecords(options: ListPageTranslationHistoryInput = {}): ListPageTranslationHistoryResult {
     return {
       items: this.repository.listRecords(options),
       total: this.repository.countRecords(),
