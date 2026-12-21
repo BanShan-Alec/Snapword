@@ -2,14 +2,19 @@
   "name": "@app/extension",
   "private": true,
   "version": "0.0.0",
+  "type": "module",
   "description": "Snapword 浏览器扩展（MV3）：网页翻译。独立构建产物，不进 electron-builder 打包；翻译请求一律经 B-13 转交主进程",
   "scripts": {
+    "build": "vite build",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@app/shared": "workspace:*",
     "@app/tsconfig": "workspace:*",
+    "@crxjs/vite-plugin": "^3.0.0",
+    "@types/chrome": "^0.3.10",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "zod": "catalog:"
   }
 }
