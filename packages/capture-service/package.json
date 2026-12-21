@@ -19,8 +19,7 @@
     "build": "vite build && tsx scripts/copy-native.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "native:build": "cargo build --release --manifest-path native/Cargo.toml && tsx scripts/copy-native.ts",
-    "native:test": "cargo test --manifest-path native/Cargo.toml"
+    "copy:native": "tsx scripts/copy-native.ts"
   },
   "devDependencies": {
     "@app/shared": "workspace:*",

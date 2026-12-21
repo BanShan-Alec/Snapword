@@ -1,5 +1,11 @@
 import crypto from 'node:crypto';
 import {
+  PAGE_TRANSLATION_HISTORY_MAX_ITEMS,
+  PAGE_TRANSLATION_HISTORY_MERGE_WINDOW_MS,
+  TRANSLATION_CACHE_MAX_ENTRIES,
+  TRANSLATION_CACHE_TTL_MS,
+} from '@app/shared/constants/extension-persistence';
+import {
   DEFAULT_PERSONA_ID,
   DEFAULT_PERSONA_NAME,
   DEFAULT_PERSONA_PROMPT,
@@ -11,15 +17,30 @@ import {
   type ListHistoryInput,
   type TranslationHistoryItem,
 } from '@app/shared/schemas/history';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import type { NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
 import { db as defaultDb } from './client.ts';
 import {
   type JsonValue,
+  pageTranslationHistory,
   personas,
   type Sense,
   setting,
   term,
+  translationCache,
   translationHistory,
   vocabulary,
 } from './schema.ts';
@@ -1205,5 +1226,523 @@ export class TranslationHistoryRepository {
   clearRecords(): number {
     const res = this.database.delete(translationHistory).run();
     return (res as { changes?: number }).changes ?? 0;
+  }
+}
+
+export type PageTranslationHistoryStatus =
+  | 'running'
+  | 'ok'
+  | 'partial'
+  | 'aborted'
+  | 'limit-reached';
+
+export interface TranslationCacheRecord {
+  id: string;
+  cacheKey: string;
+  model: string;
+  contextVersion: string;
+  sourceText: string;
+  resultText: string;
+  createdAt: string;
+  lastUsedAt: string;
+  hitCount: number;
+}
+
+export interface UpsertTranslationCacheInput {
+  sourceText: string;
+  model: string;
+  contextVersion: string;
+  resultText: string;
+  now?: Date;
+}
+
+export interface PageTranslationHistoryRecord {
+  recordId: string;
+  url: string;
+  title: string;
+  chars: number;
+  segments: number;
+  estimatedTokens: number;
+  cacheHits: number;
+  status: PageTranslationHistoryStatus;
+  triggerCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertPageTranslationHistoryInput {
+  recordId: string;
+  url: string;
+  title: string;
+  chars: number;
+  segments: number;
+  estimatedTokens: number;
+  cacheHits: number;
+  status: PageTranslationHistoryStatus;
+  /** 新记录首次写入时的触发次数；缺省 1。窗口合并路径恒按现有值 +1。 */
+  triggerCount?: number;
+  now?: Date;
+}
+
+export interface PageTranslationHistoryListOptions {
+  limit?: number;
+  offset?: number;
+}
+
+export function buildTranslationCacheKey(sourceText: string, model: string): string {
+  return crypto.createHash('sha256').update(`${sourceText}\u0000${model}`).digest('hex');
+}
+
+function mapTranslationCacheRow(row: typeof translationCache.$inferSelect): TranslationCacheRecord {
+  return {
+    id: row.id,
+    cacheKey: row.cacheKey,
+    model: row.model,
+    contextVersion: row.contextVersion,
+    sourceText: row.sourceText,
+    resultText: row.resultText,
+    createdAt: row.createdAt,
+    lastUsedAt: row.lastUsedAt,
+    hitCount: row.hitCount,
+  };
+}
+
+function mapPageTranslationHistoryRow(
+  row: typeof pageTranslationHistory.$inferSelect,
+): PageTranslationHistoryRecord {
+  return {
+    recordId: row.recordId,
+    url: row.url,
+    title: row.title,
+    chars: row.chars,
+    segments: row.segments,
+    estimatedTokens: row.estimatedTokens,
+    cacheHits: row.cacheHits,
+    status: row.status as PageTranslationHistoryStatus,
+    triggerCount: row.triggerCount,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+/**
+ * 网页翻译译文缓存仓储（B-03 §4.6b）。
+ * key 仅「原文 + 模型」两维；context_version 世代校验由调用方传入当前值强制比对。
+ */
+export class TranslationCacheRepository {
+  constructor(
+    private readonly database: NodeSQLiteDatabase = defaultDb,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  lookup(
+    sourceText: string,
+    model: string,
+    contextVersion: string,
+    now: Date = this.now(),
+  ): TranslationCacheRecord | null {
+    const cacheKey = buildTranslationCacheKey(sourceText, model);
+    const rows = this.database
+      .select()
+      .from(translationCache)
+      .where(eq(translationCache.cacheKey, cacheKey))
+      .limit(1)
+      .all();
+    const row = rows[0];
+    if (!row) return null;
+    // 世代失配视为未命中，不刷新最近使用时间与命中计数
+    if (row.contextVersion !== contextVersion) return null;
+
+    const lastUsedAt = now.toISOString();
+    const updated = this.database
+      .update(translationCache)
+      .set({
+        lastUsedAt,
+        hitCount: sql`${translationCache.hitCount} + 1`,
+      })
+      .where(eq(translationCache.id, row.id))
+      .returning()
+      .all();
+
+    return updated[0]
+      ? mapTranslationCacheRow(updated[0])
+      : mapTranslationCacheRow({ ...row, lastUsedAt, hitCount: row.hitCount + 1 });
+  }
+
+  upsert(input: UpsertTranslationCacheInput): TranslationCacheRecord {
+    if (
+      typeof input.sourceText !== 'string' ||
+      input.sourceText.length < 1 ||
+      input.sourceText.length > 1500
+    ) {
+      throw new Error('Translation cache source_text length must be between 1 and 1500');
+    }
+    if (typeof input.resultText !== 'string' || input.resultText.trim().length === 0) {
+      throw new Error('Translation cache result_text must not be empty');
+    }
+    if (typeof input.contextVersion !== 'string' || input.contextVersion.trim().length === 0) {
+      throw new Error('Translation cache context_version must not be empty');
+    }
+    if (typeof input.model !== 'string') {
+      throw new Error('Translation cache model must be a string');
+    }
+
+    const now = input.now ?? this.now();
+    const nowIso = now.toISOString();
+    const cacheKey = buildTranslationCacheKey(input.sourceText, input.model);
+
+    const rows = this.database
+      .insert(translationCache)
+      .values({
+        id: crypto.randomUUID(),
+        cacheKey,
+        model: input.model,
+        contextVersion: input.contextVersion,
+        sourceText: input.sourceText,
+        resultText: input.resultText,
+        createdAt: nowIso,
+        lastUsedAt: nowIso,
+        hitCount: 0,
+      })
+      .onConflictDoUpdate({
+        target: translationCache.cacheKey,
+        set: {
+          model: sql`excluded.model`,
+          contextVersion: sql`excluded.context_version`,
+          sourceText: sql`excluded.source_text`,
+          resultText: sql`excluded.result_text`,
+          lastUsedAt: sql`excluded.last_used_at`,
+        },
+      })
+      .returning()
+      .all();
+
+    return mapTranslationCacheRow(rows[0]);
+  }
+
+  getByCacheKey(cacheKey: string): TranslationCacheRecord | null {
+    const rows = this.database
+      .select()
+      .from(translationCache)
+      .where(eq(translationCache.cacheKey, cacheKey))
+      .limit(1)
+      .all();
+    return rows[0] ? mapTranslationCacheRow(rows[0]) : null;
+  }
+
+  count(): number {
+    const rows = this.database
+      .select({ count: sql<number>`count(*)` })
+      .from(translationCache)
+      .all();
+    return Number(rows[0]?.count ?? 0);
+  }
+
+  /** 启动一次性清理：TTL 过期项 + 超容量 FIFO 淘汰（B-03 §4.6b）。 */
+  cleanup(options: { now?: Date; ttlMs?: number; maxItems?: number } = {}): {
+    expired: number;
+    evicted: number;
+  } {
+    const now = options.now ?? this.now();
+    const ttlMs = options.ttlMs ?? TRANSLATION_CACHE_TTL_MS;
+    const maxItems = Math.max(1, options.maxItems ?? TRANSLATION_CACHE_MAX_ENTRIES);
+    const cutoffIso = new Date(now.getTime() - ttlMs).toISOString();
+
+    return this.database.transaction(
+      (tx) => {
+        const expiredRes = tx
+          .delete(translationCache)
+          .where(lt(translationCache.lastUsedAt, cutoffIso))
+          .run();
+        const expired = (expiredRes as { changes?: number }).changes ?? 0;
+
+        const countRows = tx.select({ count: sql<number>`count(*)` }).from(translationCache).all();
+        const total = Number(countRows[0]?.count ?? 0);
+        let evicted = 0;
+        if (total > maxItems) {
+          const excess = total - maxItems;
+          const evictRes = tx
+            .delete(translationCache)
+            .where(
+              sql`rowid IN (SELECT rowid FROM translation_cache ORDER BY last_used_at ASC, rowid ASC LIMIT ${excess})`,
+            )
+            .run();
+          evicted = (evictRes as { changes?: number }).changes ?? 0;
+        }
+
+        return { expired, evicted };
+      },
+      { behavior: 'immediate' },
+    );
+  }
+
+  getLatestTermUpdatedAt(): string | null {
+    const rows = this.database
+      .select({ maxUpdatedAt: sql<string | null>`max(${term.updatedAt})` })
+      .from(term)
+      .all();
+    return rows[0]?.maxUpdatedAt ?? null;
+  }
+
+  getLatestPersonaUpdatedAt(): string | null {
+    const rows = this.database
+      .select({ maxUpdatedAt: sql<string | null>`max(${personas.updatedAt})` })
+      .from(personas)
+      .all();
+    return rows[0]?.maxUpdatedAt ?? null;
+  }
+}
+
+interface AliasContribution {
+  targetRecordId: string;
+  chars: number;
+  segments: number;
+  estimatedTokens: number;
+  cacheHits: number;
+}
+
+/**
+ * 网页翻译记录仓储（B-03 §4.6c / B-13 §7.6）。
+ *
+ * - record_id 存在：两步 upsert 覆盖终态字段（不重复累加 trigger_count）
+ * - record_id 不存在但同 url 在 30 分钟窗口内已有记录：合并累加并登记内存别名，
+ *   该轮收尾提交按别名提交的累计值对目标行做增量替换，避免重复累加
+ * - 500 条 FIFO 淘汰（同事务按 updated_at ASC, rowid ASC）
+ */
+export class PageTranslationHistoryRepository {
+  private readonly aliases = new Map<string, AliasContribution>();
+
+  constructor(
+    private readonly database: NodeSQLiteDatabase = defaultDb,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  upsertRecord(
+    input: UpsertPageTranslationHistoryInput,
+    options: { maxItems?: number; mergeWindowMs?: number } = {},
+  ): PageTranslationHistoryRecord {
+    if (!input.recordId || input.recordId.trim().length === 0) {
+      throw new Error('Page translation history recordId must not be empty');
+    }
+    if (input.url.length < 1 || input.url.length > 2048) {
+      throw new Error('Page translation history url length must be between 1 and 2048');
+    }
+    const title = input.title.slice(0, 200);
+    const stats = {
+      chars: input.chars,
+      segments: input.segments,
+      estimatedTokens: input.estimatedTokens,
+      cacheHits: input.cacheHits,
+    };
+    for (const [name, value] of Object.entries(stats)) {
+      if (!Number.isInteger(value) || value < 0) {
+        throw new Error(`Page translation history ${name} must be a non-negative integer`);
+      }
+    }
+    const triggerCountInput = input.triggerCount ?? 1;
+    if (!Number.isInteger(triggerCountInput) || triggerCountInput < 1) {
+      throw new Error('Page translation history triggerCount must be a positive integer');
+    }
+
+    const now = input.now ?? this.now();
+    const nowIso = now.toISOString();
+    const maxItems = Math.max(1, options.maxItems ?? PAGE_TRANSLATION_HISTORY_MAX_ITEMS);
+    const mergeWindowMs = options.mergeWindowMs ?? PAGE_TRANSLATION_HISTORY_MERGE_WINDOW_MS;
+    const cutoffIso = new Date(now.getTime() - mergeWindowMs).toISOString();
+    const aliases = this.aliases;
+
+    const result = this.database.transaction(
+      (tx) => {
+        const pruneFifo = (): void => {
+          const countRows = tx
+            .select({ count: sql<number>`count(*)` })
+            .from(pageTranslationHistory)
+            .all();
+          const total = Number(countRows[0]?.count ?? 0);
+          if (total > maxItems) {
+            const excess = total - maxItems;
+            tx.delete(pageTranslationHistory)
+              .where(
+                sql`rowid IN (SELECT rowid FROM page_translation_history ORDER BY updated_at ASC, rowid ASC LIMIT ${excess})`,
+              )
+              .run();
+          }
+        };
+
+        const alias = aliases.get(input.recordId);
+        if (alias) {
+          const targetRows = tx
+            .select()
+            .from(pageTranslationHistory)
+            .where(eq(pageTranslationHistory.recordId, alias.targetRecordId))
+            .limit(1)
+            .all();
+          const target = targetRows[0];
+          if (target) {
+            const updatedRows = tx
+              .update(pageTranslationHistory)
+              .set({
+                title,
+                chars: Math.max(0, target.chars + (stats.chars - alias.chars)),
+                segments: Math.max(0, target.segments + (stats.segments - alias.segments)),
+                estimatedTokens: Math.max(
+                  0,
+                  target.estimatedTokens + (stats.estimatedTokens - alias.estimatedTokens),
+                ),
+                cacheHits: Math.max(0, target.cacheHits + (stats.cacheHits - alias.cacheHits)),
+                status: input.status,
+                updatedAt: nowIso,
+              })
+              .where(eq(pageTranslationHistory.recordId, target.recordId))
+              .returning()
+              .all();
+            pruneFifo();
+            return {
+              record: mapPageTranslationHistoryRow(updatedRows[0]),
+              aliasUpdate: {
+                recordId: input.recordId,
+                alias: { targetRecordId: target.recordId, ...stats },
+              },
+            };
+          }
+        }
+
+        const existingRows = tx
+          .select()
+          .from(pageTranslationHistory)
+          .where(eq(pageTranslationHistory.recordId, input.recordId))
+          .limit(1)
+          .all();
+        const existing = existingRows[0];
+        if (existing) {
+          const updatedRows = tx
+            .update(pageTranslationHistory)
+            .set({
+              title,
+              chars: stats.chars,
+              segments: stats.segments,
+              estimatedTokens: stats.estimatedTokens,
+              cacheHits: stats.cacheHits,
+              status: input.status,
+              updatedAt: nowIso,
+            })
+            .where(eq(pageTranslationHistory.recordId, input.recordId))
+            .returning()
+            .all();
+          pruneFifo();
+          return {
+            record: mapPageTranslationHistoryRow(updatedRows[0]),
+            aliasUpdate: null,
+          };
+        }
+
+        const windowRows = tx
+          .select()
+          .from(pageTranslationHistory)
+          .where(
+            and(
+              eq(pageTranslationHistory.url, input.url),
+              gte(pageTranslationHistory.updatedAt, cutoffIso),
+            ),
+          )
+          .orderBy(desc(pageTranslationHistory.updatedAt), sql`rowid DESC`)
+          .limit(1)
+          .all();
+        const windowTarget = windowRows[0];
+        if (windowTarget) {
+          const updatedRows = tx
+            .update(pageTranslationHistory)
+            .set({
+              title,
+              chars: windowTarget.chars + stats.chars,
+              segments: windowTarget.segments + stats.segments,
+              estimatedTokens: windowTarget.estimatedTokens + stats.estimatedTokens,
+              cacheHits: windowTarget.cacheHits + stats.cacheHits,
+              triggerCount: windowTarget.triggerCount + 1,
+              status: input.status,
+              updatedAt: nowIso,
+            })
+            .where(eq(pageTranslationHistory.recordId, windowTarget.recordId))
+            .returning()
+            .all();
+          pruneFifo();
+          return {
+            record: mapPageTranslationHistoryRow(updatedRows[0]),
+            aliasUpdate: {
+              recordId: input.recordId,
+              alias: { targetRecordId: windowTarget.recordId, ...stats },
+            },
+          };
+        }
+
+        const insertedRows = tx
+          .insert(pageTranslationHistory)
+          .values({
+            recordId: input.recordId,
+            url: input.url,
+            title,
+            chars: stats.chars,
+            segments: stats.segments,
+            estimatedTokens: stats.estimatedTokens,
+            cacheHits: stats.cacheHits,
+            status: input.status,
+            triggerCount: triggerCountInput,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          })
+          .returning()
+          .all();
+        pruneFifo();
+        return {
+          record: mapPageTranslationHistoryRow(insertedRows[0]),
+          aliasUpdate: null,
+        };
+      },
+      { behavior: 'immediate' },
+    );
+
+    if (result.aliasUpdate) {
+      this.aliases.set(result.aliasUpdate.recordId, result.aliasUpdate.alias);
+    } else {
+      this.aliases.delete(input.recordId);
+    }
+    return result.record;
+  }
+
+  getRecord(recordId: string): PageTranslationHistoryRecord | null {
+    const rows = this.database
+      .select()
+      .from(pageTranslationHistory)
+      .where(eq(pageTranslationHistory.recordId, recordId))
+      .limit(1)
+      .all();
+    return rows[0] ? mapPageTranslationHistoryRow(rows[0]) : null;
+  }
+
+  listRecords(options: PageTranslationHistoryListOptions = {}): PageTranslationHistoryRecord[] {
+    const limit = Math.max(
+      1,
+      Math.min(
+        PAGE_TRANSLATION_HISTORY_MAX_ITEMS,
+        options.limit ?? PAGE_TRANSLATION_HISTORY_MAX_ITEMS,
+      ),
+    );
+    const offset = Math.max(0, options.offset ?? 0);
+    const rows = this.database
+      .select()
+      .from(pageTranslationHistory)
+      .orderBy(desc(pageTranslationHistory.updatedAt), sql`rowid DESC`)
+      .limit(limit)
+      .offset(offset)
+      .all();
+    return rows.map(mapPageTranslationHistoryRow);
+  }
+
+  countRecords(): number {
+    const rows = this.database
+      .select({ count: sql<number>`count(*)` })
+      .from(pageTranslationHistory)
+      .all();
+    return Number(rows[0]?.count ?? 0);
   }
 }

@@ -68,6 +68,8 @@ flowchart LR
 │   ├── app.asar.unpacked/
 │   │   └── node_modules/@app/capture-service/dist/
 │   │       └── uia-probe.node   # @app/capture-service 原生插件（Rust napi-rs）
+│   ├── native/
+│   │   └── snapword-bridge.exe  # @app/native 扩展桥接薄二进制（extraResources，非 asar；缺 Rust 时缺省）
 │   └── drizzle/                 # Drizzle 迁移（migrate() 运行时读盘）
 │       └── 20261104120000_init/
 │           ├── migration.sql
@@ -130,22 +132,26 @@ flowchart LR
 
 ## 4. Native Addon 拆分
 
-**结论：一个 `.node`，内部两个 Rust crate/module，与取词守护进程同属 workspace 包 `@app/capture-service`（一个包 = 一个产物 `dist/index.cjs`）。**
+**结论：一个 `.node`，内部两个 Rust crate/module；全部原生 crates 统一收敛到纯原生工作区 `@app/native`（ADR-0014 §2 恢复 L2 形态，不含 TS 运行时入口），取词守护进程仍独占 `@app/capture-service` 的单一产物 `dist/index.cjs`。**
 
 ```
-packages/capture-service/
-├── native/              # Rust Cargo workspace（包内）
-│   ├── Cargo.toml       # workspace
+packages/native/          # 纯原生工作区（Rust Cargo workspace，零 TS 运行时入口）
+├── Cargo.toml / Cargo.lock
+├── crates/
 │   ├── uia-probe/       # crate: UIA 取词、段落、RangeFromPoint
 │   ├── dot-window/      # crate: Win32 分层窗口、鼠标钩子
-│   └── src/lib.rs       # napi 导出：probeSelection / startDot / stopDot / diagnose
+│   ├── uia-probe-addon/ # napi 导出：probeSelection / startDot / stopDot / diagnose
+│   └── snapword-bridge/ # 扩展桥接薄二进制（另见 B-13）
+└── scripts/copy-native.mjs  # cargo 产物 → packages/native/dist/
+
+packages/capture-service/
 ├── src/index.ts         # 唯一入口：公开出口 + utilityProcess 自启（→ dist/index.cjs）
 ├── src/service.ts       # 取词守护进程：握手 / 心跳 / 配置 / 圆点事件转发
 ├── src/native.ts        # 原生层：INativeAddon 契约 + 真实/Mock 适配器 + loadNativeAddon + 圆点几何
-└── scripts/copy-native.ts  # cargo 产物 uia_probe_addon.dll → dist/uia-probe.node
+└── scripts/copy-native.ts  # @app/native/dist/uia-probe.node → dist/uia-probe.node
 ```
 
-包边界、构建/解包与无 Rust 降级策略见 [ADR-0012](../adr/0012-capture-service-package.md)（取代 [ADR-0011](../adr/0011-native-addon-workspace-package.md) 的包边界部分）与 `packages/capture-service/AGENTS.md`。
+包边界、构建/解包与无 Rust 降级策略见 [ADR-0014](../adr/0014-extension-and-page-translation.md) §2、[ADR-0012](../adr/0012-capture-service-package.md)（部分被 ADR-0014 回退）与 `packages/native/AGENTS.md`、`packages/capture-service/AGENTS.md`。
 
 ### 4.1 为什么不是一个 addon 拆两个 `.node`
 
