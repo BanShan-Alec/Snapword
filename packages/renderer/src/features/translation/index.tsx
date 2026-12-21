@@ -3,9 +3,11 @@ import { useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { SidebarSlot } from '@/components/layout/Sidebar/SidebarSlotContext';
 import { useAppStore } from '@/stores/useAppStore';
+import { PageTranslationHistory } from './components/PageTranslationHistory';
 import { RecentTranslations } from './components/RecentTranslations';
 import { TranslationInput } from './components/TranslationInput';
 import { TranslationResult } from './components/TranslationResult';
+import { usePageTranslationHistory } from './hooks/usePageTranslationHistory';
 import { useRecentTranslations } from './hooks/useRecentTranslations';
 import { useTranslation } from './hooks/useTranslation';
 
@@ -42,6 +44,7 @@ function TranslationFeature() {
 
   // ③ 网络IO / 领域 hook
   const recentItems = useRecentTranslations();
+  const { items: pageHistoryItems, openSource: handleOpenPageSource } = usePageTranslationHistory();
   const {
     text,
     handleTextChange,
@@ -112,6 +115,7 @@ function TranslationFeature() {
           onSelect={handleReplay}
           onOpenHistoryPalette={triggerCommandPaletteShortcut}
         />
+        <PageTranslationHistory items={pageHistoryItems} onOpenSource={handleOpenPageSource} />
       </SidebarSlot>
 
       <div
