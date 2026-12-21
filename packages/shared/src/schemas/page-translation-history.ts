@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PAGE_TRANSLATION_HISTORY_MAX_ITEMS } from '../constants/extension-persistence';
+import { openExternalInputSchema } from './shell';
 
 export const pageTranslationHistoryStatusSchema = z.enum([
   'running',
@@ -36,3 +37,12 @@ export interface ListPageTranslationHistoryResult {
   total: number;
   maxItems: number;
 }
+
+/**
+ * 打开网页翻译记录的来源页面（只读导航）入参。
+ *
+ * 与 shell 外链同一协议约束（只认 http/https），不另立一套正则；
+ * origin 白名单只约束 `shell.openExternal`，来源页面站点不受控故不在白名单内。
+ */
+export const openPageTranslationSourceInputSchema = openExternalInputSchema;
+export type OpenPageTranslationSourceInput = z.infer<typeof openPageTranslationSourceInputSchema>;

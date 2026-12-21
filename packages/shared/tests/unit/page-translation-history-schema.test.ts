@@ -2,6 +2,7 @@ import { PAGE_TRANSLATION_HISTORY_MAX_ITEMS } from '@app/shared/constants/extens
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import {
   listPageTranslationHistoryInputSchema,
+  openPageTranslationSourceInputSchema,
   type PageTranslationHistoryStatus,
   pageTranslationHistoryItemSchema,
   pageTranslationHistoryStatusSchema,
@@ -123,5 +124,38 @@ describe('只读列表入参', () => {
   it('通道名为只读列表专用，不与划词历史通道混用', () => {
     expect(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST).toBe('page-translation-history:list');
     expect(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST).not.toBe(IPC_CHANNELS.HISTORY_LIST);
+  });
+});
+
+describe('打开来源页面入参（只读导航）', () => {
+  it('只接受 http / https URL', () => {
+    expect(
+      openPageTranslationSourceInputSchema.safeParse('https://example.com/article').success,
+    ).toBe(true);
+    expect(
+      openPageTranslationSourceInputSchema.safeParse('http://example.com/article').success,
+    ).toBe(true);
+  });
+
+  it('非 http(s) 协议与空串一律拒绝', () => {
+    expect(openPageTranslationSourceInputSchema.safeParse('file:///etc/passwd').success).toBe(
+      false,
+    );
+    expect(openPageTranslationSourceInputSchema.safeParse('javascript:alert(1)').success).toBe(
+      false,
+    );
+    expect(openPageTranslationSourceInputSchema.safeParse('').success).toBe(false);
+  });
+
+  it('通道名与只读列表同域，且不与受 origin 白名单约束的 shell 外链通道混用', () => {
+    expect(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_OPEN_SOURCE).toBe(
+      'page-translation-history:open-source',
+    );
+    expect(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_OPEN_SOURCE).not.toBe(
+      IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST,
+    );
+    expect(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_OPEN_SOURCE).not.toBe(
+      IPC_CHANNELS.SHELL_OPEN_EXTERNAL,
+    );
   });
 });

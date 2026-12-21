@@ -45,7 +45,7 @@ export interface CoordinatorBridge {
 
 /** 会话层（额度计数与历史记账）通过观察者感知编排状态，不反向依赖编排实现。 */
 export interface CoordinatorObserver {
-  /** 分段真正发给主进程（入队计费口径以此为准）。 */
+  /** 分段**首次**真正发给主进程（入队计费口径以此为准；BRIDGE_BUSY 退避重发不重复计入）。 */
   onDispatched?(job: SegmentJob): void;
   onSettled?(job: SegmentJob, outcome: SegmentOutcome): void;
   /** 该标签页已无在途、排队与退避中的分段。 */
@@ -155,7 +155,9 @@ export function createTranslationCoordinator(
     const { job } = entry;
     const bridgeRequestId = createBridgeRequestId(job, entry.attempt);
     inFlight.set(bridgeRequestId, entry);
-    observer?.onDispatched?.(job);
+    // 只有首次派发计入记账：BRIDGE_BUSY 退避重发是同一分段的第二次发送，
+    // 不得重复计入 chars / segments / 估算 token
+    if (entry.attempt === 1) observer?.onDispatched?.(job);
 
     bridge.translateSegment({
       requestId: bridgeRequestId,

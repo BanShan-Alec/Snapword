@@ -111,6 +111,8 @@ export const IPC_CHANNELS = {
 
   // 网页翻译记录只读查询通道（Spec B 桌面端历史视图复用，spec #115 预留）
   PAGE_TRANSLATION_HISTORY_LIST: 'page-translation-history:list',
+  // 打开网页翻译记录的来源页面（只读导航；协议闸门 http/https，不走 shell 外链的 origin 白名单）
+  PAGE_TRANSLATION_HISTORY_OPEN_SOURCE: 'page-translation-history:open-source',
 
   // 术语表通道 (Glossary / Terms IPC Channels)
   TERMS_LIST: 'terms:list',

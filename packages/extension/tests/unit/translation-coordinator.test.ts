@@ -245,6 +245,18 @@ describe('翻译编排：BRIDGE_BUSY 退避重试', () => {
     ]);
   });
 
+  it('退避重发不重复触发入队记账：同一分段只记一次', () => {
+    const { bridge, scheduler, dispatched, coordinator } = setup();
+
+    coordinator.submit({ target: TAB_A, requestId: 'r1', text: 'first' });
+    bridge.emitError('r1', 'BRIDGE_BUSY', '桥接繁忙', true);
+    scheduler.runAll();
+    bridge.emitDone('r1#2', '第一段');
+
+    expect(bridge.submitted.map((item) => item.requestId)).toEqual(['r1', 'r1#2']);
+    expect(dispatched).toEqual(['r1']);
+  });
+
   it('其他错误码不触发扩展侧自动重试', () => {
     const { bridge, scheduler, sent, coordinator } = setup();
 

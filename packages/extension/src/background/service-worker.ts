@@ -1,10 +1,11 @@
+import { ErrorCode } from '@app/shared/constants/error-codes';
 import { EXTENSION_BRIDGE_HOST_NAME } from '@app/shared/constants/extension-bridge';
 import {
   type BridgeClient,
   type BridgeConnectionSnapshot,
   createBridgeClient,
 } from '../bridge/bridge-client';
-import { HOST_NOT_REGISTERED_MESSAGE } from '../bridge/error-messages';
+import { describeBridgeError, HOST_NOT_REGISTERED_MESSAGE } from '../bridge/error-messages';
 import {
   createNativeMessagingTransport,
   NativeMessagingHostNotFoundError,
@@ -35,10 +36,15 @@ import {
 
 let client: BridgeClient | null = null;
 let sessions: TranslationSessionManager | null = null;
+/** 进行中的连接建立：并发触发复用同一份，避免建出第二条 native messaging 连接并孤立第一个客户端。 */
+let pendingEnsure: Promise<BridgeConnectionSnapshot> | null = null;
 /** 最近一次连接尝试的结果：宿主未注册等失败态没有客户端实例，需要单独记住供 popup 展示。 */
 let lastConnection: BridgeConnectionSnapshot | null = null;
 /** 已开启翻译的标签页（停止后仍保留译文，关闭还原后才移除）。 */
 const translatedTabs = new Set<number>();
+
+/** 连接不可用时的统一提示（失败快照未带文案时兜底）。 */
+const BRIDGE_UNAVAILABLE_MESSAGE = '无法连接 Snapword 桌面端。';
 
 function sendToFrame(target: FrameTarget, message: ServiceWorkerToContentMessage): void {
   // frame 可能已随页面卸载而消失：结果无处投递属于正常情况
@@ -54,7 +60,14 @@ function broadcastToTab(tabId: number, message: ServiceWorkerToContentMessage): 
 /** 建立（或复用）桥接连接并完成握手；宿主未注册时返回可展示的失败快照。 */
 async function ensureBridge(): Promise<BridgeConnectionSnapshot> {
   if (client?.snapshot.state === 'connected') return client.snapshot;
+  // 并发触发（popup + content script 几乎同时到达）复用进行中的连接建立
+  pendingEnsure ??= establishBridge().finally(() => {
+    pendingEnsure = null;
+  });
+  return pendingEnsure;
+}
 
+async function establishBridge(): Promise<BridgeConnectionSnapshot> {
   client = null;
   sessions = null;
 
@@ -100,23 +113,40 @@ async function readPageInfo(tabId: number): Promise<PageInfo> {
 }
 
 async function startTranslation(tabId: number): Promise<void> {
-  const snapshot = await ensureBridge();
-  if (snapshot.state !== 'connected' || !sessions) {
-    broadcastToTab(tabId, {
-      type: 'sw:notice',
-      message: snapshot.userMessage ?? '无法连接 Snapword 桌面端。',
-    });
-    return;
-  }
+  try {
+    const snapshot = await ensureBridge();
+    if (snapshot.state !== 'connected' || !sessions) {
+      broadcastToTab(tabId, {
+        type: 'sw:notice',
+        message: snapshot.userMessage ?? BRIDGE_UNAVAILABLE_MESSAGE,
+      });
+      return;
+    }
 
-  // 一次性首次告知：非阻断，只提示一次，之后不再打断
-  if (await shouldShowFirstRunNotice(createFirstRunNoticeStore(chrome.storage.local))) {
-    broadcastToTab(tabId, { type: 'sw:notice', message: FIRST_RUN_NOTICE_MESSAGE });
-  }
+    // 一次性首次告知：非阻断，只提示一次，之后不再打断
+    if (await shouldShowFirstRunNotice(createFirstRunNoticeStore(chrome.storage.local))) {
+      broadcastToTab(tabId, { type: 'sw:notice', message: FIRST_RUN_NOTICE_MESSAGE });
+    }
 
-  sessions.startTrigger(tabId, await readPageInfo(tabId));
-  translatedTabs.add(tabId);
-  broadcastToTab(tabId, { type: 'sw:start' });
+    const page = await readPageInfo(tabId);
+
+    // await 期间桥接可能已断开：再校验一次，未连接就不建会话、不把标签页标记为已翻译
+    const current = client?.snapshot;
+    if (current?.state !== 'connected' || !sessions) {
+      broadcastToTab(tabId, {
+        type: 'sw:notice',
+        message: current?.userMessage ?? BRIDGE_UNAVAILABLE_MESSAGE,
+      });
+      return;
+    }
+
+    sessions.startTrigger(tabId, page);
+    translatedTabs.add(tabId);
+    broadcastToTab(tabId, { type: 'sw:start' });
+  } catch {
+    // 连接建立抛出非「宿主未注册」异常：必须给用户反馈，不得成为未处理拒绝
+    broadcastToTab(tabId, { type: 'sw:notice', message: BRIDGE_UNAVAILABLE_MESSAGE });
+  }
 }
 
 /** 停止：先 abort 在途请求再清队列，已插入的译文保留。 */
@@ -154,7 +184,23 @@ chrome.runtime.onMessage.addListener(
     switch (message.type) {
       case 'cs:segment': {
         const tabId = sender.tab?.id;
-        if (tabId === undefined || !sessions) return false;
+        if (tabId === undefined) return false;
+
+        if (!sessions) {
+          // 会话层尚未建立（桥接从未连接）：分段请求是 fire-and-forget 且页面无超时兜底，
+          // 必须回一条明确失败让占位进入失败态，否则占位永久空白
+          sendToFrame(
+            { tabId, frameId: sender.frameId ?? 0 },
+            {
+              type: 'sw:error',
+              requestId: message.requestId,
+              code: ErrorCode.TRANSLATION_ABORTED,
+              userMessage: describeBridgeError(ErrorCode.TRANSLATION_ABORTED),
+              retryable: false,
+            },
+          );
+          return false;
+        }
 
         if (client?.snapshot.state !== 'connected') {
           // 连接已断：结束本次触发并让页面回滚未完成的占位，避免占位永远空等

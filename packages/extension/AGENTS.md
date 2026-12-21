@@ -21,14 +21,15 @@
 
 ## 3. 首版范围
 
-| 能力                                                   | 首版                                              |
-| ------------------------------------------------------ | ------------------------------------------------- |
-| 双语对照（`dual`）+ 段落级                             | 做                                                |
-| 同源 iframe                                            | 做（MV3 `all_frames`，每 frame 一份脚本）         |
-| Shadow DOM                                             | 做（遍历到 `shadowRoot` 即递归，样式注入该 root） |
-| 「撑开被截断祖先」                                     | **核心能力**，不是可选项                          |
-| 站点特化规则表 / 句级对照 / 仅译文 / 小圆点 / 自动翻译 | 不做                                              |
-| 页面常驻 UI（悬浮球 / 工具栏）                         | **不做**：入口只用 popup + 快捷键                 |
+| 能力                                                   | 首版                                                 |
+| ------------------------------------------------------ | ---------------------------------------------------- |
+| 双语对照（`dual`）+ 段落级                             | 做                                                   |
+| 同源 iframe                                            | 做（MV3 `all_frames`，每 frame 一份脚本）            |
+| 跨源 iframe                                            | **不做**：不扫描、不提交分段，因此不占用单次触发额度 |
+| Shadow DOM                                             | 做（遍历到 `shadowRoot` 即递归，样式注入该 root）    |
+| 「撑开被截断祖先」                                     | **核心能力**，不是可选项                             |
+| 站点特化规则表 / 句级对照 / 仅译文 / 小圆点 / 自动翻译 | 不做                                                 |
+| 页面常驻 UI（悬浮球 / 工具栏）                         | **不做**：入口只用 popup + 快捷键                    |
 
 ## 4. 职责划分（编排全在扩展侧）
 
@@ -56,6 +57,7 @@
 - 消息形状、封帧、错误码、版本协商一律以 B-13 为准；扩展内**不得**自建第二套错误分类（文案映射可以做，`code` 不可改）。
 - **消息类型与 Zod schema 一律从 `@app/shared` 引**（`schemas/extension-bridge.ts`），本包不得另行声明一份消息形状；封帧实现见 `src/bridge/framing.ts`。
 - 首次连接必须先 `bridge.hello`；`protocol` major 不一致就停用并提示，不做兼容猜测。
+- **握手由扩展侧计时**（B-13 §8 边界澄清）：默认 10 秒（`BRIDGE_HANDSHAKE_TIMEOUT_MS`），超时按 `BRIDGE_APP_NOT_RUNNING` 给出引导文案并关闭连接；**单段翻译仍不得由扩展侧计时**。
 - **连接断开等价于全部 abort**：service worker 被回收时请求不得继续在桌面端跑。
 - 取消必须触发 `translate.abort`（桌面端用 `AbortController` 真中断），不得只清本地队列。
 
@@ -77,6 +79,7 @@ packages/extension/
 │   │   ├── clipped-ancestors.ts  # 截断祖先识别、可逆撑开与还原
 │   │   ├── translation-style.ts  # 译文块样式，按 document / Shadow Root 分别注入
 │   │   ├── composed-tree.ts      # 穿过 Shadow 边界的组合树遍历
+│   │   ├── frame-origin.ts       # 同源 frame 判定（纯函数；跨源 frame 不扫描、不占额度）
 │   │   ├── markers.ts            # 扩展写入页面的全部属性名单一真源
 │   │   └── translatable-text.ts  # 与 DOM 无关的文本判据与分段切分
 │   ├── bridge/           # B-13 客户端：封帧、握手、取消、历史记账、错误映射
@@ -94,6 +97,7 @@ packages/extension/
 
 - **零规则表**：候选块只按通用语义标签（`p / li / h1–h6 / blockquote / figcaption / td / th / dd / dt / summary`）选取，噪声过滤只用通用判据（代码类祖先、脚本/样式、可编辑区、隐藏节点、纯数字、纯 URL、过短片段、整段都是代码、已有译文块）。
 - **同源 iframe 不跨 frame 遍历**：`all_frames` 下每个 frame 各跑一份脚本，扫描器只走本 document 与 Shadow Root。
+- **跨源 frame 保守跳过**：`content-script.ts` 用 try/catch 读 `window.top.location.origin` 与自身 origin 比对（纯判据在 `frame-origin.ts` 的 `isSameOriginFrame`），读不到即视为跨源；跨源 frame **不扫描、不提交分段**，因此**不占用单次触发额度**（20,000 字符 / 15 段只统计同源内容）。manifest 仍保留 `all_frames`（同源 frame 需要注入）。
 - **Shadow DOM**：遍历遇到 `shadowRoot` 即递归（仅 open 模式可穿透）；译文样式注入块所属的那个 root，关闭时随之移除。
 - **截断祖先撑开判据**：命中信号为行截断（`-webkit-line-clamp`）、限高（`max-height`）、溢出裁剪（`hidden` / `clip`）；排除可滚动（`auto` / `scroll` / `overlay`）、固定/粘性定位、元素子节点多于 1 个的 flex/grid 布局容器，以及 `body` / `html`。还原以撑开前的 `style` 属性原值为准（整体写回或移除）。
 - **译文块位置**：默认作为原文的下一个兄弟节点；父元素是 `UL / OL / TABLE / TBODY / THEAD / TFOOT / TR / DL` 时改为追加为原文块的最后一个子节点，保证结构合法。
@@ -110,8 +114,8 @@ packages/extension/
 
 ### 6.1.2 视口懒加载、额度护栏与回滚
 
-- **视口懒加载**：`IntersectionObserver`（`rootMargin: 200px 0px`）观察每个待调度分组的首块，进入视口及邻近区域才调度；未提供观察器时一次性调度全部分组。
-- **动态正文**：`MutationObserver` 防抖后重新扫描，翻译开启期间按需处理新增正文；停止/关闭后不再处理。
+- **视口懒加载**：`IntersectionObserver`（`rootMargin: 200px 0px`）观察每个待调度分组的首块，进入视口及邻近区域才调度；未提供观察器时一次性调度全部分组。已排队的块按块幂等判重（重新扫描不重复入队），调度完成 / 回滚 / 关闭时 `unobserve` 解除观察，`stop` / `close` 另以 `disconnect` 兜底。
+- **动态正文**：`MutationObserver` 防抖后重新扫描，翻译开启期间按需处理新增正文；停止/关闭后不再处理。回调逐条消费 `records`：target 落在扩展自有节点（译文块 / 提示 / 注入样式）内、或增删节点全是扩展自有节点的记录一律丢弃，扩展自己的写入不触发重扫（判据在 `markers.ts` 的 `hasPageOwnedMutation`）。
 - **额度护栏**：计数在会话层（service worker），按**每次触发独立**计数；触顶即停止入队 → `translate.abort` 全部在途 → 清空未发队列 → 上报 `limit-reached` → 页内提示「已达单次上限，可再次触发继续翻译」。
 - **停止 / 触顶回滚**：未成功填充的占位连同空的译文块一并移除并取消已译标记，使这些块在下次触发时仍可翻译；已填充的译文保留。
 - **全路径取消**：用户停止、关闭还原、标签页卸载（主 frame `pagehide`）与标签页移除都走同一收尾：先 `translate.abort` 在途，再清未发队列，并按同一 `recordId` 上报 `aborted`。
@@ -120,7 +124,7 @@ packages/extension/
 
 - **扩展 ID 单一真源**：`src/manifest.json` 的 `key` 必须等于 `@app/shared/constants/extension-bridge.ts` 的 `EXTENSION_BRIDGE_MANIFEST_PUBLIC_KEY`（由该公钥派生的 ID 即桌面端宿主清单 `allowed_origins` 绑定的 `EXTENSION_BRIDGE_EXTENSION_ID`）。`tests/unit/manifest-identity.test.ts` 会重算派生 ID 并比对，改公钥必须同步改宿主侧。
 - **私钥不入库**：未打包扩展只需公钥即可固定 ID，私钥由维护者离线保管，仓库内不得出现任何私钥文件。
-- **权限最小集**：`nativeMessaging`（B-13 传输）+ `storage`（一次性首次告知的状态持久化）；不得为页面常驻 UI 或埋点追加权限。
+- **权限最小集**：`nativeMessaging`（B-13 传输）+ `storage`（一次性首次告知的状态持久化）；另有 `host_permissions: ["<all_urls>"]`——service worker 需读 `tab.url` / `tab.title` 供 B-13 §7.6 历史记账，且 content script 以 `matches: ["<all_urls>"]` + `all_frames` 注入页面。不得为页面常驻 UI 或埋点追加权限（`tests/unit/manifest-identity.test.ts` 锁定该权限集合）。
 - **独立构建**：`pnpm -C packages/extension run build`（`vite build` + `@crxjs/vite-plugin`）产出 `dist/` 已解压扩展目录；`dist/` 已被 `.gitignore` 忽略，且 `build/electron-builder.ts` 只收录声明了 `files` 的子包，本包不进安装包。
 - **content script 构建形态**：`contentScripts.standaloneFiles` 把 `src/content/content-script.ts` 构建为自包含 IIFE，不依赖 `web_accessible_resources` 与动态 import 加载器。
 
@@ -129,8 +133,7 @@ packages/extension/
 - `pnpm typecheck`（接入根 references 后）· `pnpm lint` · `pnpm test`。
 - **局部 DOM 测试环境**：包内 DOM 单测用文件头 `// @vitest-environment jsdom` 单独切到 jsdom（依赖 `jsdom` 写在本包 `devDependencies`），**不修改根 Vitest 默认 `node` 环境**；根 `pnpm test` 仍会跑到这些用例。
 - 扩展包独立构建：`pnpm -C packages/extension run build`。
-- 手动验证：加载已解压扩展 → 桌面端未启动时给明确文案 → 启动后翻译一篇文章 → 触顶提示可再次触发 → 历史中出现一条合并记录。
-- 手动验证（每次发布前）：加载 `packages/extension/dist` 已解压扩展 → 桌面端未启动时触发翻译应看到「请先启动 Snapword」类引导文案 → 启动后翻译一篇文章 → 触顶提示可再次触发 → 历史中出现一条合并记录 → 停止/关闭验证 DOM 完整还原。
+- 手动验证（每次发布前）：加载 `packages/extension/dist` 已解压扩展 → 桌面端未启动时触发翻译应看到「请先启动 Snapword」类明确引导文案 → 启动后翻译一篇文章 → 触顶提示可再次触发 → 历史中出现一条合并记录 → 停止/关闭验证 DOM 完整还原。
 - **每次发布前的完整人工走查见 [docs/manual-acceptance-checklist.md](./docs/manual-acceptance-checklist.md)**（真实 Chrome，含固定扩展 ID、握手不兼容、截断容器撑开/还原与桌面端历史只读展示核对）；**不引入**真实 Chrome 的 CI E2E。
 - **不得**在 CI 中跑真实模型请求。
 

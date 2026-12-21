@@ -80,3 +80,9 @@ body {
   color: var(--popup-muted);
   font-size: 12px;
 }
+
+.popup__error {
+  margin: 8px 0 0;
+  color: var(--popup-danger);
+  font-size: 12px;
+}

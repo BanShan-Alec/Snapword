@@ -1,4 +1,6 @@
 import type { PageTranslationHistoryItem } from '@app/shared/schemas/page-translation-history';
+import { t } from '@lingui/core/macro';
+import { App } from 'antd';
 import { useEffect, useState } from 'react';
 import { callIpc } from '@/lib/ipc';
 import { SIDEBAR_PAGE_HISTORY_LIMIT } from '../lib/translation-workbench';
@@ -16,6 +18,7 @@ export interface PageTranslationHistoryState {
  * 网页翻译记录无推送通道，视图刷新以重新挂载 / 重新打开面板时的重取为准。
  */
 export function usePageTranslationHistory(): PageTranslationHistoryState {
+  const { message } = App.useApp();
   const [items, setItems] = useState<PageTranslationHistoryItem[]>([]);
 
   useEffect(() => {
@@ -35,7 +38,10 @@ export function usePageTranslationHistory(): PageTranslationHistoryState {
   }, []);
 
   const openSource = (item: PageTranslationHistoryItem) => {
-    void callIpc('shell.openExternal', item.url).catch(() => {});
+    // 来源页面走专用只读通道（主进程只校验协议），失败必须让用户看见而不是静默吞掉
+    void callIpc('pageTranslationHistory.openSource', item.url).catch(() => {
+      message.error(t`打开来源页面失败，请稍后重试`);
+    });
   };
 
   return { items, openSource };

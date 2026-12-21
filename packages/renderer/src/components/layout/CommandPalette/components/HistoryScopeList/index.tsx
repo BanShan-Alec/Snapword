@@ -252,10 +252,18 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
               </div>
             ) : pageItems.length === 0 ? (
               <div data-testid="palette-page-history-empty" className="px-2.5 pb-2">
-                <EmptyState
-                  title={t`暂无网页翻译记录`}
-                  description={t`在浏览器扩展中翻译网页后，消耗将记录于此`}
-                />
+                {pageTotal > 0 ? (
+                  // 有记录但关键词过滤后无匹配：不得误报成「暂无记录」
+                  <EmptyState
+                    title={t`未找到匹配的网页翻译记录`}
+                    description={t`换个关键词再试一次`}
+                  />
+                ) : (
+                  <EmptyState
+                    title={t`暂无网页翻译记录`}
+                    description={t`在浏览器扩展中翻译网页后，消耗将记录于此`}
+                  />
+                )}
               </div>
             ) : (
               <div className="flex flex-col gap-0.5">

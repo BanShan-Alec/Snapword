@@ -41,13 +41,21 @@ class FakeBridge {
   }
 }
 
-function setup(options: { maxChars?: number; maxSegments?: number } = {}) {
+function setup(options: { maxChars?: number; maxSegments?: number; manualBackoff?: boolean } = {}) {
   const events: string[] = [];
   const bridge = new FakeBridge(events);
   const history: HistoryRecord[] = [];
   const limitNotices: number[] = [];
   const sent: FrameMessage[] = [];
   let recordCounter = 0;
+
+  // 手动推进的退避定时器：只有显式 runBackoff 才触发回调（与编排层用例同源）
+  const backoffTasks: { callback: () => void; cancelled: boolean }[] = [];
+  const runBackoff = (): void => {
+    for (const task of backoffTasks.splice(0)) {
+      if (!task.cancelled) task.callback();
+    }
+  };
 
   const sessions = createTranslationSessionManager({
     bridge,
@@ -61,11 +69,19 @@ function setup(options: { maxChars?: number; maxSegments?: number } = {}) {
       recordCounter += 1;
       return `record-${recordCounter}`;
     },
-    schedule: () => () => {},
+    schedule: options.manualBackoff
+      ? (callback) => {
+          const task = { callback, cancelled: false };
+          backoffTasks.push(task);
+          return () => {
+            task.cancelled = true;
+          };
+        }
+      : () => () => {},
     quota: options,
   });
 
-  return { bridge, events, history, limitNotices, sent, sessions };
+  return { bridge, events, history, limitNotices, runBackoff, sent, sessions };
 }
 
 function job(requestId: string, text: string): SegmentJob {
@@ -152,6 +168,28 @@ describe('翻译会话：两步历史记账', () => {
   });
 });
 
+describe('翻译会话：BRIDGE_BUSY 退避重发的记账口径', () => {
+  it('退避重发后历史只记 1 段，不重复计入 chars / segments / 估算 token', () => {
+    const { bridge, history, runBackoff, sessions } = setup({ manualBackoff: true });
+
+    sessions.startTrigger(1, PAGE);
+    sessions.submit(job('r1', 'first paragraph'));
+    bridge.emitError('r1', 'BRIDGE_BUSY', true);
+    runBackoff();
+    bridge.emitDone('r1#2', '第一段');
+
+    expect(history.at(-1)).toMatchObject({
+      recordId: 'record-1',
+      status: 'ok',
+      chars: 15,
+      segments: 1,
+      // 契约口径 ceil(chars / 4)
+      estimatedTokens: 4,
+      cacheHits: 0,
+    });
+  });
+});
+
 describe('翻译会话：单次触发硬护栏', () => {
   it('触顶时停止入队、先 abort 在途再清未发队列，并上报 limit-reached', () => {
     const { events, history, limitNotices, sessions } = setup({
@@ -215,6 +253,80 @@ describe('翻译会话：单次触发硬护栏', () => {
       expect.objectContaining({ recordId: 'record-1', status: 'aborted' }),
     );
     expect(history.at(-1)).toMatchObject({ recordId: 'record-2', status: 'running' });
+  });
+});
+
+describe('翻译会话：终态不被改写', () => {
+  it('会话已收尾后停止，不再把终态改写成 aborted', () => {
+    const { bridge, history, sessions } = setup();
+
+    sessions.startTrigger(1, PAGE);
+    sessions.submit(job('r1', 'first'));
+    bridge.emitDone('r1', '第一段');
+    expect(history.at(-1)).toMatchObject({ recordId: 'record-1', status: 'ok' });
+
+    sessions.stop(1);
+
+    expect(history.map((record) => record.status)).toEqual(['running', 'ok']);
+    expect(sessions.hasSession(1)).toBe(false);
+  });
+
+  it('会话以 partial 收尾后关闭标签页，终态保持 partial', () => {
+    const { bridge, history, sessions } = setup();
+
+    sessions.startTrigger(1, PAGE);
+    sessions.submit(job('r1', 'first'));
+    bridge.emitError('r1', 'TRANSLATION_TIMEOUT', true);
+    expect(history.at(-1)).toMatchObject({ recordId: 'record-1', status: 'partial' });
+
+    sessions.stop(1);
+
+    expect(history.map((record) => record.status)).toEqual(['running', 'partial']);
+  });
+
+  it('会话已收尾后再次触发，上一轮终态不被改写成 aborted', () => {
+    const { bridge, history, sessions } = setup();
+
+    sessions.startTrigger(1, PAGE);
+    sessions.submit(job('r1', 'first'));
+    bridge.emitDone('r1', '第一段');
+
+    sessions.startTrigger(1, PAGE);
+
+    expect(history.map((record) => record.status)).toEqual(['running', 'ok', 'running']);
+    expect(history.at(-1)).toMatchObject({ recordId: 'record-2', status: 'running' });
+  });
+});
+
+describe('翻译会话：收尾顺序（终态先于排空回调）', () => {
+  it('停止时先定终态：stopTab 触发的排空回调不得先补发一条 ok', () => {
+    const { bridge, history, sessions } = setup({ manualBackoff: true });
+
+    sessions.startTrigger(1, PAGE);
+    sessions.submit(job('r1', 'first'));
+    // 进入退避重试：会话仍未收尾，停止时 stopTab 会清掉这条重试并触发排空回调
+    bridge.emitError('r1', 'BRIDGE_BUSY', true);
+
+    sessions.stop(1);
+
+    expect(history.map((record) => record.status)).toEqual(['running', 'aborted']);
+  });
+
+  it('触顶时先定终态：清队列触发的排空回调不得先补发一条 ok', () => {
+    const { bridge, history, limitNotices, sessions } = setup({
+      maxChars: 1000,
+      maxSegments: 1,
+      manualBackoff: true,
+    });
+
+    sessions.startTrigger(1, PAGE);
+    sessions.submit(job('r1', 'first'));
+    bridge.emitError('r1', 'BRIDGE_BUSY', true);
+
+    sessions.submit(job('r2', 'second'));
+
+    expect(limitNotices).toEqual([1]);
+    expect(history.map((record) => record.status)).toEqual(['running', 'limit-reached']);
   });
 });
 

@@ -2,7 +2,8 @@ import type {
   ContentToServiceWorkerMessage,
   ServiceWorkerToContentMessage,
 } from '../shared/extension-messages';
-import { NOTICE_ATTRIBUTE } from './markers';
+import { isSameOriginFrame } from './frame-origin';
+import { hasPageOwnedMutation, NOTICE_ATTRIBUTE } from './markers';
 import { createPageTranslator } from './page-translator';
 
 /**
@@ -31,9 +32,25 @@ const NOTICE_STYLE =
   ' padding: 10px 14px; border-radius: 8px; background: rgba(32, 32, 32, 0.92); color: #fff;' +
   ' font-size: 13px; line-height: 1.5;';
 
+/** 读取顶层 frame 的 origin；跨源访问会被浏览器拒绝，此时按跨源处理。 */
+function readTopOrigin(): string | null {
+  try {
+    return window.top?.location.origin ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 跨源 frame 不扫描、不提交分段（规格 US 7 / #123 验收只承诺同源 iframe），
+ * 因此也不占用单次触发额度；顶层 frame 与同源 iframe 照常翻译。
+ */
+const translatableFrame = isSameOriginFrame(window.location.origin, readTopOrigin());
+
 const translator = createPageTranslator({
   document,
   sendSegment: (request) => {
+    if (!translatableFrame) return;
     const message: ContentToServiceWorkerMessage = {
       type: 'cs:segment',
       requestId: request.requestId,
@@ -53,6 +70,7 @@ const translator = createPageTranslator({
     );
     return {
       observe: (element) => observer.observe(element),
+      unobserve: (element) => observer.unobserve(element),
       disconnect: () => observer.disconnect(),
     };
   },
@@ -75,10 +93,14 @@ function showNotice(message: string): void {
   setTimeout(() => notice.remove(), NOTICE_TIMEOUT_MS);
 }
 
-/** 监听页面动态新增的正文：防抖后重新扫描，未翻译的块按需调度（额度由会话层把关）。 */
+/**
+ * 监听页面动态新增的正文：防抖后重新扫描，未翻译的块按需调度（额度由会话层把关）。
+ * 扩展自己的写入（译文块 / 占位 / 流式文本 / 样式 / 提示）不触发重扫，避免自触发全量重扫。
+ */
 function watchDynamicContent(): void {
   if (mutationObserver) return;
-  mutationObserver = new MutationObserver(() => {
+  mutationObserver = new MutationObserver((records) => {
+    if (!hasPageOwnedMutation(records)) return;
     if (rescanTimer) clearTimeout(rescanTimer);
     rescanTimer = setTimeout(() => {
       rescanTimer = null;
@@ -100,6 +122,7 @@ function unwatchDynamicContent(): void {
 function handleMessage(message: ServiceWorkerToContentMessage): void {
   switch (message.type) {
     case 'sw:start':
+      if (!translatableFrame) return;
       translator.start();
       watchDynamicContent();
       return;
