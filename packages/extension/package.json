@@ -13,6 +13,7 @@
     "@app/tsconfig": "workspace:*",
     "@crxjs/vite-plugin": "^3.0.0",
     "@types/chrome": "^0.3.10",
+    "jsdom": "^31.3.0",
     "typescript": "catalog:",
     "vite": "catalog:",
     "zod": "catalog:"
