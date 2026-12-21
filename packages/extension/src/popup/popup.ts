@@ -80,7 +80,14 @@ async function activeTabId(): Promise<number | null> {
 }
 
 async function refresh(): Promise<void> {
-  const tabId = await activeTabId();
+  let tabId: number | null;
+  try {
+    tabId = await activeTabId();
+  } catch {
+    // chrome.tabs.query 异常：按状态读取失败给出可见文案，不得成为未捕获拒绝
+    showError(STATUS_FAILED_MESSAGE);
+    return;
+  }
   // 没有活动标签页：不向 service worker 发 tabId: null
   if (tabId === null) return;
   try {
@@ -95,18 +102,29 @@ async function refresh(): Promise<void> {
 }
 
 async function sendAction(type: 'popup:translate' | 'popup:stop' | 'popup:close'): Promise<void> {
-  const tabId = await activeTabId();
+  let tabId: number | null;
+  try {
+    tabId = await activeTabId();
+  } catch {
+    // 取不到活动标签页等同于动作无法发出：按动作失败反馈，不得成为未捕获拒绝
+    actionFailed = true;
+    showError(ACTION_FAILED_MESSAGE);
+    return;
+  }
   if (tabId === null) return;
   try {
     const message: PopupToServiceWorkerMessage = { type, tabId };
     await chrome.runtime.sendMessage(message);
-    actionFailed = false;
-    clearError();
-    await refresh();
   } catch {
+    // 只有动作本身没发出去才算动作失败；此时不读状态，也不让轮询抹掉这次反馈
     actionFailed = true;
     showError(ACTION_FAILED_MESSAGE);
+    return;
   }
+  // 动作已成功发出：后续只是读状态，其失败由 refresh 自己反馈，不得记为动作失败
+  actionFailed = false;
+  clearError();
+  await refresh();
 }
 
 translateButton.addEventListener('click', () => {
