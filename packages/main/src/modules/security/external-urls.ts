@@ -14,10 +14,13 @@ export interface OpenExternalUrlDeps {
   openExternal?: (url: string) => Promise<void>;
 }
 
-function assertAllowedExternalUrl(
-  urlString: string,
-  allowedOrigins: ReadonlySet<string> = DEFAULT_ALLOWED_EXTERNAL_ORIGINS,
-): URL {
+/**
+ * 协议闸门（单点实现）：只放行 http: / https:，并返回解析后的 URL。
+ *
+ * 错误消息只带 protocol：完整 URL 可能含查询参数中的敏感信息，且会随错误上抛进用户可见的提示与日志。
+ * 白名单外链（`openExternalUrl`）与来源页面（`openPageTranslationSourceUrl`）共用这一份实现。
+ */
+function assertHttpProtocolUrl(urlString: string): URL {
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(urlString);
@@ -27,12 +30,20 @@ function assertAllowedExternalUrl(
   }
 
   if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-    // 错误消息只带 protocol：完整 URL 可能含查询参数中的敏感信息，且会随错误上抛进用户可见的提示与日志
     throw new AppError(
       `Invalid URL protocol (${parsedUrl.protocol}). Only http: and https: are allowed.`,
       ErrorCode.INVALID_PROTOCOL,
     );
   }
+
+  return parsedUrl;
+}
+
+function assertAllowedExternalUrl(
+  urlString: string,
+  allowedOrigins: ReadonlySet<string> = DEFAULT_ALLOWED_EXTERNAL_ORIGINS,
+): URL {
+  const parsedUrl = assertHttpProtocolUrl(urlString);
 
   if (!allowedOrigins.has(parsedUrl.origin)) {
     // 仅暴露 origin（scheme + host + port），剥离 path/query/hash，防止把外部跳转参数或敏感信息带入日志与弹窗
@@ -62,6 +73,21 @@ export async function openExternalUrl(
   deps: OpenExternalUrlDeps = {},
 ): Promise<void> {
   assertAllowedExternalUrl(urlString, deps.allowedOrigins);
+  const opener = deps.openExternal ?? ((url) => shell.openExternal(url));
+  await opener(urlString);
+}
+
+/**
+ * 打开网页翻译历史记录的来源页面（只读导航）。
+ *
+ * 来源站点不受 `ALLOWED_EXTERNAL_URLS` 白名单约束（用户自己翻译过的页面千差万别），
+ * 因此这里**只**过协议闸门；`openExternalUrl` 的白名单语义保持不变，不得借此放宽。
+ */
+export async function openPageTranslationSourceUrl(
+  urlString: string,
+  deps: Pick<OpenExternalUrlDeps, 'openExternal'> = {},
+): Promise<void> {
+  assertHttpProtocolUrl(urlString);
   const opener = deps.openExternal ?? ((url) => shell.openExternal(url));
   await opener(urlString);
 }

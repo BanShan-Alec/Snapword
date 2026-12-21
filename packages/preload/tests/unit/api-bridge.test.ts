@@ -230,3 +230,45 @@ describe('apiBridge.translation.onAborted（一停全停广播，spec #93）', (
     unsubscribe();
   });
 });
+
+describe('apiBridge.pageTranslationHistory（网页翻译记录只读列表桥接，工单 #125）', () => {
+  it('转发到 page-translation-history:list，入参引用与 Result 原样透传', async () => {
+    const input = { limit: 20, offset: 0 };
+
+    const result = await api.pageTranslationHistory.list(input);
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe('page-translation-history:list');
+    // 引用相等：preload 不克隆、不剥离、不改写任何字段
+    expect(payload.data).toBe(input);
+    expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
+    expect(result).toBe(STUB_RESULT);
+  });
+
+  it('无入参调用不携带业务载荷（主进程按 schema 缺省处理）', async () => {
+    const result = await api.pageTranslationHistory.list();
+
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe('page-translation-history:list');
+    expect(payload.data).toBeUndefined();
+    expect(result).toBe(STUB_RESULT);
+  });
+
+  it('openSource 转发到 page-translation-history:open-source，入参引用与 Result 原样透传', async () => {
+    const url = 'https://example.com/article';
+
+    const result = await api.pageTranslationHistory.openSource(url);
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe('page-translation-history:open-source');
+    expect(payload.data).toBe(url);
+    expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
+    expect(result).toBe(STUB_RESULT);
+  });
+
+  it('域形状恰为只读 list + 只读导航 openSource：桌面端不承载网页翻译控制', () => {
+    expect(Object.keys(api.pageTranslationHistory).sort()).toEqual(['list', 'openSource']);
+  });
+});

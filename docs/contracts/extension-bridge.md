@@ -235,6 +235,7 @@ Snapword 主进程（Electron，唯一持有密钥与请求层）
 - 同一 `requestId` 的 `chunk` 必须按 `seq` 递增；不同 `requestId` 之间**不保证**任何顺序，扩展必须按段落索引自行拼装（禁止先到先排）。
 - `translate.done` 必须是该 `requestId` 的最后一条消息；收到 `done` 或 `error` 后，该 ID 立即作废。
 - 单段从 `segment` 到 `done` 的**软上限 30 秒**（B-04 §2）；超时由主进程发 `TRANSLATION_TIMEOUT`，扩展不得自行计时判定失败（避免双超时打架）。
+- **连接握手允许扩展侧计时**：`bridge.hello` → `bridge.welcome` 阶段由扩展侧计时（默认 10 秒），超时即判定连接失败并给出引导文案（`BRIDGE_APP_NOT_RUNNING`，不重试）；单段翻译（`translate.segment` → `translate.done`）仍不得由扩展侧计时（见上一条）。
 
 ---
 

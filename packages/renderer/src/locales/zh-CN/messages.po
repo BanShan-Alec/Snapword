@@ -242,6 +242,11 @@ msgstr "传统纯大模型查词"
 msgid "传输速率"
 msgstr "传输速率"
 
+#. placeholder {0}: item.estimatedTokens
+#: src/lib/page-translation-history.ts
+msgid "估算 {0} token"
+msgstr "估算 {0} token"
+
 #: src/features/updater/status-mapping.ts
 msgid "你可以关闭此窗口，下载会在后台继续。"
 msgstr "你可以关闭此窗口，下载会在后台继续。"
@@ -890,6 +895,11 @@ msgstr "在划词浮窗或主窗口发起的翻译将自动记录于此"
 msgid "在文件管理器中定位本地运行日志"
 msgstr "在文件管理器中定位本地运行日志"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+#: src/features/translation/components/PageTranslationHistory/index.tsx
+msgid "在浏览器扩展中翻译网页后，消耗将记录于此"
+msgstr "在浏览器扩展中翻译网页后，消耗将记录于此"
+
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "在翻译卡片或翻译工作台点击收藏图标即可加入生词本"
 msgstr "在翻译卡片或翻译工作台点击收藏图标即可加入生词本"
@@ -1099,6 +1109,10 @@ msgstr "展开剩余 {remainingCount} 条义项"
 msgid "展开原文"
 msgstr "展开原文"
 
+#: src/lib/page-translation-history.ts
+msgid "已中止"
+msgstr "已中止"
+
 #. placeholder {0}: protectedTokens.length
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "已保护 {0} 处代码"
@@ -1193,6 +1207,10 @@ msgstr "已复制原文"
 #: src/features/settings/hooks/useDiagnostics.ts
 msgid "已复制脱敏诊断信息到剪贴板"
 msgstr "已复制脱敏诊断信息到剪贴板"
+
+#: src/lib/page-translation-history.ts
+msgid "已完成"
+msgstr "已完成"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "已将主翻译模型切换为「{providerName} · {modelId}」"
@@ -1308,6 +1326,10 @@ msgstr "已输入 {0} 字 · 预计分 {1} 段处理，预估消耗约 {2} token
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "已输入 {0} 字，超过 {1} 字上限。请精简内容或分段粘贴后再翻译。"
 msgstr "已输入 {0} 字，超过 {1} 字上限。请精简内容或分段粘贴后再翻译。"
+
+#: src/lib/page-translation-history.ts
+msgid "已达上限"
+msgstr "已达上限"
 
 #: src/features/history/index.tsx
 msgid "带回翻译页编辑"
@@ -1509,6 +1531,17 @@ msgstr "打开更新窗口失败"
 msgid "打开更新窗口失败，请稍后重试"
 msgstr "打开更新窗口失败，请稍后重试"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+#: src/components/layout/CommandPalette/index.tsx
+#: src/features/translation/components/PageTranslationHistory/index.tsx
+msgid "打开来源页面"
+msgstr "打开来源页面"
+
+#: src/components/layout/CommandPalette/hooks/useCommandPalette.ts
+#: src/features/translation/hooks/usePageTranslationHistory.ts
+msgid "打开来源页面失败，请稍后重试"
+msgstr "打开来源页面失败，请稍后重试"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "打开软件更新与关于窗口"
 msgstr "打开软件更新与关于窗口"
@@ -1573,6 +1606,10 @@ msgstr "捕获原句"
 #: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
 msgid "换个关键词，或用 Tab 切回历史与生词本。"
 msgstr "换个关键词，或用 Tab 切回历史与生词本。"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "换个关键词再试一次"
+msgstr "换个关键词再试一次"
 
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "排序方式"
@@ -1748,6 +1785,11 @@ msgid "暂无模型 · 点击上方「拉取模型」或手动输入模型 ID"
 msgstr "暂无模型 · 点击上方「拉取模型」或手动输入模型 ID"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+#: src/features/translation/components/PageTranslationHistory/index.tsx
+msgid "暂无网页翻译记录"
+msgstr "暂无网页翻译记录"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 msgid "暂无翻译历史"
 msgstr "暂无翻译历史"
 
@@ -1847,6 +1889,10 @@ msgstr "未找到匹配的命令或设置"
 #: src/components/layout/CommandPalette/components/VocabScopeList/index.tsx
 msgid "未找到匹配的生词"
 msgstr "未找到匹配的生词"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "未找到匹配的网页翻译记录"
+msgstr "未找到匹配的网页翻译记录"
 
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "未指派"
@@ -2540,6 +2586,11 @@ msgstr "维护术语保护规则：哪些词保持不译，哪些词固定译法
 msgid "维护模型服务商与密钥，并把主翻译与语境决策指派到具体模型。"
 msgstr "维护模型服务商与密钥，并把主翻译与语境决策指派到具体模型。"
 
+#. placeholder {0}: item.cacheHits
+#: src/lib/page-translation-history.ts
+msgid "缓存命中 {0} 段"
+msgstr "缓存命中 {0} 段"
+
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "编辑"
@@ -2569,6 +2620,11 @@ msgstr "网络连接失败或超时，请检查网络后重试。"
 msgid "网络连接异常、代理阻断，或接口 Base URL 无法访问。"
 msgstr "网络连接异常、代理阻断，或接口 Base URL 无法访问。"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+#: src/features/translation/components/PageTranslationHistory/index.tsx
+msgid "网页翻译记录"
+msgstr "网页翻译记录"
+
 #: src/features/card/components/CardHeader/index.tsx
 msgid "置顶卡片"
 msgstr "置顶卡片"
@@ -2583,6 +2639,10 @@ msgstr "置顶卡片（切到其他窗口仍保持最前）"
 msgid "翻译"
 msgstr "翻译"
 
+#: src/lib/page-translation-history.ts
+msgid "翻译中"
+msgstr "翻译中"
+
 #: src/features/card/components/CardNotice/index.tsx
 msgid "翻译剪贴板内容"
 msgstr "翻译剪贴板内容"
@@ -2593,8 +2653,8 @@ msgid "翻译历史"
 msgstr "翻译历史"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
-msgid "翻译历史列表"
-msgstr "翻译历史列表"
+msgid "翻译历史与网页翻译记录列表"
+msgstr "翻译历史与网页翻译记录列表"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "翻译工作台"
@@ -2700,6 +2760,11 @@ msgstr "角色已删除"
 #: src/features/settings/hooks/useBackup.ts
 msgid "解析备份文件失败: {detail}"
 msgstr "解析备份文件失败: {detail}"
+
+#. placeholder {0}: item.triggerCount
+#: src/lib/page-translation-history.ts
+msgid "触发 {0} 次"
+msgstr "触发 {0} 次"
 
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "设为主翻译"
@@ -3000,6 +3065,10 @@ msgstr "通过 Windows UIA 零侵入读取前台选区（Chrome / Edge 138+ 同�
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "遇到异常可在 GitHub Issues 附带诊断信息反馈，便于定位环境差异"
 msgstr "遇到异常可在 GitHub Issues 附带诊断信息反馈，便于定位环境差异"
+
+#: src/lib/page-translation-history.ts
+msgid "部分完成"
+msgstr "部分完成"
 
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "配置"

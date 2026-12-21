@@ -26,6 +26,7 @@ import type {
 import type {
   ListPageTranslationHistoryInput,
   ListPageTranslationHistoryResult,
+  OpenPageTranslationSourceInput,
 } from '../schemas/page-translation-history';
 import type {
   DeletePersonaInput,
@@ -319,6 +320,14 @@ export interface ElectronApi {
       input?: ListPageTranslationHistoryInput,
       options?: IpcCallOptions,
     ) => Promise<Result<ListPageTranslationHistoryResult>>;
+    /**
+     * 只读导航：用系统默认浏览器打开某条记录的来源页面。
+     * 主进程只校验协议为 http/https（来源站点不受 `shell.openExternal` 的 origin 白名单约束）。
+     */
+    openSource: (
+      url: OpenPageTranslationSourceInput,
+      options?: IpcCallOptions,
+    ) => Promise<Result<{ success: boolean }>>;
   };
   // 遵循 specs-electron-fullstack / renderer/ipc-consumption.md 安全规范
   getPathForFile: (file: File) => string;
