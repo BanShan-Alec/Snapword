@@ -1,0 +1,242 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createPageTranslator } from '../../src/content/page-translator';
+
+const TRANSLATION = 'data-snapword-translation';
+const TRANSLATED = 'data-snapword-translated';
+const STYLE = 'data-snapword-style';
+const PART = 'data-snapword-part';
+const STATUS = 'data-snapword-status';
+const RETRY = 'data-snapword-retry';
+
+interface SentSegment {
+  requestId: string;
+  text: string;
+}
+
+beforeEach(() => {
+  // jsdom 的 document 跨用例复用：清空 head/body，避免上一个用例注入的样式泄漏
+  document.head.innerHTML = '';
+  document.body.innerHTML = '';
+});
+
+function setup(options: { maxSegmentChars?: number } = {}) {
+  const sent: SentSegment[] = [];
+  let counter = 0;
+  const translator = createPageTranslator({
+    document,
+    sendSegment: (request) => sent.push(request),
+    createRequestId: () => {
+      counter += 1;
+      return `r${counter}`;
+    },
+    ...options,
+  });
+  return { sent, translator };
+}
+
+function translationOf(id: string): HTMLElement {
+  const block = document.getElementById(id);
+  const translation = block?.nextElementSibling;
+  if (!translation) throw new Error(`missing translation block after #${id}`);
+  return translation as HTMLElement;
+}
+
+function partsOf(id: string): HTMLElement[] {
+  return Array.from(translationOf(id).querySelectorAll<HTMLElement>(`[${PART}]`));
+}
+
+describe('译文块插入：兄弟节点与原序', () => {
+  it('译文块作为独立兄弟节点紧随原文，请求按段落原序发出', () => {
+    document.body.innerHTML = `
+      <p id="a">The first paragraph of the article.</p>
+      <p id="b">The second paragraph of the article.</p>
+    `;
+    const { sent, translator } = setup();
+
+    translator.start();
+
+    expect(sent.map((segment) => segment.text)).toEqual([
+      'The first paragraph of the article.',
+      'The second paragraph of the article.',
+    ]);
+    expect(translationOf('a').getAttribute(TRANSLATION)).toBe('true');
+    expect(translationOf('b').getAttribute(TRANSLATION)).toBe('true');
+    expect(document.getElementById('a')?.hasAttribute(TRANSLATED)).toBe(true);
+    expect(document.querySelector(`style[${STYLE}]`)).not.toBeNull();
+  });
+
+  it('分段乱序完成时，译文块内各段仍按原文顺序排列', () => {
+    document.body.innerHTML =
+      '<p id="a">alpha alpha alpha alpha beta beta beta beta gamma gamma gamma gamma</p>';
+    const { sent, translator } = setup({ maxSegmentChars: 24 });
+
+    translator.start();
+    expect(sent).toHaveLength(3);
+
+    // 后到的先完成：先到先排会让译文错位
+    translator.handleDone(sent[2]!.requestId, '第三段译文');
+    translator.handleDone(sent[0]!.requestId, '第一段译文');
+    translator.handleDone(sent[1]!.requestId, '第二段译文');
+
+    expect(partsOf('a').map((part) => part.textContent)).toEqual([
+      '第一段译文',
+      '第二段译文',
+      '第三段译文',
+    ]);
+  });
+
+  it('列表与表格中的译文块追加在原文块内部，保持结构合法', () => {
+    document.body.innerHTML = `
+      <ul><li id="item">A list item that needs a translation.</li></ul>
+      <table><tbody><tr><td id="cell">A table cell that needs a translation.</td></tr></tbody></table>
+    `;
+    const { translator } = setup();
+
+    translator.start();
+
+    expect(document.getElementById('item')?.lastElementChild?.getAttribute(TRANSLATION)).toBe(
+      'true',
+    );
+    expect(document.getElementById('cell')?.lastElementChild?.getAttribute(TRANSLATION)).toBe(
+      'true',
+    );
+  });
+
+  it('再次触发时跳过已有译文的段落', () => {
+    document.body.innerHTML = '<p id="a">A paragraph that is already translated.</p>';
+    const { sent, translator } = setup();
+
+    translator.start();
+    translator.start();
+
+    expect(sent).toHaveLength(1);
+    expect(document.querySelectorAll(`[${TRANSLATION}]`)).toHaveLength(1);
+  });
+});
+
+describe('流式增量、局部失败与手动重试', () => {
+  it('增量按 requestId 追加，完成时以最终译文覆盖', () => {
+    document.body.innerHTML = '<p id="a">A paragraph rendered with streaming chunks.</p>';
+    const { sent, translator } = setup();
+
+    translator.start();
+    translator.handleChunk(sent[0]!.requestId, '第一');
+    translator.handleChunk(sent[0]!.requestId, '部分');
+    expect(partsOf('a')[0]?.textContent).toBe('第一部分');
+
+    translator.handleDone(sent[0]!.requestId, '完整译文');
+    expect(partsOf('a')[0]?.textContent).toBe('完整译文');
+  });
+
+  it('单段失败只在对应位置提示，可重试的分段提供手动重试入口', () => {
+    document.body.innerHTML = `
+      <p id="a">The first paragraph that will fail.</p>
+      <p id="b">The second paragraph that will succeed.</p>
+    `;
+    const { sent, translator } = setup();
+
+    translator.start();
+    translator.handleError(sent[0]!.requestId, '上游限流，请稍后重试。', true);
+    translator.handleDone(sent[1]!.requestId, '第二段译文');
+
+    const failed = partsOf('a')[0] as HTMLElement;
+    expect(failed.getAttribute(STATUS)).toBe('error');
+    expect(failed.textContent).toContain('上游限流，请稍后重试。');
+    expect(failed.querySelector(`[${RETRY}]`)).not.toBeNull();
+    expect(partsOf('b')[0]?.textContent).toBe('第二段译文');
+    expect(partsOf('b')[0]?.getAttribute(STATUS)).toBeNull();
+
+    (failed.querySelector(`[${RETRY}]`) as HTMLElement).click();
+
+    expect(sent).toHaveLength(3);
+    expect(sent[2]?.text).toBe('The first paragraph that will fail.');
+    expect(sent[2]?.requestId).not.toBe(sent[0]?.requestId);
+    expect(failed.hasAttribute(STATUS)).toBe(false);
+    expect(failed.textContent).toBe('');
+
+    translator.handleDone(sent[2]!.requestId, '重试后的译文');
+    expect(failed.textContent).toBe('重试后的译文');
+  });
+
+  it('不可重试的失败只提示文案，不提供重试入口', () => {
+    document.body.innerHTML = '<p id="a">A paragraph whose translation was aborted.</p>';
+    const { sent, translator } = setup();
+
+    translator.start();
+    translator.handleError(sent[0]!.requestId, '翻译已取消。', false);
+
+    const failed = partsOf('a')[0] as HTMLElement;
+    expect(failed.getAttribute(STATUS)).toBe('error');
+    expect(failed.querySelector(`[${RETRY}]`)).toBeNull();
+  });
+});
+
+describe('Shadow DOM 样式注入与完整回滚', () => {
+  it('译文样式注入到块所属的 Shadow Root，关闭时随译文块一并移除', () => {
+    document.body.innerHTML = '<div id="host"></div>';
+    const host = document.getElementById('host') as HTMLElement;
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<p id="inner">A paragraph rendered inside a shadow root.</p>';
+    const { translator } = setup();
+
+    translator.start();
+
+    expect(shadow.querySelector(`style[${STYLE}]`)).not.toBeNull();
+    expect(document.querySelector(`style[${STYLE}]`)).toBeNull();
+    expect(
+      (shadow.querySelector('#inner') as HTMLElement).nextElementSibling?.getAttribute(TRANSLATION),
+    ).toBe('true');
+
+    translator.close();
+
+    expect(shadow.querySelector(`style[${STYLE}]`)).toBeNull();
+    expect(shadow.querySelector(`[${TRANSLATION}]`)).toBeNull();
+    expect(shadow.querySelector(`[${TRANSLATED}]`)).toBeNull();
+  });
+
+  it('关闭翻译后 DOM 与撑开前完全一致，无任何残留', () => {
+    document.body.innerHTML = `
+      <div id="clipped" style="max-height: 80px; overflow: hidden; color: red;">
+        <p id="a">A paragraph inside a height limited container.</p>
+        <p id="b">Another paragraph inside the same container.</p>
+      </div>
+      <div id="host"></div>
+    `;
+    const host = document.getElementById('host') as HTMLElement;
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<p id="inner">A paragraph rendered inside a shadow root.</p>';
+    const before = document.documentElement.outerHTML;
+    const shadowBefore = shadow.innerHTML;
+    const { sent, translator } = setup();
+
+    translator.start();
+    translator.handleChunk(sent[0]!.requestId, '增量');
+    translator.handleError(sent[1]!.requestId, '失败文案', true);
+    expect(document.getElementById('clipped')?.hasAttribute('data-snapword-expanded')).toBe(true);
+
+    translator.close();
+
+    expect(document.documentElement.outerHTML).toBe(before);
+    expect(shadow.innerHTML).toBe(shadowBefore);
+    expect(document.querySelectorAll(`[${TRANSLATION}]`)).toHaveLength(0);
+    expect(document.querySelectorAll(`[${TRANSLATED}]`)).toHaveLength(0);
+    expect(document.querySelectorAll(`[${STYLE}]`)).toHaveLength(0);
+    expect(document.querySelectorAll('[data-snapword-expanded]')).toHaveLength(0);
+    expect(getComputedStyle(document.getElementById('clipped') as HTMLElement).maxHeight).toBe(
+      '80px',
+    );
+  });
+
+  it('关闭后可重新翻译，页面不残留上一次的状态', () => {
+    document.body.innerHTML = '<p id="a">A paragraph that will be translated twice.</p>';
+    const { sent, translator } = setup();
+
+    translator.start();
+    translator.close();
+    translator.start();
+
+    expect(sent).toHaveLength(2);
+    expect(document.querySelectorAll(`[${TRANSLATION}]`)).toHaveLength(1);
+  });
+});

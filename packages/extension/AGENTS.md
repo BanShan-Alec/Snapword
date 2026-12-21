@@ -1,6 +1,6 @@
 # @app/extension — 浏览器扩展（网页翻译）
 
-> 状态：**MV3 构建骨架与最小垂直闭环已落地**（`vite.config.ts`、`manifest.json`、B-13 客户端、service worker 编排、content script 段落级双语对照与 popup/快捷键入口）；页面扫描引擎、懒加载、额度护栏与历史记账待后续工单补齐。
+> 状态：**MV3 构建骨架与通用 DOM 引擎已落地**（`vite.config.ts`、`manifest.json`、B-13 客户端、service worker 编排、content script 零规则表正文扫描 + Shadow DOM 穿透 + 截断祖先撑开/回滚、popup/快捷键入口）；视口懒加载、额度护栏与历史记账待后续工单补齐。
 >
 > 上游决策：[ADR-0014](../../docs/adr/0014-extension-and-page-translation.md)。跨进程契约：[extension-bridge.md](../../docs/contracts/extension-bridge.md)（B-13）。领域术语：[GLOSSARY.md](../../GLOSSARY.md)。
 
@@ -53,6 +53,14 @@ packages/extension/
 ├── src/
 │   ├── background/       # service worker：连接管理、消息路由、历史记账
 │   ├── content/          # 页面运行：扫描/切块/插入/回滚/Observer
+│   │   ├── content-script.ts     # 只做 chrome.runtime 消息接线
+│   │   ├── page-translator.ts    # 纯 DOM 编排：扫描 → 撑开 → 插入 → 流式填充 → 回滚
+│   │   ├── block-scanner.ts      # 零规则表正文候选块扫描（含 Shadow DOM 递归）
+│   │   ├── clipped-ancestors.ts  # 截断祖先识别、可逆撑开与还原
+│   │   ├── translation-style.ts  # 译文块样式，按 document / Shadow Root 分别注入
+│   │   ├── composed-tree.ts      # 穿过 Shadow 边界的组合树遍历
+│   │   ├── markers.ts            # 扩展写入页面的全部属性名单一真源
+│   │   └── translatable-text.ts  # 与 DOM 无关的文本判据与分段切分
 │   ├── bridge/           # B-13 客户端：封帧、握手、取消、错误映射
 │   ├── popup/            # popup 入口（状态展示 + 触发/停止/关闭还原）
 │   ├── shared/           # 扩展内部消息契约、额度计数、估算（ceil(chars/4)）、纯函数
@@ -60,7 +68,17 @@ packages/extension/
 └── vite.config.ts
 ```
 
-## 6.1 扩展身份与构建
+### 6.1 DOM 引擎约定
+
+- **零规则表**：候选块只按通用语义标签（`p / li / h1–h6 / blockquote / figcaption / td / th / dd / dt / summary`）选取，噪声过滤只用通用判据（代码类祖先、脚本/样式、可编辑区、隐藏节点、纯数字、纯 URL、过短片段、整段都是代码、已有译文块）。
+- **同源 iframe 不跨 frame 遍历**：`all_frames` 下每个 frame 各跑一份脚本，扫描器只走本 document 与 Shadow Root。
+- **Shadow DOM**：遍历遇到 `shadowRoot` 即递归（仅 open 模式可穿透）；译文样式注入块所属的那个 root，关闭时随之移除。
+- **截断祖先撑开判据**：命中信号为行截断（`-webkit-line-clamp`）、限高（`max-height`）、溢出裁剪（`hidden` / `clip`）；排除可滚动（`auto` / `scroll` / `overlay`）、固定/粘性定位、元素子节点多于 1 个的 flex/grid 布局容器，以及 `body` / `html`。还原以撑开前的 `style` 属性原值为准（整体写回或移除）。
+- **译文块位置**：默认作为原文的下一个兄弟节点；父元素是 `UL / OL / TABLE / TBODY / THEAD / TFOOT / TR / DL` 时改为追加为原文块的最后一个子节点，保证结构合法。
+- **顺序不变量**：插入时就按段落原序建好各分段占位，流式结果乱序到达只填自己的占位。
+- **单段失败与重试**：`retryable` 的失败在对应分段内显示文案并给出「重试」按钮（点击即用新 `requestId` 重发该段）；不可重试的失败只显示文案。
+
+## 6.2 扩展身份与构建
 
 - **扩展 ID 单一真源**：`src/manifest.json` 的 `key` 必须等于 `@app/shared/constants/extension-bridge.ts` 的 `EXTENSION_BRIDGE_MANIFEST_PUBLIC_KEY`（由该公钥派生的 ID 即桌面端宿主清单 `allowed_origins` 绑定的 `EXTENSION_BRIDGE_EXTENSION_ID`）。`tests/unit/manifest-identity.test.ts` 会重算派生 ID 并比对，改公钥必须同步改宿主侧。
 - **私钥不入库**：未打包扩展只需公钥即可固定 ID，私钥由维护者离线保管，仓库内不得出现任何私钥文件。
@@ -70,6 +88,7 @@ packages/extension/
 ## 7. 验证
 
 - `pnpm typecheck`（接入根 references 后）· `pnpm lint` · `pnpm test`。
+- **局部 DOM 测试环境**：包内 DOM 单测用文件头 `// @vitest-environment jsdom` 单独切到 jsdom（依赖 `jsdom` 写在本包 `devDependencies`），**不修改根 Vitest 默认 `node` 环境**；根 `pnpm test` 仍会跑到这些用例。
 - 扩展包独立构建：`pnpm -C packages/extension run build`。
 - 手动验证：加载已解压扩展 → 桌面端未启动时给明确文案 → 启动后翻译一篇文章 → 触顶提示可再次触发 → 历史中出现一条合并记录。
 - 手动验证（每次发布前）：加载 `packages/extension/dist` 已解压扩展 → 桌面端未启动时触发翻译应看到「请先启动 Snapword」类引导文案 → 启动后翻译一篇文章 → 触顶提示可再次触发 → 历史中出现一条合并记录 → 停止/关闭验证 DOM 完整还原。
@@ -81,5 +100,5 @@ packages/extension/
 - [x] `vite.config.ts`（`package.json` / `tsconfig.json` / `src/bridge/framing.ts` 与根 `tsconfig` references 已落地）
 - [x] `manifest.json`（含 `key` 字段固定扩展 ID）与 popup / 快捷键入口
 - [x] B-13 客户端与 Zod 校验（握手、版本与能力协商、按 `requestId` 分发、取消、错误文案映射）
-- [ ] 页面扫描、译文块插入、懒加载、额度护栏（当前只有最小段落级闭环，Shadow DOM / 截断祖先撑开 / 视口懒加载 / 额度计数未做）
+- [x] 页面扫描、译文块插入与回滚、Shadow DOM 穿透与样式注入、截断祖先撑开与还原（视口懒加载与额度护栏仍待后续工单）
 - [ ] 历史记账（含 30 分钟窗口合并与 `running → 终态` 的 upsert）
