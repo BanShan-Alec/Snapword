@@ -1,5 +1,10 @@
 # PR / main 分支门禁:类型检查、代码规范、单元测试、Electron e2e。
-# 四个 job 并行,均为分支保护的 required checks。
+# 四个 job 并行,均为 main 分支保护的 required checks。
+# 分层策略:
+# - Draft PR 不跑任何重型 CI；转 Ready 后再跑。
+# - 非 Draft PR 中, lint/typecheck/test 对所有 PR 运行；e2e 仅在目标为 main（Spec PR / 单 PR）时运行。
+# - Ticket PR 的目标是 spec/<slug> 分支, 因此只需基础门禁。
+# - push 到 main 保持四项全量。
 name: CI
 
 on:
@@ -18,6 +23,7 @@ permissions:
 jobs:
   typecheck:
     name: typecheck
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -27,6 +33,7 @@ jobs:
 
   lint:
     name: lint
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -38,6 +45,7 @@ jobs:
 
   test:
     name: test
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -50,6 +58,9 @@ jobs:
 
   e2e:
     name: e2e
+    # e2e 只在非 Draft 且目标为 main 的 PR（Spec PR / 单 PR）与 main push 运行；
+    # Ticket PR 目标是 spec/<slug>，不需要重复跑重型端到端。
+    if: github.event_name == 'push' || (github.event.pull_request.draft == false && github.event.pull_request.base.ref == 'main')
     # 产品仅支持 Windows：WCO 标题栏、窗口几何、托盘与 Win32 取词原生模块的断言均按 Windows 校准，
     # 在无头 Linux 上只能靠 platform 分支空转（曾导致"跑一个通过的空壳"），故固定在 windows-latest 运行。
     runs-on: windows-latest

@@ -42,8 +42,28 @@ export interface MergeResult {
   targetBranch: string;
 }
 
+export interface CreatePrOptions {
+  base?: string;
+  draft?: boolean;
+  title?: string;
+  body?: string;
+  ticket?: number;
+}
+
+export interface MergePrOptions {
+  yes?: boolean;
+  maxPolls?: number;
+  pollIntervalMs?: number;
+  requiredChecks?: string[];
+}
+
 const DEFAULT_POLL_INTERVAL_MS = 15_000;
 const DEFAULT_MAX_POLLS = 40;
+
+/** 工单 PR / 收口 PR 合入规格分支前只需通过的基础门禁 */
+export const BASELINE_CHECKS = ['typecheck', 'lint', 'test'] as const;
+/** 默认分支保护不可读时的兜底必需门禁 */
+export const DEFAULT_MAIN_REQUIRED_CHECKS = ['typecheck', 'lint', 'test', 'e2e'] as const;
 
 export class PrWorkflowEngine {
   private readonly vcs: VcsProvider;
@@ -135,11 +155,12 @@ export class PrWorkflowEngine {
     return `${out.join('\n').trim()}\n`;
   }
 
-  async createPr(options: { labels?: string[] } = {}): Promise<CreatePrResult> {
+  async createPr(options: CreatePrOptions = {}): Promise<CreatePrResult> {
     const { branch, defaultBranch } = await this.preflight();
-    const commits = await this.vcs.getCommitsAgainst(defaultBranch);
+    const base = options.base ?? defaultBranch;
+    const commits = await this.vcs.getCommitsAgainst(base);
     if (commits.length === 0) {
-      throw new Error(`分支上没有相对 ${defaultBranch} 的提交, 无从生成 PR 标题`);
+      throw new Error(`分支上没有相对 ${base} 的提交, 无从生成 PR 标题`);
     }
 
     const existing = await this.vcs.getPrForBranch(branch);
@@ -150,21 +171,27 @@ export class PrWorkflowEngine {
     this.logger.log(`→ push -u origin ${branch}`);
     await this.vcs.pushBranch(branch);
 
-    const title = commits[0]?.subject ?? '';
-    const body = this.buildBody(commits, commits[0]?.body ?? '');
+    let title = options.title ?? commits[0]?.subject ?? '';
+    if (options.ticket !== undefined && !title.includes(`#${options.ticket}`)) {
+      title = `${title}（#${options.ticket}）`;
+    }
+    const body = options.body ?? this.buildBody(commits, commits[0]?.body ?? '');
 
-    this.logger.log('→ 创建 PR (标题 = 分支首个提交, 正文 = 模板骨架 + 自动填充)');
-    const labels = options.labels ?? [];
+    this.logger.log(
+      `→ 创建 PR (base=${base}${options.draft ? ', draft' : ''}, 标题=${title || '（空）'})`,
+    );
     const result = await this.vcs.createPr({
-      base: defaultBranch,
+      base,
       head: branch,
       title,
       body,
-      ...(labels.length > 0 ? { labels } : {}),
+      ...(options.draft ? { draft: true } : {}),
     });
 
     this.logger.log('\n后续: 门禁在 GitHub Actions 运行, 全绿后 pnpm pr-review merge');
-    this.logger.log('正文若有占位未填(意图/人工验证), 用 gh pr edit --web 或 PR 页编辑补全');
+    if (!options.body) {
+      this.logger.log('正文若有占位未填(意图/人工验证), 用 pnpm pr-review edit 更新');
+    }
     return result;
   }
 
@@ -178,15 +205,34 @@ export class PrWorkflowEngine {
     return this.vcs.checkConflict(branch, targetBranch);
   }
 
+  /** 解析本次合并需要等待的检查集合：显式 > 默认分支保护 > 基础门禁 */
+  private async resolveRequiredChecks(baseBranch: string, explicit?: string[]): Promise<string[]> {
+    if (explicit && explicit.length > 0) return explicit;
+
+    const ctx = await this.vcs.getBranchContext();
+    if (baseBranch === ctx.defaultBranch) {
+      const protectedChecks = await this.vcs.getRequiredCheckNames(baseBranch);
+      return protectedChecks && protectedChecks.length > 0
+        ? protectedChecks
+        : [...DEFAULT_MAIN_REQUIRED_CHECKS];
+    }
+    return [...BASELINE_CHECKS];
+  }
+
   async waitForChecks(
     branch: string,
-    options?: { maxPolls?: number; pollIntervalMs?: number; baseBranch?: string },
+    options?: {
+      maxPolls?: number;
+      pollIntervalMs?: number;
+      baseBranch?: string;
+      requiredChecks?: string[];
+    },
   ): Promise<CheckGateResult> {
     const maxPolls = options?.maxPolls ?? DEFAULT_MAX_POLLS;
     const interval = options?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     const baseBranch = options?.baseBranch ?? (await this.vcs.getBranchContext()).defaultBranch;
-    const req = await this.vcs.getRequiredCheckNames(baseBranch);
-    const isRequired = (name: string): boolean => (req === null ? true : req.includes(name));
+    const required = await this.resolveRequiredChecks(baseBranch, options?.requiredChecks);
+    const isRequired = (name: string): boolean => required.includes(name);
 
     for (let poll = 1; poll <= maxPolls; poll++) {
       const rawChecks = await this.vcs.getChecks(branch);
@@ -199,7 +245,7 @@ export class PrWorkflowEngine {
       const checks = rawChecks.filter((c) => isRequired(c.name));
       if (checks.length === 0) {
         this.logger.log(
-          `  [${poll}/${maxPolls}] required checks 尚未上报, ${interval / 1000}s 后重试…`,
+          `  [${poll}/${maxPolls}] 等待检查上报: ${required.join(', ')} (${interval / 1000}s 后检查)`,
         );
         await this.clock.sleep(interval);
         continue;
@@ -217,7 +263,7 @@ export class PrWorkflowEngine {
         (CI_CHECK_PENDING_STATES as readonly string[]).includes(c.state),
       );
       if (pending.length === 0) {
-        this.logger.log(`✓ 所有 required checks 均已通过 (${checks.length} 项)`);
+        this.logger.log(`✓ 所有所需检查均已通过 (${checks.length} 项)`);
         return {
           status: 'PASSED',
           checks,
@@ -233,11 +279,7 @@ export class PrWorkflowEngine {
     throw new Error(`门禁等待超时 (${(interval * maxPolls) / 1000}s), 请至 GitHub 确认状态`);
   }
 
-  async mergePr(options?: {
-    yes?: boolean;
-    maxPolls?: number;
-    pollIntervalMs?: number;
-  }): Promise<MergeResult> {
+  async mergePr(options?: MergePrOptions): Promise<MergeResult> {
     const { branch, defaultBranch } = await this.preflight();
     this.logger.log('→ 检查与目标分支是否存在代码冲突…');
 
@@ -261,24 +303,43 @@ export class PrWorkflowEngine {
       }
     }
 
-    this.logger.log(`→ 等待 ${branch} 的门禁全绿…`);
+    this.logger.log(`→ 等待 ${branch} 的所需检查通过…`);
     await this.waitForChecks(branch, {
       maxPolls: options?.maxPolls,
       pollIntervalMs: options?.pollIntervalMs,
       baseBranch: targetBranch,
+      requiredChecks: options?.requiredChecks,
     });
 
-    this.logger.log('→ 门禁全绿, squash 合并并删除远端分支');
+    this.logger.log('→ 检查通过, squash 合并并删除远端分支');
     await this.vcs.mergePr({
       branch,
       squash: true,
       deleteBranch: true,
     });
 
-    this.logger.log(
-      `\n已合并并删除远端分支。清理本地分支:\n  git checkout ${targetBranch}\n  git pull\n  git branch -d ${branch}`,
-    );
+    await this.vcs.syncLocalBranch(targetBranch);
+    this.logger.log(`✓ 已同步本地 ${targetBranch}`);
+    this.logger.log(`\n已合并并删除远端分支。清理本地分支:\n  git branch -d ${branch}`);
     return { merged: true, branch, targetBranch };
+  }
+
+  async editPrBody(pr: string, body: string): Promise<void> {
+    await this.vcs.ensureAuth();
+    await this.vcs.editPrBody(pr, body);
+    this.logger.log(`✓ 已更新 PR ${pr} 正文`);
+  }
+
+  async commentPr(pr: string, body: string): Promise<void> {
+    await this.vcs.ensureAuth();
+    await this.vcs.commentPr(pr, body);
+    this.logger.log(`✓ 已评论 PR ${pr}`);
+  }
+
+  async readyPr(pr: string): Promise<void> {
+    await this.vcs.ensureAuth();
+    await this.vcs.readyPr(pr);
+    this.logger.log(`✓ 已将 PR ${pr} 标记为 Ready`);
   }
 
   async statusPr(): Promise<void> {

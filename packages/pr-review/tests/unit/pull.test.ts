@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseLabelArgs } from '../../src/commands/pr.ts';
 import {
   formatSizeHint,
   parsePrNumberArg,
@@ -55,14 +54,10 @@ describe('sizeTier', () => {
     expect(sizeTier(15)).toBe('ok');
   });
 
-  it('warns between 16 and 40 files', () => {
+  it('warns above 15 files without making size a skip criterion', () => {
     expect(sizeTier(16)).toBe('warn');
-    expect(sizeTier(40)).toBe('warn');
-  });
-
-  it('skips above 40 files: that is an integration PR, not a review unit', () => {
-    expect(sizeTier(41)).toBe('skip');
-    expect(sizeTier(103)).toBe('skip');
+    expect(sizeTier(41)).toBe('warn');
+    expect(sizeTier(103)).toBe('warn');
   });
 });
 
@@ -71,33 +66,20 @@ describe('formatSizeHint', () => {
     expect(formatSizeHint({ files: 3, lines: 80 })).toBeNull();
   });
 
-  it('warns and suggests splitting between 16 and 40 files', () => {
+  it('warns and suggests splitting above 15 files', () => {
     const hint = formatSizeHint({ files: 25, lines: 200 });
     expect(hint).toContain('25');
     expect(hint).toContain('拆分');
   });
 
-  it('says outright that an integration-sized PR should not be reviewed by OCR', () => {
+  it('keeps running OCR for large PRs instead of skipping by size', () => {
     const hint = formatSizeHint({ files: 103, lines: 11261 });
     expect(hint).toContain('103');
-    expect(hint).toContain('集成');
+    expect(hint).toContain('拆分');
+    expect(hint).toContain('不会');
   });
 
   it('ignores the line count: 17 files already failed to finish in one run', () => {
     expect(formatSizeHint({ files: 17, lines: 40 })).not.toBeNull();
-  });
-});
-
-describe('parseLabelArgs', () => {
-  it('collects repeated --label flags', () => {
-    expect(parseLabelArgs(['--label', 'a', '--label', 'b'])).toEqual(['a', 'b']);
-  });
-
-  it('accepts a comma-separated value and deduplicates', () => {
-    expect(parseLabelArgs(['--label=a,b,a'])).toEqual(['a', 'b']);
-  });
-
-  it('returns an empty list when no label is given', () => {
-    expect(parseLabelArgs([])).toEqual([]);
   });
 });

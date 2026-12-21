@@ -155,3 +155,40 @@ describe('CliVcsAdapter.checkConflict', () => {
     );
   });
 });
+
+describe('CliVcsAdapter.syncLocalBranch', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('fast-forwards a branch checked out in another worktree', async () => {
+    vi.spyOn(processUtils, 'probe').mockImplementation((cmd, args) => {
+      if (cmd === 'git' && args[0] === 'rev-parse') return 'feat/current';
+      if (cmd === 'git' && args[0] === 'worktree') {
+        return [
+          'worktree H:/repo',
+          'HEAD abc',
+          'branch refs/heads/spec/demo',
+          '',
+          'worktree H:/repo-wt',
+          'HEAD def',
+          'branch refs/heads/feat/current',
+        ].join('\n');
+      }
+      return null;
+    });
+    const runSpy = vi.spyOn(processUtils, 'runOrThrow').mockImplementation(() => {});
+
+    const vcs = new CliVcsAdapter();
+    await vcs.syncLocalBranch('spec/demo');
+
+    expect(runSpy).toHaveBeenCalledWith('git', ['fetch', 'origin', 'spec/demo']);
+    expect(runSpy).toHaveBeenCalledWith('git', [
+      '-C',
+      'H:/repo',
+      'merge',
+      '--ff-only',
+      'origin/spec/demo',
+    ]);
+  });
+});
