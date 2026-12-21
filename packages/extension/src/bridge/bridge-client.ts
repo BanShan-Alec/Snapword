@@ -5,6 +5,7 @@ import {
   type BridgeWelcome,
   EXTENSION_BRIDGE_PROTOCOL_VERSION,
   type ExtensionBridgeCapability,
+  type HistoryRecord,
   type TranslateChunk,
   type TranslateDone,
   type TranslateError,
@@ -85,6 +86,8 @@ export interface BridgeClient {
   translateSegment(request: BridgeSegmentRequest): void;
   abort(requestId: string): void;
   abortAll(): void;
+  /** 两步历史记账（B-13 §7.6）：未连接时静默丢弃，不写已断开的传输。 */
+  recordHistory(record: HistoryRecord): void;
 }
 
 /** 未完成握手就发起翻译请求：属于调用方编排错误，不静默丢弃。 */
@@ -345,6 +348,11 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
       for (const requestId of pendingSegments.keys()) {
         send({ type: 'translate.abort', requestId });
       }
+    },
+
+    recordHistory(record: HistoryRecord): void {
+      if (snapshot.state !== 'connected') return;
+      send(record);
     },
   };
 }

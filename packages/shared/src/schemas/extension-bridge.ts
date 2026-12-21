@@ -22,6 +22,12 @@ export const EXTENSION_BRIDGE_PAGE_MAX_SEGMENTS = 15 as const;
 /** 主进程对单连接在途请求的防呆上限（B-13 §9）。 */
 export const EXTENSION_BRIDGE_MAX_INFLIGHT = 8 as const;
 
+/** 扩展侧同一时刻在途 `translate.segment` 上限（B-13 §9 / B-04 §9.1）。 */
+export const EXTENSION_BRIDGE_MAX_CONCURRENT_SEGMENTS = 3 as const;
+
+/** 收到 `BRIDGE_BUSY` 后扩展侧的重试退避时长（B-13 §9）。 */
+export const EXTENSION_BRIDGE_BUSY_BACKOFF_MS = 500 as const;
+
 /**
  * B-13 §5 协议版本格式（major.minor）：保留 major 协商与 minor 兼容空间，
  * 不在此处写死 literal('1.0')，由握手处理器按 major 比对返回 compatible: false。

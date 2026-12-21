@@ -1,4 +1,8 @@
-import { ErrorCode } from '@app/shared/constants/error-codes';
+import { ErrorCode, type ErrorCodeType } from '@app/shared/constants/error-codes';
+import {
+  EXTENSION_BRIDGE_BUSY_BACKOFF_MS,
+  EXTENSION_BRIDGE_MAX_CONCURRENT_SEGMENTS,
+} from '@app/shared/schemas/extension-bridge';
 import type { BridgeSegmentRequest } from '../bridge/bridge-client';
 import { describeBridgeError } from '../bridge/error-messages';
 import type {
@@ -8,14 +12,12 @@ import type {
 } from '../shared/extension-messages';
 
 /**
- * 扩展侧翻译编排：单连接并发上限、按 frame 回传、停止/关闭时的「先 abort 在途、再清队列」。
+ * 扩展侧翻译编排：受控并发队列、BRIDGE_BUSY 退避重试、按 frame 回传，
+ * 以及停止/关闭时的「先 abort 在途、再清队列」。
  *
  * 契约：docs/contracts/extension-bridge.md §9 / §10。
- * 额度护栏、视口懒加载、退避重试与历史记账由后续工单补齐，本文件只负责最小可用闭环。
+ * 并发上限与退避时长的真源是 `@app/shared/schemas/extension-bridge`（B-13 §9 / B-04 §9.1）。
  */
-
-/** B-13 §9：扩展侧同一时刻在途 translate.segment 不得超过 3。 */
-const MAX_INFLIGHT_SEGMENTS = 3;
 
 export interface FrameTarget {
   tabId: number;
@@ -30,44 +32,140 @@ export interface SegmentJob {
   text: string;
 }
 
+/** 单个请求分段的最终结算结果（重试中的分段不结算）。 */
+export type SegmentOutcome =
+  | { status: 'done'; fromCache: boolean }
+  | { status: 'error'; code: ErrorCodeType; retryable: boolean };
+
 /** 编排层只依赖桥接客户端的这两个动作，便于注入假实现做契约测试。 */
 export interface CoordinatorBridge {
   translateSegment(request: BridgeSegmentRequest): void;
   abort(requestId: string): void;
 }
 
+/** 会话层（额度计数与历史记账）通过观察者感知编排状态，不反向依赖编排实现。 */
+export interface CoordinatorObserver {
+  /** 分段真正发给主进程（入队计费口径以此为准）。 */
+  onDispatched?(job: SegmentJob): void;
+  onSettled?(job: SegmentJob, outcome: SegmentOutcome): void;
+  /** 该标签页已无在途、排队与退避中的分段。 */
+  onIdle?(tabId: number): void;
+}
+
 export interface TranslationCoordinatorOptions {
   bridge: CoordinatorBridge;
   sendToFrame(target: FrameTarget, message: FrameMessage): void;
+  observer?: CoordinatorObserver;
+  /** 桥接侧 requestId 生成：同一分段重试必须换新 ID（B-13 §7.1 单连接内不可复用）。 */
+  createBridgeRequestId?: (job: SegmentJob, attempt: number) => string;
+  /** 退避定时器；返回取消函数。默认 setTimeout。 */
+  schedule?: (callback: () => void, delayMs: number) => () => void;
+  maxConcurrentSegments?: number;
+  busyBackoffMs?: number;
+  maxBusyRetries?: number;
 }
 
 export interface TranslationCoordinator {
   submit(job: SegmentJob): void;
   stopTab(tabId: number): void;
-  readonly stats: { inFlight: number; queued: number };
+  readonly stats: { inFlight: number; queued: number; retrying: number };
 }
 
-interface InFlightSegment {
-  target: FrameTarget;
+interface QueueEntry {
+  job: SegmentJob;
+  attempt: number;
+}
+
+interface RetryEntry extends QueueEntry {
+  cancel: () => void;
+}
+
+/** B-13 §9 只规定退避时长，未规定重试次数：上限 3 次后按 retryable 失败回传，避免无限重试。 */
+const DEFAULT_MAX_BUSY_RETRIES = 3;
+
+function defaultBridgeRequestId(job: SegmentJob, attempt: number): string {
+  return attempt === 1 ? job.requestId : `${job.requestId}#${attempt}`;
+}
+
+function defaultSchedule(callback: () => void, delayMs: number): () => void {
+  const timer = setTimeout(callback, delayMs);
+  return () => clearTimeout(timer);
 }
 
 export function createTranslationCoordinator(
   options: TranslationCoordinatorOptions,
 ): TranslationCoordinator {
-  const { bridge, sendToFrame } = options;
-  const inFlight = new Map<string, InFlightSegment>();
-  const queue: SegmentJob[] = [];
+  const { bridge, sendToFrame, observer } = options;
+  const createBridgeRequestId = options.createBridgeRequestId ?? defaultBridgeRequestId;
+  const schedule = options.schedule ?? defaultSchedule;
+  const maxConcurrent = options.maxConcurrentSegments ?? EXTENSION_BRIDGE_MAX_CONCURRENT_SEGMENTS;
+  const busyBackoffMs = options.busyBackoffMs ?? EXTENSION_BRIDGE_BUSY_BACKOFF_MS;
+  const maxBusyRetries = options.maxBusyRetries ?? DEFAULT_MAX_BUSY_RETRIES;
 
-  function dispatch(job: SegmentJob): void {
-    inFlight.set(job.requestId, { target: job.target });
+  const inFlight = new Map<string, QueueEntry>();
+  const queue: QueueEntry[] = [];
+  const retries = new Set<RetryEntry>();
+  const pendingByTab = new Map<number, number>();
+
+  function track(tabId: number): void {
+    pendingByTab.set(tabId, (pendingByTab.get(tabId) ?? 0) + 1);
+  }
+
+  function untrack(tabId: number): void {
+    const remaining = (pendingByTab.get(tabId) ?? 0) - 1;
+    if (remaining > 0) {
+      pendingByTab.set(tabId, remaining);
+      return;
+    }
+    pendingByTab.delete(tabId);
+    observer?.onIdle?.(tabId);
+  }
+
+  function pump(): void {
+    while (inFlight.size < maxConcurrent && queue.length > 0) {
+      const next = queue.shift();
+      if (next) dispatch(next);
+    }
+  }
+
+  function settle(bridgeRequestId: string, outcome: SegmentOutcome): void {
+    const entry = inFlight.get(bridgeRequestId);
+    if (!entry) return;
+    inFlight.delete(bridgeRequestId);
+    observer?.onSettled?.(entry.job, outcome);
+    untrack(entry.job.target.tabId);
+    pump();
+  }
+
+  function retryAfterBackoff(entry: QueueEntry): void {
+    const retried: RetryEntry = {
+      job: entry.job,
+      attempt: entry.attempt + 1,
+      cancel: () => {},
+    };
+    retried.cancel = schedule(() => {
+      if (!retries.delete(retried)) return;
+      queue.unshift(retried);
+      pump();
+    }, busyBackoffMs);
+    retries.add(retried);
+  }
+
+  function dispatch(entry: QueueEntry): void {
+    const { job } = entry;
+    const bridgeRequestId = createBridgeRequestId(job, entry.attempt);
+    inFlight.set(bridgeRequestId, entry);
+    observer?.onDispatched?.(job);
+
     bridge.translateSegment({
-      requestId: job.requestId,
+      requestId: bridgeRequestId,
       text: job.text,
       onChunk: (delta) => {
         sendToFrame(job.target, { type: 'sw:chunk', requestId: job.requestId, delta });
       },
       onDone: (result) => {
-        release(job.requestId);
+        if (!inFlight.has(bridgeRequestId)) return;
+        settle(bridgeRequestId, { status: 'done', fromCache: result.fromCache });
         sendToFrame(job.target, {
           type: 'sw:done',
           requestId: job.requestId,
@@ -76,7 +174,19 @@ export function createTranslationCoordinator(
         });
       },
       onError: (error) => {
-        release(job.requestId);
+        if (!inFlight.has(bridgeRequestId)) return;
+        // B-13 §9：桥接繁忙是主进程防呆，扩展侧退避后重发同一分段，不算失败
+        if (error.code === ErrorCode.BRIDGE_BUSY && entry.attempt <= maxBusyRetries) {
+          inFlight.delete(bridgeRequestId);
+          retryAfterBackoff(entry);
+          pump();
+          return;
+        }
+        settle(bridgeRequestId, {
+          status: 'error',
+          code: error.code,
+          retryable: error.retryable,
+        });
         sendToFrame(job.target, {
           type: 'sw:error',
           requestId: job.requestId,
@@ -88,47 +198,56 @@ export function createTranslationCoordinator(
     });
   }
 
-  function release(requestId: string): void {
-    inFlight.delete(requestId);
-    while (inFlight.size < MAX_INFLIGHT_SEGMENTS && queue.length > 0) {
-      const next = queue.shift();
-      if (next) dispatch(next);
+  function abortQueued(tabId: number): void {
+    for (let index = queue.length - 1; index >= 0; index -= 1) {
+      const entry = queue[index];
+      if (!entry || entry.job.target.tabId !== tabId) continue;
+      queue.splice(index, 1);
+      sendToFrame(entry.job.target, {
+        type: 'sw:error',
+        requestId: entry.job.requestId,
+        code: ErrorCode.TRANSLATION_ABORTED,
+        userMessage: describeBridgeError(ErrorCode.TRANSLATION_ABORTED),
+        retryable: false,
+      });
+      untrack(tabId);
+    }
+
+    for (const entry of [...retries]) {
+      if (entry.job.target.tabId !== tabId) continue;
+      entry.cancel();
+      retries.delete(entry);
+      sendToFrame(entry.job.target, {
+        type: 'sw:error',
+        requestId: entry.job.requestId,
+        code: ErrorCode.TRANSLATION_ABORTED,
+        userMessage: describeBridgeError(ErrorCode.TRANSLATION_ABORTED),
+        retryable: false,
+      });
+      untrack(tabId);
     }
   }
 
   return {
     submit(job: SegmentJob): void {
-      if (inFlight.size >= MAX_INFLIGHT_SEGMENTS) {
-        queue.push(job);
-        return;
-      }
-      dispatch(job);
+      track(job.target.tabId);
+      queue.push({ job, attempt: 1 });
+      pump();
     },
 
     stopTab(tabId: number): void {
       // 1) 先真中断在途请求：桌面端用 AbortController 中断上游，避免为看不到的结果付费
-      for (const [requestId, segment] of inFlight) {
-        if (segment.target.tabId !== tabId) continue;
-        bridge.abort(requestId);
+      for (const [bridgeRequestId, entry] of inFlight) {
+        if (entry.job.target.tabId !== tabId) continue;
+        bridge.abort(bridgeRequestId);
       }
 
-      // 2) 再丢弃未发出的队列，并告知对应 frame（否则它会永远等待）
-      for (let index = queue.length - 1; index >= 0; index -= 1) {
-        const job = queue[index];
-        if (!job || job.target.tabId !== tabId) continue;
-        queue.splice(index, 1);
-        sendToFrame(job.target, {
-          type: 'sw:error',
-          requestId: job.requestId,
-          code: ErrorCode.TRANSLATION_ABORTED,
-          userMessage: describeBridgeError(ErrorCode.TRANSLATION_ABORTED),
-          retryable: false,
-        });
-      }
+      // 2) 再丢弃未发出的队列与退避中的重试，并告知对应 frame（否则它会永远等待）
+      abortQueued(tabId);
     },
 
     get stats() {
-      return { inFlight: inFlight.size, queued: queue.length };
+      return { inFlight: inFlight.size, queued: queue.length, retrying: retries.size };
     },
   };
 }

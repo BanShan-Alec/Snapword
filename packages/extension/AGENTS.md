@@ -1,6 +1,6 @@
 # @app/extension — 浏览器扩展（网页翻译）
 
-> 状态：**MV3 构建骨架与通用 DOM 引擎已落地**（`vite.config.ts`、`manifest.json`、B-13 客户端、service worker 编排、content script 零规则表正文扫描 + Shadow DOM 穿透 + 截断祖先撑开/回滚、popup/快捷键入口）；视口懒加载、额度护栏与历史记账待后续工单补齐。
+> 状态：**MV3 构建骨架、通用 DOM 引擎与页面级编排均已落地**（`vite.config.ts`、`manifest.json`、B-13 客户端、service worker 会话编排与两步历史记账、content script 零规则表正文扫描 + 请求分段聚合 + 视口懒加载 + Shadow DOM 穿透 + 截断祖先撑开/回滚、popup/快捷键入口）。
 >
 > 上游决策：[ADR-0014](../../docs/adr/0014-extension-and-page-translation.md)。跨进程契约：[extension-bridge.md](../../docs/contracts/extension-bridge.md)（B-13）。领域术语：[GLOSSARY.md](../../GLOSSARY.md)。
 
@@ -38,6 +38,19 @@
 
 **扩展不感知"发了几次请求给上游"**——它只知道每个 `translate.segment` 的 `fromCache`。
 
+### 4.1 数值真源（不得在本包另立一套）
+
+| 口径                     | 真源（`@app/shared/schemas/extension-bridge`） | 契约依据              |
+| ------------------------ | ---------------------------------------------- | --------------------- |
+| 单请求分段上限 1,500     | `EXTENSION_BRIDGE_MAX_SEGMENT_CHARS`           | B-13 §7.1             |
+| 单次触发字符上限 20,000  | `EXTENSION_BRIDGE_PAGE_MAX_CHARS`              | B-04 §9.2             |
+| 单次触发分段上限 15      | `EXTENSION_BRIDGE_PAGE_MAX_SEGMENTS`           | B-04 §9.2             |
+| 扩展侧并发上限 3         | `EXTENSION_BRIDGE_MAX_CONCURRENT_SEGMENTS`     | B-13 §9 / B-04 §9.1   |
+| `BRIDGE_BUSY` 退避 500ms | `EXTENSION_BRIDGE_BUSY_BACKOFF_MS`             | B-13 §9               |
+| 估算 token               | `ceil(chars / 4)`（`src/shared/estimate.ts`）  | B-04 §9.1 / B-13 §7.6 |
+
+`BRIDGE_BUSY` 的**重试次数**契约未规定，扩展侧定为上限 3 次，超出后按 `retryable` 失败回传、允许用户手动重试（不得无限重试）。
+
 ## 5. 与桌面端的契约要点
 
 - 消息形状、封帧、错误码、版本协商一律以 B-13 为准；扩展内**不得**自建第二套错误分类（文案映射可以做，`code` 不可改）。
@@ -51,19 +64,28 @@
 ```text
 packages/extension/
 ├── src/
-│   ├── background/       # service worker：连接管理、消息路由、历史记账
-│   ├── content/          # 页面运行：扫描/切块/插入/回滚/Observer
-│   │   ├── content-script.ts     # 只做 chrome.runtime 消息接线
-│   │   ├── page-translator.ts    # 纯 DOM 编排：扫描 → 撑开 → 插入 → 流式填充 → 回滚
+│   ├── background/       # service worker：连接管理、消息路由、会话与历史记账
+│   │   ├── service-worker.ts          # 只做 chrome API 接线：连接、标签页、存储、消息
+│   │   ├── translation-session.ts     # 按标签页的触发会话：额度计数 + 两步历史 + 取消收尾
+│   │   ├── translation-coordinator.ts # 受控并发队列、BRIDGE_BUSY 退避、abort 顺序
+│   │   └── first-run-notice.ts        # 一次性首次告知（chrome.storage.local）
+│   ├── content/          # 页面运行：扫描/聚合/调度/插入/回滚/Observer
+│   │   ├── content-script.ts     # 只做 chrome.runtime 消息接线与浏览器 API 适配
+│   │   ├── page-translator.ts    # 纯 DOM 编排：扫描 → 聚合 → 懒加载调度 → 插入 → 填充 → 回滚
+│   │   ├── request-segments.ts   # 相邻块聚合与译文按空行切回（纯函数）
 │   │   ├── block-scanner.ts      # 零规则表正文候选块扫描（含 Shadow DOM 递归）
 │   │   ├── clipped-ancestors.ts  # 截断祖先识别、可逆撑开与还原
 │   │   ├── translation-style.ts  # 译文块样式，按 document / Shadow Root 分别注入
 │   │   ├── composed-tree.ts      # 穿过 Shadow 边界的组合树遍历
 │   │   ├── markers.ts            # 扩展写入页面的全部属性名单一真源
 │   │   └── translatable-text.ts  # 与 DOM 无关的文本判据与分段切分
-│   ├── bridge/           # B-13 客户端：封帧、握手、取消、错误映射
+│   ├── bridge/           # B-13 客户端：封帧、握手、取消、历史记账、错误映射
 │   ├── popup/            # popup 入口（状态展示 + 触发/停止/关闭还原）
 │   ├── shared/           # 扩展内部消息契约、额度计数、估算（ceil(chars/4)）、纯函数
+│   │   ├── extension-messages.ts # 扩展内部 chrome.runtime 消息形状
+│   │   ├── trigger-quota.ts      # 单次触发额度计数（契约常量真源）
+│   │   ├── history-record.ts     # 两步历史记录的累计与快照
+│   │   └── estimate.ts           # ceil(chars / 4)
 │   └── manifest.json     # 必须含 key 字段以固定扩展 ID
 └── vite.config.ts
 ```
@@ -78,10 +100,27 @@ packages/extension/
 - **顺序不变量**：插入时就按段落原序建好各分段占位，流式结果乱序到达只填自己的占位。
 - **单段失败与重试**：`retryable` 的失败在对应分段内显示文案并给出「重试」按钮（点击即用新 `requestId` 重发该段）；不可重试的失败只显示文案。
 
+### 6.1.1 请求分段聚合与切分（对齐 B-04 §9.1）
+
+- **切分顺序严格为 空行 → 句末标点 → 字符硬切**（B-04 §9.1 跨端硬口径）：因此 `translatable-text.ts` 的分段**不做空白归一**（归一会抹掉「空行」这一档），归一只保留在 `shouldTranslateText` 的噪声过滤里。#123 早期的「词边界优先」实现与契约冲突，已按契约对齐；如发现硬切在真实文本上造成不可接受的质量问题，**不得自行加档**，应先回写 `prompt-contract.md` §9.1。
+- **相邻短段落聚合**：按文档顺序把拼接后仍在 `EXTENSION_BRIDGE_MAX_SEGMENT_CHARS` 内的相邻块合并为一个请求分段，块间以**空行**拼接；**不引入任何自造标记**（B-04 §9.1「不做 marker 批处理」）。
+- **译文切回各块**：`translate.done.text` 按空行切回各块并逐块填入自己的占位；段数多于块数时多余部分并入最后一块，少于块数时剩余块留空并标为可重试失败（重试时**单独重发该块原文**，不带聚合）。
+- **聚合请求不做流式预览**：多块请求要等 `done` 才能安全切分，缓冲到完成后再填充；单块请求仍逐增量流式填充。
+- **记账口径**：一个聚合请求 = 1 个请求分段（额度分段数、估算 token、`fromCache` 均按请求分段计）。
+
+### 6.1.2 视口懒加载、额度护栏与回滚
+
+- **视口懒加载**：`IntersectionObserver`（`rootMargin: 200px 0px`）观察每个待调度分组的首块，进入视口及邻近区域才调度；未提供观察器时一次性调度全部分组。
+- **动态正文**：`MutationObserver` 防抖后重新扫描，翻译开启期间按需处理新增正文；停止/关闭后不再处理。
+- **额度护栏**：计数在会话层（service worker），按**每次触发独立**计数；触顶即停止入队 → `translate.abort` 全部在途 → 清空未发队列 → 上报 `limit-reached` → 页内提示「已达单次上限，可再次触发继续翻译」。
+- **停止 / 触顶回滚**：未成功填充的占位连同空的译文块一并移除并取消已译标记，使这些块在下次触发时仍可翻译；已填充的译文保留。
+- **全路径取消**：用户停止、关闭还原、标签页卸载（主 frame `pagehide`）与标签页移除都走同一收尾：先 `translate.abort` 在途，再清未发队列，并按同一 `recordId` 上报 `aborted`。
+
 ## 6.2 扩展身份与构建
 
 - **扩展 ID 单一真源**：`src/manifest.json` 的 `key` 必须等于 `@app/shared/constants/extension-bridge.ts` 的 `EXTENSION_BRIDGE_MANIFEST_PUBLIC_KEY`（由该公钥派生的 ID 即桌面端宿主清单 `allowed_origins` 绑定的 `EXTENSION_BRIDGE_EXTENSION_ID`）。`tests/unit/manifest-identity.test.ts` 会重算派生 ID 并比对，改公钥必须同步改宿主侧。
 - **私钥不入库**：未打包扩展只需公钥即可固定 ID，私钥由维护者离线保管，仓库内不得出现任何私钥文件。
+- **权限最小集**：`nativeMessaging`（B-13 传输）+ `storage`（一次性首次告知的状态持久化）；不得为页面常驻 UI 或埋点追加权限。
 - **独立构建**：`pnpm -C packages/extension run build`（`vite build` + `@crxjs/vite-plugin`）产出 `dist/` 已解压扩展目录；`dist/` 已被 `.gitignore` 忽略，且 `build/electron-builder.ts` 只收录声明了 `files` 的子包，本包不进安装包。
 - **content script 构建形态**：`contentScripts.standaloneFiles` 把 `src/content/content-script.ts` 构建为自包含 IIFE，不依赖 `web_accessible_resources` 与动态 import 加载器。
 
@@ -100,5 +139,8 @@ packages/extension/
 - [x] `vite.config.ts`（`package.json` / `tsconfig.json` / `src/bridge/framing.ts` 与根 `tsconfig` references 已落地）
 - [x] `manifest.json`（含 `key` 字段固定扩展 ID）与 popup / 快捷键入口
 - [x] B-13 客户端与 Zod 校验（握手、版本与能力协商、按 `requestId` 分发、取消、错误文案映射）
-- [x] 页面扫描、译文块插入与回滚、Shadow DOM 穿透与样式注入、截断祖先撑开与还原（视口懒加载与额度护栏仍待后续工单）
-- [ ] 历史记账（含 30 分钟窗口合并与 `running → 终态` 的 upsert）
+- [x] 页面扫描、译文块插入与回滚、Shadow DOM 穿透与样式注入、截断祖先撑开与还原
+- [x] 请求分段聚合（空行拼接 / 按空行切回）与契约顺序切分
+- [x] 视口懒加载、动态正文监听、受控并发队列与 `BRIDGE_BUSY` 退避
+- [x] 单次触发硬护栏、一次性首次告知、全路径真中断
+- [x] 历史记账（`running → 终态` 两步 upsert；30 分钟窗口合并由主进程负责）
