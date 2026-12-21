@@ -62,8 +62,8 @@ jobs:
             const isSpecPr = pr.head.ref.startsWith('spec/') && pr.base.ref === defaultBranch;
             const skip = isSpecPr;
             if (skip) {
-              core.info(
-                `PR #${pr.number} head=${pr.head.ref} 是 Spec PR：按规格分支约定跳过 OCR。`,
+              core.warning(
+                `PR #${pr.number} head=${pr.head.ref} 是 Spec PR：按规格分支约定跳过 OCR（仅供审计）。`,
               );
             }
             core.setOutput('pr_number', pr.number);
@@ -71,7 +71,6 @@ jobs:
             core.setOutput('base_ref', pr.base.ref);
             core.setOutput('head_sha', pr.head.sha);
             core.setOutput('files', String(files));
-            core.setOutput('is_spec_pr', isSpecPr ? 'true' : 'false');
             core.setOutput('skip', skip ? 'true' : 'false');
             core.setOutput('skip_reason', isSpecPr ? 'spec-branch' : '');
             core.info(

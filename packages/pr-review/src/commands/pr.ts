@@ -39,7 +39,11 @@ async function handleCommand(
 function readFlagValue(args: readonly string[], flag: string): string | undefined {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === flag) return args[i + 1];
+    if (arg === flag) {
+      const value = args[i + 1];
+      if (value === undefined) throw new Error(`${flag} 需要提供值`);
+      return value;
+    }
     if (arg.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);
   }
   return undefined;
@@ -117,24 +121,25 @@ export async function statusPr(): Promise<void> {
   await handleCommand((engine) => engine.statusPr());
 }
 
-export async function editPr(args: readonly string[] = process.argv.slice(2)): Promise<void> {
+async function runPrBodyCommand(
+  args: readonly string[],
+  action: (engine: PrWorkflowEngine, target: string, body: string) => Promise<void>,
+): Promise<void> {
   try {
     const target = parsePrTarget(args);
     const body = readBodyFromArgs(args);
-    await handleCommand((engine) => engine.editPrBody(target, body));
+    await handleCommand((engine) => action(engine, target, body));
   } catch (err: unknown) {
     fail(toErrorMessage(err));
   }
 }
 
+export async function editPr(args: readonly string[] = process.argv.slice(2)): Promise<void> {
+  await runPrBodyCommand(args, (engine, target, body) => engine.editPrBody(target, body));
+}
+
 export async function commentPr(args: readonly string[] = process.argv.slice(2)): Promise<void> {
-  try {
-    const target = parsePrTarget(args);
-    const body = readBodyFromArgs(args);
-    await handleCommand((engine) => engine.commentPr(target, body));
-  } catch (err: unknown) {
-    fail(toErrorMessage(err));
-  }
+  await runPrBodyCommand(args, (engine, target, body) => engine.commentPr(target, body));
 }
 
 export async function readyPr(args: readonly string[] = process.argv.slice(2)): Promise<void> {

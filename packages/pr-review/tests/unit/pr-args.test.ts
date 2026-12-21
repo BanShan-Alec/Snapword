@@ -36,6 +36,11 @@ describe('parseCreateOptions', () => {
     expect(() => parseCreateOptions(['--ticket', 'abc'])).toThrow('无效的 --ticket 参数');
     expect(() => parseCreateOptions(['--ticket', '0'])).toThrow('无效的 --ticket 参数');
   });
+
+  it('rejects a flag without a value', () => {
+    expect(() => parseCreateOptions(['--base'])).toThrow('--base 需要提供值');
+    expect(() => parseCreateOptions(['--title'])).toThrow('--title 需要提供值');
+  });
 });
 
 describe('parseRequiredChecks', () => {

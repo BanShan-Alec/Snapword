@@ -171,6 +171,12 @@ export class PrWorkflowEngine {
     this.logger.log(`→ push -u origin ${branch}`);
     await this.vcs.pushBranch(branch);
 
+    if (options.title !== undefined && options.title.trim().length === 0) {
+      throw new Error('--title 不能为空');
+    }
+    if (options.body !== undefined && options.body.trim().length === 0) {
+      throw new Error('--body 不能为空');
+    }
     let title = options.title ?? commits[0]?.subject ?? '';
     if (options.ticket !== undefined && !title.includes(`#${options.ticket}`)) {
       title = `${title}（#${options.ticket}）`;
@@ -212,9 +218,11 @@ export class PrWorkflowEngine {
     const ctx = await this.vcs.getBranchContext();
     if (baseBranch === ctx.defaultBranch) {
       const protectedChecks = await this.vcs.getRequiredCheckNames(baseBranch);
-      return protectedChecks && protectedChecks.length > 0
-        ? protectedChecks
-        : [...DEFAULT_MAIN_REQUIRED_CHECKS];
+      if (protectedChecks && protectedChecks.length > 0) return protectedChecks;
+      this.logger.log(
+        `  ⚠ 分支保护不可读，使用默认必需门禁集合 (${DEFAULT_MAIN_REQUIRED_CHECKS.join('/')})`,
+      );
+      return [...DEFAULT_MAIN_REQUIRED_CHECKS];
     }
     return [...BASELINE_CHECKS];
   }
@@ -318,8 +326,15 @@ export class PrWorkflowEngine {
       deleteBranch: true,
     });
 
-    await this.vcs.syncLocalBranch(targetBranch);
-    this.logger.log(`✓ 已同步本地 ${targetBranch}`);
+    try {
+      await this.vcs.syncLocalBranch(targetBranch);
+      this.logger.log(`✓ 已同步本地 ${targetBranch}`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `⚠️ 远端已合并，但同步本地 ${targetBranch} 失败: ${message}；请手动 fetch 并 fast-forward`,
+      );
+    }
     this.logger.log(`\n已合并并删除远端分支。清理本地分支:\n  git branch -d ${branch}`);
     return { merged: true, branch, targetBranch };
   }

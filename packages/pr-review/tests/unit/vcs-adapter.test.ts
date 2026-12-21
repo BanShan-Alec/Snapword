@@ -166,7 +166,7 @@ describe('CliVcsAdapter.syncLocalBranch', () => {
       if (cmd === 'git' && args[0] === 'rev-parse') return 'feat/current';
       if (cmd === 'git' && args[0] === 'worktree') {
         return [
-          'worktree H:/repo',
+          'worktree "H:/repo with space"',
           'HEAD abc',
           'branch refs/heads/spec/demo',
           '',
@@ -185,10 +185,20 @@ describe('CliVcsAdapter.syncLocalBranch', () => {
     expect(runSpy).toHaveBeenCalledWith('git', ['fetch', 'origin', 'spec/demo']);
     expect(runSpy).toHaveBeenCalledWith('git', [
       '-C',
-      'H:/repo',
+      'H:/repo with space',
       'merge',
       '--ff-only',
       'origin/spec/demo',
     ]);
+  });
+
+  it('is idempotent when marking an already ready PR as ready', async () => {
+    vi.spyOn(processUtils, 'probe').mockReturnValue('false');
+    const runSpy = vi.spyOn(processUtils, 'runOrThrow').mockImplementation(() => {});
+
+    const vcs = new CliVcsAdapter();
+    await vcs.readyPr('123');
+
+    expect(runSpy).not.toHaveBeenCalled();
   });
 });

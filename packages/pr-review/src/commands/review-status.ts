@@ -18,7 +18,6 @@ const REVIEW_CHECK_NAME = 'AI Code Review';
 const REVIEW_WORKFLOW_NAME = 'OpenCodeReview';
 
 interface RollupEntry {
-  __typename?: string;
   name?: string;
   context?: string;
   status?: string;
@@ -55,6 +54,10 @@ export function parseReviewStatusArgs(args: readonly string[]): ReviewStatusOpti
     }
     if (arg.startsWith('--spec-branch=')) {
       specBranch = arg.slice('--spec-branch='.length);
+      continue;
+    }
+    if (arg.startsWith('--')) {
+      throw new Error(`未知参数: ${arg}`);
     }
   }
   return { specBranch, json };
@@ -91,14 +94,20 @@ function readLatestOcrVerdict(
 ): RunVerdict | undefined {
   const raw = probe('gh', [
     'api',
+    '--paginate',
     `repos/${ownerRepo}/actions/artifacts?per_page=100`,
     '--jq',
-    '[.artifacts[] | select(.name | startswith("ocr-review-result-' +
-      String(prNumber) +
-      '-"))] | sort_by(.created_at) | reverse | .[0] | .workflow_run.id',
+    `.artifacts[] | select(.name | startswith("ocr-review-result-${prNumber}-") and .workflow_run != null) | [.created_at, .workflow_run.id] | @tsv`,
   ]);
-  const runId = raw?.trim();
-  if (!runId || !/^\d+$/.test(runId)) return undefined;
+  if (!raw) return undefined;
+
+  const rows = raw
+    .split('\n')
+    .map((line) => line.split('\t'))
+    .filter((cols) => cols.length >= 2 && /^\d+$/.test(cols[1] ?? ''));
+  rows.sort((a, b) => (a[0] ?? '').localeCompare(b[0] ?? ''));
+  const runId = rows.at(-1)?.[1];
+  if (!runId) return undefined;
 
   const prCacheDir = path.join(cacheDir, String(prNumber));
   try {
@@ -123,7 +132,13 @@ function readReviewStatus(
     '--jq',
     '.statusCheckRollup',
   ]);
-  const entries = safeParseJson<RollupEntry[]>(rollupRaw) ?? [];
+  if (rollupRaw === null) {
+    throw new Error(`查询 PR #${pr.number} 检查状态失败（gh pr view 无返回）`);
+  }
+  const entries = safeParseJson<RollupEntry[]>(rollupRaw);
+  if (entries === null) {
+    throw new Error(`解析 PR #${pr.number} 检查状态失败（输出不是有效 JSON）`);
+  }
   const check = findReviewCheck(entries);
   if (!check) {
     return {
@@ -136,8 +151,9 @@ function readReviewStatus(
   }
 
   const checkState = normalizeCheckState(check);
+  // 终态都要读取 OCR 产物自证覆盖度：success 也可能是 partial（例如 verify 步骤被跳过）
   const verdict =
-    checkState === 'failure' ? readLatestOcrVerdict(ownerRepo, pr.number, cacheDir) : undefined;
+    checkState === 'pending' ? undefined : readLatestOcrVerdict(ownerRepo, pr.number, cacheDir);
   return {
     prNumber: pr.number,
     title: pr.title,
@@ -189,7 +205,13 @@ export function runReviewStatus(args: readonly string[]): void {
     '--limit',
     '100',
   ]);
-  const prs = safeParseJson<MergedPrSummary[]>(prsRaw) ?? [];
+  if (prsRaw === null) {
+    throw new Error(`查询已合入 Ticket PR 失败（gh pr list 无返回，请检查 gh 认证与网络）`);
+  }
+  const prs = safeParseJson<MergedPrSummary[]>(prsRaw);
+  if (prs === null) {
+    throw new Error('解析已合入 Ticket PR 列表失败（gh pr list 输出不是有效 JSON）');
+  }
 
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-review-status-'));
   try {

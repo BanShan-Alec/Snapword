@@ -86,6 +86,18 @@ describe('PrWorkflowEngine', () => {
       expect(vcs.createdPrs[0]?.draft).toBeUndefined();
     });
 
+    it('rejects empty title or body overrides', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/empty-title',
+        defaultBranch: 'main',
+        commits: [{ sha: 'sha1', subject: 'feat: add', body: '' }],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await expect(engine.createPr({ title: '  ' })).rejects.toThrow('--title 不能为空');
+      await expect(engine.createPr({ body: '' })).rejects.toThrow('--body 不能为空');
+    });
+
     it('creates a draft Spec PR with custom title and body from files', async () => {
       const vcs = new InMemoryVcsAdapter({
         currentBranch: 'spec/my-spec',
@@ -244,6 +256,24 @@ describe('PrWorkflowEngine', () => {
         deleteBranch: true,
       });
       expect(vcs.syncedBranches).toEqual(['main']);
+    });
+
+    it('still reports merge success when syncing the local branch fails', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/merge-sync-fail',
+        hasConflict: false,
+        requiredChecks: ['typecheck'],
+        checksPollSequence: [[{ name: 'typecheck', state: 'SUCCESS' }]],
+      });
+      vi.spyOn(vcs, 'syncLocalBranch').mockRejectedValue(new Error('network down'));
+      const warn = vi.fn();
+      const logger = { log: vi.fn(), warn, error: vi.fn() };
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock, logger });
+
+      const result = await engine.mergePr({ yes: true });
+      expect(result.merged).toBe(true);
+      expect(vcs.mergedPrs).toHaveLength(1);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('同步本地 main 失败'));
     });
 
     it('waits only for baseline checks when merging into a Spec branch', async () => {

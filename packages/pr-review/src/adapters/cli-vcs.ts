@@ -18,6 +18,16 @@ import {
   safeParseJson,
 } from '../utils/process.ts';
 
+function unquoteGitPath(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('"') || !trimmed.endsWith('"')) return trimmed;
+  try {
+    return JSON.parse(trimmed) as string;
+  } catch {
+    return trimmed.slice(1, -1);
+  }
+}
+
 function findWorktreePathForBranch(branch: string): string | null {
   const raw = probe('git', ['worktree', 'list', '--porcelain']);
   if (!raw) return null;
@@ -25,7 +35,7 @@ function findWorktreePathForBranch(branch: string): string | null {
   let currentPath: string | null = null;
   for (const line of raw.split('\n')) {
     if (line.startsWith('worktree ')) {
-      currentPath = line.slice('worktree '.length).trim();
+      currentPath = unquoteGitPath(line.slice('worktree '.length));
     } else if (line.trim() === `branch refs/heads/${branch}`) {
       return currentPath;
     }
@@ -259,6 +269,16 @@ export class CliVcsAdapter implements VcsProvider {
   }
 
   readyPr(prNumberOrBranch: string): Promise<void> {
+    const isDraft = probe('gh', [
+      'pr',
+      'view',
+      prNumberOrBranch,
+      '--json',
+      'isDraft',
+      '--jq',
+      '.isDraft',
+    ]);
+    if (isDraft === 'false') return Promise.resolve();
     runOrThrow('gh', ['pr', 'ready', prNumberOrBranch]);
     return Promise.resolve();
   }

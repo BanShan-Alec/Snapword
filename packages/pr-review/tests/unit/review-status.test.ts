@@ -78,4 +78,8 @@ describe('parseReviewStatusArgs', () => {
       json: false,
     });
   });
+
+  it('rejects unknown flags instead of silently ignoring them', () => {
+    expect(() => parseReviewStatusArgs(['--specBranch', 'spec/demo'])).toThrow('未知参数');
+  });
 });

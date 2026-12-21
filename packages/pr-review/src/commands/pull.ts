@@ -38,7 +38,8 @@ const DECISIONS_FILE = path.join(REVIEWS_DIR, 'decisions.json');
 /**
  * 评审成本的单位是「待审文件数」，不是行数：OCR 按文件分组派子 agent，
  * 每组的 agent 循环才是 token 与时间的开销。实测 17 个文件在 low 档也要
- * 23 分钟且仍有 4 组超时，因此分档按文件数取 15 / 40。
+ * 23 分钟且仍有 4 组超时，因此只保留 15 个文件的拆分提示阈值；
+ * 不再按文件数跳过评审（跳过只由 spec/* 分支名决定）。
  * 行数只作说明用：本仓大 PR 都是几千行、工具 PR 都是几百行，行数没有判别力。
  */
 export const SIZE_OK_MAX_FILES = 15;
