@@ -1,6 +1,6 @@
 # @app/extension — 浏览器扩展（网页翻译）
 
-> 状态：**最小工作区骨架已落地**（`package.json` 无 `build` 脚本、`tsconfig.json`、`src/bridge/framing.ts` 与根 `tsconfig.json` references 已就位；`vite.config.ts`、`manifest.json` 及运行时模块待 Spec B 实现 PR 补齐）。
+> 状态：**MV3 构建骨架与最小垂直闭环已落地**（`vite.config.ts`、`manifest.json`、B-13 客户端、service worker 编排、content script 段落级双语对照与 popup/快捷键入口）；页面扫描引擎、懒加载、额度护栏与历史记账待后续工单补齐。
 >
 > 上游决策：[ADR-0014](../../docs/adr/0014-extension-and-page-translation.md)。跨进程契约：[extension-bridge.md](../../docs/contracts/extension-bridge.md)（B-13）。领域术语：[GLOSSARY.md](../../GLOSSARY.md)。
 
@@ -54,22 +54,32 @@ packages/extension/
 │   ├── background/       # service worker：连接管理、消息路由、历史记账
 │   ├── content/          # 页面运行：扫描/切块/插入/回滚/Observer
 │   ├── bridge/           # B-13 客户端：封帧、握手、取消、错误映射
-│   ├── shared/           # 额度计数、估算（ceil(chars/4)）、纯函数
+│   ├── popup/            # popup 入口（状态展示 + 触发/停止/关闭还原）
+│   ├── shared/           # 扩展内部消息契约、额度计数、估算（ceil(chars/4)）、纯函数
 │   └── manifest.json     # 必须含 key 字段以固定扩展 ID
 └── vite.config.ts
 ```
 
+## 6.1 扩展身份与构建
+
+- **扩展 ID 单一真源**：`src/manifest.json` 的 `key` 必须等于 `@app/shared/constants/extension-bridge.ts` 的 `EXTENSION_BRIDGE_MANIFEST_PUBLIC_KEY`（由该公钥派生的 ID 即桌面端宿主清单 `allowed_origins` 绑定的 `EXTENSION_BRIDGE_EXTENSION_ID`）。`tests/unit/manifest-identity.test.ts` 会重算派生 ID 并比对，改公钥必须同步改宿主侧。
+- **私钥不入库**：未打包扩展只需公钥即可固定 ID，私钥由维护者离线保管，仓库内不得出现任何私钥文件。
+- **独立构建**：`pnpm -C packages/extension run build`（`vite build` + `@crxjs/vite-plugin`）产出 `dist/` 已解压扩展目录；`dist/` 已被 `.gitignore` 忽略，且 `build/electron-builder.ts` 只收录声明了 `files` 的子包，本包不进安装包。
+- **content script 构建形态**：`contentScripts.standaloneFiles` 把 `src/content/content-script.ts` 构建为自包含 IIFE，不依赖 `web_accessible_resources` 与动态 import 加载器。
+
 ## 7. 验证
 
 - `pnpm typecheck`（接入根 references 后）· `pnpm lint` · `pnpm test`。
+- 扩展包独立构建：`pnpm -C packages/extension run build`。
 - 手动验证：加载已解压扩展 → 桌面端未启动时给明确文案 → 启动后翻译一篇文章 → 触顶提示可再次触发 → 历史中出现一条合并记录。
+- 手动验证（每次发布前）：加载 `packages/extension/dist` 已解压扩展 → 桌面端未启动时触发翻译应看到「请先启动 Snapword」类引导文案 → 启动后翻译一篇文章 → 触顶提示可再次触发 → 历史中出现一条合并记录 → 停止/关闭验证 DOM 完整还原。
 - **每次发布前的完整人工走查见 [docs/manual-acceptance-checklist.md](./docs/manual-acceptance-checklist.md)**（真实 Chrome，含固定扩展 ID、握手不兼容、截断容器撑开/还原与桌面端历史只读展示核对）；**不引入**真实 Chrome 的 CI E2E。
 - **不得**在 CI 中跑真实模型请求。
 
 ## 8. 待落地清单
 
-- [ ] `vite.config.ts`（`package.json` / `tsconfig.json` / `src/bridge/framing.ts` 与根 `tsconfig` references 已落地）
-- [ ] `manifest.json`（含 `key` 字段固定扩展 ID）与 popup / 快捷键入口
-- [ ] B-13 客户端与 Zod 校验
-- [ ] 页面扫描、译文块插入、懒加载、额度护栏
+- [x] `vite.config.ts`（`package.json` / `tsconfig.json` / `src/bridge/framing.ts` 与根 `tsconfig` references 已落地）
+- [x] `manifest.json`（含 `key` 字段固定扩展 ID）与 popup / 快捷键入口
+- [x] B-13 客户端与 Zod 校验（握手、版本与能力协商、按 `requestId` 分发、取消、错误文案映射）
+- [ ] 页面扫描、译文块插入、懒加载、额度护栏（当前只有最小段落级闭环，Shadow DOM / 截断祖先撑开 / 视口懒加载 / 额度计数未做）
 - [ ] 历史记账（含 30 分钟窗口合并与 `running → 终态` 的 upsert）
