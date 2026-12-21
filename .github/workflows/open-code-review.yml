@@ -147,6 +147,10 @@ jobs:
           # 置错会在首个请求即 400 {"message":"Unsupported Messages request"}，文件组全挂导致 OCR_EXIT_CODE=1。
           # 值在 job 级 env.LLM_USE_ANTHROPIC 统一维护。
           llm_use_anthropic: ${{ env.LLM_USE_ANTHROPIC }}
+          # 显式开启思考模式（动作默认 {"thinking":{"type":"disabled"}}），
+          # 推理力度由 llm_reasoning_effort 合并进 extra_body。
+          llm_extra_body: '{"thinking": {"type": "enabled"}}'
+          llm_reasoning_effort: "low"
           # 文件组并行度。注意：串行瓶颈不在组间并发，而在单组内那条串行的
           # plan → tool loop 链路（上游 #1681/#2113 已量化：1 文件 +378 行 → 68 次串行
           # tool call → 9m07s）。本次 2 文件 18 行的小 PR 被塌成 **1 组**（日志原文：
