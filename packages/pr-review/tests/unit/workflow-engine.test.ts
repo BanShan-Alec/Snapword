@@ -71,16 +71,54 @@ describe('PrWorkflowEngine', () => {
       expect(result.number).toBe(1);
     });
 
-    it('passes labels through so an integration PR can be declared at creation time', async () => {
+    it('creates a Ticket PR targeting a custom base with the ticket id appended', async () => {
       const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/spec-93',
-        commits: [{ sha: 'sha1', subject: 'feat: spec 收口', body: '' }],
+        currentBranch: 'feat/issue-117-native-workspace',
+        defaultBranch: 'main',
+        commits: [{ sha: 'sha1', subject: 'feat(native): 新增原生工作区', body: '' }],
       });
       const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
 
-      await engine.createPr({ labels: ['spec-integration'] });
+      await engine.createPr({ base: 'spec/my-spec', ticket: 117 });
 
-      expect(vcs.createdPrs[0]?.labels).toEqual(['spec-integration']);
+      expect(vcs.createdPrs[0]?.base).toBe('spec/my-spec');
+      expect(vcs.createdPrs[0]?.title).toBe('feat(native): 新增原生工作区（#117）');
+      expect(vcs.createdPrs[0]?.draft).toBeUndefined();
+    });
+
+    it('rejects empty title or body overrides', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/empty-title',
+        defaultBranch: 'main',
+        commits: [{ sha: 'sha1', subject: 'feat: add', body: '' }],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await expect(engine.createPr({ title: '  ' })).rejects.toThrow('--title 不能为空');
+      await expect(engine.createPr({ body: '' })).rejects.toThrow('--body 不能为空');
+    });
+
+    it('creates a draft Spec PR with custom title and body from files', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'spec/my-spec',
+        defaultBranch: 'main',
+        commits: [{ sha: 'sha1', subject: 'docs(spec): 快照', body: '' }],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await engine.createPr({
+        base: 'main',
+        draft: true,
+        title: '网页翻译跨进程桥接底座',
+        body: '## 目标\n\n完成 spec',
+      });
+
+      expect(vcs.createdPrs[0]).toMatchObject({
+        base: 'main',
+        draft: true,
+        title: '网页翻译跨进程桥接底座',
+        body: '## 目标\n\n完成 spec',
+      });
     });
   });
 
@@ -217,6 +255,89 @@ describe('PrWorkflowEngine', () => {
         squash: true,
         deleteBranch: true,
       });
+      expect(vcs.syncedBranches).toEqual(['main']);
+    });
+
+    it('still reports merge success when syncing the local branch fails', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/merge-sync-fail',
+        hasConflict: false,
+        requiredChecks: ['typecheck'],
+        checksPollSequence: [[{ name: 'typecheck', state: 'SUCCESS' }]],
+      });
+      vi.spyOn(vcs, 'syncLocalBranch').mockRejectedValue(new Error('network down'));
+      const warn = vi.fn();
+      const logger = { log: vi.fn(), warn, error: vi.fn() };
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock, logger });
+
+      const result = await engine.mergePr({ yes: true });
+      expect(result.merged).toBe(true);
+      expect(vcs.mergedPrs).toHaveLength(1);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('同步本地 main 失败'));
+    });
+
+    it('waits only for baseline checks when merging into a Spec branch', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/ticket-1',
+        hasConflict: false,
+        existingPr: {
+          number: 7,
+          title: 'feat: ticket',
+          url: 'http://pr/7',
+          baseRefName: 'spec/demo',
+          headRefName: 'feat/ticket-1',
+        },
+        requiredChecks: ['typecheck', 'lint', 'test', 'e2e'],
+        checksPollSequence: [
+          [
+            { name: 'typecheck', state: 'SUCCESS' },
+            { name: 'lint', state: 'SUCCESS' },
+            { name: 'test', state: 'SUCCESS' },
+          ],
+        ],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await engine.mergePr({ yes: true });
+
+      expect(vcs.mergedPrs).toHaveLength(1);
+      expect(vcs.syncedBranches).toEqual(['spec/demo']);
+    });
+
+    it('honours an explicit --required check list', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/ticket-2',
+        hasConflict: false,
+        existingPr: {
+          number: 8,
+          title: 'feat: ticket 2',
+          url: 'http://pr/8',
+          baseRefName: 'spec/demo',
+          headRefName: 'feat/ticket-2',
+        },
+        requiredChecks: ['typecheck'],
+        checksPollSequence: [[{ name: 'typecheck', state: 'SUCCESS' }]],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await engine.mergePr({ yes: true, requiredChecks: ['typecheck'] });
+
+      expect(vcs.mergedPrs).toHaveLength(1);
+    });
+  });
+
+  describe('PR metadata commands', () => {
+    it('edits body, comments and marks PR ready', async () => {
+      const vcs = new InMemoryVcsAdapter();
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await engine.editPrBody('12', 'new body');
+      await engine.commentPr('12', 'code-review report');
+      await engine.readyPr('12');
+
+      expect(vcs.editedBodies).toEqual([{ target: '12', body: 'new body' }]);
+      expect(vcs.comments).toEqual([{ target: '12', body: 'code-review report' }]);
+      expect(vcs.readyPrs).toEqual(['12']);
     });
   });
 

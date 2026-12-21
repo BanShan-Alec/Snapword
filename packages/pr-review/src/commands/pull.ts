@@ -38,27 +38,21 @@ const DECISIONS_FILE = path.join(REVIEWS_DIR, 'decisions.json');
 /**
  * 评审成本的单位是「待审文件数」，不是行数：OCR 按文件分组派子 agent，
  * 每组的 agent 循环才是 token 与时间的开销。实测 17 个文件在 low 档也要
- * 23 分钟且仍有 4 组超时，因此分档按文件数取 15 / 40。
+ * 23 分钟且仍有 4 组超时，因此只保留 15 个文件的拆分提示阈值；
+ * 不再按文件数跳过评审（跳过只由 spec/* 分支名决定）。
  * 行数只作说明用：本仓大 PR 都是几千行、工具 PR 都是几百行，行数没有判别力。
  */
 export const SIZE_OK_MAX_FILES = 15;
-export const SIZE_SKIP_ABOVE_FILES = 40;
 
-export type SizeTier = 'ok' | 'warn' | 'skip';
+export type SizeTier = 'ok' | 'warn';
 
 export function sizeTier(files: number): SizeTier {
-  if (files <= SIZE_OK_MAX_FILES) return 'ok';
-  if (files <= SIZE_SKIP_ABOVE_FILES) return 'warn';
-  return 'skip';
+  return files <= SIZE_OK_MAX_FILES ? 'ok' : 'warn';
 }
 
 export function formatSizeHint(changed: { files: number; lines: number }): string | null {
-  const tier = sizeTier(changed.files);
-  if (tier === 'ok') return null;
-  if (tier === 'warn') {
-    return `⚠️ 本次改动 ${changed.files} 个文件（${changed.lines} 行），超过单轮可跑完的规模（约 15 个文件）。建议拆分为更小的 PR，否则覆盖率会被时间/预算截断。`;
-  }
-  return `⛔ 本次改动 ${changed.files} 个文件（${changed.lines} 行），属于集成级 PR：它不该由 OCR 逐行评审，评审应发生在工单 PR 上（参考 CONTRIBUTING「PR 分层与评审归属」）。`;
+  if (sizeTier(changed.files) === 'ok') return null;
+  return `⚠️ 本次改动 ${changed.files} 个文件（${changed.lines} 行），超过单轮可跑完的规模（约 15 个文件）。建议拆分为更小的 PR，否则覆盖率会被时间/预算截断；远端评审仍会运行，不会因大小跳过。`;
 }
 
 /** 拉到的轮次必须对应 PR 当前 head，否则很可能在拿旧看板给新代码开药 */

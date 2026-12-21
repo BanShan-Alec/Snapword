@@ -38,6 +38,9 @@ export class InMemoryVcsAdapter implements VcsProvider {
   createdPrs: CreatePrInput[] = [];
   mergedPrs: MergePrInput[] = [];
   comments: Array<{ target: string; body: string }> = [];
+  editedBodies: Array<{ target: string; body: string }> = [];
+  readyPrs: string[] = [];
+  syncedBranches: string[] = [];
 
   constructor(options: InMemoryVcsOptions = {}) {
     this.currentBranch = options.currentBranch ?? 'feat/test';
@@ -59,6 +62,9 @@ export class InMemoryVcsAdapter implements VcsProvider {
     this.createdPrs = [];
     this.mergedPrs = [];
     this.comments = [];
+    this.editedBodies = [];
+    this.readyPrs = [];
+    this.syncedBranches = [];
   }
 
   getBranchContext(): Promise<BranchContext> {
@@ -148,6 +154,21 @@ export class InMemoryVcsAdapter implements VcsProvider {
 
   commentPr(prNumberOrBranch: string, body: string): Promise<void> {
     this.comments.push({ target: prNumberOrBranch, body });
+    return Promise.resolve();
+  }
+
+  editPrBody(prNumberOrBranch: string, body: string): Promise<void> {
+    this.editedBodies.push({ target: prNumberOrBranch, body });
+    return Promise.resolve();
+  }
+
+  readyPr(prNumberOrBranch: string): Promise<void> {
+    this.readyPrs.push(prNumberOrBranch);
+    return Promise.resolve();
+  }
+
+  syncLocalBranch(branch: string): Promise<void> {
+    this.syncedBranches.push(branch);
     return Promise.resolve();
   }
 

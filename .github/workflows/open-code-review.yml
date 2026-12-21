@@ -55,18 +55,15 @@ jobs:
               repo: context.repo.repo,
               pull_number: prNumber,
             });
-            const labels = (pr.labels || []).map((l) => (typeof l === 'string' ? l : l.name));
             const files = pr.changed_files ?? 0;
-            // 集成 PR 不做逐行 AI 评审：它的内容应该已经过工单 PR 评审（见 CONTRIBUTING §八）。
-            // 判据两级：>40 文件自动判定（不必依赖纪律），标签可提前声明或强制评审。
-            const forced = labels.includes('force-ai-review');
-            const declared = labels.includes('spec-integration');
-            const autoIntegration = files > 40;
-            const skip = !forced && (declared || autoIntegration);
-            if (autoIntegration && !declared && !forced) {
+            const defaultBranch = pr.base.repo?.default_branch ?? 'main';
+            // 规格分支（spec/<slug>）指向默认分支的 PR 就是 Spec PR：本身永不做逐行评审
+            // （逐行评审发生在 Ticket PR 与 Closing PR 上）。跳过判据只看分支名，不再看标签或文件数。
+            const isSpecPr = pr.head.ref.startsWith('spec/') && pr.base.ref === defaultBranch;
+            const skip = isSpecPr;
+            if (skip) {
               core.warning(
-                `PR 改动 ${files} 个文件（>40）：按 PR 分层规则跳过 OCR——逐行评审应发生在工单 PR 上。` +
-                  `确需评审请加 force-ai-review 标签。`,
+                `PR #${pr.number} head=${pr.head.ref} 是 Spec PR：按规格分支约定跳过 OCR（仅供审计）。`,
               );
             }
             core.setOutput('pr_number', pr.number);
@@ -75,13 +72,10 @@ jobs:
             core.setOutput('head_sha', pr.head.sha);
             core.setOutput('files', String(files));
             core.setOutput('skip', skip ? 'true' : 'false');
-            core.setOutput(
-              'skip_reason',
-              forced ? 'forced-review' : declared ? 'label' : autoIntegration ? 'size' : '',
-            );
+            core.setOutput('skip_reason', isSpecPr ? 'spec-branch' : '');
             core.info(
               `PR #${pr.number} "${pr.title}" base=${pr.base.ref} head=${pr.head.sha} ` +
-                `files=${files} skip=${skip} reason=${forced ? 'forced-review' : declared ? 'label' : autoIntegration ? 'size' : 'none'}`,
+                `files=${files} skip=${skip} reason=${isSpecPr ? 'spec-branch' : 'none'}`,
             );
 
       # 归一化 LLM base URL：两种协议对 llm_url 的期望前缀不同 ——
@@ -152,6 +146,10 @@ jobs:
           # 置错会在首个请求即 400 {"message":"Unsupported Messages request"}，文件组全挂导致 OCR_EXIT_CODE=1。
           # 值在 job 级 env.LLM_USE_ANTHROPIC 统一维护。
           llm_use_anthropic: ${{ env.LLM_USE_ANTHROPIC }}
+          # 显式开启思考模式（动作默认 {"thinking":{"type":"disabled"}}），
+          # 推理力度由 llm_reasoning_effort 合并进 extra_body。
+          llm_extra_body: '{"thinking": {"type": "enabled"}}'
+          llm_reasoning_effort: "low"
           # 文件组并行度。注意：串行瓶颈不在组间并发，而在单组内那条串行的
           # plan → tool loop 链路（上游 #1681/#2113 已量化：1 文件 +378 行 → 68 次串行
           # tool call → 9m07s）。本次 2 文件 18 行的小 PR 被塌成 **1 组**（日志原文：
@@ -233,23 +231,6 @@ jobs:
           fi
           # pr-review 零运行时依赖（仅 node 内置模块），所以 npx tsx 就够，无需 pnpm install
           npx --yes tsx packages/pr-review/src/cli.ts verify-run --artifact "$result" --run "${{ github.run_id }}"
-
-      # ===== 集成 PR 的来源校验 =====
-      # 集成 PR 不跑 OCR，它就是唯一的守门人：这些提交要么来自已合并的工单 PR，
-      # 要么等于零评审。默认只告警（Q7′ 决定先收数据，不阻断）。
-      - name: Fetch base ref (for provenance)
-        if: always() && steps.pr_info.outputs.skip == 'true'
-        run: |
-          git fetch --no-tags --depth=200 origin \
-            "+refs/heads/${{ steps.pr_info.outputs.base_ref }}:refs/remotes/origin/${{ steps.pr_info.outputs.base_ref }}"
-
-      - name: Verify Provenance
-        if: always() && steps.pr_info.outputs.skip == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          npx --yes tsx packages/pr-review/src/cli.ts verify-provenance \
-            --base "origin/${{ steps.pr_info.outputs.base_ref }}"
 
       # ===== 自定义 Artifact 保存策略（保留 1 天）=====
       # 注意：OCR 把结果写在 $RUNNER_TEMP/ocr-review.<随机后缀>/ 下（OCR_REPORT_DIR），

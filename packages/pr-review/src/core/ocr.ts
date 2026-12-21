@@ -192,7 +192,11 @@ export function getLatestRunInfo(
   };
 }
 
-export function fetchOcrResult(runId: string, cacheDir: string): OcrResult {
+export function fetchOcrResult(
+  runId: string,
+  cacheDir: string,
+  options: { quiet?: boolean } = {},
+): OcrResult {
   const runCacheDir = path.join(cacheDir, String(runId));
 
   const findResultFile = (dir: string): string | null => {
@@ -229,7 +233,9 @@ export function fetchOcrResult(runId: string, cacheDir: string): OcrResult {
   }
   fs.mkdirSync(runCacheDir, { recursive: true });
 
-  console.log(`→ 正在从 GitHub Actions 下载 Review 产物 (Run ID: ${runId})...`);
+  if (!options.quiet) {
+    console.log(`→ 正在从 GitHub Actions 下载 Review 产物 (Run ID: ${runId})...`);
+  }
   const downloadResult = spawnSync('gh', ['run', 'download', runId, '-D', runCacheDir], {
     encoding: 'utf-8',
   });

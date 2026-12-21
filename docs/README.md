@@ -88,6 +88,7 @@ B-02 取词服务协议    ──> docs/contracts/ipc-contract.md    (utilityPro
 B-03 数据库 Schema   ──> docs/contracts/data-model.md     (Drizzle ORM / 软删除撤销)
 B-04 提示词契约      ──> docs/contracts/prompt-contract.md (词句双 Prompt / 占位符保护)
 B-13 扩展桥接契约    ──> docs/contracts/extension-bridge.md (NM 消息 / 流式分帧 / 取消语义)
+B-14 PR 工作流契约   ──> docs/contracts/pr-workflow.md    (分支命名 / 评审归属 / CI 分层 / 门禁)
 B-05~B-08 质量规格  ──> 测试用例集 / 错误码表 / 50条评测集 / 构建说明
 B-09~B-12 发布合规  ──> PRIVACY.md / FAQ / CHANGELOG.md / Issue 模板
 ```

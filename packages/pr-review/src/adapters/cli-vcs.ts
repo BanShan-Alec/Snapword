@@ -10,7 +10,38 @@ import type {
   VcsProvider,
 } from '../ports/vcs-provider.ts';
 import { ensureGhAuth, getCurrentBranch, getDefaultBranch } from '../utils/git.ts';
-import { probe, probeRaw, runOrThrow, safeParseJson } from '../utils/process.ts';
+import {
+  probe,
+  probeRaw,
+  runOrThrow,
+  runOrThrowWithInput,
+  safeParseJson,
+} from '../utils/process.ts';
+
+function unquoteGitPath(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('"') || !trimmed.endsWith('"')) return trimmed;
+  try {
+    return JSON.parse(trimmed) as string;
+  } catch {
+    return trimmed.slice(1, -1);
+  }
+}
+
+function findWorktreePathForBranch(branch: string): string | null {
+  const raw = probe('git', ['worktree', 'list', '--porcelain']);
+  if (!raw) return null;
+
+  let currentPath: string | null = null;
+  for (const line of raw.split('\n')) {
+    if (line.startsWith('worktree ')) {
+      currentPath = unquoteGitPath(line.slice('worktree '.length));
+    } else if (line.trim() === `branch refs/heads/${branch}`) {
+      return currentPath;
+    }
+  }
+  return null;
+}
 
 export class CliVcsAdapter implements VcsProvider {
   ensureAuth(): void {
@@ -158,7 +189,7 @@ export class CliVcsAdapter implements VcsProvider {
       input.title,
       '--body',
       input.body,
-      ...(input.labels ?? []).flatMap((label) => ['--label', label]),
+      ...(input.draft ? ['--draft'] : []),
     ]);
 
     const created = probe('gh', ['pr', 'view', input.head, '--json', 'number,url']);
@@ -228,7 +259,45 @@ export class CliVcsAdapter implements VcsProvider {
   }
 
   commentPr(prNumberOrBranch: string, body: string): Promise<void> {
-    runOrThrow('gh', ['pr', 'comment', prNumberOrBranch, '--body', body]);
+    runOrThrowWithInput('gh', ['pr', 'comment', prNumberOrBranch, '--body-file', '-'], body);
+    return Promise.resolve();
+  }
+
+  editPrBody(prNumberOrBranch: string, body: string): Promise<void> {
+    runOrThrowWithInput('gh', ['pr', 'edit', prNumberOrBranch, '--body-file', '-'], body);
+    return Promise.resolve();
+  }
+
+  readyPr(prNumberOrBranch: string): Promise<void> {
+    const isDraft = probe('gh', [
+      'pr',
+      'view',
+      prNumberOrBranch,
+      '--json',
+      'isDraft',
+      '--jq',
+      '.isDraft',
+    ]);
+    if (isDraft === 'false') return Promise.resolve();
+    runOrThrow('gh', ['pr', 'ready', prNumberOrBranch]);
+    return Promise.resolve();
+  }
+
+  syncLocalBranch(branch: string): Promise<void> {
+    runOrThrow('git', ['fetch', 'origin', branch]);
+    if (getCurrentBranch() === branch) {
+      runOrThrow('git', ['merge', '--ff-only', `origin/${branch}`]);
+      return Promise.resolve();
+    }
+
+    // 目标分支可能已在另一个 worktree 检出；此时直接 fetch 进 refs/heads 会被 git 拒绝，
+    // 改为在该 worktree 内做 fast-forward。
+    const worktreePath = findWorktreePathForBranch(branch);
+    if (worktreePath) {
+      runOrThrow('git', ['-C', worktreePath, 'merge', '--ff-only', `origin/${branch}`]);
+    } else {
+      runOrThrow('git', ['fetch', 'origin', `${branch}:${branch}`]);
+    }
     return Promise.resolve();
   }
 

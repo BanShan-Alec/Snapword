@@ -42,8 +42,7 @@ export interface CreatePrInput {
   head: string;
   title: string;
   body: string;
-  /** 创建时一并打上的标签，用于声明 PR 类型（如 `spec-integration`） */
-  labels?: string[];
+  draft?: boolean;
 }
 
 export interface CreatePrResult {
@@ -78,5 +77,8 @@ export interface VcsProvider {
   getChecks(branch: string): Promise<CiCheck[] | null>;
   mergePr(input: MergePrInput): Promise<void>;
   commentPr(prNumberOrBranch: string, body: string): Promise<void>;
+  editPrBody(prNumberOrBranch: string, body: string): Promise<void>;
+  readyPr(prNumberOrBranch: string): Promise<void>;
+  syncLocalBranch(branch: string): Promise<void>;
   showStatus(): Promise<void>;
 }

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { CliVcsAdapter } from '../adapters/cli-vcs.ts';
-import { PrWorkflowEngine } from '../core/workflow-engine.ts';
+import { type CreatePrOptions, PrWorkflowEngine } from '../core/workflow-engine.ts';
 import { fail, toErrorMessage } from '../utils/process.ts';
 
 function createEngine(): PrWorkflowEngine {
@@ -36,36 +36,119 @@ async function handleCommand(
   }
 }
 
-/**
- * 解析 `--label`：支持重复写，也支持逗号分隔；去重保序。
- * 标签是 PR 的显式声明（`spec-integration` / `force-ai-review`），
- * 不在 CI 里自动打——出问题时必须能回答「这个标签是谁打的」。
- */
-export function parseLabelArgs(args: readonly string[]): string[] {
-  const collected: string[] = [];
+function readFlagValue(args: readonly string[], flag: string): string | undefined {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    const value = arg === '--label' ? args[i + 1] : arg.startsWith('--label=') ? arg.slice(8) : '';
-    if (!value) continue;
-    for (const raw of value.split(',')) {
-      const label = raw.trim();
-      if (label.length > 0) collected.push(label);
+    if (arg === flag) {
+      const value = args[i + 1];
+      if (value === undefined) throw new Error(`${flag} 需要提供值`);
+      return value;
     }
+    if (arg.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);
   }
-  return [...new Set(collected)];
+  return undefined;
 }
 
-export async function createPr(): Promise<void> {
-  const labels = parseLabelArgs(process.argv.slice(2));
-  await handleCommand((engine) => engine.createPr({ labels }));
+export function parseCreateOptions(args: readonly string[]): CreatePrOptions {
+  const options: CreatePrOptions = {};
+  const base = readFlagValue(args, '--base');
+  if (base !== undefined) {
+    if (!base) throw new Error('--base 不能为空');
+    options.base = base;
+  }
+  if (args.includes('--draft')) options.draft = true;
+  const title = readFlagValue(args, '--title');
+  if (title !== undefined) options.title = title;
+  const ticket = readFlagValue(args, '--ticket');
+  if (ticket !== undefined) {
+    if (!/^[1-9][0-9]*$/.test(ticket)) {
+      throw new Error('无效的 --ticket 参数: 请提供正整数工单编号');
+    }
+    options.ticket = Number.parseInt(ticket, 10);
+  }
+  const bodyFile = readFlagValue(args, '--body-file');
+  if (bodyFile !== undefined) {
+    if (!bodyFile) throw new Error('--body-file 不能为空');
+    options.body = fs.readFileSync(bodyFile, 'utf-8');
+  }
+  return options;
 }
 
-export async function mergePr(): Promise<void> {
-  await handleCommand((engine) => engine.mergePr({ yes: process.argv.includes('--yes') }));
+export function parseRequiredChecks(args: readonly string[]): string[] | undefined {
+  const raw = readFlagValue(args, '--required');
+  if (raw === undefined) return undefined;
+  const checks = raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (checks.length === 0) throw new Error('--required 不能为空');
+  return [...new Set(checks)];
+}
+
+function readBodyFromArgs(args: readonly string[]): string {
+  const bodyFile = readFlagValue(args, '--body-file');
+  if (bodyFile !== undefined) {
+    if (!bodyFile) throw new Error('--body-file 不能为空');
+    return fs.readFileSync(bodyFile, 'utf-8');
+  }
+  const body = readFlagValue(args, '--body');
+  if (body !== undefined) return body;
+  throw new Error('需要 --body 或 --body-file 提供正文');
+}
+
+function parsePrTarget(args: readonly string[]): string {
+  const pr = readFlagValue(args, '--pr');
+  if (!pr) throw new Error('缺少 --pr 参数，例如 --pr 123');
+  if (!/^[1-9][0-9]*$/.test(pr)) throw new Error('无效的 --pr 参数: 请提供正整数 PR 编号');
+  return pr;
+}
+
+export async function createPr(args: readonly string[] = process.argv.slice(2)): Promise<void> {
+  await handleCommand((engine) => engine.createPr(parseCreateOptions(args)));
+}
+
+export async function mergePr(args: readonly string[] = process.argv.slice(2)): Promise<void> {
+  const requiredChecks = parseRequiredChecks(args);
+  await handleCommand((engine) =>
+    engine.mergePr({
+      yes: args.includes('--yes'),
+      ...(requiredChecks ? { requiredChecks } : {}),
+    }),
+  );
 }
 
 export async function statusPr(): Promise<void> {
   await handleCommand((engine) => engine.statusPr());
+}
+
+async function runPrBodyCommand(
+  args: readonly string[],
+  action: (engine: PrWorkflowEngine, target: string, body: string) => Promise<void>,
+): Promise<void> {
+  try {
+    const target = parsePrTarget(args);
+    const body = readBodyFromArgs(args);
+    await handleCommand((engine) => action(engine, target, body));
+  } catch (err: unknown) {
+    fail(toErrorMessage(err));
+  }
+}
+
+export async function editPr(args: readonly string[] = process.argv.slice(2)): Promise<void> {
+  await runPrBodyCommand(args, (engine, target, body) => engine.editPrBody(target, body));
+}
+
+export async function commentPr(args: readonly string[] = process.argv.slice(2)): Promise<void> {
+  await runPrBodyCommand(args, (engine, target, body) => engine.commentPr(target, body));
+}
+
+export async function readyPr(args: readonly string[] = process.argv.slice(2)): Promise<void> {
+  try {
+    const target = parsePrTarget(args);
+    await handleCommand((engine) => engine.readyPr(target));
+  } catch (err: unknown) {
+    fail(toErrorMessage(err));
+  }
 }
 
 export async function triggerReview(): Promise<void> {
@@ -74,8 +157,6 @@ export async function triggerReview(): Promise<void> {
     if (pr.url) {
       console.log(`  PR 链接: ${pr.url}`);
     }
-    console.log(
-      '  提示: GitHub Actions 已在后台启动审查工作流，约 2~3 分钟后可执行 pnpm pr-review pull 拉取看板。',
-    );
+    console.log('  提示: OpenCodeReview 已在后台启动，可稍后查看 PR checks。');
   });
 }

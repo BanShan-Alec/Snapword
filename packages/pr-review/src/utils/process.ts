@@ -29,6 +29,21 @@ export function runOrThrow(cmd: string, args: string[]): void {
   }
 }
 
+/** 带标准输入执行命令，用于通过 stdin 传递长文本（如 PR 正文） */
+export function runOrThrowWithInput(cmd: string, args: string[], input: string): void {
+  const result = spawnSync(cmd, args, {
+    encoding: 'utf-8',
+    input,
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+  if (result.error) {
+    throw new Error(`无法执行 ${cmd}: ${result.error.message} (是否已安装并在 PATH 中?)`);
+  }
+  if (result.status !== 0) {
+    throw new Error(`命令执行失败: ${cmd} ${args.join(' ')} (退出码 ${result.status ?? 1})`);
+  }
+}
+
 export interface ProbeRawResult {
   status: number | null;
   stdout: string;

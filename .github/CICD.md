@@ -53,12 +53,20 @@ pnpm test:e2e    # Playwright + Electron 完整端到端测试
 
 ### Step 3: 创建 Pull Request (AI 终止点 🛑)
 
-运行一键提 PR 命令：
+按 PR 类型运行对应命令（契约见 [docs/contracts/pr-workflow.md](../docs/contracts/pr-workflow.md)）：
+
 ```bash
+# Ticket PR：目标为规格分支，标题带工单号
+pnpm pr-review create --base spec/<slug> --ticket <工单号>
+
+# Spec PR：规格分支 -> 默认分支，Draft 进度看板
+pnpm pr-review create --base main --draft --title "<标题>" --body-file <正文文件>
+
+# 单 PR：普通分支 -> 默认分支
 pnpm pr-review create
 ```
 
-- **该命令行为**：前置状态校验 ➔ 自动推送到远端 ➔ 提取首个提交标题作为 PR 标题 ➔ 按照模板填充正文并创建 GitHub PR。
+- **该命令行为**：前置状态校验 ➔ 自动推送到远端 ➔ 按参数设置 base / draft / title / body / ticket 后创建 GitHub PR。
 - **AI 动作要求**：命令执行完成后，**立即停步**。将生成的 PR 网页链接（形如 `https://github.com/.../pull/xx`）回复给用户，提醒用户进行审查。**严禁继续执行合并命令！**
 
 ### Step 4: 合并 PR (仅当人类显式授权时)
@@ -66,24 +74,30 @@ pnpm pr-review create
 只有在用户明确确认并下达合并指令后，方可协助执行：
 ```bash
 pnpm pr-review status          # 查看当前 PR 的门禁状态
-pnpm pr-review merge           # 等待 CI 门禁全绿后自动 squash 合并，并自动清理远端与本地分支
+pnpm pr-review merge           # 等待所需检查后 squash 合并，并同步本地目标分支
+pnpm pr-review merge --required lint,typecheck,test  # 显式指定所需检查
 ```
+
+- 目标为规格分支（Ticket PR / Closing PR）时默认只等待基础门禁 `lint / typecheck / test`。
+- 目标为默认分支时读取 `main` 分支保护的四项必需门禁。
+- 合并后自动 fetch 并 fast-forward 本地目标分支。
 
 ---
 
 ## 🛠️ 2. 命令与权限矩阵 (Command & Permissions)
 
-| 命令                               | 作用                                          | AI 权限级别     | 触发前提                         |
-| :--------------------------------- | :-------------------------------------------- | :-------------- | :------------------------------- |
-| `pnpm lint` / `typecheck` / `test` | 本地质量与单测自检                            | ✅ **自主允许** | 随时自检                         |
-| `pnpm test:e2e`                    | 端到端自动化测试                              | ✅ **自主允许** | 提交代码前必须验证               |
-| `git commit`                       | 规范提交代码                                  | ✅ **自主允许** | 需符合 commitlint 规范           |
-| `pnpm pr-review create`            | 推送分支并创建 PR                             | ✅ **自主允许** | 收到用户提 PR / 走 PR 流程意图   |
-| `pnpm pr-review status`            | 查看 PR 与门禁状态                            | ✅ **自主允许** | 随时查询状态                     |
-| `pnpm pr-review trigger`           | 为当前分支 PR 评论 `/review` 触发 AI 增量复查 | ✅ **自主允许** | 提交修复后触发增量审查           |
-| `pnpm pr-review pull`              | 本地拉取 AI Review 多轮看板 (保留最近 10 轮)  | ✅ **自主允许** | 随时拉取最新审查结论             |
-| `pnpm pr-review merge`             | 合并 PR 到 main 分支                          | ⛔ **严格受限** | **必须有用户显式下达的合并指令** |
-| `pnpm release:*`                   | 版本升级与打 tag                              | ⛔ **严格受限** | **必须有用户显式下达的发版指令** |
+| 命令                                                  | 作用                                               | AI 权限级别     | 触发前提                         |
+| :---------------------------------------------------- | :------------------------------------------------- | :-------------- | :------------------------------- |
+| `pnpm lint` / `typecheck` / `test`                    | 本地质量与单测自检                                 | ✅ **自主允许** | 随时自检                         |
+| `pnpm test:e2e`                                       | 端到端自动化测试                                   | ✅ **自主允许** | 提交代码前必须验证               |
+| `git commit`                                          | 规范提交代码                                       | ✅ **自主允许** | 需符合 commitlint 规范           |
+| `pnpm pr-review create`                               | 推送分支并创建 Ticket PR / Spec PR / 单 PR         | ✅ **自主允许** | 收到用户提 PR / 走 PR 流程意图   |
+| `pnpm pr-review status`                               | 查看 PR 与门禁状态                                 | ✅ **自主允许** | 随时查询状态                     |
+| `pnpm pr-review review-status --spec-branch <branch>` | 单次列出已合入 Ticket PR 的远端评审状态            | ✅ **自主允许** | 收口检查                         |
+| `pnpm pr-review edit / comment / ready`               | 更新 PR 正文、评论报告、转 Ready                   | ✅ **自主允许** | Spec PR 收口                     |
+| `pnpm pr-review merge`                                | 合并 PR 到目标分支                                 | ⛔ **严格受限** | **必须有用户显式下达的合并指令** |
+| `pnpm pr-review pull` / `trigger`                     | 可选本地工具：拉看板 / 评论 `/review` 手动触发 OCR | ✅ **自主允许** | 非主流程，按需使用               |
+| `pnpm release:*`                                      | 版本升级与打 tag                                   | ⛔ **严格受限** | **必须有用户显式下达的发版指令** |
 
 ---
 
@@ -93,8 +107,9 @@ GitHub Actions 流水线（`.github/workflows/ci.yml`）：
 - **`typecheck`**（**Required**）：TypeScript 全局类型检查。
 - **`lint`**（**Required**）：Biome 格式与规则扫描。
 - **`test`**（**Required**）：Vitest 快速单元测试。
-- **`e2e`**（**Required**）：Playwright + Electron 完整回归测试。
-- _CodeQL_ 与 _OpenCodeReview_（信息性）：安全漏洞与 AI 增量代码审查（详见 [packages/pr-review/README.md](../packages/pr-review/README.md)）。新开 PR 自动审查；后续提交可在 PR 评论回复 `/review` 手动触发增量复查，不阻塞合入。
+- **`e2e`**（**Required**）：Playwright + Electron 完整回归测试（仅非 Draft 且目标为 `main` 的 PR，以及 `main` push）。
+- _OpenCodeReview_（信息性）：Ticket PR 与非 `spec/*` 分支自动运行；Spec PR（`spec/*` → 默认分支）按分支名跳过。不阻塞合入。
+- **CI 分层**：Draft PR 跳过全部重型 CI；Ticket PR（目标为规格分支）只跑 `typecheck / lint / test`；Spec PR 与单 PR 非 Draft 时跑四项；`main` push 全量。
 
 分支保护要求所有变更经 PR、squash 合并、以上四个 check 全绿才可合入——`main` 上每个提交都对应一个完整 PR，回滚与 changelog 都以 PR 为单位。
 
