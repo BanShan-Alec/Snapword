@@ -18,6 +18,10 @@ const POPUP_MARKUP = `
   <p id="action-error" hidden></p>
 `;
 
+/** popup 上的可见文案（与 popup.ts 的常量保持一致，测试只断言用户看到什么）。 */
+const STATUS_FAILED_TEXT = '读取状态失败，请稍后重试。';
+const ACTION_FAILED_TEXT = '操作失败，请稍后重试。';
+
 const STATUS: PopupStatus = {
   bridge: 'connected',
   bridgeMessage: null,
@@ -33,6 +37,7 @@ interface PopupHarness {
 
 function setupChrome(options: {
   tabs?: { id?: number }[];
+  query?: () => Promise<{ id?: number }[]>;
   sendMessage?: (message: PopupToServiceWorkerMessage) => Promise<unknown>;
 }): PopupHarness {
   const sent: PopupToServiceWorkerMessage[] = [];
@@ -42,7 +47,9 @@ function setupChrome(options: {
   });
 
   vi.stubGlobal('chrome', {
-    tabs: { query: vi.fn(async () => options.tabs ?? [{ id: 1 }]) },
+    tabs: {
+      query: vi.fn(options.query ?? (async () => options.tabs ?? [{ id: 1 }])),
+    },
     runtime: { sendMessage },
   });
 
@@ -60,6 +67,17 @@ async function loadPopup() {
 function errorText(): string {
   const element = document.getElementById('action-error') as HTMLElement;
   return element.hidden ? '' : (element.textContent ?? '');
+}
+
+/** 走完 click 触发的异步链，但不让 500ms 轮询到点（推进 0ms）。 */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 5; i += 1) {
+    await vi.advanceTimersByTimeAsync(0);
+  }
+}
+
+function clickTranslate(): void {
+  (document.getElementById('translate') as HTMLButtonElement).click();
 }
 
 beforeEach(() => {
@@ -116,5 +134,139 @@ describe('popup：触发动作失败', () => {
     // 后续轮询读到正常状态也不得立刻抹掉这次失败反馈
     await vi.advanceTimersByTimeAsync(2000);
     expect(errorText()).not.toBe('');
+  });
+});
+
+/**
+ * 动作失败与状态读取失败必须分开反馈：
+ * 动作已成功发出后，随后的读状态失败只算「读取状态失败」，
+ * 不能显示「操作失败」、也不能让这条反馈被轮询粘住。
+ *
+ * 这几组用例用不随真实时间推进的假定时器，保证 click 之后、断言之前不会混入轮询请求。
+ * 未捕获拒绝由 vitest 在运行期上报（Unhandled Rejection 会让整次运行失败），
+ * 因此这里断言「给出了可见文案」即可证明 reject 已被捕获。
+ */
+describe('popup：动作成功但随后读取状态失败', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  it('只反馈读取状态失败，且后续轮询能清掉这条反馈', async () => {
+    let queryBroken = false;
+    const harness = setupChrome({
+      query: async () => {
+        if (queryBroken) throw new Error('tabs.query failed');
+        return [{ id: 1 }];
+      },
+      sendMessage: async (message) => {
+        // 动作已成功发出；紧随其后的读状态在取活动标签页时失败
+        if (message.type !== 'popup:get-status') queryBroken = true;
+        return STATUS;
+      },
+    });
+
+    await loadPopup();
+    const sentBeforeClick = harness.sent.length;
+    clickTranslate();
+    await settle();
+
+    expect(errorText()).toBe(STATUS_FAILED_TEXT);
+    // 动作确实已发出；随后的读状态在发出请求前就失败
+    expect(harness.sent.slice(sentBeforeClick)).toEqual([{ type: 'popup:translate', tabId: 1 }]);
+
+    // 不是动作失败：读状态恢复后，下一次轮询必须把这条反馈清掉
+    queryBroken = false;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(errorText()).toBe('');
+  });
+
+  it('读状态时 service worker 异常同样只反馈读取状态失败', async () => {
+    let statusBroken = false;
+    const harness = setupChrome({
+      sendMessage: async (message) => {
+        if (message.type === 'popup:get-status') {
+          if (statusBroken) throw new Error('Extension context invalidated');
+          return STATUS;
+        }
+        statusBroken = true;
+        return STATUS;
+      },
+    });
+
+    await loadPopup();
+    const sentBeforeClick = harness.sent.length;
+    clickTranslate();
+    await settle();
+
+    expect(errorText()).toBe(STATUS_FAILED_TEXT);
+    expect(harness.sent.slice(sentBeforeClick)).toEqual([
+      { type: 'popup:translate', tabId: 1 },
+      { type: 'popup:get-status', tabId: 1 },
+    ]);
+
+    statusBroken = false;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(errorText()).toBe('');
+  });
+});
+
+describe('popup：动作发送失败', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  it('反馈操作失败、不再读取状态，且不被后续轮询立刻清掉', async () => {
+    const harness = setupChrome({
+      sendMessage: async (message) => {
+        if (message.type === 'popup:get-status') return STATUS;
+        throw new Error('service worker unavailable');
+      },
+    });
+
+    await loadPopup();
+    const sentBeforeClick = harness.sent.length;
+    clickTranslate();
+    await settle();
+
+    expect(errorText()).toBe(ACTION_FAILED_TEXT);
+    expect(harness.sent.slice(sentBeforeClick)).toEqual([{ type: 'popup:translate', tabId: 1 }]);
+
+    // 动作失败的反馈不得被后续轮询立刻抹掉
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(errorText()).toBe(ACTION_FAILED_TEXT);
+  });
+});
+
+describe('popup：读取活动标签页失败', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  it('读状态时给出可见文案而不是未捕获拒绝', async () => {
+    const harness = setupChrome({
+      query: async () => {
+        throw new Error('tabs.query failed');
+      },
+    });
+
+    await loadPopup();
+
+    expect(errorText()).toBe(STATUS_FAILED_TEXT);
+    expect(harness.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('触发动作时按动作失败给出可见文案而不是未捕获拒绝', async () => {
+    const harness = setupChrome({
+      query: async () => {
+        throw new Error('tabs.query failed');
+      },
+    });
+
+    await loadPopup();
+    clickTranslate();
+    await settle();
+
+    expect(errorText()).toBe(ACTION_FAILED_TEXT);
+    expect(harness.sendMessage).not.toHaveBeenCalled();
   });
 });
