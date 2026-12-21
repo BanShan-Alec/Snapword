@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Snapword 网页翻译</title>
+    <link rel="stylesheet" href="./popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <h1 class="popup__title">Snapword 网页翻译</h1>
+      <p class="popup__status" id="bridge-status" data-state="idle">尚未连接 Snapword 桌面端</p>
+      <p class="popup__detail" id="translation-status">当前页面未翻译</p>
+      <div class="popup__actions">
+        <button id="translate" type="button">翻译当前页面</button>
+        <button id="stop" type="button" disabled>停止</button>
+        <button id="close" type="button" disabled>关闭并还原</button>
+      </div>
+      <p class="popup__hint">快捷键：Alt+T 翻译 · Alt+S 停止 · Alt+X 关闭还原</p>
+    </main>
+    <script type="module" src="./popup.ts"></script>
+  </body>
+</html>

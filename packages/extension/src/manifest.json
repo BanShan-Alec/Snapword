@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Snapword 网页翻译",
+  "version": "0.1.0",
+  "description": "把当前页面正文翻译为段落级双语对照；翻译请求全部经本机 Snapword 桌面端完成，扩展不持有任何模型凭据。",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwPU9wH8JgbOaNEm6H9JnV2ocqcZYYhI6gohcGGKP9em+azobYvzjgujZOIbD0joOOkXhVY9Obq9WKNGnaKyqAox3ETo6NlYmhSfJwxli4vpdwt2qW1a5YRyj9m/Lc7RwATb+jynlEAnKEhlApBT/hse96m5tRXMRtZMOPxZcmOdeAPAk+tpnPT7lebA6aYEOdYOtIpff3fMqeEbxh598TzYQjiuOoVQGI4//fUwGQVJ/Cr7Ckz7UiRV+pW/reUt4OxbOH3fvE98z/TJrkcnaR/6tLMJfjjJ2olAX0GmdIKUvtZQmDvOI8qjVYojNXfj1fjMSxP5lobKTZxZQA4ROZwIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["nativeMessaging"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "src/background/service-worker.ts",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "Snapword 网页翻译"
+  },
+  "commands": {
+    "translate-page": {
+      "suggested_key": {
+        "default": "Alt+T"
+      },
+      "description": "翻译当前页面"
+    },
+    "stop-translation": {
+      "suggested_key": {
+        "default": "Alt+S"
+      },
+      "description": "停止在途翻译"
+    },
+    "close-translation": {
+      "suggested_key": {
+        "default": "Alt+X"
+      },
+      "description": "关闭翻译并还原页面"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/content/content-script.ts"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ]
+}

@@ -82,4 +82,3 @@
 - **上游依赖**：本规格由 **Spec A（#115）** 阻塞，且依赖立项 PR `#114` 确立的 `ADR-0014`、`B-13`、`B-03 v2.5` 与 `B-04 §9`。
 - **扩展 ID 密钥管理**：首个实现工单生成扩展密钥对后，公钥写入 `manifest.json` 的 `key` 字段入库，私钥绝不提交进 Git 仓库（交由维护者离线或 CI Secret 妥善保管）。
 - **门禁与同步**：桌面端历史视图新增文案须执行 `pnpm i18n:extract` → 补译英文词条 → `pnpm i18n:check`；所有新增/变更模块须在同 PR 更新 `@app/extension`、`@app/main`、`@app/renderer` 与 `@app/shared` 的包级 `AGENTS.md`。
-
