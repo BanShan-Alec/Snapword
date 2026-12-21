@@ -9,6 +9,7 @@ import type {
   ModelRef,
   UpdateModelAssignmentsInput,
 } from '@app/shared/schemas/model-providers';
+import type { PageTranslationHistoryItem } from '@app/shared/schemas/page-translation-history';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import type { ReactNode } from 'react';
 import { filterModelsByCapability } from '@/lib/model-capability';
@@ -21,6 +22,8 @@ import { filterModelsByCapability } from '@/lib/model-capability';
 export const PALETTE_WIDTH = 600;
 export const PALETTE_HEIGHT = 540;
 export const PALETTE_HISTORY_LIMIT = HISTORY_MAX_ITEMS;
+/** 历史作用域顶部「网页翻译记录」分组一次拉取的上限（只读摘要，不做全量翻页） */
+export const PALETTE_PAGE_HISTORY_LIMIT = 20;
 
 export type PaletteScope = 'history' | 'commands' | 'vocabulary';
 
@@ -248,6 +251,21 @@ export function filterHistoryItems(
         Boolean(sense.example?.toLowerCase().includes(q)),
     );
   });
+}
+
+/**
+ * 过滤网页翻译记录（历史作用域顶部的只读分组）：匹配页面标题与来源 URL。
+ */
+export function filterPageTranslationItems(
+  items: readonly PageTranslationHistoryItem[],
+  keyword: string,
+): PageTranslationHistoryItem[] {
+  const q = keyword.trim().toLowerCase();
+  if (!q) return [...items];
+
+  return items.filter(
+    (item) => item.title.toLowerCase().includes(q) || item.url.toLowerCase().includes(q),
+  );
 }
 
 function toLocalDayKey(date: Date): string {

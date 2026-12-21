@@ -71,7 +71,9 @@ packages/extension/
 
 - `pnpm typecheck`（接入根 references 后）· `pnpm lint` · `pnpm test`。
 - 扩展包独立构建：`pnpm -C packages/extension run build`。
+- 手动验证：加载已解压扩展 → 桌面端未启动时给明确文案 → 启动后翻译一篇文章 → 触顶提示可再次触发 → 历史中出现一条合并记录。
 - 手动验证（每次发布前）：加载 `packages/extension/dist` 已解压扩展 → 桌面端未启动时触发翻译应看到「请先启动 Snapword」类引导文案 → 启动后翻译一篇文章 → 触顶提示可再次触发 → 历史中出现一条合并记录 → 停止/关闭验证 DOM 完整还原。
+- **每次发布前的完整人工走查见 [docs/manual-acceptance-checklist.md](./docs/manual-acceptance-checklist.md)**（真实 Chrome，含固定扩展 ID、握手不兼容、截断容器撑开/还原与桌面端历史只读展示核对）；**不引入**真实 Chrome 的 CI E2E。
 - **不得**在 CI 中跑真实模型请求。
 
 ## 8. 待落地清单

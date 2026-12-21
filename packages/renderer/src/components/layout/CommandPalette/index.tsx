@@ -45,6 +45,7 @@ import {
   cyclePaletteScope,
   detectCommandPaletteTrigger,
   filterHistoryItems,
+  filterPageTranslationItems,
   filterPaletteEntries,
   filterVocabularyItems,
   type HistoryModeFilter,
@@ -125,6 +126,10 @@ const _CommandPalette = (props: CommandPaletteProps) => {
     historyTotal,
     historyMaxItems,
     historyLoading,
+    pageItems,
+    pageTotal,
+    pageMaxItems,
+    pageLoading,
     vocabItems,
     vocabTotal,
     vocabLoading,
@@ -135,6 +140,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
     clearingHistory,
     deleteHistoryItem,
     clearHistory,
+    openPageSource,
     updateConfig,
     setDefaultPersona,
     setPrimaryModel,
@@ -154,6 +160,8 @@ const _CommandPalette = (props: CommandPaletteProps) => {
     mode: modeFilter,
     source: sourceFilter,
   });
+
+  const filteredPageItems = filterPageTranslationItems(pageItems, keyword);
 
   const filteredVocab = filterVocabularyItems(vocabItems, keyword);
 
@@ -586,7 +594,7 @@ const _CommandPalette = (props: CommandPaletteProps) => {
 
   const currentListCount =
     scope === 'history'
-      ? filteredHistory.length
+      ? filteredPageItems.length + filteredHistory.length
       : scope === 'commands'
         ? filteredCommands.length
         : filteredVocab.length;
@@ -622,7 +630,13 @@ const _CommandPalette = (props: CommandPaletteProps) => {
         : t`检索已收藏生词、释义或标签…`;
 
   const enterHintLabel =
-    scope === 'history' ? t`回填工作台` : scope === 'commands' ? t`执行 / 切换` : t`定位生词`;
+    scope === 'history'
+      ? safeActiveIndex >= 0 && safeActiveIndex < filteredPageItems.length
+        ? t`打开来源页面`
+        : t`回填工作台`
+      : scope === 'commands'
+        ? t`执行 / 切换`
+        : t`定位生词`;
 
   // ⑤ 逻辑处理函数
   const handleSelectHistory = (item: TranslationHistoryItem) => {
@@ -683,7 +697,12 @@ const _CommandPalette = (props: CommandPaletteProps) => {
     if (safeActiveIndex < 0) return;
 
     if (scope === 'history') {
-      const item = filteredHistory[safeActiveIndex];
+      if (safeActiveIndex < filteredPageItems.length) {
+        const pageItem = filteredPageItems[safeActiveIndex];
+        if (pageItem) openPageSource(pageItem);
+        return;
+      }
+      const item = filteredHistory[safeActiveIndex - filteredPageItems.length];
       if (item) handleSelectHistory(item);
       return;
     }
@@ -978,6 +997,11 @@ const _CommandPalette = (props: CommandPaletteProps) => {
             onSelectItem={handleSelectHistory}
             onDeleteItem={handleDeleteHistory}
             onHoverIndex={setActiveIndex}
+            pageItems={filteredPageItems}
+            pageTotal={pageTotal}
+            pageMaxItems={pageMaxItems}
+            pageLoading={pageLoading}
+            onOpenPageItem={openPageSource}
           />
         ) : scope === 'commands' ? (
           <CommandScopeList

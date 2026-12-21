@@ -1,17 +1,27 @@
+import { PAGE_TRANSLATION_HISTORY_MAX_ITEMS } from '@app/shared/constants/extension-persistence';
 import type { AppConfig, UpdateConfigInput } from '@app/shared/schemas/config';
 import { HISTORY_MAX_ITEMS, type TranslationHistoryItem } from '@app/shared/schemas/history';
+import type { PageTranslationHistoryItem } from '@app/shared/schemas/page-translation-history';
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import type { AutoLaunchStatus } from '@app/shared/types/system';
 import { useEffect, useState } from 'react';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
-import { buildPrimaryModelUpdateInput, PALETTE_HISTORY_LIMIT } from '../lib/palette';
+import {
+  buildPrimaryModelUpdateInput,
+  PALETTE_HISTORY_LIMIT,
+  PALETTE_PAGE_HISTORY_LIMIT,
+} from '../lib/palette';
 
 export interface CommandPaletteDataState {
   historyItems: TranslationHistoryItem[];
   historyTotal: number;
   historyMaxItems: number;
   historyLoading: boolean;
+  pageItems: PageTranslationHistoryItem[];
+  pageTotal: number;
+  pageMaxItems: number;
+  pageLoading: boolean;
   vocabItems: VocabularyRecordDto[];
   vocabTotal: number;
   vocabLoading: boolean;
@@ -22,6 +32,7 @@ export interface CommandPaletteDataState {
   clearingHistory: boolean;
   deleteHistoryItem: (id: string) => Promise<boolean>;
   clearHistory: () => Promise<boolean>;
+  openPageSource: (item: PageTranslationHistoryItem) => void;
   updateConfig: (toggleKey: string, partial: UpdateConfigInput) => Promise<AppConfig | null>;
   setDefaultPersona: (personaId: string) => Promise<boolean>;
   setPrimaryModel: (providerId: string, modelId: string) => Promise<boolean>;
@@ -43,6 +54,11 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
   const [vocabItems, setVocabItems] = useState<VocabularyRecordDto[]>([]);
   const [vocabTotal, setVocabTotal] = useState(0);
   const [vocabLoaded, setVocabLoaded] = useState(false);
+
+  const [pageItems, setPageItems] = useState<PageTranslationHistoryItem[]>([]);
+  const [pageTotal, setPageTotal] = useState(0);
+  const [pageMaxItems, setPageMaxItems] = useState(PAGE_TRANSLATION_HISTORY_MAX_ITEMS);
+  const [pageLoaded, setPageLoaded] = useState(false);
 
   const [appConfig, setAppConfig] = useState<AppConfig | null>(null);
   const [personas, setPersonas] = useState<PersonaDto[]>([]);
@@ -77,6 +93,19 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
       .catch(() => {})
       .finally(() => {
         if (active) setVocabLoaded(true);
+      });
+
+    // 网页翻译记录只读拉取（无推送通道，每次打开面板重取最新快照）
+    void callIpc('pageTranslationHistory.list', { limit: PALETTE_PAGE_HISTORY_LIMIT })
+      .then((res) => {
+        if (!active) return;
+        setPageItems(res.items);
+        setPageTotal(res.total);
+        setPageMaxItems(res.maxItems);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setPageLoaded(true);
       });
 
     void callIpc('config.get')
@@ -158,6 +187,10 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
     }
   };
 
+  const openPageSource = (item: PageTranslationHistoryItem): void => {
+    void callIpc('shell.openExternal', item.url).catch(() => {});
+  };
+
   const updateConfig = async (
     toggleKey: string,
     partial: UpdateConfigInput,
@@ -236,6 +269,10 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
     historyTotal,
     historyMaxItems,
     historyLoading: open && !historyLoaded,
+    pageItems,
+    pageTotal,
+    pageMaxItems,
+    pageLoading: open && !pageLoaded,
     vocabItems,
     vocabTotal,
     vocabLoading: open && !vocabLoaded,
@@ -246,6 +283,7 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
     clearingHistory,
     deleteHistoryItem,
     clearHistory,
+    openPageSource,
     updateConfig,
     setDefaultPersona,
     setPrimaryModel,
