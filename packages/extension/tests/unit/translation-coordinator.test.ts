@@ -3,6 +3,8 @@ import {
   createTranslationCoordinator,
   type FrameMessage,
   type FrameTarget,
+  type SegmentOutcome,
+  type TranslationCoordinatorOptions,
 } from '../../src/background/translation-coordinator';
 import type { BridgeSegmentRequest } from '../../src/bridge/bridge-client';
 
@@ -37,16 +39,46 @@ class FakeBridge {
   }
 }
 
-function setup() {
+/** 手动推进的退避定时器：只有显式 runAll 才触发回调，取消的任务不再执行。 */
+class FakeScheduler {
+  readonly tasks: { callback: () => void; delayMs: number; cancelled: boolean }[] = [];
+
+  readonly schedule = (callback: () => void, delayMs: number): (() => void) => {
+    const task = { callback, delayMs, cancelled: false };
+    this.tasks.push(task);
+    return () => {
+      task.cancelled = true;
+    };
+  };
+
+  runAll(): void {
+    for (const task of this.tasks.splice(0)) {
+      if (!task.cancelled) task.callback();
+    }
+  }
+}
+
+function setup(options: Partial<TranslationCoordinatorOptions> = {}) {
   const bridge = new FakeBridge();
+  const scheduler = new FakeScheduler();
   const sent: { target: FrameTarget; message: FrameMessage }[] = [];
+  const dispatched: string[] = [];
+  const settled: { requestId: string; outcome: SegmentOutcome }[] = [];
+  const idleTabs: number[] = [];
   const coordinator = createTranslationCoordinator({
     bridge,
     sendToFrame: (target, message) => {
       sent.push({ target, message });
     },
+    schedule: scheduler.schedule,
+    observer: {
+      onDispatched: (job) => dispatched.push(job.requestId),
+      onSettled: (job, outcome) => settled.push({ requestId: job.requestId, outcome }),
+      onIdle: (tabId) => idleTabs.push(tabId),
+    },
+    ...options,
   });
-  return { bridge, sent, coordinator };
+  return { bridge, scheduler, sent, dispatched, settled, idleTabs, coordinator };
 }
 
 const TAB_A: FrameTarget = { tabId: 1, frameId: 0 };
@@ -92,6 +124,17 @@ describe('翻译编排：并发上限与按帧回传', () => {
     expect(bridge.submitted.map((item) => item.requestId)).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']);
   });
 
+  it('并发上限默认取 B-13 §9 契约常量（3）', () => {
+    const { bridge, coordinator } = setup();
+
+    for (let index = 1; index <= 4; index += 1) {
+      coordinator.submit({ target: TAB_A, requestId: `r${index}`, text: `text ${index}` });
+    }
+
+    expect(coordinator.stats).toEqual({ inFlight: 3, queued: 1, retrying: 0 });
+    expect(bridge.submitted).toHaveLength(3);
+  });
+
   it('单段失败按 requestId 回传原始 code 与用户文案', () => {
     const { bridge, sent, coordinator } = setup();
 
@@ -110,6 +153,106 @@ describe('翻译编排：并发上限与按帧回传', () => {
         },
       },
     ]);
+  });
+
+  it('入队、结算与标签页排空通过观察者回调通知会话层', () => {
+    const { bridge, dispatched, settled, idleTabs, coordinator } = setup();
+
+    coordinator.submit({ target: TAB_A, requestId: 'r1', text: 'first' });
+    coordinator.submit({ target: TAB_B, requestId: 'r2', text: 'second' });
+
+    expect(dispatched).toEqual(['r1', 'r2']);
+    expect(idleTabs).toEqual([]);
+
+    bridge.emitDone('r1', 'done', true);
+    expect(settled).toEqual([{ requestId: 'r1', outcome: { status: 'done', fromCache: true } }]);
+    expect(idleTabs).toEqual([1]);
+
+    bridge.emitError('r2', 'TRANSLATION_TIMEOUT', '超时', true);
+    expect(settled[1]).toEqual({
+      requestId: 'r2',
+      outcome: { status: 'error', code: 'TRANSLATION_TIMEOUT', retryable: true },
+    });
+    expect(idleTabs).toEqual([1, 2]);
+  });
+});
+
+describe('翻译编排：BRIDGE_BUSY 退避重试', () => {
+  it('退避 500 ms 后以新的桥接 requestId 重发，期间不回传失败给页面', () => {
+    const { bridge, scheduler, sent, coordinator } = setup();
+
+    coordinator.submit({ target: TAB_A, requestId: 'r1', text: 'first' });
+    bridge.emitError('r1', 'BRIDGE_BUSY', '桥接繁忙', true);
+
+    expect(sent).toEqual([]);
+    expect(scheduler.tasks.map((task) => task.delayMs)).toEqual([500]);
+    expect(coordinator.stats).toEqual({ inFlight: 0, queued: 0, retrying: 1 });
+
+    scheduler.runAll();
+
+    expect(bridge.submitted.map((item) => item.requestId)).toEqual(['r1', 'r1#2']);
+
+    bridge.emitDone('r1#2', '第一段');
+    expect(sent).toEqual([
+      {
+        target: TAB_A,
+        message: { type: 'sw:done', requestId: 'r1', text: '第一段', fromCache: false },
+      },
+    ]);
+  });
+
+  it('退避期间让出并发名额，队列中的请求先补位', () => {
+    const { bridge, scheduler, coordinator } = setup();
+
+    for (let index = 1; index <= 4; index += 1) {
+      coordinator.submit({ target: TAB_A, requestId: `r${index}`, text: `text ${index}` });
+    }
+    expect(bridge.submitted.map((item) => item.requestId)).toEqual(['r1', 'r2', 'r3']);
+
+    bridge.emitError('r1', 'BRIDGE_BUSY', '桥接繁忙', true);
+
+    expect(bridge.submitted.map((item) => item.requestId)).toEqual(['r1', 'r2', 'r3', 'r4']);
+    expect(coordinator.stats).toEqual({ inFlight: 3, queued: 0, retrying: 1 });
+
+    scheduler.runAll();
+    expect(bridge.submitted.map((item) => item.requestId)).toEqual(['r1', 'r2', 'r3', 'r4']);
+    expect(coordinator.stats).toEqual({ inFlight: 3, queued: 1, retrying: 0 });
+  });
+
+  it('重试上限 3 次，超过后按 retryable 失败回传页面', () => {
+    const { bridge, scheduler, sent, coordinator } = setup();
+
+    coordinator.submit({ target: TAB_A, requestId: 'r1', text: 'first' });
+
+    for (const attempt of ['r1', 'r1#2', 'r1#3', 'r1#4']) {
+      bridge.emitError(attempt, 'BRIDGE_BUSY', '桥接繁忙', true);
+      scheduler.runAll();
+    }
+
+    expect(bridge.submitted.map((item) => item.requestId)).toEqual(['r1', 'r1#2', 'r1#3', 'r1#4']);
+    expect(coordinator.stats).toEqual({ inFlight: 0, queued: 0, retrying: 0 });
+    expect(sent).toEqual([
+      {
+        target: TAB_A,
+        message: {
+          type: 'sw:error',
+          requestId: 'r1',
+          code: 'BRIDGE_BUSY',
+          userMessage: 'BRIDGE_BUSY 文案',
+          retryable: true,
+        },
+      },
+    ]);
+  });
+
+  it('其他错误码不触发扩展侧自动重试', () => {
+    const { bridge, scheduler, sent, coordinator } = setup();
+
+    coordinator.submit({ target: TAB_A, requestId: 'r1', text: 'first' });
+    bridge.emitError('r1', 'TRANSLATION_RATE_LIMITED', '上游限流', true);
+
+    expect(scheduler.tasks).toEqual([]);
+    expect(sent).toHaveLength(1);
   });
 });
 
@@ -132,6 +275,30 @@ describe('翻译编排：停止与关闭', () => {
         message: {
           type: 'sw:error',
           requestId: 'r4',
+          code: 'TRANSLATION_ABORTED',
+          userMessage: '翻译已取消。',
+          retryable: false,
+        },
+      },
+    ]);
+  });
+
+  it('停止会取消退避中的重试，重试不再发出', () => {
+    const { bridge, scheduler, sent, coordinator } = setup();
+
+    coordinator.submit({ target: TAB_A, requestId: 'r1', text: 'first' });
+    bridge.emitError('r1', 'BRIDGE_BUSY', '桥接繁忙', true);
+
+    coordinator.stopTab(1);
+    scheduler.runAll();
+
+    expect(bridge.submitted.map((item) => item.requestId)).toEqual(['r1']);
+    expect(sent).toEqual([
+      {
+        target: TAB_A,
+        message: {
+          type: 'sw:error',
+          requestId: 'r1',
           code: 'TRANSLATION_ABORTED',
           userMessage: '翻译已取消。',
           retryable: false,

@@ -5,7 +5,7 @@
   "description": "把当前页面正文翻译为段落级双语对照；翻译请求全部经本机 Snapword 桌面端完成，扩展不持有任何模型凭据。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwPU9wH8JgbOaNEm6H9JnV2ocqcZYYhI6gohcGGKP9em+azobYvzjgujZOIbD0joOOkXhVY9Obq9WKNGnaKyqAox3ETo6NlYmhSfJwxli4vpdwt2qW1a5YRyj9m/Lc7RwATb+jynlEAnKEhlApBT/hse96m5tRXMRtZMOPxZcmOdeAPAk+tpnPT7lebA6aYEOdYOtIpff3fMqeEbxh598TzYQjiuOoVQGI4//fUwGQVJ/Cr7Ckz7UiRV+pW/reUt4OxbOH3fvE98z/TJrkcnaR/6tLMJfjjJ2olAX0GmdIKUvtZQmDvOI8qjVYojNXfj1fjMSxP5lobKTZxZQA4ROZwIDAQAB",
   "minimum_chrome_version": "116",
-  "permissions": ["nativeMessaging"],
+  "permissions": ["nativeMessaging", "storage"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "src/background/service-worker.ts",

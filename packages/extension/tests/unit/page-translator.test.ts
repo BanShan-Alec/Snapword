@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createPageTranslator } from '../../src/content/page-translator';
+import { createPageTranslator, type ViewportObserver } from '../../src/content/page-translator';
 
 const TRANSLATION = 'data-snapword-translation';
 const TRANSLATED = 'data-snapword-translated';
@@ -20,8 +20,10 @@ beforeEach(() => {
   document.body.innerHTML = '';
 });
 
-function setup(options: { maxSegmentChars?: number } = {}) {
+function setup(options: { maxSegmentChars?: number; lazy?: boolean } = {}) {
   const sent: SentSegment[] = [];
+  const observed: HTMLElement[] = [];
+  let enter: ((element: HTMLElement) => void) | null = null;
   let counter = 0;
   const translator = createPageTranslator({
     document,
@@ -30,9 +32,28 @@ function setup(options: { maxSegmentChars?: number } = {}) {
       counter += 1;
       return `r${counter}`;
     },
-    ...options,
+    ...(options.maxSegmentChars === undefined ? {} : { maxSegmentChars: options.maxSegmentChars }),
+    ...(options.lazy
+      ? {
+          createViewportObserver: (onEnterViewport: (element: HTMLElement) => void) => {
+            enter = onEnterViewport;
+            const observer: ViewportObserver = {
+              observe: (element) => observed.push(element),
+              disconnect: () => {
+                observed.length = 0;
+              },
+            };
+            return observer;
+          },
+        }
+      : {}),
   });
-  return { sent, translator };
+  return {
+    sent,
+    observed,
+    translator,
+    enterViewport: (element: HTMLElement) => enter?.(element),
+  };
 }
 
 function translationOf(id: string): HTMLElement {
@@ -47,7 +68,7 @@ function partsOf(id: string): HTMLElement[] {
 }
 
 describe('译文块插入：兄弟节点与原序', () => {
-  it('译文块作为独立兄弟节点紧随原文，请求按段落原序发出', () => {
+  it('相邻短段落聚合成一个请求，译文块作为独立兄弟节点紧随原文', () => {
     document.body.innerHTML = `
       <p id="a">The first paragraph of the article.</p>
       <p id="b">The second paragraph of the article.</p>
@@ -57,13 +78,27 @@ describe('译文块插入：兄弟节点与原序', () => {
     translator.start();
 
     expect(sent.map((segment) => segment.text)).toEqual([
-      'The first paragraph of the article.',
-      'The second paragraph of the article.',
+      'The first paragraph of the article.\n\nThe second paragraph of the article.',
     ]);
     expect(translationOf('a').getAttribute(TRANSLATION)).toBe('true');
     expect(translationOf('b').getAttribute(TRANSLATION)).toBe('true');
     expect(document.getElementById('a')?.hasAttribute(TRANSLATED)).toBe(true);
+    expect(document.getElementById('b')?.hasAttribute(TRANSLATED)).toBe(true);
     expect(document.querySelector(`style[${STYLE}]`)).not.toBeNull();
+  });
+
+  it('聚合请求的译文按空行切回各块，乱序完成也不会错位', () => {
+    document.body.innerHTML = `
+      <p id="a">The first paragraph of the article.</p>
+      <p id="b">The second paragraph of the article.</p>
+    `;
+    const { sent, translator } = setup();
+
+    translator.start();
+    translator.handleDone(sent[0]!.requestId, '第一段译文\n\n第二段译文');
+
+    expect(partsOf('a').map((part) => part.textContent)).toEqual(['第一段译文']);
+    expect(partsOf('b').map((part) => part.textContent)).toEqual(['第二段译文']);
   });
 
   it('分段乱序完成时，译文块内各段仍按原文顺序排列', () => {
@@ -134,9 +169,12 @@ describe('流式增量、局部失败与手动重试', () => {
       <p id="a">The first paragraph that will fail.</p>
       <p id="b">The second paragraph that will succeed.</p>
     `;
-    const { sent, translator } = setup();
+    // 上限取 40：两段各自成段但合并后超限，因此各发一个请求
+    const { sent, translator } = setup({ maxSegmentChars: 40 });
 
     translator.start();
+    expect(sent).toHaveLength(2);
+
     translator.handleError(sent[0]!.requestId, '上游限流，请稍后重试。', true);
     translator.handleDone(sent[1]!.requestId, '第二段译文');
 
@@ -169,6 +207,110 @@ describe('流式增量、局部失败与手动重试', () => {
     const failed = partsOf('a')[0] as HTMLElement;
     expect(failed.getAttribute(STATUS)).toBe('error');
     expect(failed.querySelector(`[${RETRY}]`)).toBeNull();
+  });
+
+  it('聚合译文段数少于块数时，剩余块标为可重试失败并可单独重发', () => {
+    document.body.innerHTML = `
+      <p id="a">The first paragraph of the article.</p>
+      <p id="b">The second paragraph of the article.</p>
+    `;
+    const { sent, translator } = setup();
+
+    translator.start();
+    translator.handleDone(sent[0]!.requestId, '只有一段译文');
+
+    expect(partsOf('a')[0]?.textContent).toBe('只有一段译文');
+
+    const unaligned = partsOf('b')[0] as HTMLElement;
+    expect(unaligned.getAttribute(STATUS)).toBe('error');
+    expect(unaligned.textContent).toContain('译文未能与原文对齐');
+
+    (unaligned.querySelector(`[${RETRY}]`) as HTMLElement).click();
+
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.text).toBe('The second paragraph of the article.');
+
+    translator.handleDone(sent[1]!.requestId, '第二段译文');
+    expect(unaligned.textContent).toBe('第二段译文');
+  });
+});
+
+describe('视口懒加载与动态新增正文', () => {
+  it('未进入视口的分组不发请求，进入视口后按需调度', () => {
+    document.body.innerHTML = `
+      <p id="a">The first paragraph of the article.</p>
+      <p id="b">The second paragraph of the article.</p>
+    `;
+    const { sent, observed, translator, enterViewport } = setup({ lazy: true });
+
+    translator.start();
+
+    expect(sent).toEqual([]);
+    expect(observed).toHaveLength(1);
+    expect(document.querySelectorAll(`[${TRANSLATION}]`)).toHaveLength(0);
+
+    enterViewport(observed[0] as HTMLElement);
+
+    expect(sent).toHaveLength(1);
+    expect(document.querySelectorAll(`[${TRANSLATION}]`)).toHaveLength(2);
+  });
+
+  it('翻译开启期间重新扫描动态新增的正文', () => {
+    document.body.innerHTML = '<p id="a">The first paragraph of the article.</p>';
+    const { sent, translator } = setup();
+
+    translator.start();
+    const appended = document.createElement('p');
+    appended.id = 'b';
+    appended.textContent = 'A paragraph appended after the page loaded.';
+    document.body.appendChild(appended);
+
+    translator.rescan();
+
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.text).toBe('A paragraph appended after the page loaded.');
+  });
+
+  it('停止后不再处理动态新增的正文', () => {
+    document.body.innerHTML = '<p id="a">The first paragraph of the article.</p>';
+    const { sent, translator } = setup();
+
+    translator.start();
+    translator.stop();
+
+    const appended = document.createElement('p');
+    appended.id = 'b';
+    appended.textContent = 'A paragraph appended after the translation stopped.';
+    document.body.appendChild(appended);
+
+    translator.rescan();
+
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe('停止与触顶后的回滚', () => {
+  it('停止时回滚未完成的占位并取消已译标记，已填充的译文保留', () => {
+    document.body.innerHTML = `
+      <p id="a">The first paragraph of the article.</p>
+      <p id="b">The second paragraph of the article.</p>
+    `;
+    const { sent, translator } = setup({ maxSegmentChars: 40 });
+
+    translator.start();
+    translator.handleDone(sent[0]!.requestId, '第一段译文');
+
+    translator.stop();
+
+    expect(partsOf('a')[0]?.textContent).toBe('第一段译文');
+    expect(document.getElementById('a')?.hasAttribute(TRANSLATED)).toBe(true);
+    expect(document.getElementById('b')?.hasAttribute(TRANSLATED)).toBe(false);
+    expect(document.getElementById('b')?.nextElementSibling).toBeNull();
+
+    // 再次触发：未完成的块重新翻译，已完成的块跳过
+    translator.start();
+    expect(sent).toHaveLength(3);
+    expect(sent[2]?.text).toBe('The second paragraph of the article.');
   });
 });
 
@@ -211,8 +353,8 @@ describe('Shadow DOM 样式注入与完整回滚', () => {
     const { sent, translator } = setup();
 
     translator.start();
-    translator.handleChunk(sent[0]!.requestId, '增量');
-    translator.handleError(sent[1]!.requestId, '失败文案', true);
+    for (const segment of sent) translator.handleChunk(segment.requestId, '增量');
+    translator.handleError(sent[0]!.requestId, '失败文案', true);
     expect(document.getElementById('clipped')?.hasAttribute('data-snapword-expanded')).toBe(true);
 
     translator.close();

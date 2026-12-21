@@ -14,6 +14,11 @@ export interface SegmentRequestMessage {
   text: string;
 }
 
+/** content script → service worker：主 frame 即将卸载（关闭标签页 / 导航离开），要求真中断在途请求。 */
+export interface UnloadMessage {
+  type: 'cs:unload';
+}
+
 /** service worker → content script：流式增量。 */
 export interface SegmentChunkMessage {
   type: 'sw:chunk';
@@ -48,6 +53,11 @@ export interface StopMessage {
   type: 'sw:stop';
 }
 
+/** service worker → content script：本次触发触顶，停止调度并回滚未完成的占位。 */
+export interface LimitReachedMessage {
+  type: 'sw:limit-reached';
+}
+
 /** service worker → content script：关闭翻译并还原页面。 */
 export interface CloseMessage {
   type: 'sw:close';
@@ -65,10 +75,11 @@ export type ServiceWorkerToContentMessage =
   | SegmentErrorMessage
   | StartMessage
   | StopMessage
+  | LimitReachedMessage
   | CloseMessage
   | NoticeMessage;
 
-export type ContentToServiceWorkerMessage = SegmentRequestMessage;
+export type ContentToServiceWorkerMessage = SegmentRequestMessage | UnloadMessage;
 
 /** popup → service worker：读取当前连接与翻译状态。 */
 export interface PopupStatusRequestMessage {

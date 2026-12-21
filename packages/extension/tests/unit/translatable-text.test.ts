@@ -27,19 +27,39 @@ describe('正文候选块文本过滤', () => {
   });
 });
 
-describe('按契约上限切分请求分段', () => {
-  it('未超上限的文本保持单段', () => {
-    expect(splitTextIntoSegments('The quick brown fox', 1500)).toEqual(['The quick brown fox']);
-  });
-
-  it('超上限时在词边界切分，每段不超过上限且不拆词', () => {
-    expect(splitTextIntoSegments('aaa bbb ccc ddd eee fff', 11)).toEqual([
-      'aaa bbb ccc',
-      'ddd eee fff',
+describe('按契约上限切分请求分段（B-04 §9.1：空行 → 句末标点 → 字符硬切）', () => {
+  it('未超上限的文本保持单段，内部空行原样保留', () => {
+    expect(splitTextIntoSegments('first paragraph\n\nsecond paragraph', 1500)).toEqual([
+      'first paragraph\n\nsecond paragraph',
     ]);
   });
 
-  it('单个超长词被硬切，且不产生空段', () => {
+  it('超上限时优先在空行处切分', () => {
+    const first = 'a'.repeat(60);
+    const second = 'b'.repeat(60);
+
+    expect(splitTextIntoSegments(`${first}\n\n${second}`, 100)).toEqual([first, second]);
+  });
+
+  it('空行切出的段落仍超限时按句末标点切分', () => {
+    const text = `${'a'.repeat(40)}. ${'b'.repeat(40)}. ${'c'.repeat(40)}.`;
+
+    expect(splitTextIntoSegments(text, 90)).toEqual([
+      `${'a'.repeat(40)}. ${'b'.repeat(40)}.`,
+      `${'c'.repeat(40)}.`,
+    ]);
+  });
+
+  it('中文句末标点同样是切分点', () => {
+    const text = `${'甲'.repeat(30)}。${'乙'.repeat(30)}。`;
+
+    expect(splitTextIntoSegments(text, 50)).toEqual([
+      `${'甲'.repeat(30)}。`,
+      `${'乙'.repeat(30)}。`,
+    ]);
+  });
+
+  it('单句超限时按字符硬切，且不产生空段', () => {
     const word = 'x'.repeat(25);
 
     expect(splitTextIntoSegments(word, 10)).toEqual([
@@ -49,8 +69,25 @@ describe('按契约上限切分请求分段', () => {
     ]);
   });
 
-  it('空白被归一，空白文本不产生分段', () => {
-    expect(splitTextIntoSegments('  aaa \n bbb  ', 1500)).toEqual(['aaa bbb']);
+  it('任何分段都不超过上限', () => {
+    const text = [
+      `${'a'.repeat(70)}. ${'b'.repeat(70)}.`,
+      'c'.repeat(200),
+      `${'d'.repeat(30)}。${'e'.repeat(30)}。`,
+    ].join('\n\n');
+
+    const segments = splitTextIntoSegments(text, 100);
+
+    expect(segments.length).toBeGreaterThan(1);
+    for (const segment of segments) {
+      expect(segment.length).toBeGreaterThan(0);
+      expect(segment.length).toBeLessThanOrEqual(100);
+    }
+    expect(segments.join(' ')).toContain('a'.repeat(70));
+  });
+
+  it('只去掉首尾空白，空白文本不产生分段', () => {
     expect(splitTextIntoSegments('   ', 1500)).toEqual([]);
+    expect(splitTextIntoSegments('  hello  ', 1500)).toEqual(['hello']);
   });
 });

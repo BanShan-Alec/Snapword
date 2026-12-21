@@ -295,6 +295,39 @@ describe('B-13 流式分发：按 requestId 路由 chunk / done / error', () => 
   });
 });
 
+describe('B-13 历史记账：history.record', () => {
+  const record = {
+    type: 'history.record',
+    recordId: 'rec-1',
+    url: 'https://example.com/article',
+    title: 'Example Article',
+    chars: 8342,
+    segments: 6,
+    estimatedTokens: 2086,
+    cacheHits: 2,
+    status: 'running',
+    triggerCount: 1,
+  } as const;
+
+  it('两步记账按原样发给主进程，同一 recordId 可重复提交（upsert）', async () => {
+    const { transport, client } = await connectedClient();
+
+    client.recordHistory(record);
+    client.recordHistory({ ...record, status: 'partial' });
+
+    expect(transport.sentMessages().slice(-2)).toEqual([record, { ...record, status: 'partial' }]);
+  });
+
+  it('未完成握手或已断开时不发送历史记录', async () => {
+    const { transport, client } = createClient();
+
+    void client.connect();
+    client.recordHistory(record);
+
+    expect(transport.sentMessages()).toHaveLength(1);
+  });
+});
+
 describe('B-13 取消：translate.abort 与连接断开', () => {
   it('abort 发出 translate.abort，主进程回的 TRANSLATION_ABORTED 仍回调给调用方', async () => {
     const { transport, client } = await connectedClient();
