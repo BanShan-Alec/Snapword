@@ -53,6 +53,8 @@ export interface SegmentRequest {
 /** 视口观察器：只暴露调度所需的最小能力，便于在测试里注入假实现。 */
 export interface ViewportObserver {
   observe(element: HTMLElement): void;
+  /** 调度完成 / 回滚 / 关闭时解除观察，避免已调度元素长期留在观察目标集。 */
+  unobserve(element: HTMLElement): void;
   disconnect(): void;
 }
 
@@ -102,8 +104,6 @@ interface PartEntry {
 
 interface GroupEntry {
   parts: PartEntry[];
-  /** 聚合请求的流式缓冲：多块请求要等 done 才能按空行切回各块。 */
-  buffer: string;
 }
 
 interface PendingPlan {
@@ -122,6 +122,13 @@ export function createPageTranslator(options: PageTranslatorOptions): PageTransl
   const expanded: ExpandedAncestor[] = [];
   const styledRoots = new Set<Document | ShadowRoot>();
   const pendingByElement = new Map<HTMLElement, PendingPlan[]>();
+  /**
+   * 已进入懒加载队列、尚未派发的块。
+   *
+   * 未派发的块还没打上「已译」标记，重新扫描会把它们再收一遍并重复入队，
+   * 因此按块幂等判重：入队时登记，派发 / 回滚 / 关闭时对称清理。
+   */
+  const queuedBlocks = new Set<HTMLElement>();
 
   let observer: ViewportObserver | null = null;
   let running = false;
@@ -146,8 +153,11 @@ export function createPageTranslator(options: PageTranslatorOptions): PageTransl
     if (existing) return existing;
 
     const root = rootOf(block);
-    ensureTranslationStyle(root);
-    styledRoots.add(root);
+    // 已注入过的 root 不再逐块做全文档样式表查询
+    if (!styledRoots.has(root)) {
+      ensureTranslationStyle(root);
+      styledRoots.add(root);
+    }
 
     // 先放开裁剪再插入，避免译文块一插入就被祖先裁掉
     expanded.push(...expandClippedAncestors(block));
@@ -176,7 +186,7 @@ export function createPageTranslator(options: PageTranslatorOptions): PageTransl
 
   function sendGroup(parts: PartEntry[], text: string): void {
     const requestId = createRequestId();
-    groups.set(requestId, { parts, buffer: '' });
+    groups.set(requestId, { parts });
     sendSegment({ requestId, text });
   }
 
@@ -203,7 +213,9 @@ export function createPageTranslator(options: PageTranslatorOptions): PageTransl
 
   function dispatchPlan(blocks: HTMLElement[], plan: RequestSegmentPlan): void {
     const parts = plan.blockIndexes.map((blockIndex, position) => {
-      const record = ensureRecord(blocks[blockIndex] as HTMLElement);
+      const block = blocks[blockIndex] as HTMLElement;
+      queuedBlocks.delete(block);
+      const record = ensureRecord(block);
       // 单块分段的占位对应这一段文本；聚合分段的占位对应各自块原文（重试时单独重发）
       const text = plan.blockIndexes.length === 1 ? plan.text : (plan.blockTexts[position] ?? '');
       return createPart(record, text);
@@ -222,27 +234,39 @@ export function createPageTranslator(options: PageTranslatorOptions): PageTransl
       const pending = pendingByElement.get(element);
       if (!pending) return;
       pendingByElement.delete(element);
+      observer?.unobserve(element);
       for (const item of pending) dispatchPlan(item.blocks, item.plan);
     });
 
     const queue = pendingByElement.get(first) ?? [];
     queue.push({ blocks, plan });
     pendingByElement.set(first, queue);
+    for (const blockIndex of plan.blockIndexes) {
+      queuedBlocks.add(blocks[blockIndex] as HTMLElement);
+    }
     observer.observe(first);
   }
 
   function scan(): void {
-    const blocks = collectTranslatableBlocks(doc);
+    // 已在排队的块不再重复入队（同一段只请求一次、只建一次占位）
+    const blocks = collectTranslatableBlocks(doc).filter((block) => !queuedBlocks.has(block));
     const texts = blocks.map((block) => block.textContent ?? '');
     for (const plan of buildRequestSegments(texts, maxSegmentChars)) {
       schedulePlan(blocks, plan);
     }
   }
 
+  /** 清空懒加载队列：先解除仍在排队的观察，再对称清掉排队记录与判重集合。 */
+  function clearPending(): void {
+    for (const element of pendingByElement.keys()) observer?.unobserve(element);
+    pendingByElement.clear();
+    queuedBlocks.clear();
+  }
+
   /** 回滚尚未成功填充的占位；全部占位都被回滚的块连同译文块一起移除并取消已译标记。 */
   function rollbackPending(): void {
     groups.clear();
-    pendingByElement.clear();
+    clearPending();
 
     for (const record of [...records]) {
       const pending = record.parts.filter((entry) => !entry.filled);
@@ -261,19 +285,21 @@ export function createPageTranslator(options: PageTranslatorOptions): PageTransl
   function releaseObserver(): void {
     observer?.disconnect();
     observer = null;
-    pendingByElement.clear();
+    clearPending();
   }
 
   return {
     start(): void {
       running = true;
+      // 再次触发：上一轮已派发但未填充的占位先回滚，让这些块回到未译状态重新参与扫描
+      rollbackPending();
       scan();
     },
 
     stop(): void {
       running = false;
-      releaseObserver();
       rollbackPending();
+      releaseObserver();
     },
 
     close(): void {
@@ -307,10 +333,11 @@ export function createPageTranslator(options: PageTranslatorOptions): PageTransl
       if (!group) return;
       if (group.parts.length === 1) {
         const part = group.parts[0]?.part;
-        if (part) part.textContent = `${part.textContent ?? ''}${delta}`;
+        // 追加文本节点（O(1)）：不读回整串再拼接重写，开销不随 chunk 数二次增长
+        if (part) part.appendChild(part.ownerDocument.createTextNode(delta));
         return;
       }
-      group.buffer += delta;
+      // 聚合请求的译文在 done 时按空行切回各块，done 之前不渲染增量
     },
 
     handleDone(requestId: string, text: string): void {

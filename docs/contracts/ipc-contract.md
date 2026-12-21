@@ -495,6 +495,16 @@ sequenceDiagram
 - `windowTitle` 只用于内存中的诊断/界面提示，**禁止**写入持久日志。
 - 主进程 `kill()` 服务后必须等待 `exit`，再 fork 新实例；禁止同时存在两个取词服务。
 
+### 9.1 渲染进程 ↔ 主进程：打开网页翻译记录来源页面的专用通道
+
+> 通道目录仍以上游代码为真源（`packages/shared/src/constants/ipc-channels.ts` 与 `packages/shared/src/types/api.ts`）；本节只登记该通道的**安全边界**。
+
+- 通道：`IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_OPEN_SOURCE`（`page-translation-history:open-source`），入参 `openPageTranslationSourceInputSchema`（只认 http/https URL）。
+- 主进程**只**过协议闸门（`http:` / `https:`）：来源站点是用户自己翻译过的页面，不受 `ALLOWED_EXTERNAL_URLS` origin 白名单约束。
+- 协议闸门在 `packages/main/src/modules/security/external-urls.ts` 内为**单点实现**，`openExternalUrl`（白名单外链）与 `openPageTranslationSourceUrl`（来源页面）共用；**不得**借此放宽或绕过既有白名单路径，其它调用方的安全语义不变。
+- 错误消息只带 protocol，不回传完整 URL（可能含查询参数中的敏感信息）。
+- 该通道是**只读导航**：不得新增任何触发 / 停止 / 删除网页翻译的能力（写入仍只归桥接处理器）。
+
 ---
 
 ## 10. 验收

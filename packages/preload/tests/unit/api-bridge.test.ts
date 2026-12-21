@@ -255,7 +255,20 @@ describe('apiBridge.pageTranslationHistory（网页翻译记录只读列表桥�
     expect(result).toBe(STUB_RESULT);
   });
 
-  it('域形状恰为只读 list 一个方法：桌面端不承载网页翻译控制', () => {
-    expect(Object.keys(api.pageTranslationHistory).sort()).toEqual(['list']);
+  it('openSource 转发到 page-translation-history:open-source，入参引用与 Result 原样透传', async () => {
+    const url = 'https://example.com/article';
+
+    const result = await api.pageTranslationHistory.openSource(url);
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    const { channel, payload } = lastInvocation();
+    expect(channel).toBe('page-translation-history:open-source');
+    expect(payload.data).toBe(url);
+    expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
+    expect(result).toBe(STUB_RESULT);
+  });
+
+  it('域形状恰为只读 list + 只读导航 openSource：桌面端不承载网页翻译控制', () => {
+    expect(Object.keys(api.pageTranslationHistory).sort()).toEqual(['list', 'openSource']);
   });
 });

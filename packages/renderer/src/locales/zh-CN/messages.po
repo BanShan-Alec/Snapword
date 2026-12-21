@@ -1537,6 +1537,11 @@ msgstr "打开更新窗口失败，请稍后重试"
 msgid "打开来源页面"
 msgstr "打开来源页面"
 
+#: src/components/layout/CommandPalette/hooks/useCommandPalette.ts
+#: src/features/translation/hooks/usePageTranslationHistory.ts
+msgid "打开来源页面失败，请稍后重试"
+msgstr "打开来源页面失败，请稍后重试"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "打开软件更新与关于窗口"
 msgstr "打开软件更新与关于窗口"
@@ -1601,6 +1606,10 @@ msgstr "捕获原句"
 #: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
 msgid "换个关键词，或用 Tab 切回历史与生词本。"
 msgstr "换个关键词，或用 Tab 切回历史与生词本。"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "换个关键词再试一次"
+msgstr "换个关键词再试一次"
 
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "排序方式"
@@ -1880,6 +1889,10 @@ msgstr "未找到匹配的命令或设置"
 #: src/components/layout/CommandPalette/components/VocabScopeList/index.tsx
 msgid "未找到匹配的生词"
 msgstr "未找到匹配的生词"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "未找到匹配的网页翻译记录"
+msgstr "未找到匹配的网页翻译记录"
 
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "未指派"

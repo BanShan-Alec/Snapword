@@ -5,6 +5,8 @@ import type { PageTranslationHistoryItem } from '@app/shared/schemas/page-transl
 import type { PersonaDto } from '@app/shared/schemas/personas';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import type { AutoLaunchStatus } from '@app/shared/types/system';
+import { t } from '@lingui/core/macro';
+import { App } from 'antd';
 import { useEffect, useState } from 'react';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
 import {
@@ -46,6 +48,7 @@ export interface CommandPaletteDataState {
  * 遵循 manual-only 与订阅成对释放铁律。
  */
 export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
+  const { message } = App.useApp();
   const [historyItems, setHistoryItems] = useState<TranslationHistoryItem[]>([]);
   const [historyTotal, setHistoryTotal] = useState(0);
   const [historyMaxItems, setHistoryMaxItems] = useState(HISTORY_MAX_ITEMS);
@@ -188,7 +191,10 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
   };
 
   const openPageSource = (item: PageTranslationHistoryItem): void => {
-    void callIpc('shell.openExternal', item.url).catch(() => {});
+    // 来源页面走专用只读通道（主进程只校验协议），失败必须让用户看见而不是静默吞掉
+    void callIpc('pageTranslationHistory.openSource', item.url).catch(() => {
+      message.error(t`打开来源页面失败，请稍后重试`);
+    });
   };
 
   const updateConfig = async (

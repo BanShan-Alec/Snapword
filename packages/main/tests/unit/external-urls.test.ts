@@ -1,7 +1,11 @@
 ﻿import { ErrorCode } from '@app/shared/constants/error-codes';
 import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../../src/errors/AppError';
-import { isAllowedExternalUrl, openExternalUrl } from '../../src/modules/security/external-urls';
+import {
+  isAllowedExternalUrl,
+  openExternalUrl,
+  openPageTranslationSourceUrl,
+} from '../../src/modules/security/external-urls';
 
 describe('external-urls security policy', () => {
   it('allows URLs from default ALLOWED_EXTERNAL_URLS without instantiating ExternalUrls', () => {
@@ -74,6 +78,51 @@ describe('external-urls security policy', () => {
 
     await expect(
       openExternalUrl('not-a-valid-url?secret=leaked', { openExternal: opener }),
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof AppError &&
+        err.code === ErrorCode.INVALID_ARGUMENT &&
+        err.message === 'Malformed external URL',
+    );
+
+    expect(opener).not.toHaveBeenCalled();
+  });
+});
+
+describe('openPageTranslationSourceUrl（网页翻译记录来源页面）', () => {
+  it('只校验协议：不受 origin 白名单约束的 http(s) 来源页面照常打开', async () => {
+    const opener = vi.fn(async () => undefined);
+
+    await openPageTranslationSourceUrl('https://example.com/article?ref=1', {
+      openExternal: opener,
+    });
+
+    expect(opener).toHaveBeenCalledTimes(1);
+    expect(opener).toHaveBeenCalledWith('https://example.com/article?ref=1');
+    // 既有 shell 外链白名单语义不变：同一来源页面仍被白名单拒绝
+    expect(isAllowedExternalUrl('https://example.com/article?ref=1')).toBe(false);
+  });
+
+  it('非 http(s) 协议在调用 opener 前被拒绝，且不回传完整 URL', async () => {
+    const opener = vi.fn(async () => undefined);
+
+    await expect(
+      openPageTranslationSourceUrl('file:///secret?token=abc', { openExternal: opener }),
+    ).rejects.toSatisfy((err: unknown) => {
+      if (!(err instanceof AppError) || err.code !== ErrorCode.INVALID_PROTOCOL) return false;
+      expect(err.message).toContain('file:');
+      expect(err.message).not.toContain('token=abc');
+      return true;
+    });
+
+    expect(opener).not.toHaveBeenCalled();
+  });
+
+  it('畸形 URL 被拒绝且不泄露原始字符串', async () => {
+    const opener = vi.fn(async () => undefined);
+
+    await expect(
+      openPageTranslationSourceUrl('not-a-valid-url?secret=leaked', { openExternal: opener }),
     ).rejects.toSatisfy(
       (err: unknown) =>
         err instanceof AppError &&

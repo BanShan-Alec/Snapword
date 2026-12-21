@@ -36,6 +36,21 @@ describe('正文候选块扫描：噪声过滤', () => {
     ]);
   });
 
+  it('可编辑区的各种真值写法一律跳过，contenteditable="false" 的容器照常翻译', () => {
+    document.body.innerHTML = `
+      <article>
+        <div contenteditable="plaintext-only"><p>Plaintext editable paragraph that must be skipped.</p></div>
+        <div contenteditable="TRUE"><p>Uppercase editable paragraph that must be skipped.</p></div>
+        <div contenteditable=""><p>Empty attribute editable paragraph that must be skipped.</p></div>
+        <div contenteditable="false"><p>A paragraph inside a non editable container.</p></div>
+      </article>
+    `;
+
+    expect(texts(collectTranslatableBlocks(document))).toEqual([
+      'A paragraph inside a non editable container.',
+    ]);
+  });
+
   it('跳过已有译文块的节点，且只翻最内层块', () => {
     document.body.innerHTML = `
       <article>

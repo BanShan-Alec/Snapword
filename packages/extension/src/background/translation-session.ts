@@ -122,10 +122,27 @@ export function createTranslationSessionManager(
     });
   }
 
+  /**
+   * 收尾一个会话：先定终态再 stopTab。
+   *
+   * `stopTab` 清队列 / 退避重试时会经 untrack 触发 `onIdle`；若会话仍在 Map 且未收尾，
+   * onIdle 会先补发一条 `ok` 再被 `aborted` / `limit-reached` 覆盖。因此这里先把会话
+   * 标记为已收尾并移出 Map，再真中断在途请求。
+   */
+  function settleSession(tabId: number, session: Session): boolean {
+    const alreadySettled = session.settled;
+    session.settled = true;
+    sessions.delete(tabId);
+    return !alreadySettled;
+  }
+
   function endSession(tabId: number, session: Session): void {
+    const shouldRecord = settleSession(tabId, session);
     // B-13 §10：先真中断在途请求，再清空未发队列
     coordinator.stopTab(tabId);
-    sessions.delete(tabId);
+    // 已提交终态（ok / partial）的会话不再改写：停止、关闭还原、关闭标签页与再次触发
+    // 都不得用 aborted 把主进程按 recordId upsert 的终态覆盖掉
+    if (!shouldRecord) return;
     record(session, session.recorder.snapshot('aborted'));
   }
 
@@ -158,10 +175,10 @@ export function createTranslationSessionManager(
       }
 
       if (!session.quota.tryConsume(job.text.length)) {
-        // 触顶：停止后续入队 → abort 在途 → 清未发队列 → 上报 limit-reached → 页内提示
+        // 触顶：先定终态 → abort 在途 → 清未发队列 → 上报 limit-reached → 页内提示
+        const shouldRecord = settleSession(tabId, session);
         coordinator.stopTab(tabId);
-        sessions.delete(tabId);
-        record(session, session.recorder.snapshot('limit-reached'));
+        if (shouldRecord) record(session, session.recorder.snapshot('limit-reached'));
         notifyLimitReached(tabId);
         return;
       }

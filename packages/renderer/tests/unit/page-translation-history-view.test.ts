@@ -243,6 +243,39 @@ describe('命令面板「历史」作用域网页翻译条目', () => {
     expect(emptyHtml).toContain('暂无网页翻译记录');
     expect(emptyHtml).not.toContain('data-testid="palette-page-history-item"');
   });
+
+  it('有记录但关键词过滤后无匹配时给出「未找到匹配」文案，而不是「暂无记录」', () => {
+    const filteredHtml = renderToStaticMarkup(
+      createElement(HistoryScopeList, {
+        items: [],
+        total: 0,
+        maxItems: 500,
+        loading: false,
+        nowMs: Date.now(),
+        modeFilter: 'all',
+        sourceFilter: 'all',
+        activeIndex: -1,
+        clearConfirmOpen: false,
+        clearing: false,
+        onModeFilterChange: noop,
+        onCancelClear: noop,
+        onRequestClear: noop,
+        onConfirmClear: noop,
+        onSelectItem: noop,
+        onDeleteItem: noop,
+        onHoverIndex: noop,
+        pageItems: [],
+        pageTotal: 2,
+        pageMaxItems: 500,
+        pageLoading: false,
+        onOpenPageItem: noop,
+      }),
+    );
+
+    expect(filteredHtml).toContain('data-testid="palette-page-history-empty"');
+    expect(filteredHtml).toContain('未找到匹配的网页翻译记录');
+    expect(filteredHtml).not.toContain('暂无网页翻译记录');
+  });
 });
 
 describe('装配与只读纪律（源码契约）', () => {
@@ -282,6 +315,16 @@ describe('装配与只读纪律（源码契约）', () => {
 
     for (const source of [sidebarSource, sidebarHookSource, paletteListSource, paletteHookSource]) {
       expect(source).not.toContain('window.api');
+    }
+  });
+
+  it('来源页面外链走专用只读通道，失败对用户可见（不再静默吞掉）', () => {
+    for (const source of [sidebarHookSource, paletteHookSource]) {
+      expect(source).toContain("callIpc('pageTranslationHistory.openSource'");
+      // 不再借道受 origin 白名单约束的 shell 外链通道（会被主进程静默拦截）
+      expect(source).not.toContain("callIpc('shell.openExternal'");
+      // 失败必须提示用户
+      expect(source).toContain('message.error');
     }
   });
 

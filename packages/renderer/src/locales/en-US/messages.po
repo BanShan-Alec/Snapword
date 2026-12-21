@@ -1537,6 +1537,11 @@ msgstr "Failed to open updater window; please try again later"
 msgid "打开来源页面"
 msgstr "Open source page"
 
+#: src/components/layout/CommandPalette/hooks/useCommandPalette.ts
+#: src/features/translation/hooks/usePageTranslationHistory.ts
+msgid "打开来源页面失败，请稍后重试"
+msgstr "Failed to open source page; please try again later"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "打开软件更新与关于窗口"
 msgstr "Open Updates & About window"
@@ -1601,6 +1606,10 @@ msgstr "Captured sentence"
 #: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
 msgid "换个关键词，或用 Tab 切回历史与生词本。"
 msgstr "Try another keyword, or press Tab to switch back to history and vocabulary."
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "换个关键词再试一次"
+msgstr "Try another keyword."
 
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "排序方式"
@@ -1880,6 +1889,10 @@ msgstr "No matching commands or settings"
 #: src/components/layout/CommandPalette/components/VocabScopeList/index.tsx
 msgid "未找到匹配的生词"
 msgstr "No matching vocabulary words"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "未找到匹配的网页翻译记录"
+msgstr "No matching page translation records"
 
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "未指派"

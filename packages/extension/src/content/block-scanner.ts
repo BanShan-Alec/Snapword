@@ -23,8 +23,9 @@ const SKIP_ANCESTOR_SELECTOR = [
   'noscript',
   'textarea',
   'svg',
-  '[contenteditable=""]',
-  '[contenteditable="true"]',
+  // contenteditable 的真值写法不只 true / 空串（还有 plaintext-only 等，且大小写不敏感），
+  // 按「属性存在且值不为 false」判定，避免可编辑区被误翻
+  '[contenteditable]:not([contenteditable="false" i])',
   `[${TRANSLATION_ATTRIBUTE}]`,
 ].join(', ');
 

@@ -12,6 +12,10 @@ import type {
 
 const STATUS_POLL_INTERVAL_MS = 500;
 
+/** 读取状态失败 / 触发动作失败时的可见文案（上下文失效、service worker 异常等）。 */
+const STATUS_FAILED_MESSAGE = '读取状态失败，请稍后重试。';
+const ACTION_FAILED_MESSAGE = '操作失败，请稍后重试。';
+
 const BRIDGE_STATUS_TEXT: Record<BridgeStatus, string> = {
   idle: '尚未连接 Snapword 桌面端',
   connecting: '正在连接 Snapword 桌面端…',
@@ -34,6 +38,20 @@ const translationStatusElement = requireElement<HTMLElement>('translation-status
 const translateButton = requireElement<HTMLButtonElement>('translate');
 const stopButton = requireElement<HTMLButtonElement>('stop');
 const closeButton = requireElement<HTMLButtonElement>('close');
+const errorElement = requireElement<HTMLElement>('action-error');
+
+/** 动作失败后的反馈不得被后续轮询立刻抹掉（轮询每 500ms 一次）。 */
+let actionFailed = false;
+
+function showError(text: string): void {
+  errorElement.textContent = text;
+  errorElement.hidden = false;
+}
+
+function clearError(): void {
+  errorElement.textContent = '';
+  errorElement.hidden = true;
+}
 
 function describeBridge(status: PopupStatus): string {
   if (status.bridge === 'connected' && status.appVersion) {
@@ -63,17 +81,32 @@ async function activeTabId(): Promise<number | null> {
 
 async function refresh(): Promise<void> {
   const tabId = await activeTabId();
-  const request: PopupToServiceWorkerMessage = { type: 'popup:get-status', tabId };
-  const status = (await chrome.runtime.sendMessage(request)) as PopupStatus | undefined;
-  if (status) render(status);
+  // 没有活动标签页：不向 service worker 发 tabId: null
+  if (tabId === null) return;
+  try {
+    const request: PopupToServiceWorkerMessage = { type: 'popup:get-status', tabId };
+    const status = (await chrome.runtime.sendMessage(request)) as PopupStatus | undefined;
+    if (status) render(status);
+    if (!actionFailed) clearError();
+  } catch {
+    // 上下文失效 / service worker 异常：必须给用户可见反馈，不得成为未捕获拒绝
+    showError(STATUS_FAILED_MESSAGE);
+  }
 }
 
 async function sendAction(type: 'popup:translate' | 'popup:stop' | 'popup:close'): Promise<void> {
   const tabId = await activeTabId();
   if (tabId === null) return;
-  const message: PopupToServiceWorkerMessage = { type, tabId };
-  await chrome.runtime.sendMessage(message);
-  await refresh();
+  try {
+    const message: PopupToServiceWorkerMessage = { type, tabId };
+    await chrome.runtime.sendMessage(message);
+    actionFailed = false;
+    clearError();
+    await refresh();
+  } catch {
+    actionFailed = true;
+    showError(ACTION_FAILED_MESSAGE);
+  }
 }
 
 translateButton.addEventListener('click', () => {

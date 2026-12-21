@@ -1,5 +1,5 @@
 import { EXTENSION_BRIDGE_PROTOCOL_VERSION } from '@app/shared/schemas/extension-bridge';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { BridgeDisconnectReason, BridgeFrameTransport } from '../../src/bridge/bridge-client';
 import { createBridgeClient } from '../../src/bridge/bridge-client';
 import { decodeFrames, encodeFrame } from '../../src/bridge/framing';
@@ -36,6 +36,11 @@ class FakeFrameTransport implements BridgeFrameTransport {
     for (const listener of this.frameListeners) listener(frame);
   }
 
+  /** 模拟宿主回写原始字节（用于构造协议失步的非法帧）。 */
+  emitRaw(bytes: Uint8Array): void {
+    for (const listener of this.frameListeners) listener(bytes);
+  }
+
   /** 模拟连接被关闭（宿主退出 / 管道断开）。 */
   emitDisconnect(reason: BridgeDisconnectReason = 'closed'): void {
     for (const listener of this.disconnectListeners) listener(reason);
@@ -47,10 +52,13 @@ class FakeFrameTransport implements BridgeFrameTransport {
   }
 }
 
-function createClient(transport = new FakeFrameTransport()) {
+function createClient(
+  transport = new FakeFrameTransport(),
+  options: { handshakeTimeoutMs?: number } = {},
+) {
   return {
     transport,
-    client: createBridgeClient({ transport, extensionVersion: '0.1.0' }),
+    client: createBridgeClient({ transport, extensionVersion: '0.1.0', ...options }),
   };
 }
 
@@ -185,6 +193,65 @@ describe('B-13 握手：bridge.hello / bridge.welcome', () => {
   });
 });
 
+describe('B-13 握手计时：连接握手允许扩展侧计时', () => {
+  it('宿主已注册但桌面端无响应时，10 秒后转为明确失败快照并关闭连接', async () => {
+    vi.useFakeTimers();
+    try {
+      const { transport, client } = createClient();
+      const pending = client.connect();
+
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      await expect(pending).resolves.toMatchObject({
+        state: 'app-not-running',
+        code: 'BRIDGE_APP_NOT_RUNNING',
+        userMessage: '未检测到 Snapword 桌面端正在运行，请先启动 Snapword 后重试。',
+      });
+      expect(transport.closed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('握手在超时前完成时不受影响，超时定时器被清除', async () => {
+    vi.useFakeTimers();
+    try {
+      const { transport, client } = createClient();
+      const pending = client.connect();
+      transport.emit({
+        type: 'bridge.welcome',
+        protocol: EXTENSION_BRIDGE_PROTOCOL_VERSION,
+        appVersion: '1.2.3',
+        capabilities: ['translate', 'history'],
+      });
+
+      await expect(pending).resolves.toMatchObject({ state: 'connected' });
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(client.snapshot.state).toBe('connected');
+      expect(transport.closed).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('握手阶段断开时不再被超时定时器二次改写', async () => {
+    vi.useFakeTimers();
+    try {
+      const { transport, client } = createClient();
+      const pending = client.connect();
+      transport.emitDisconnect('host-not-found');
+
+      await expect(pending).resolves.toMatchObject({ state: 'host-not-registered' });
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(client.snapshot.state).toBe('host-not-registered');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('B-13 流式分发：按 requestId 路由 chunk / done / error', () => {
   it('并发请求各自收到自己的增量与完成消息，done 之后该 requestId 作废', async () => {
     const { transport, client } = await connectedClient();
@@ -292,6 +359,35 @@ describe('B-13 流式分发：按 requestId 路由 chunk / done / error', () => 
 
     expect(a.chunks).toEqual(['第一']);
     expect(a.error).toBeNull();
+  });
+});
+
+describe('B-13 封帧失步：BridgeFrameError 处置', () => {
+  it('入站帧失步时丢弃缓冲、关闭连接，并按断开兜底中止全部在途', async () => {
+    const { transport, client } = await connectedClient();
+    const a = recordSegment(client, 'req-a', 'first paragraph');
+    const b = recordSegment(client, 'req-b', 'second paragraph');
+
+    // 长度前缀为 0 的非法帧：decodeFrames 抛 BridgeFrameError（协议失步）
+    transport.emitRaw(new Uint8Array([0, 0, 0, 0]));
+
+    expect(transport.closed).toBe(true);
+    expect(client.snapshot.state).toBe('disconnected');
+    expect(a.error).toMatchObject({ code: 'TRANSLATION_ABORTED', retryable: false });
+    expect(b.error).toMatchObject({ code: 'TRANSLATION_ABORTED', retryable: false });
+  });
+
+  it('发送侧编码失败时同样关闭连接并中止在途', async () => {
+    const { transport, client } = await connectedClient();
+    const a = recordSegment(client, 'req-a', 'first paragraph');
+
+    // 超过单帧上限（1 MiB）的载荷：encodeFrame 抛 BridgeFrameError
+    const oversize = recordSegment(client, 'req-b', 'x'.repeat(1024 * 1024 + 1));
+
+    expect(transport.closed).toBe(true);
+    expect(client.snapshot.state).toBe('disconnected');
+    expect(a.error).toMatchObject({ code: 'TRANSLATION_ABORTED', retryable: false });
+    expect(oversize.error).toMatchObject({ code: 'TRANSLATION_ABORTED', retryable: false });
   });
 });
 

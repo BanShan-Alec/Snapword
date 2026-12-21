@@ -35,6 +35,13 @@ describe('MV3 manifest 身份与入口', () => {
     expect(manifest.action?.default_popup).toBe('src/popup/popup.html');
   });
 
+  it('权限集合恰为 nativeMessaging + storage，宿主权限仅 <all_urls>', () => {
+    // 权限最小集：不得为页面常驻 UI 或埋点追加权限；<all_urls> 用于读取 tab.url / tab.title
+    // 供 B-13 §7.6 历史记账，以及 content script 注入
+    expect([...manifest.permissions].sort()).toEqual(['nativeMessaging', 'storage']);
+    expect(manifest.host_permissions).toEqual(['<all_urls>']);
+  });
+
   it('只提供 popup 与三条快捷键入口，不注入任何页面常驻 UI', () => {
     expect(Object.keys(manifest.commands ?? {}).sort()).toEqual([
       'close-translation',

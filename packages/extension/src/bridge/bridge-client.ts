@@ -15,7 +15,7 @@ import {
   describeBridgeError,
   HOST_NOT_REGISTERED_MESSAGE,
 } from './error-messages';
-import { decodeFrames, encodeFrame } from './framing';
+import { BridgeFrameError, type DecodedFrames, decodeFrames, encodeFrame } from './framing';
 
 /**
  * B-13 客户端：握手、版本与能力协商、按 requestId 分发流式消息、取消。
@@ -78,6 +78,8 @@ export interface BridgeSegmentRequest {
 export interface BridgeClientOptions {
   transport: BridgeFrameTransport;
   extensionVersion: string;
+  /** 握手超时（毫秒）；缺省 10 秒。 */
+  handshakeTimeoutMs?: number;
 }
 
 export interface BridgeClient {
@@ -97,6 +99,13 @@ export class BridgeNotConnectedError extends Error {
     this.name = 'BridgeNotConnectedError';
   }
 }
+
+/**
+ * 握手超时（B-13 §8 边界澄清）：**连接握手允许扩展侧计时**，单段翻译仍不得由扩展侧计时。
+ *
+ * 宿主已注册但桌面端挂起（既不回 `bridge.welcome` 也不断开）时，popup 不得永久停在「连接中」。
+ */
+export const BRIDGE_HANDSHAKE_TIMEOUT_MS = 10_000;
 
 interface PendingSegment {
   request: BridgeSegmentRequest;
@@ -142,14 +151,23 @@ function segmentError(
 
 export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
   const { transport, extensionVersion } = options;
+  const handshakeTimeoutMs = options.handshakeTimeoutMs ?? BRIDGE_HANDSHAKE_TIMEOUT_MS;
   const pendingSegments = new Map<string, PendingSegment>();
 
   let snapshot = initialSnapshot();
   let pendingConnect: Promise<BridgeConnectionSnapshot> | null = null;
   let settleConnect: ((value: BridgeConnectionSnapshot) => void) | null = null;
   let buffer: Uint8Array = new Uint8Array(0);
+  let handshakeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function clearHandshakeTimer(): void {
+    if (handshakeTimer === null) return;
+    clearTimeout(handshakeTimer);
+    handshakeTimer = null;
+  }
 
   function finishConnect(next: BridgeConnectionSnapshot): void {
+    clearHandshakeTimer();
     snapshot = next;
     const settle = settleConnect;
     settleConnect = null;
@@ -163,8 +181,26 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
     for (const entry of entries) entry.request.onError(error);
   }
 
+  /**
+   * 帧协议错误的统一处置（framing.ts 要求）：丢弃缓冲 + 关闭连接 + 按断开兜底。
+   * B-13 §10：连接断开等价于全部 abort，在途请求不得继续在桌面端跑。
+   */
+  function resetOnFrameError(): void {
+    buffer = new Uint8Array(0);
+    transport.close();
+    handleDisconnect('closed');
+  }
+
   function send(message: unknown): void {
-    transport.write(encodeFrame(message));
+    let frame: Uint8Array;
+    try {
+      frame = encodeFrame(message);
+    } catch (error) {
+      if (!(error instanceof BridgeFrameError)) throw error;
+      resetOnFrameError();
+      return;
+    }
+    transport.write(frame);
   }
 
   function handleWelcome(welcome: BridgeWelcome): void {
@@ -246,7 +282,16 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
     const merged = new Uint8Array(buffer.byteLength + chunk.byteLength);
     merged.set(buffer, 0);
     merged.set(chunk, buffer.byteLength);
-    const { messages, rest } = decodeFrames(merged);
+
+    let decoded: DecodedFrames;
+    try {
+      decoded = decodeFrames(merged);
+    } catch (error) {
+      if (!(error instanceof BridgeFrameError)) throw error;
+      resetOnFrameError();
+      return;
+    }
+    const { messages, rest } = decoded;
     buffer = rest;
 
     for (const raw of messages) {
@@ -282,6 +327,7 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
   function handleDisconnect(reason: BridgeDisconnectReason): void {
     if (snapshot.state !== 'connected' && snapshot.state !== 'connecting') return;
     const wasConnecting = snapshot.state === 'connecting';
+    clearHandshakeTimer();
 
     snapshot =
       reason === 'host-not-found'
@@ -320,6 +366,18 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
       });
       transport.onFrames(handleFrame);
       transport.onDisconnect(handleDisconnect);
+      handshakeTimer = setTimeout(() => {
+        handshakeTimer = null;
+        if (snapshot.state !== 'connecting') return;
+        // 宿主已注册但桌面端无响应：按「桌面端未运行」给出引导文案，不重试
+        transport.close();
+        finishConnect(
+          failureSnapshot(
+            ErrorCode.BRIDGE_APP_NOT_RUNNING,
+            connectionStateForCode(ErrorCode.BRIDGE_APP_NOT_RUNNING),
+          ),
+        );
+      }, handshakeTimeoutMs);
       send({
         type: 'bridge.hello',
         protocol: EXTENSION_BRIDGE_PROTOCOL_VERSION,
