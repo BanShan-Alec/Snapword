@@ -55,8 +55,12 @@ Spec PR 的 Ready gate：所有已合入 Ticket PR 均为 `finished with full co
 
 ### Spec PR 上的 `<!-- ocr-spec-rollup -->` 核实汇总评论
 
-因原始 OCR 发现未经人工/代码核实不可直接信任，**不由 CI 自动向 Spec PR 转发原始 `<!-- ocr-summary -->`**。收口阶段核实并合入 Closing PR 后，由收口人/代理向 Spec PR 独立维护一条带隐藏标记 `<!-- ocr-spec-rollup -->` 的评论（原地更新，与本地 `code-review` 报告并存）：
+因原始 OCR 发现未经人工/代码核实不可直接信任，**不由 CI 自动向 Spec PR 转发原始 `<!-- ocr-summary -->`**。由收口人/代理在以下时机向 Spec PR 独立维护一条带隐藏标记 `<!-- ocr-spec-rollup -->` 的评论（原地更新，与本地 `code-review` 报告并存）：
 
+- **触发时机**：
+  - **主触发（有 Closing PR）**：核实并合入 Closing PR 后、执行当次 `review-status` 之后写入；
+  - **主触发（无 Closing PR）**：没有已核实问题可修时，在完成单次 `review-status` 与已有 OCR 发现核实后直接写入；
+  - **补更新（收口后才跑完）**：若收口时某张 Ticket PR 仍为 `queued` / `in progress`，先仅注明状态与链接（不贴未核实发现），待其完成并经二次核验后，按 `<!-- ocr-spec-rollup -->` 原地更新同一条评论。
 - **范围**：仅包含 **Ticket PR**（不含 Closing PR；Closing PR 的未完覆盖与 `medium+` 发现走上方 ADR-0016 遗留 Issue）。
 - **发现与采纳统计**：逐 PR 与汇总行同时列出 **OCR 发现总数（按等级 `C / H / M / L` 拆分）** 与 **最终采纳数（`X / Y`，含 `已修改` / `已缓解` / `未采纳`）**，便于评估 OCR 信噪比。
 - **准入**：明细仅展示经代码与规格核实为「已修改」或「核实成立/已缓解（附一句理由）」的发现，过滤误报噪音；若某张 Ticket PR 在收口时尚未完成评审，仅注明状态与链接，不贴未核实发现。
