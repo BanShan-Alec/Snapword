@@ -2974,6 +2974,10 @@ msgstr "Updates & Diagnostics"
 msgid "输入内容与系统内部提示词分隔符冲突，为防指令注入已拦截本次请求。"
 msgstr "The input conflicts with internal prompt delimiters and was blocked to prevent prompt injection."
 
+#: src/features/translation/index.tsx
+msgid "输入内容超过 {MAX_TRANSLATABLE_CHARS_LABEL} 字上限，已截断填入"
+msgstr "Input exceeds the {MAX_TRANSLATABLE_CHARS_LABEL}-character limit and was truncated before filling"
+
 #: src/features/translation/hooks/useTranslation.ts
 msgid "输入内容超过 {MAX_TRANSLATABLE_CHARS_LABEL} 字上限，请分段后重试"
 msgstr "Input exceeds the {MAX_TRANSLATABLE_CHARS_LABEL}-character limit; split it into parts and try again"

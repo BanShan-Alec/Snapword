@@ -1,4 +1,7 @@
+import { MAX_TRANSLATABLE_CHARS_LABEL } from '@app/shared/constants/preferences';
+import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
+import { App } from 'antd';
 import { useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { SidebarSlot } from '@/components/layout/Sidebar/SidebarSlotContext';
@@ -37,8 +40,11 @@ function TranslationFeature() {
 
   // ① 变量声明、解构
   const [, navigate] = useLocation();
+  const { message } = App.useApp();
   const pendingReplay = useAppStore((s) => s.pendingReplay);
   const setPendingReplay = useAppStore((s) => s.setPendingReplay);
+  const pendingDeepLinkTranslate = useAppStore((s) => s.pendingDeepLinkTranslate);
+  const setPendingDeepLinkTranslate = useAppStore((s) => s.setPendingDeepLinkTranslate);
 
   // ② 组件状态
 
@@ -104,6 +110,18 @@ function TranslationFeature() {
       setPendingReplay(null);
     }
   }, [pendingReplay, handleReplay, setPendingReplay]);
+
+  // 消费 `snapword://translate?text=...` 一次性填充载荷（只填不译，严禁调用翻译提交）
+  useEffect(() => {
+    if (pendingDeepLinkTranslate) {
+      handleTextChange(pendingDeepLinkTranslate.text);
+      if (pendingDeepLinkTranslate.truncated) {
+        message.warning(t`输入内容超过 ${MAX_TRANSLATABLE_CHARS_LABEL} 字上限，已截断填入`);
+      }
+      // biome-ignore lint/nursery/useReactCompiler: 一次性消费深链填充载荷后清空
+      setPendingDeepLinkTranslate(null);
+    }
+  }, [pendingDeepLinkTranslate, handleTextChange, message, setPendingDeepLinkTranslate]);
 
   // ⑦ 组件渲染
   return (

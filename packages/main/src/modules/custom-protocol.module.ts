@@ -1,13 +1,17 @@
 import path from 'node:path';
 import { URL } from 'node:url';
+import { CUSTOM_PROTOCOL_SCHEME } from '@app/shared/constants/custom-protocol';
+import { MAX_TRANSLATABLE_CHARS } from '@app/shared/constants/preferences';
+import { SETTINGS_SECTION_IDS, type SettingsSectionId } from '@app/shared/constants/settings';
+import { type DeepLinkAction, deepLinkActionSchema } from '@app/shared/schemas/deep-link';
 import type { AppModule } from '../AppModule';
 import type { ModuleContext } from '../ModuleContext';
 import { getLogManager, type IScopedLogger } from './log.module';
 
-export const CUSTOM_PROTOCOL_SCHEME = 'snapword';
 export const REGISTER_DEV_PROTOCOL_ENV = 'SNAPWORD_REGISTER_DEV_PROTOCOL';
 
 const CUSTOM_PROTOCOL_PREFIX = `${CUSTOM_PROTOCOL_SCHEME}:`;
+const SETTINGS_SECTION_SET: ReadonlySet<string> = new Set(SETTINGS_SECTION_IDS);
 
 export interface CustomProtocolModuleOptions {
   isPackaged?: boolean;
@@ -16,11 +20,20 @@ export interface CustomProtocolModuleOptions {
   execPath?: string;
   argv?: readonly string[];
   focusHomeWindow?: () => Promise<void> | void;
+  dispatchDeepLinkAction?: (action: DeepLinkAction) => Promise<void> | void;
   logger?: IScopedLogger;
 }
 
 type ParsedCustomProtocolUrl =
   | { kind: 'open' }
+  | {
+      kind: 'action';
+      action: DeepLinkAction;
+      route: DeepLinkAction['type'];
+      textLength?: number;
+      truncated?: boolean;
+      invalidSection?: boolean;
+    }
   | { kind: 'unknown'; hasQuery: boolean }
   | { kind: 'malformed'; length: number };
 
@@ -184,6 +197,61 @@ export class CustomProtocolModule implements AppModule {
       return { kind: 'open' };
     }
 
+    if (route === 'vocabulary') {
+      return { kind: 'action', action: { type: 'vocabulary' }, route: 'vocabulary' };
+    }
+
+    if (route === 'settings') {
+      const rawSection = parsed.searchParams.get('section');
+      const normalizedSection = rawSection?.trim().toLowerCase() ?? '';
+      if (normalizedSection && SETTINGS_SECTION_SET.has(normalizedSection)) {
+        return {
+          kind: 'action',
+          action: { type: 'settings', section: normalizedSection as SettingsSectionId },
+          route: 'settings',
+        };
+      }
+      return {
+        kind: 'action',
+        action: { type: 'settings' },
+        route: 'settings',
+        invalidSection: normalizedSection.length > 0,
+      };
+    }
+
+    if (route === 'translate') {
+      const rawText = parsed.searchParams.get('text') ?? '';
+      if (rawText.trim().length === 0) {
+        return {
+          kind: 'action',
+          action: { type: 'translate', text: '' },
+          route: 'translate',
+          textLength: 0,
+          truncated: false,
+        };
+      }
+      if (rawText.length > MAX_TRANSLATABLE_CHARS) {
+        return {
+          kind: 'action',
+          action: {
+            type: 'translate',
+            text: rawText.slice(0, MAX_TRANSLATABLE_CHARS),
+            truncated: true,
+          },
+          route: 'translate',
+          textLength: rawText.length,
+          truncated: true,
+        };
+      }
+      return {
+        kind: 'action',
+        action: { type: 'translate', text: rawText },
+        route: 'translate',
+        textLength: rawText.length,
+        truncated: false,
+      };
+    }
+
     return { kind: 'unknown', hasQuery: parsed.search.length > 0 };
   }
 
@@ -196,16 +264,77 @@ export class CustomProtocolModule implements AppModule {
         reason: 'malformed_url',
         length: parsed.length,
       });
-    } else if (parsed.kind === 'unknown') {
+      await this.focusHomeWindow(logger);
+      return;
+    }
+
+    if (parsed.kind === 'unknown') {
       logger.warn('Ignored unknown custom protocol route; focusing home window', {
         reason: 'unknown_route',
         hasQuery: parsed.hasQuery,
       });
-    } else {
+      await this.focusHomeWindow(logger);
+      return;
+    }
+
+    if (parsed.kind === 'open') {
       logger.info('Handling custom protocol open request');
+      await this.focusHomeWindow(logger);
+      return;
+    }
+
+    if (parsed.route === 'translate') {
+      if (parsed.truncated) {
+        logger.warn('Custom protocol translate text truncated to max limit', {
+          route: 'translate',
+          textLength: parsed.textLength,
+          limit: MAX_TRANSLATABLE_CHARS,
+        });
+      } else {
+        logger.info('Handling custom protocol route', {
+          route: 'translate',
+          textLength: parsed.textLength,
+          truncated: false,
+        });
+      }
+    } else if (parsed.route === 'settings' && parsed.invalidSection) {
+      logger.warn('Ignored invalid settings section in custom protocol URL', {
+        route: 'settings',
+        reason: 'invalid_section',
+      });
+    } else {
+      logger.info('Handling custom protocol route', { route: parsed.route });
+    }
+
+    const validated = deepLinkActionSchema.safeParse(parsed.action);
+    if (!validated.success) {
+      logger.warn('Skipped invalid custom protocol action payload', {
+        route: parsed.route,
+        reason: 'schema_validation_failed',
+      });
+      await this.focusHomeWindow(logger);
+      return;
     }
 
     await this.focusHomeWindow(logger);
+    await this.dispatchDeepLinkAction(validated.data, logger);
+  }
+
+  private async dispatchDeepLinkAction(
+    action: DeepLinkAction,
+    logger: IScopedLogger,
+  ): Promise<void> {
+    if (!this.options.dispatchDeepLinkAction) {
+      return;
+    }
+    try {
+      await this.options.dispatchDeepLinkAction(action);
+    } catch {
+      logger.warn('Failed to dispatch custom protocol action', {
+        route: action.type,
+        reason: 'dispatch_failed',
+      });
+    }
   }
 
   private async focusHomeWindow(logger: IScopedLogger): Promise<void> {
