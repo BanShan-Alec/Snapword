@@ -60,6 +60,13 @@ export async function initApp(initConfig: AppInitConfig) {
           }
           await homeWindow.restoreOrCreateWindow(true);
         },
+        dispatchDeepLinkAction: (action) => {
+          const homeWindow = getHomeWindowModule();
+          if (!homeWindow) {
+            throw new Error('Home window module is unavailable');
+          }
+          homeWindow.sendDeepLinkAction(action);
+        },
       }),
     )
     .init(terminateAppOnLastWindowClose())

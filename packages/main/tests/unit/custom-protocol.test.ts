@@ -1,5 +1,9 @@
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
+import { CUSTOM_PROTOCOL_SCHEME } from '@app/shared/constants/custom-protocol';
+import { MAX_TRANSLATABLE_CHARS } from '@app/shared/constants/preferences';
+import { SETTINGS_SECTION_IDS } from '@app/shared/constants/settings';
+import type { DeepLinkAction } from '@app/shared/schemas/deep-link';
 import { describe, expect, it, vi } from 'vitest';
 import type { ModuleContext } from '../../src/ModuleContext';
 import type { IScopedLogger } from '../../src/modules/log.module';
@@ -15,12 +19,8 @@ vi.mock('../../src/modules/log.module', () => ({
   }),
 }));
 
-const {
-  CUSTOM_PROTOCOL_SCHEME,
-  REGISTER_DEV_PROTOCOL_ENV,
-  createCustomProtocolModule,
-  hasCustomProtocolArg,
-} = await import('../../src/modules/custom-protocol.module');
+const { REGISTER_DEV_PROTOCOL_ENV, createCustomProtocolModule, hasCustomProtocolArg } =
+  await import('../../src/modules/custom-protocol.module');
 
 function createDeferred<T = void>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -482,6 +482,289 @@ describe('CustomProtocolModule', () => {
       expect(logger.warn).toHaveBeenCalledTimes(1);
       expect(serializeLogCalls(calls)).not.toContain('NEVER_LOG_ME');
       expect(serializeLogCalls(calls)).not.toMatch(/[\u4e00-\u9fff]/);
+    });
+  });
+
+  describe('功能直达路由解析与派发（#155）', () => {
+    it('snapword:// 与 snapword://open 仅聚焦主窗口，不派发深链动作', async () => {
+      for (const rawUrl of ['snapword://', 'snapword://open']) {
+        const fake = createFakeApp({ isPackaged: false });
+        const { logger } = createFakeLogger();
+        const focusHomeWindow = vi.fn();
+        const dispatchDeepLinkAction = vi.fn();
+
+        const mod = createCustomProtocolModule({
+          isPackaged: false,
+          argv: ['C:\\Snapword.exe', rawUrl],
+          focusHomeWindow,
+          dispatchDeepLinkAction,
+          logger,
+        });
+
+        const enablePromise = mod.enable(fake.context);
+        fake.ready.resolve();
+        await enablePromise;
+
+        expect(focusHomeWindow).toHaveBeenCalledTimes(1);
+        expect(dispatchDeepLinkAction).not.toHaveBeenCalled();
+      }
+    });
+
+    it('未知路径与畸形 URL 仅降级聚焦，不派发深链动作', async () => {
+      const fake = createFakeApp({ isPackaged: false });
+      const { logger } = createFakeLogger();
+      const focusHomeWindow = vi.fn();
+      const dispatchDeepLinkAction = vi.fn();
+
+      const mod = createCustomProtocolModule({
+        isPackaged: false,
+        argv: ['C:\\Snapword.exe'],
+        focusHomeWindow,
+        dispatchDeepLinkAction,
+        logger,
+      });
+
+      const enablePromise = mod.enable(fake.context);
+      fake.ready.resolve();
+      await enablePromise;
+
+      fake.app.emit('open-url', { preventDefault: vi.fn() }, 'snapword://unknown-route?foo=bar');
+      fake.app.emit('open-url', { preventDefault: vi.fn() }, 'snapword://[invalid?text=secret');
+      await Promise.resolve();
+
+      expect(focusHomeWindow).toHaveBeenCalledTimes(2);
+      expect(dispatchDeepLinkAction).not.toHaveBeenCalled();
+    });
+
+    it('snapword://translate 解码正常中文、特殊字符与加号/空格，绝不记录 text 原文', async () => {
+      const fake = createFakeApp({ isPackaged: false });
+      const { logger, calls } = createFakeLogger();
+      const focusHomeWindow = vi.fn();
+      const dispatched: DeepLinkAction[] = [];
+      const dispatchDeepLinkAction = vi.fn((action: DeepLinkAction) => {
+        dispatched.push(action);
+      });
+
+      const originalText = 'Hello 世界 & café + 100% = ?';
+      const rawUrl = `snapword://translate?text=${encodeURIComponent(originalText)}`;
+
+      const mod = createCustomProtocolModule({
+        isPackaged: false,
+        argv: ['C:\\Snapword.exe', rawUrl],
+        focusHomeWindow,
+        dispatchDeepLinkAction,
+        logger,
+      });
+
+      const enablePromise = mod.enable(fake.context);
+      fake.ready.resolve();
+      await enablePromise;
+
+      expect(focusHomeWindow).toHaveBeenCalledTimes(1);
+      expect(dispatched).toEqual([{ type: 'translate', text: originalText }]);
+
+      const serialized = serializeLogCalls(calls);
+      expect(serialized).not.toContain('Hello');
+      expect(serialized).not.toContain('世界');
+      expect(serialized).not.toContain('café');
+      expect(serialized).not.toContain(rawUrl);
+      expect(serialized).not.toMatch(/[\u4e00-\u9fff]/);
+    });
+
+    it('snapword://translate 缺省、空串或纯空白按仅打开翻译页处理，派发空 text', async () => {
+      for (const rawUrl of [
+        'snapword://translate',
+        'snapword://translate?text=',
+        'snapword://translate?text=%20%09%0A',
+      ]) {
+        const fake = createFakeApp({ isPackaged: false });
+        const { logger } = createFakeLogger();
+        const focusHomeWindow = vi.fn();
+        const dispatchDeepLinkAction = vi.fn();
+
+        const mod = createCustomProtocolModule({
+          isPackaged: false,
+          argv: ['C:\\Snapword.exe', rawUrl],
+          focusHomeWindow,
+          dispatchDeepLinkAction,
+          logger,
+        });
+
+        const enablePromise = mod.enable(fake.context);
+        fake.ready.resolve();
+        await enablePromise;
+
+        expect(focusHomeWindow).toHaveBeenCalledTimes(1);
+        expect(dispatchDeepLinkAction).toHaveBeenCalledWith({ type: 'translate', text: '' });
+        expect(logger.warn).not.toHaveBeenCalled();
+      }
+    });
+
+    it('snapword://translate 超出 MAX_TRANSLATABLE_CHARS 时安全截断并标记 truncated=true，且日志不泄原文', async () => {
+      const fake = createFakeApp({ isPackaged: false });
+      const { logger, calls } = createFakeLogger();
+      const focusHomeWindow = vi.fn();
+      const dispatched: DeepLinkAction[] = [];
+      const secretPrefix = 'TOP_SECRET_LONG_TEXT_';
+      const overLimitText = secretPrefix + 'a'.repeat(MAX_TRANSLATABLE_CHARS + 50);
+
+      const mod = createCustomProtocolModule({
+        isPackaged: false,
+        argv: [
+          'C:\\Snapword.exe',
+          `snapword://translate?text=${encodeURIComponent(overLimitText)}`,
+        ],
+        focusHomeWindow,
+        dispatchDeepLinkAction: (action) => {
+          dispatched.push(action);
+        },
+        logger,
+      });
+
+      const enablePromise = mod.enable(fake.context);
+      fake.ready.resolve();
+      await enablePromise;
+
+      expect(dispatched).toHaveLength(1);
+      expect(dispatched[0]).toEqual({
+        type: 'translate',
+        text: overLimitText.slice(0, MAX_TRANSLATABLE_CHARS),
+        truncated: true,
+      });
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+
+      const serialized = serializeLogCalls(calls);
+      expect(serialized).not.toContain(secretPrefix);
+      expect(serialized).not.toContain('aaaaaaa');
+      expect(serialized).not.toMatch(/[\u4e00-\u9fff]/);
+    });
+
+    it('snapword://vocabulary 唤起主窗口并派发 vocabulary 动作', async () => {
+      const fake = createFakeApp({ isPackaged: false });
+      const { logger } = createFakeLogger();
+      const focusHomeWindow = vi.fn();
+      const dispatchDeepLinkAction = vi.fn();
+
+      const mod = createCustomProtocolModule({
+        isPackaged: false,
+        argv: ['C:\\Snapword.exe', 'snapword://vocabulary'],
+        focusHomeWindow,
+        dispatchDeepLinkAction,
+        logger,
+      });
+
+      const enablePromise = mod.enable(fake.context);
+      fake.ready.resolve();
+      await enablePromise;
+
+      expect(focusHomeWindow).toHaveBeenCalledTimes(1);
+      expect(dispatchDeepLinkAction).toHaveBeenCalledWith({ type: 'vocabulary' });
+    });
+
+    it('snapword://settings 支持无 section、白名单全部 7 项，非法 section 安全丢弃且不入日志', async () => {
+      const fake = createFakeApp({ isPackaged: false });
+      const { logger, calls } = createFakeLogger();
+      const focusHomeWindow = vi.fn();
+      const dispatched: DeepLinkAction[] = [];
+
+      const mod = createCustomProtocolModule({
+        isPackaged: false,
+        argv: ['C:\\Snapword.exe'],
+        focusHomeWindow,
+        dispatchDeepLinkAction: (action) => {
+          dispatched.push(action);
+        },
+        logger,
+      });
+
+      const enablePromise = mod.enable(fake.context);
+      fake.ready.resolve();
+      await enablePromise;
+
+      fake.app.emit('open-url', { preventDefault: vi.fn() }, 'snapword://settings');
+      for (const section of SETTINGS_SECTION_IDS) {
+        fake.app.emit(
+          'open-url',
+          { preventDefault: vi.fn() },
+          `snapword://settings?section=${section}`,
+        );
+      }
+      fake.app.emit(
+        'open-url',
+        { preventDefault: vi.fn() },
+        'snapword://settings?section=SECRET_INVALID_SECTION',
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(dispatched[0]).toEqual({ type: 'settings' });
+      SETTINGS_SECTION_IDS.forEach((section, index) => {
+        expect(dispatched[index + 1]).toEqual({ type: 'settings', section });
+      });
+      expect(dispatched[SETTINGS_SECTION_IDS.length + 1]).toEqual({ type: 'settings' });
+
+      const serialized = serializeLogCalls(calls);
+      expect(serialized).not.toContain('SECRET_INVALID_SECTION');
+      expect(serialized).not.toMatch(/[\u4e00-\u9fff]/);
+    });
+
+    it('冷启动严格先等待 focusHomeWindow 完成再派发动作（消除窗口未创建/未就绪丢事件）', async () => {
+      const fake = createFakeApp({ isPackaged: false });
+      const { logger } = createFakeLogger();
+      const focusDeferred = createDeferred<void>();
+      const order: string[] = [];
+
+      const mod = createCustomProtocolModule({
+        isPackaged: false,
+        argv: ['C:\\Snapword.exe', 'snapword://vocabulary'],
+        focusHomeWindow: async () => {
+          order.push('focus:start');
+          await focusDeferred.promise;
+          order.push('focus:done');
+        },
+        dispatchDeepLinkAction: () => {
+          order.push('dispatch');
+        },
+        logger,
+      });
+
+      const enablePromise = mod.enable(fake.context);
+      expect(order).toEqual([]);
+
+      fake.ready.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(order).toEqual(['focus:start']);
+
+      focusDeferred.resolve();
+      await enablePromise;
+
+      expect(order).toEqual(['focus:start', 'focus:done', 'dispatch']);
+    });
+
+    it('dispatchDeepLinkAction 抛错时仅记脱敏 warn，不阻塞模块启动', async () => {
+      const fake = createFakeApp({ isPackaged: false });
+      const { logger, calls } = createFakeLogger();
+
+      const mod = createCustomProtocolModule({
+        isPackaged: false,
+        argv: ['C:\\Snapword.exe', 'snapword://translate?text=PRIVATE_PHRASE'],
+        focusHomeWindow: vi.fn(),
+        dispatchDeepLinkAction: () => {
+          throw new Error('dispatch failed');
+        },
+        logger,
+      });
+
+      const enablePromise = mod.enable(fake.context);
+      fake.ready.resolve();
+      await expect(enablePromise).resolves.toBeUndefined();
+
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      const serialized = serializeLogCalls(calls);
+      expect(serialized).not.toContain('PRIVATE_PHRASE');
+      expect(serialized).not.toMatch(/[\u4e00-\u9fff]/);
     });
   });
 });

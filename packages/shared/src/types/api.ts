@@ -7,6 +7,7 @@ import type {
 import type { CardOpenInHomeInput } from '../schemas/card';
 import type { CloseBehaviorChoice } from '../schemas/close-behavior';
 import type { AppConfig, TestConnectionResult, UpdateConfigInput } from '../schemas/config';
+import type { DeepLinkAction } from '../schemas/deep-link';
 import type { LogInput, PerformActionInput, RunSelfCheckInput } from '../schemas/diagnostics';
 import type {
   DeleteHistoryInput,
@@ -328,6 +329,10 @@ export interface ElectronApi {
       url: OpenPageTranslationSourceInput,
       options?: IpcCallOptions,
     ) => Promise<Result<{ success: boolean }>>;
+  };
+  deepLink: {
+    /** 自定义协议深链动作（ADR-0018 / ADR-0005）：粘性通道确保冷启动晚挂载零丢失 */
+    onAction: StickyEventSubscriber<DeepLinkAction>;
   };
   // 遵循 specs-electron-fullstack / renderer/ipc-consumption.md 安全规范
   getPathForFile: (file: File) => string;
