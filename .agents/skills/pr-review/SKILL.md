@@ -1,7 +1,7 @@
 ---
 
 name: pr-review
-description: 项目专用的 PR 生命周期与 OpenCodeReview (OCR) 评审工作流。标准 PR CRUD（创建、查看、编辑、评论、转 Ready、关闭）使用原生 `gh` CLI；合入护栏（`merge`）、单次异步评审状态（`review-status`）与 CI 覆盖裁决（`verify-run`）使用 `pnpm pr-review`。
+description: 项目专用的 PR 生命周期与 OpenCodeReview (OCR) 评审工作流。标准 PR CRUD（创建、查看、编辑、评论、转 Ready、关闭）使用原生 `gh` CLI；合入护栏（`merge`）、单次异步评审状态（`review-status`）与 CI 覆盖裁决（`verify-run`）使用 `pnpm pr-review`；处理 OCR / 远端评审发现时必须先二次核验。
 ---
 
 # PR Review 工作流指南
@@ -61,9 +61,11 @@ description: 项目专用的 PR 生命周期与 OpenCodeReview (OCR) 评审工�
    每个 Ticket PR 的状态为：`queued`、`in progress`、`finished with full coverage`、`failed` 或 `partial coverage`。
 4. Spec PR Ready gate：所有已合入 Ticket PR 均为 `finished with full coverage`，或仓库没有异步远端评审，才执行 `gh pr ready <n>`；否则保持 Draft，并在 Spec PR 正文逐条披露未完成 Ticket PR 与状态。
 
-### 4. 评审发现处理纪律
+### 4. 评审发现处理纪律（OCR 结论默认不可信，必须二次核验）
 
-- OCR / 远端评审发现是调查线索，不是变更指令；采纳前给出 `file:line` 或可复现证据，驳回给出代码事实或规格 / 契约依据。
+- **默认不可信**：OCR / 远端评审发现（含 `Suggested Change`）只是未验证的调查线索，不是变更指令；**严禁直接照抄 `Suggested Change`**。
+- **采纳前沿完整调用链二次核验**：必须回到真实代码确认调用链、上下游约束与运行时语义（不能只盯单行 diff），附上 `file:line` 或可复现命令 / 单测证据后才可采纳或派发修复。
+- **驳回须有事实依据**：驳回时同样给出代码事实（`file:line`）或规格 / 契约原文依据。
 - 不得把未验证的推断作为指令下发给子代理。
 - 评审建议与规格冲突时以规格为准，不要为消警偏离规格。
 - Spec PR（`spec/*` → 默认分支）按分支名跳过 OCR，不做逐行评审；不要为它补跑或等待远端评审。
