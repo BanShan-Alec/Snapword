@@ -171,7 +171,8 @@ describe('B-13 握手：bridge.hello / bridge.welcome', () => {
     await expect(pending).resolves.toMatchObject({
       state: 'app-not-running',
       code: 'BRIDGE_APP_NOT_RUNNING',
-      userMessage: '未检测到 Snapword 桌面端正在运行，请先启动 Snapword 后重试。',
+      userMessage:
+        '未检测到 Snapword 桌面端正在运行，请在扩展弹窗中点击「启动 Snapword」，或手动启动桌面端后重试。',
     });
   });
 
@@ -205,7 +206,8 @@ describe('B-13 握手计时：连接握手允许扩展侧计时', () => {
       await expect(pending).resolves.toMatchObject({
         state: 'app-not-running',
         code: 'BRIDGE_APP_NOT_RUNNING',
-        userMessage: '未检测到 Snapword 桌面端正在运行，请先启动 Snapword 后重试。',
+        userMessage:
+          '未检测到 Snapword 桌面端正在运行，请在扩展弹窗中点击「启动 Snapword」，或手动启动桌面端后重试。',
       });
       expect(transport.closed).toBe(true);
     } finally {
@@ -487,7 +489,8 @@ describe('B-13 取消：translate.abort 与连接断开', () => {
 
     await expect(pending).resolves.toMatchObject({
       state: 'host-not-registered',
-      userMessage: '未检测到 Snapword 桥接宿主，请先安装并启动 Snapword 桌面端完成注册。',
+      userMessage:
+        '未检测到 Snapword 桥接宿主，请在扩展弹窗中点击「启动 Snapword」，或手动安装并启动桌面端完成注册后重试。',
     });
   });
 });
