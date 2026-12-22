@@ -1,4 +1,4 @@
-import type { RunVerdict } from './run-metrics.ts';
+import type { RunCoverage, RunTokens, RunVerdict } from './run-metrics.ts';
 
 /**
  * 单个已合入 Ticket PR 的异步远端评审状态（对齐 implement-spec PR-MODE 的五种状态）。
@@ -37,18 +37,41 @@ export function classifyReviewStatus(input: ReviewStatusInput): ReviewStatusStat
   return 'failed';
 }
 
+export interface TicketPrOcrMetrics {
+  model: string | null;
+  elapsedMs: number | null;
+  tokens: RunTokens;
+  coverage: RunCoverage;
+}
+
 export interface TicketPrReviewStatus {
   prNumber: number;
   title: string;
   url: string;
   headRefName?: string;
   state: ReviewStatusState;
+  /** OCR 产物未过期且可解析时附带的耗时 / token / 覆盖指标 */
+  metrics?: TicketPrOcrMetrics;
 }
 
 export interface ReviewStatusReport {
   specBranch: string;
   ticketPrs: TicketPrReviewStatus[];
   allFinishedWithFullCoverage: boolean;
+}
+
+export function formatElapsedMs(elapsedMs: number | null): string {
+  if (elapsedMs === null || !Number.isFinite(elapsedMs) || elapsedMs < 0) return '—';
+  const totalSeconds = Math.round(elapsedMs / 1000);
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
+}
+
+export function formatTokensCompact(tokens: RunTokens): string {
+  const fmt = (n: number) => n.toLocaleString('en-US');
+  return `${fmt(tokens.total)}（未命中 ${fmt(tokens.uncachedInput)} / 缓存读 ${fmt(tokens.cacheRead)} / 输出 ${fmt(tokens.output)}）`;
 }
 
 export function summarizeReviewStatus(

@@ -4,13 +4,15 @@ import path from 'node:path';
 import { fetchOcrResult } from '../core/ocr.ts';
 import {
   classifyReviewStatus,
+  formatElapsedMs,
+  formatTokensCompact,
   type ReviewCheckSnapshot,
   type ReviewStatusReport,
   type ReviewStatusState,
   summarizeReviewStatus,
   type TicketPrReviewStatus,
 } from '../core/review-status.ts';
-import { extractRunMetrics, type RunVerdict } from '../core/run-metrics.ts';
+import { extractRunMetrics, type RunMetrics } from '../core/run-metrics.ts';
 import { parseArgs } from '../utils/args.ts';
 import { ensureGh, resolveOwnerRepo } from '../utils/git.ts';
 import { probe, safeParseJson } from '../utils/process.ts';
@@ -87,11 +89,11 @@ function normalizeCheckState(entry: RollupEntry): ReviewCheckSnapshot['state'] {
   return 'failure';
 }
 
-function readLatestOcrVerdict(
+function readLatestOcrMetrics(
   ownerRepo: string,
   prNumber: number,
   cacheDir: string,
-): RunVerdict | undefined {
+): RunMetrics | undefined {
   const raw = probe('gh', [
     'api',
     '--paginate',
@@ -112,7 +114,7 @@ function readLatestOcrVerdict(
   const prCacheDir = path.join(cacheDir, String(prNumber));
   try {
     const result = fetchOcrResult(runId, prCacheDir, { quiet: true });
-    return extractRunMetrics(result, { runId }).verdict;
+    return extractRunMetrics(result, { runId });
   } catch {
     return undefined;
   }
@@ -152,8 +154,8 @@ function readReviewStatus(
 
   const checkState = normalizeCheckState(check);
   // 终态都要读取 OCR 产物自证覆盖度：success 也可能是 partial（例如 verify 步骤被跳过）
-  const verdict =
-    checkState === 'pending' ? undefined : readLatestOcrVerdict(ownerRepo, pr.number, cacheDir);
+  const runMetrics =
+    checkState === 'pending' ? undefined : readLatestOcrMetrics(ownerRepo, pr.number, cacheDir);
   return {
     prNumber: pr.number,
     title: pr.title,
@@ -161,8 +163,18 @@ function readReviewStatus(
     headRefName: pr.headRefName,
     state: classifyReviewStatus({
       check: { present: true, state: checkState },
-      ...(verdict !== undefined ? { verdict } : {}),
+      ...(runMetrics !== undefined ? { verdict: runMetrics.verdict } : {}),
     }),
+    ...(runMetrics !== undefined
+      ? {
+          metrics: {
+            model: runMetrics.model,
+            elapsedMs: runMetrics.elapsedMs,
+            tokens: runMetrics.tokens,
+            coverage: runMetrics.coverage,
+          },
+        }
+      : {}),
   };
 }
 
@@ -170,10 +182,39 @@ export function formatReviewStatusReport(report: ReviewStatusReport): string {
   const lines = [
     `🔍 规格分支 ${report.specBranch} 的已合入 Ticket PR 评审状态（共 ${report.ticketPrs.length} 个）`,
   ];
+  let totalElapsedMs = 0;
+  let hasElapsed = false;
+  let hasTokens = false;
+  const totalTokens = { total: 0, input: 0, output: 0, cacheRead: 0, uncachedInput: 0 };
+
   for (const pr of report.ticketPrs) {
+    const metricsPart = pr.metrics
+      ? ` — 耗时 ${formatElapsedMs(pr.metrics.elapsedMs)} · token ${formatTokensCompact(pr.metrics.tokens)} · 覆盖 ${pr.metrics.coverage.completed}/${pr.metrics.coverage.selected}${pr.metrics.model ? ` · ${pr.metrics.model}` : ''}`
+      : ' — 指标 —';
     lines.push(
-      `  #${pr.prNumber} ${pr.title} — ${pr.state as ReviewStatusState}${pr.url ? ` — ${pr.url}` : ''}`,
+      `  #${pr.prNumber} ${pr.title} — ${pr.state as ReviewStatusState}${metricsPart}${pr.url ? ` — ${pr.url}` : ''}`,
     );
+    if (pr.metrics) {
+      if (
+        pr.metrics.elapsedMs !== null &&
+        Number.isFinite(pr.metrics.elapsedMs) &&
+        pr.metrics.elapsedMs >= 0
+      ) {
+        totalElapsedMs += pr.metrics.elapsedMs;
+        hasElapsed = true;
+      }
+      totalTokens.total += pr.metrics.tokens.total;
+      totalTokens.input += pr.metrics.tokens.input;
+      totalTokens.output += pr.metrics.tokens.output;
+      totalTokens.cacheRead += pr.metrics.tokens.cacheRead;
+      totalTokens.uncachedInput += pr.metrics.tokens.uncachedInput;
+      hasTokens = true;
+    }
+  }
+  if (hasElapsed || hasTokens) {
+    const elapsedText = hasElapsed ? formatElapsedMs(totalElapsedMs) : '—';
+    const tokenText = hasTokens ? formatTokensCompact(totalTokens) : '—';
+    lines.push(`累计：耗时 ${elapsedText} · token ${tokenText}`);
   }
   lines.push(
     report.allFinishedWithFullCoverage

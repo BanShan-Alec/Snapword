@@ -51,6 +51,16 @@ pnpm pr-review review-status --spec-branch spec/<slug> [--json]
 
 Spec PR 的 Ready gate：所有已合入 Ticket PR 均为 `finished with full coverage`，或仓库没有声明异步远端评审。否则保持 Draft，并在 Spec PR 正文逐条披露未完成 Ticket PR 与其当前状态。
 
+`review-status` 在 OCR 产物（保留 1 天）未过期时，会复用单次拉取的 `extractRunMetrics` 结果一并输出每张 Ticket PR 的 `metrics`（`model`、`elapsedMs`、`tokens`、`coverage`）及累计耗时 / token（文本模式与 `--json` 均包含；产物缺失或已过期时降级为 `—` / 省略 `metrics`，不报错）。
+
+### Spec PR 上的 `<!-- ocr-spec-rollup -->` 核实汇总评论
+
+因原始 OCR 发现未经人工/代码核实不可直接信任，**不由 CI 自动向 Spec PR 转发原始 `<!-- ocr-summary -->`**。收口阶段核实并合入 Closing PR 后，由收口人/代理向 Spec PR 独立维护一条带隐藏标记 `<!-- ocr-spec-rollup -->` 的评论（原地更新，与本地 `code-review` 报告并存）：
+
+- **范围**：仅包含 **Ticket PR**（不含 Closing PR；Closing PR 的未完覆盖与 `medium+` 发现走上方 ADR-0016 遗留 Issue）。
+- **准入**：仅展示经代码与规格核实为「已修改」或「核实成立/已缓解（附一句理由）」的发现，过滤误报噪音；若某张 Ticket PR 在收口时尚未完成评审，仅注明状态与链接，不贴未核实发现。
+- **成本指标**：从当次 `review-status` 输出记录各 Ticket PR 的模型、耗时、token（未命中 / 缓存读 / 输出）、覆盖文件数与累计合计（趁 1 天产物未过期永久留档）。
+
 `verify-run` 保留在 CI 中裁决单次 OCR 运行是否完整覆盖（未完整覆盖时失败），它是 `review-status` 判定 `partial coverage` 的产物来源；它不影响工程流程是否等待。
 
 ## 4. CI 分层与门禁
