@@ -1,6 +1,7 @@
-# Snapword 技术架构契约 v1.2（B-01，utilityProcess + Native Addon）
+# Snapword 技术架构契约 v1.3（B-01，utilityProcess + Native Addon + 端侧推理服务）
 
 > 文档状态：**已定稿，可直接据此搭工程骨架**
+> 变更：v1.3（2026-12-14）纳入独立端侧推理子进程 `@app/local-llm-service`（Electron `utilityProcess` + `node-llama-cpp`）、`%APPDATA%/Snapword/local-models/` 按需权重目录、打包期排除 `*-cuda-ext` / `*-cuda` 裁剪策略与 `electronFuses.runAsNode: true` 熔丝取舍。详见 `docs/adr/0017-local-llm-utility-process-runtime.md`。
 > 变更：v1.2（2026-11-04）数据库访问改为 **Drizzle ORM + Node 内置 `node:sqlite`**；删除改为软删除 + 墓碑；同步（v1.1）预留每设备快照。详见 `docs/adr/0003-use-drizzle-orm.md`。
 > 变更：v1.1 按 2026-11-03 决策，从「独立 Rust exe + 命名管道」改为 **Electron `utilityProcess` + Node 原生插件**。
 > 适用范围：Windows 10 1809+ / Windows 11 x64；Chrome / Edge 138+
@@ -12,22 +13,23 @@
 
 ## 1. 架构结论
 
-采用 **Electron 主进程 + 两个渲染窗口 + 一个取词 utilityProcess + 一个 Native Addon**：
+采用 **Electron 主进程 + 两个渲染窗口 + 两个独立 `utilityProcess`（取词服务 / 端侧推理服务）+ 原生插件层**：
 
-| 进程/模块    | 形态                     | 语言/运行时           | 核心职责                                                                           |
-| ------------ | ------------------------ | --------------------- | ---------------------------------------------------------------------------------- |
-| 主进程       | `snapword.exe`           | Electron / Node.js    | 生命周期、托盘、热键、卡片/主窗口、配置、SQLite、翻译请求、历史、TTS、utility 守护 |
-| 渲染进程 ×2  | 同 `snapword.exe`        | Chromium / TypeScript | 卡片 UI、主窗口 UI；sandbox，不接触 Node/文件/Key                                  |
-| 取词服务     | `utilityProcess`（Node） | Node.js               | 加载 Native Addon、消息路由、生命周期、错误上报                                    |
-| Native Addon | `uia-probe.node`         | Rust / napi-rs        | 全局鼠标钩子、UIA 取词、选区坐标、原生圆点、前台窗口事件                           |
+| 进程/模块    | 形态                     | 语言/运行时                                            | 核心职责                                                                                                        |
+| ------------ | ------------------------ | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| 主进程       | `snapword.exe`           | Electron / Node.js                                     | 生命周期、托盘、热键、卡片/主窗口、配置、SQLite、翻译请求、历史、TTS、端侧模型下载与双 utilityProcess 守护      |
+| 渲染进程 ×2  | 同 `snapword.exe`        | Chromium / TypeScript                                  | 卡片 UI、主窗口 UI；sandbox，不接触 Node/文件/Key                                                               |
+| 取词服务     | `utilityProcess`（Node） | Node.js（`@app/capture-service`）                      | 加载 Native Addon、消息路由、生命周期、错误上报                                                                 |
+| Native Addon | `uia-probe.node`         | Rust / napi-rs                                         | 全局鼠标钩子、UIA 取词、选区坐标、原生圆点、前台窗口事件                                                        |
+| 端侧推理服务 | `utilityProcess`（Node） | Node.js + `node-llama-cpp`（`@app/local-llm-service`） | 按需启动、单模型上下文、固定系统提示词 KV 前缀复用、GBNF JSON Schema 约束与流式英译中推理；与主进程完全崩溃隔离 |
 
 **为什么选 B（utilityProcess + addon）而不是 A（主进程内 addon）或 C（独立 exe）**：
 
-- 相对 A：UIA/COM 崩溃只杀 utilityProcess，主进程可重启它；主窗口、托盘、翻译页继续可用。
-- 相对 C：不需要单独 exe、命名管道、独立签名；复用 Electron 的 `utilityProcess` 生命周期与 MessagePort，打包/调试更简单。
-- 代价：Native Addon 仍绑定 Electron/Node ABI；utilityProcess 是 Node，Key/网络隔离不如独立 exe 硬；需要自己实现 utility 守护与消息协议。
+- 相对 A：UIA/COM 或 Vulkan/Metal/GGUF 推理崩溃只杀对应 `utilityProcess`，主进程可自动重启或降级（如 GPU→CPU）；主窗口、托盘、历史与取词/翻译页继续可用。
+- 相对 C：不需要单独 exe、命名管道、独立签名；复用 Electron 的 `utilityProcess` 生命周期与 MessagePort，打包/调试更简单（端侧推理独立包、打包裁剪与 `runAsNode` 熔丝取舍见 [ADR-0017](../adr/0017-local-llm-utility-process-runtime.md)）。
+- 代价：Native Addon 与 `node-llama-cpp` 绑定原生 ABI；utilityProcess 是 Node，Key/网络隔离需靠代码边界与构建门禁约束；需要自己实现 utility 守护与消息协议。
 
-> **关键边界**：Key 只在主进程；取词服务不接收 Key，也不发起网络请求。取词服务只加载 addon 和 `parentPort`，代码审查禁止引入 `http`/`https`/`net`/`tls` 等模块。
+> **关键边界**：API Key 只在主进程；取词服务与端侧推理服务均不接收云端 API Key，也不发起外网请求（端侧模型权重下载与 SHA-256 校验全部归主进程完成）。取词服务只加载 addon 和 `parentPort`，端侧推理服务只通过动态 ESM 加载外置 `node-llama-cpp` 并只读消费已校验的本地 GGUF 权重。
 
 ---
 
@@ -36,24 +38,27 @@
 ```mermaid
 flowchart LR
   subgraph ElectronApp["snapword.exe（单实例）"]
-    MAIN["主进程<br/>生命周期 / 托盘 / 热键<br/>配置 / DB / 翻译 / 历史"]
+    MAIN["主进程<br/>生命周期 / 托盘 / 热键<br/>配置 / DB / 翻译 / 历史 / 模型下载"]
     CARD["渲染进程：翻译卡片<br/>440×320 固定视口"]
     WIN["渲染进程：主窗口<br/>翻译 / 生词本 / 设置 / Ctrl+P 面板"]
-    UTIL["utilityProcess：取词服务<br/>Node 事件循环 + 消息路由"]
+    UTIL["utilityProcess：取词服务<br/>@app/capture-service<br/>Node 事件循环 + 消息路由"]
     ADDON["uia-probe.node<br/>Rust napi-rs<br/>UIA / 钩子 / 圆点"]
+    LOCAL["utilityProcess：端侧推理服务<br/>@app/local-llm-service（按需启动）<br/>node-llama-cpp / Vulkan·Metal·CPU"]
   end
 
   OS["Windows<br/>前台窗口 / UIA provider / 屏幕"]
-  API["用户配置的 OpenAI 兼容接口"]
-  FS[("config.json<br/>secrets.json<br/>vocab.db<br/>logs/")]
+  API["用户配置的云端模型接口 / 模型镜像源"]
+  FS[("config.json<br/>secrets.json<br/>vocab.db<br/>logs/<br/>local-models/")]
   TRAY["系统托盘"]
 
   MAIN <-->|"MessagePort（B-02）"| UTIL
   UTIL <-->|"napi 调用/回调"| ADDON
+  MAIN <-->|"MessagePort（local-llm 协议）"| LOCAL
+  LOCAL -.->|"只读本地 GGUF 权重"| FS
   MAIN <-->|"Electron IPC（contextBridge）"| CARD
   MAIN <-->|"Electron IPC（contextBridge）"| WIN
   ADDON -->|"WH_MOUSE_LL / UIA / Win32"| OS
-  MAIN -->|"HTTPS：仅 Base URL"| API
+  MAIN -->|"HTTPS：Base URL / ModelScope·HF"| API
   MAIN <--> FS
   MAIN <--> TRAY
 ```
@@ -62,28 +67,39 @@ flowchart LR
 
 ```
 安装目录/
-├── snapword.exe                 # Electron 主程序
+├── snapword.exe                 # Electron 主程序（Fuses：仅 runAsNode=true，其余三项锁死，见 ADR-0017）
 ├── resources/
-│   ├── app.asar                 # 主进程 / preload / 渲染资源 / 取词服务（@app/capture-service）
+│   ├── app.asar                 # 主进程 / preload / 渲染资源 / @app/capture-service / @app/local-llm-service
 │   ├── app.asar.unpacked/
-│   │   └── node_modules/@app/capture-service/dist/
-│   │       └── uia-probe.node   # @app/capture-service 原生插件（Rust napi-rs）
+│   │   └── node_modules/
+│   │       ├── @app/capture-service/dist/
+│   │       │   └── uia-probe.node       # @app/capture-service 原生插件（Rust napi-rs）
+│   │       ├── node-llama-cpp/          # 端侧推理外置 ESM 包（保原始目录结构）
+│   │       └── @node-llama-cpp/         # 目标平台 CPU + Vulkan / Metal 预编译二进制（已排除 *-cuda-ext 与 *-cuda）
 │   ├── native/
-│   │   └── snapword-bridge.exe  # @app/native 扩展桥接薄二进制（extraResources，非 asar；缺 Rust 时缺省）
+│   │   └── snapword-bridge.exe          # @app/native 扩展桥接薄二进制（extraResources，非 asar；缺 Rust 时缺省）
+│   ├── dict/                            # 本地只读词典 SQLite
 │   └── drizzle/                 # Drizzle 迁移（migrate() 运行时读盘）
 │       └── 20261104120000_init/
 │           ├── migration.sql
 │           └── snapshot.json
 └── ...
 %APPDATA%/Snapword/
-├── config.json                  # 设备本地配置（不含密钥）
+├── config.json                  # 设备本地配置（含服务商池与场景指派，不含密钥）
 ├── secrets.json                 # API Key / 设备机密（safeStorage 密文，ADR-0007）
-├── vocab.db                     # SQLite（生词本 + 术语表 + 可同步设置）
+├── vocab.db                     # SQLite（生词本 + 术语表 + 翻译角色 + 历史 + 可同步设置）
+├── local-models/                # 端侧模型本地存储目录（仅本机，绝不进入安装包、备份与云同步）
+│   └── models/
+│       ├── manifest.json        # 已安装端侧模型元数据清单（modelId / fileName / sizeBytes / sha256）
+│       ├── Qwen3.5-*.gguf       # 按需下载并经 SHA-256 校验通过的 GGUF 权重（端侧子进程只读）
+│       └── *.part               # 下载期断点续传临时文件（校验通过后原子 rename，失败自动清理）
 ├── logs/                        # 脱敏日志，保留 7 天
 └── temp/                        # 云 TTS 临时音频，退出清理
 ```
 
-`uia-probe.node` 必须放在 `asar.unpacked`（作为运行时依赖 `@app/capture-service` 随包收入，经 `**/*.node` 规则解包到 `app.asar.unpacked/node_modules/@app/capture-service/dist/uia-probe.node`）；utilityProcess 通过 `@app/capture-service` 导出入口加载，**禁止**从用户可写目录或 PATH 加载同名插件。
+`uia-probe.node` 必须放在 `asar.unpacked`（作为运行时依赖 `@app/capture-service` 随包收入，经 `**/*.node` 规则解包到 `app.asar.unpacked/node_modules/@app/capture-service/dist/uia-probe.node`）；取词 utilityProcess 通过 `@app/capture-service` 导出入口加载，**禁止**从用户可写目录或 PATH 加载同名插件。
+
+`@app/local-llm-service` 遵循同一「一包一产物、一条依赖方向」约束（详见 [ADR-0017](../adr/0017-local-llm-utility-process-runtime.md)）：主进程运行时只按包名 `createRequire(__filename).resolve('@app/local-llm-service')` 定位 `app.asar/node_modules/@app/local-llm-service/dist/index.cjs` 并按需经 `utilityProcess.fork` 启动；`node-llama-cpp` 与 `@node-llama-cpp/**` 保持 external 并解包至 `app.asar.unpacked`，打包规则显式排除百 MB 级的 `@node-llama-cpp/*-cuda-ext/**` 与 `@node-llama-cpp/*-cuda/**`（Windows 统一走 Vulkan / CPU、macOS 走 Metal / CPU），GGUF 权重始终排除在安装包之外。Electron Fuses 为兼容 `node-llama-cpp` 在 `utilityProcess` 内二进制自检回落 `child_process.fork` 的现状，仅放开 `runAsNode: true`，同时保持 `enableNodeOptionsEnvironmentVariable: false`、`onlyLoadAppFromAsar: true`、`enableEmbeddedAsarIntegrityValidation: true` 三项安全基线锁死（安全取舍、门禁守卫与回撤条件详见 [ADR-0017](../adr/0017-local-llm-utility-process-runtime.md)）。
 
 `drizzle/` 随包分发（建议 `extraResources`）；开发期用 `app.getAppPath()` 定位，打包后用 `process.resourcesPath`。`migrate()` 用 `fs` 读盘，不读 snapshot，但 journal 在 v1 RC 中已取消，整个目录都要在。
 
@@ -91,40 +107,44 @@ flowchart LR
 
 ## 3. 职责边界
 
-| 能力                       | 取词服务（utilityProcess） | Native Addon   | 主进程                  | 渲染进程      |
-| -------------------------- | -------------------------- | -------------- | ----------------------- | ------------- |
-| 全局鼠标钩子 / UIA 取词    | 调用 addon                 | **拥有**       | 不接触                  | 不接触        |
-| 原生圆点窗口               | 调用 addon                 | **拥有**       | 只发 `hide_dot`         | 不接触        |
-| 前台窗口 / 全屏检测        | 路由事件                   | **拥有**       | 消费事件                | 不接触        |
-| 翻译请求 / 流式解析        | 不做                       | 不做           | **拥有**                | 只渲染        |
-| API Key / Base URL         | **不可见**                 | **不可见**     | **拥有**（safeStorage） | **不可见**    |
-| 配置持久化                 | 只接收快照                 | 只接收配置     | **拥有**                | 只提交变更    |
-| SQLite / 生词本 / 术语表   | 不接触                     | 不接触         | **拥有**                | 通过 IPC 查询 |
-| 翻译历史（500 条，SQLite） | 不接触                     | 不接触         | **拥有**                | 通过 IPC 查询 |
-| 卡片窗口 / 主窗口          | 不接触                     | 不接触         | **拥有**                | 渲染内容      |
-| 托盘 / 热键 / 单实例       | 不接触                     | 不接触         | **拥有**                | 不接触        |
-| TTS                        | 不接触                     | 不接触         | **拥有**                | 只触发        |
-| 日志落盘                   | 只上报错误码/耗时          | 只返回诊断字段 | **拥有** 统一日志       | 只显示        |
+| 能力                        | 取词服务（utilityProcess）     | Native Addon   | 端侧推理服务（utilityProcess）     | 主进程                             | 渲染进程         |
+| --------------------------- | ------------------------------ | -------------- | ---------------------------------- | ---------------------------------- | ---------------- |
+| 全局鼠标钩子 / UIA 取词     | 调用 addon                     | **拥有**       | 不接触                             | 不接触                             | 不接触           |
+| 原生圆点窗口                | 调用 addon（上报 `dot_shown`） | **拥有**       | 不接触                             | 下发 `hide_dot` / 消费 `dot_shown` | 不接触           |
+| 前台窗口 / 全屏检测         | 路由事件                       | **拥有**       | 不接触                             | 消费事件                           | 不接触           |
+| 翻译请求编排 / 云端流式解析 | 不做                           | 不做           | 不做                               | **拥有**                           | 只渲染           |
+| 端侧 GGUF 推理 / KV / GBNF  | 不做                           | 不做           | **拥有**（按需启动、单模型上下文） | 通过监督器调度与中止               | 只渲染状态与结果 |
+| 端侧模型下载 / 校验 / 删档  | 不接触                         | 不接触         | **只读**已校验权重，不触网         | **拥有**（`local-models/`）        | 发起与看进度     |
+| API Key / Base URL          | **不可见**                     | **不可见**     | **不可见**                         | **拥有**（safeStorage）            | **不可见**       |
+| 配置持久化                  | 只接收快照                     | 只接收配置     | 不接触                             | **拥有**                           | 只提交变更       |
+| SQLite / 生词本 / 术语表    | 不接触                         | 不接触         | 不接触                             | **拥有**                           | 通过 IPC 查询    |
+| 翻译历史（500 条，SQLite）  | 不接触                         | 不接触         | 不接触                             | **拥有**                           | 通过 IPC 查询    |
+| 卡片窗口 / 主窗口           | 不接触                         | 不接触         | 不接触                             | **拥有**                           | 渲染内容         |
+| 托盘 / 热键 / 单实例        | 不接触                         | 不接触         | 不接触                             | **拥有**                           | 不接触           |
+| TTS                         | 不接触                         | 不接触         | 不接触                             | **拥有**                           | 只触发           |
+| 日志落盘                    | 只上报错误码/耗时              | 只返回诊断字段 | 只上报状态/错误码/耗时             | **拥有** 统一日志                  | 只显示           |
 
 **硬边界**：
 
-1. 取词服务**禁止**接收 API Key、Base URL 或任何翻译结果。
-2. 取词服务**禁止**引入网络模块（`http`/`https`/`net`/`tls`/`dns`）或发起网络请求；代码审查 + ESLint `no-restricted-imports`。
+1. 取词服务与端侧推理服务均**禁止**接收云端 API Key、Base URL 或读写业务数据库。
+2. 取词服务与端侧推理服务均**禁止**发起外网请求；模型权重下载、主备源故障转移、断点续传与 SHA-256 校验统一归主进程 `LocalModelDownloadService` 完成。
 3. 渲染进程**禁止** `require`、`fs`、`child_process`、`process.env`；只能通过 preload 暴露的白名单 API。
-4. 任何进程都**禁止**使用剪贴板 API 读取选区，**禁止** `SendInput` / `keybd_event` 模拟 `Ctrl+C`。
-5. Native Addon 只在 utilityProcess 中加载；**禁止**在主进程或 renderer 中 `require` 它。
+4. 任何进程都**禁止**使用剪贴板 API 后台监听选区，**禁止** `SendInput` / `keybd_event` 模拟 `Ctrl+C`（仅允许用户显式触发的一次性只读剪贴板兜底，且密码框硬拦截）。
+5. Native Addon 只在取词 utilityProcess 中加载，`node-llama-cpp` 只在端侧推理 utilityProcess 中加载；**禁止**在主进程或 renderer 中直接引入二者。
 
 ---
 
 ### 3.1 模块与所有者（P5/P6 已实装）
 
-| 模块                                                  | 职责                                                    | 引入的面        |
-| ----------------------------------------------------- | ------------------------------------------------------- | --------------- |
-| `services/dict.service.ts`                            | 本地词典 0ms 召回（两阶段查词阶段 1）；只读词表，不触网 | `packages/main` |
-| `services/personas.service.ts` + `personas` 表        | 翻译角色增删改查与默认角色；内置 `sys-default` 不可删   | `packages/main` |
-| `services/secret-storage.service.ts` + `secrets.json` | `safeStorage` 加密凭据；明文与密文都不出主进程          | `packages/main` |
-| `services/backup.service.ts`                          | 备份包导出/导入（`schemaVersion`）；凭据按选择加密包含  | `packages/main` |
-| `services/updater.service.ts` + updater 窗口          | 检查/下载/安装；窗口尺寸走 `window-geometry.ts` 常量    | `packages/main` |
+| 模块                                                  | 职责                                                                                                   | 引入的面        |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------- |
+| `services/dict.service.ts`                            | 本地词典 0ms 召回（两阶段查词阶段 1）；只读词表，不触网                                                | `packages/main` |
+| `services/personas.service.ts` + `personas` 表        | 翻译角色增删改查与默认角色；内置 `sys-default` 不可删                                                  | `packages/main` |
+| `services/secret-storage.service.ts` + `secrets.json` | `safeStorage` 加密凭据；明文与密文都不出主进程                                                         | `packages/main` |
+| `services/backup.service.ts`                          | 纯业务备份包导出/导入（`schemaVersion`）；不含凭据与端侧模型                                           | `packages/main` |
+| `services/updater.service.ts` + updater 窗口          | 检查/下载/安装；窗口尺寸走 `window-geometry.ts` 常量                                                   | `packages/main` |
+| `services/local-model-download.service.ts`            | 端侧 GGUF 按需下载（1.2× 空间预检、ModelScope→HF 主备切换、Range 续传、SHA-256 校验、原子落盘与删除）  | `packages/main` |
+| `modules/local-llm-supervisor.module.ts`              | 端侧推理 `utilityProcess` 监督器（按需 fork、预热、单实例切换、2min/10min 空闲卸载、GPU→CPU 自动降级） | `packages/main` |
 
 以上模块均为单例；状态归 §6 与 §11 的表定义。`services/` 与 `modules/` 的分工见 `packages/main/AGENTS.md`。
 
@@ -246,6 +266,8 @@ packages/capture-service/
 | 日志                             | 主进程                               | 7 天滚动                     | 取词服务只上报脱敏错误码/耗时                                               |
 | 卡片窗口位置                     | 主进程                               | 应用运行期                   | 重启恢复「跟随选区」                                                        |
 | 主窗口大小/位置                  | 主进程（配置）                       | 持久                         | 关闭到托盘不丢                                                              |
+| 端侧模型权重与清单               | 主进程（`local-models/models/`）     | 持久（仅本机）               | 经 SHA-256 校验后原子落盘；端侧子进程只读消费；不进备份与同步               |
+| 端侧推理运行态与 GPU 降级状态    | 主进程（`LocalLlmSupervisorModule`） | 应用运行期                   | 冷启动不加载权重；按需预热/翻译后 2min/10min 自动卸载；GPU 降级本次运行持续 |
 
 ---
 
@@ -279,6 +301,8 @@ sequenceDiagram
   end
 ```
 
+**端侧推理服务冷启动约定**：应用冷启动时**不 fork、不加载** `@app/local-llm-service` 与任何 GGUF 权重，确保零冷启动额外内存开销；仅在首次端侧翻译请求、设置页切换场景指派至 `snapword-local` 静默预热或划词圆点浮现（`dot_shown`）投机预热时按需拉起。
+
 **启动失败处理**：
 
 | 失败点                     | 处理                                                                          |
@@ -302,7 +326,7 @@ sequenceDiagram
 
 1. 停止接受新取词（`captureEnabled=false`）。
 2. 注销全局热键。
-3. 向取词服务发送 `shutdown`，等待 `shutdown_ack` ≤1s；超时则 `utilityProcess.kill()`。
+3. 向取词服务发送 `shutdown`，等待 `shutdown_ack` ≤1s；超时则 `utilityProcess.kill()`；若端侧推理服务正在运行，同步发送 `shutdown` 优雅释放模型上下文并等待退出（超时强杀）。
 4. 中止所有进行中的翻译请求（卡片与主窗口）。
 5. 关闭卡片/主窗口；销毁托盘。
 6. 关闭 SQLite（`PRAGMA wal_checkpoint(TRUNCATE)`）。
@@ -319,21 +343,23 @@ sequenceDiagram
 
 ### 9.1 恢复矩阵
 
-| 崩溃/故障                        | 检测                       | 恢复                                                    | 用户可见                                               |
-| -------------------------------- | -------------------------- | ------------------------------------------------------- | ------------------------------------------------------ |
-| utilityProcess 退出              | `exit` 事件 / 心跳缺失 12s | 3s 内重新 fork；重新 hello + config；重装钩子；隐藏圆点 | 前 2 次静默；第 3 次托盘提示「取词服务异常」+ 诊断入口 |
-| utilityProcess 连续 3 次启动失败 | 重启计数                   | 停止自动重启；`captureReady=false`                      | 托盘提示；主窗口翻译页仍可用                           |
-| Native Addon 崩溃                | utilityProcess 退出        | 同 utilityProcess 退出                                  | 同上一行                                               |
-| UIA 单次超时                     | `host-com` 500ms           | 放弃孤儿线程；下次请求换新线程                          | 本次取词失败；卡片显示超时/重试                        |
-| 渲染进程崩溃（卡片）             | `render-process-gone`      | 重建卡片窗口；从主进程快照恢复当前结果；不新增历史      | 卡片短暂消失后恢复；进行中的卡片请求中止               |
-| 渲染进程崩溃（主窗口）           | 同上                       | 重建主窗口；恢复上次页面、搜索词、翻译页输入与结果      | 页面恢复；不丢历史/生词本                              |
-| 主进程崩溃                       | 进程消失                   | 应用退出；utilityProcess 随父进程退出                   | 下次启动单实例恢复；未完成请求不落历史                 |
-| SQLite 写失败                    | `SQLITE_BUSY` / IO         | 重试 1 次；仍失败内联错误                               | 收藏/术语保存失败可重试                                |
-| SQLite 损坏                      | `SQLITE_CORRUPT`           | 重命名损坏文件；新建空库；提示                          | 生词本清空；可从备份恢复                               |
-| 数据库来自更新版本               | 迁移名集合含本地未知记录   | 拒绝写入；只读/退出                                     | 提示「数据库来自更新版本」                             |
-| 迁移未完整应用                   | 本地迁移名未全部落库       | 恢复迁移前备份；保留损坏副本                            | 提示；不带着半迁移的库运行                             |
-| config.json 损坏                 | JSON 解析失败              | 备份 `config.bak`；默认配置                             | 设置页提示重新配置                                     |
-| 云 TTS 失败                      | HTTP/超时                  | 回落系统 TTS；清理临时文件                              | 一次性提示                                             |
+| 崩溃/故障                          | 检测                       | 恢复                                                    | 用户可见                                                   |
+| ---------------------------------- | -------------------------- | ------------------------------------------------------- | ---------------------------------------------------------- |
+| utilityProcess 退出                | `exit` 事件 / 心跳缺失 12s | 3s 内重新 fork；重新 hello + config；重装钩子；隐藏圆点 | 前 2 次静默；第 3 次托盘提示「取词服务异常」+ 诊断入口     |
+| utilityProcess 连续 3 次启动失败   | 重启计数                   | 停止自动重启；`captureReady=false`                      | 托盘提示；主窗口翻译页仍可用                               |
+| Native Addon 崩溃                  | utilityProcess 退出        | 同 utilityProcess 退出                                  | 同上一行                                                   |
+| UIA 单次超时                       | `host-com` 500ms           | 放弃孤儿线程；下次请求换新线程                          | 本次取词失败；卡片显示超时/重试                            |
+| 渲染进程崩溃（卡片）               | `render-process-gone`      | 重建卡片窗口；从主进程快照恢复当前结果；不新增历史      | 卡片短暂消失后恢复；进行中的卡片请求中止                   |
+| 渲染进程崩溃（主窗口）             | 同上                       | 重建主窗口；恢复上次页面、搜索词、翻译页输入与结果      | 页面恢复；不丢历史/生词本                                  |
+| 主进程崩溃                         | 进程消失                   | 应用退出；utilityProcess 随父进程退出                   | 下次启动单实例恢复；未完成请求不落历史                     |
+| SQLite 写失败                      | `SQLITE_BUSY` / IO         | 重试 1 次；仍失败内联错误                               | 收藏/术语保存失败可重试                                    |
+| SQLite 损坏                        | `SQLITE_CORRUPT`           | 重命名损坏文件；新建空库；提示                          | 生词本清空；可从备份恢复                                   |
+| 数据库来自更新版本                 | 迁移名集合含本地未知记录   | 拒绝写入；只读/退出                                     | 提示「数据库来自更新版本」                                 |
+| 迁移未完整应用                     | 本地迁移名未全部落库       | 恢复迁移前备份；保留损坏副本                            | 提示；不带着半迁移的库运行                                 |
+| config.json 损坏                   | JSON 解析失败              | 备份 `config.bak`；默认配置                             | 设置页提示重新配置                                         |
+| 云 TTS 失败                        | HTTP/超时                  | 回落系统 TTS；清理临时文件                              | 一次性提示                                                 |
+| 端侧推理 utilityProcess 崩溃 / OOM | `exit` 事件 / 请求中止     | 按指数退避（1s/2s/4s，上限 3 次）按需恢复；不连累主进程 | 当次端侧请求返回错误可重试；主进程、取词与云端翻译不受影响 |
+| 端侧 GPU（Vulkan/Metal）驱动异常   | 加载报错 / 运行期崩溃      | 本次运行内持续自动降级纯 CPU 重试                       | 设置页端侧引擎卡提示已自动回落 CPU，翻译继续可用           |
 
 ### 9.2 utilityProcess 重启后必须重建的状态
 
@@ -397,16 +423,17 @@ sequenceDiagram
 
 ## 11. 数据与文件所有权
 
-| 数据                                    | 所有者     | 写入方式                  | 备注                                                            |
-| --------------------------------------- | ---------- | ------------------------- | --------------------------------------------------------------- |
-| `config.json`                           | 主进程     | 原子写（`.tmp` + rename） | 设备本地项；**不含密钥**；损坏备份                              |
-| `secrets.json`                          | 主进程     | 原子写（`.tmp` + rename） | Key 为 safeStorage 密文；明文与密文均不回传渲染进程（ADR-0007） |
-| `vocab.db`                              | 主进程     | WAL；单写者；Drizzle 迁移 | schema 见 B-03；软删除墓碑；可同步设置在 `setting` 表           |
-| `sync/snapword-<deviceId>.json`（v1.1） | 主进程     | 原子写；每设备一份        | 用户选择的云盘文件夹；明文；不含 Key/Base URL/日志              |
-| `logs/`                                 | 主进程     | 追加写；7 天滚动          | 脱敏；禁止原文/译文/Key                                         |
-| `temp/`                                 | 主进程     | 云 TTS 临时音频           | 退出清理                                                        |
-| 会话历史                                | 主进程内存 | 环形 20 条                | 退出清空                                                        |
-| 卡片当前结果                            | 主进程内存 | 单条                      | 关闭丢弃                                                        |
+| 数据                                    | 所有者     | 写入方式                             | 备注                                                            |
+| --------------------------------------- | ---------- | ------------------------------------ | --------------------------------------------------------------- |
+| `config.json`                           | 主进程     | 原子写（`.tmp` + rename）            | 设备本地项；**不含密钥**；损坏备份                              |
+| `secrets.json`                          | 主进程     | 原子写（`.tmp` + rename）            | Key 为 safeStorage 密文；明文与密文均不回传渲染进程（ADR-0007） |
+| `vocab.db`                              | 主进程     | WAL；单写者；Drizzle 迁移            | schema 见 B-03；软删除墓碑；可同步设置在 `setting` 表           |
+| `sync/snapword-<deviceId>.json`（v1.1） | 主进程     | 原子写；每设备一份                   | 用户选择的云盘文件夹；明文；不含 Key/Base URL/日志              |
+| `logs/`                                 | 主进程     | 追加写；7 天滚动                     | 脱敏；禁止原文/译文/Key                                         |
+| `temp/`                                 | 主进程     | 云 TTS 临时音频                      | 退出清理                                                        |
+| `local-models/models/`                  | 主进程     | `.part` 续传 + SHA-256 后原子 rename | 端侧推理进程只读消费；绝不进备份导出与跨端同步                  |
+| 会话历史                                | 主进程内存 | 环形 20 条                           | 退出清空                                                        |
+| 卡片当前结果                            | 主进程内存 | 单条                                 | 关闭丢弃                                                        |
 
 **禁止**：utilityProcess/Addon 写 `config.json`/`secrets.json`/`vocab.db`；渲染进程直接读写任何文件。
 
@@ -423,6 +450,7 @@ sequenceDiagram
 7. **Addon 路径**：只从 `app.asar.unpacked/node_modules/@app/capture-service/dist/uia-probe.node` 加载（经 `@app/capture-service` 的 `loadNativeAddon`）；校验文件存在与版本。
 8. **Sentry**：仅生产构建（`app.isPackaged`）且构建期显式配置 DSN 时初始化并上报；开发/测试构建不初始化、不上报；初始化位置在单实例锁之后。开启时抓包可见 Sentry 上报域名，这是「仅 Base URL」验收的唯一例外（ADR-0004）。
 9. **telemetry**：仅进程内/IPC trace context，不远程导出、不落盘。
+10. **Electron Fuses 与端侧推理安全边界**：`build/electron-builder.ts` 为兼容 `node-llama-cpp` 在 `utilityProcess` 内二进制自检回落 `child_process.fork`，仅放开 `runAsNode: true`，其余三项安全熔丝（`enableNodeOptionsEnvironmentVariable: false`、`onlyLoadAppFromAsar: true`、`enableEmbeddedAsarIntegrityValidation: true`）保持锁死；端侧模型仅允许从内置目录清单下载并通过 64 位 SHA-256 校验后落盘，打包规则显式排除 `*-cuda-ext` / `*-cuda` 并由 `pnpm verify:prebuild` 机械守卫（详见 [ADR-0017](../adr/0017-local-llm-utility-process-runtime.md)）。
 
 ---
 

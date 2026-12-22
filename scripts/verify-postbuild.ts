@@ -9,10 +9,113 @@ import { getDistDir } from '../build/lib/repo-paths.ts';
 /** electron-updater 打包态读取的发布配置文件（与 electron-builder 生成物同名） */
 const APP_UPDATE_CONFIG_FILE = 'app-update.yml';
 
+/**
+ * 默认 app.asar 体积门禁上限（MB）。
+ * ADR-0017 引入外置 `node-llama-cpp` 后，其纯 JS 传递依赖与 unpacked 元数据头使
+ * app.asar 基线由 ~9.2 MB 增至 ~13.6 MB；上限设为 16 MB 既留出合理余量，仍可拦截误打入二进制/权重/SourceMap。
+ */
+export const DEFAULT_MAX_ASAR_SIZE_MB = 16;
+
+const FORBIDDEN_CUDA_PACKAGE_PATTERN = /-cuda(-ext)?$/i;
+
+/**
+ * 构造用于 Playwright 启动打包 Electron 产物的环境变量。
+ * ADR-0017 放开 `electronFuses.runAsNode: true` 后，若宿主终端（如 Electron 系 IDE/Agent）
+ * 透传了 `ELECTRON_RUN_AS_NODE=1`，`Snapword.exe` 会被当作纯 Node 启动并拒绝 Chromium 参数；
+ * 显式剔除该变量以确保始终按完整 Electron 应用启动。
+ */
+export function buildElectronLaunchEnv(
+  sourceEnv: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(sourceEnv)) {
+    if (key === 'ELECTRON_RUN_AS_NODE' || value === undefined) {
+      continue;
+    }
+    result[key] = value;
+  }
+  return result;
+}
+
+function readAsarHeader(asarPath: string): AsarEntry {
+  const fd = fs.openSync(asarPath, 'r');
+  try {
+    const sizeBuf = Buffer.alloc(16);
+    fs.readSync(fd, sizeBuf, 0, 16, 0);
+    const headerSize = sizeBuf.readUInt32LE(12);
+    const headerBuf = Buffer.alloc(headerSize);
+    fs.readSync(fd, headerBuf, 0, headerSize, 16);
+    return JSON.parse(headerBuf.toString('utf8')) as AsarEntry;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export interface LocalLlmPackagedCheckResult {
+  errors: string[];
+  unpackedPlatforms: string[];
+}
+
+/**
+ * 校验打包后的 app.asar 与 app.asar.unpacked 中 `@app/local-llm-service` 与 `@node-llama-cpp` 完整性：
+ * 1. `app.asar` 内必须包含 `node_modules/@app/local-llm-service/dist/index.cjs`；
+ * 2. `app.asar.unpacked` 内必须包含 `node_modules/node-llama-cpp` 与非空的 `node_modules/@node-llama-cpp`；
+ * 3. `app.asar` 与 `app.asar.unpacked` 中严禁混入任何 `*-cuda-ext` 或 `*-cuda` 体积膨胀包（ADR-0017）。
+ */
+export function verifyLocalLlmPackagedArtifacts(asarPath: string): LocalLlmPackagedCheckResult {
+  const errors: string[] = [];
+  const header = readAsarHeader(asarPath);
+
+  const localLlmEntry =
+    header.files?.node_modules?.files?.['@app']?.files?.['local-llm-service']?.files?.dist?.files?.[
+      'index.cjs'
+    ];
+  if (!localLlmEntry || typeof localLlmEntry.size !== 'number') {
+    errors.push('app.asar 缺少 @app/local-llm-service 运行时入口（dist/index.cjs）');
+  }
+
+  const asarLlamaScope = header.files?.node_modules?.files?.['@node-llama-cpp']?.files;
+  if (asarLlamaScope) {
+    for (const pkgDirName of Object.keys(asarLlamaScope)) {
+      if (FORBIDDEN_CUDA_PACKAGE_PATTERN.test(pkgDirName)) {
+        errors.push(`app.asar 混入被禁用的 CUDA 运行时包: @node-llama-cpp/${pkgDirName}`);
+      }
+    }
+  }
+
+  const unpackedRoot = `${asarPath}.unpacked`;
+  const unpackedNodeLlamaDir = path.join(unpackedRoot, 'node_modules', 'node-llama-cpp');
+  if (!fs.existsSync(unpackedNodeLlamaDir)) {
+    errors.push(`app.asar.unpacked 缺少 node-llama-cpp 解包目录: ${unpackedNodeLlamaDir}`);
+  }
+
+  const unpackedScopeDir = path.join(unpackedRoot, 'node_modules', '@node-llama-cpp');
+  const unpackedPlatforms: string[] = [];
+  if (!fs.existsSync(unpackedScopeDir)) {
+    errors.push(`app.asar.unpacked 缺少 @node-llama-cpp 预编译二进制目录: ${unpackedScopeDir}`);
+  } else {
+    const entries = fs.readdirSync(unpackedScopeDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      if (FORBIDDEN_CUDA_PACKAGE_PATTERN.test(entry.name)) {
+        errors.push(`app.asar.unpacked 混入被禁用的 CUDA 运行时包: @node-llama-cpp/${entry.name}`);
+      } else {
+        unpackedPlatforms.push(entry.name);
+      }
+    }
+    unpackedPlatforms.sort();
+    if (unpackedPlatforms.length === 0) {
+      errors.push(`app.asar.unpacked/@node-llama-cpp 未包含任何目标平台预编译二进制目录`);
+    }
+  }
+
+  return { errors, unpackedPlatforms };
+}
+
 interface PostbuildVerificationOptions {
   /**
    * asar 体积阈值（MB），超过则判定为防劣化门禁失败
-   * 默认 10MB（可通过环境变量 MAX_ASAR_SIZE_MB 覆盖）
+   * 默认 16MB（可通过环境变量 MAX_ASAR_SIZE_MB 覆盖）
    */
   maxAsarSizeMb?: number;
   /**
@@ -115,15 +218,7 @@ interface AsarEntry {
  */
 function analyzeAsarSize(asarPath: string): void {
   try {
-    const fd = fs.openSync(asarPath, 'r');
-    const sizeBuf = Buffer.alloc(16);
-    fs.readSync(fd, sizeBuf, 0, 16, 0);
-    const headerSize = sizeBuf.readUInt32LE(12);
-    const headerBuf = Buffer.alloc(headerSize);
-    fs.readSync(fd, headerBuf, 0, headerSize, 16);
-    fs.closeSync(fd);
-
-    const header = JSON.parse(headerBuf.toString('utf8')) as AsarEntry;
+    const header = readAsarHeader(asarPath);
 
     // 统计各顶层/主要模块和单文件体积
     const fileList: Array<{ path: string; size: number }> = [];
@@ -189,7 +284,8 @@ function analyzeAsarSize(asarPath: string): void {
 async function verifyPostbuild(options: PostbuildVerificationOptions = {}): Promise<void> {
   const rootDir = ensureRepoEnv(__dirname, 'production');
   const distDir = options.distDir ? path.resolve(rootDir, options.distDir) : getDistDir(rootDir);
-  const maxAsarSizeMb = options.maxAsarSizeMb ?? Number(process.env.MAX_ASAR_SIZE_MB || 10);
+  const maxAsarSizeMb =
+    options.maxAsarSizeMb ?? Number(process.env.MAX_ASAR_SIZE_MB || DEFAULT_MAX_ASAR_SIZE_MB);
 
   console.log('\n🔍 [verify-postbuild] 开始打包产物 Smoke 自动化验证...');
 
@@ -236,6 +332,17 @@ async function verifyPostbuild(options: PostbuildVerificationOptions = {}): Prom
   }
   console.log('✅ [verify-postbuild] asar 体积门禁检查通过！');
 
+  // 1.5 端侧推理包与预编译二进制解包/裁剪验真（ADR-0017）
+  const localLlmCheck = verifyLocalLlmPackagedArtifacts(artifact.asarPath);
+  if (localLlmCheck.errors.length > 0) {
+    throw new Error(
+      `❌ [verify-postbuild] 端侧推理打包校验失败:\n${localLlmCheck.errors.map((e) => `  - ${e}`).join('\n')}`,
+    );
+  }
+  console.log(
+    `✅ [verify-postbuild] 端侧推理打包校验通过（已打入 @app/local-llm-service，解包平台：${localLlmCheck.unpackedPlatforms.join(', ')}，零 *-cuda-ext / *-cuda 混入）！`,
+  );
+
   // 2. 跨平台宿主兼容性守卫：若当前环境无法直接拉起目标二进制（例如 Linux 交叉编译构建了 Windows exe），安全跳过运行时测试
   if (process.platform !== artifact.platform) {
     console.warn(
@@ -265,6 +372,7 @@ async function verifyPostbuild(options: PostbuildVerificationOptions = {}): Prom
         '--disable-gpu',
         '--disable-dev-shm-usage',
       ],
+      env: buildElectronLaunchEnv(),
       timeout: 30000,
     });
 
@@ -317,6 +425,106 @@ async function verifyPostbuild(options: PostbuildVerificationOptions = {}): Prom
             pageErrors.map((e) => `  - ${e.message}\n${e.stack ?? ''}`).join('\n'),
         );
       }
+
+      // 4. 打包态验证主进程可按包名解析并 fork @app/local-llm-service 完成握手（ADR-0017）
+      console.log('⏳ [verify-postbuild] 校验打包态定位并 fork @app/local-llm-service...');
+      const forkProbe = await app.evaluate(async ({ utilityProcess }) => {
+        const nodeModule = process.getBuiltinModule('node:module') as typeof import('node:module');
+        const req = nodeModule.createRequire(`${process.resourcesPath}/app.asar/package.json`);
+        const resolved = req.resolve('@app/local-llm-service');
+        return await new Promise<{ ok: boolean; resolved: string; detail?: string }>((resolve) => {
+          const cleanEnv: Record<string, string> = {};
+          for (const [key, value] of Object.entries(process.env)) {
+            if (key === 'ELECTRON_RUN_AS_NODE' || value === undefined) continue;
+            cleanEnv[key] = value;
+          }
+          cleanEnv.SNAPWORD_LOCAL_LLM_MOCK = '1';
+
+          const child = utilityProcess.fork(resolved, [], {
+            serviceName: 'snapword-local-llm-postbuild-probe',
+            stdio: 'pipe',
+            env: cleanEnv,
+          });
+          let stderr = '';
+          let settled = false;
+          let killTimer: ReturnType<typeof setTimeout> | null = null;
+          const finish = (result: { ok: boolean; resolved: string; detail?: string }) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (killTimer) {
+              clearTimeout(killTimer);
+              killTimer = null;
+            }
+            resolve(result);
+          };
+
+          child.stderr?.on('data', (chunk) => {
+            stderr += String(chunk);
+          });
+          const timer = setTimeout(() => {
+            try {
+              child.kill();
+            } catch {
+              // ignore
+            }
+            finish({ ok: false, resolved, detail: `握手超时${stderr ? `: ${stderr}` : ''}` });
+          }, 10000);
+          child.on('message', (msg: { type?: string; message?: string }) => {
+            if (msg?.type === 'hello') {
+              child.postMessage({
+                type: 'hello_ack',
+                protocolVersion: 1,
+                sentAt: new Date().toISOString(),
+              });
+            } else if (msg?.type === 'ready') {
+              child.postMessage({
+                type: 'shutdown',
+                protocolVersion: 1,
+                sentAt: new Date().toISOString(),
+                requestId: 'postbuild-probe',
+              });
+              killTimer = setTimeout(() => {
+                try {
+                  child.kill();
+                } catch {
+                  // ignore
+                }
+                finish({ ok: true, resolved });
+              }, 200);
+            } else if (msg?.type === 'shutdown_ack') {
+              finish({ ok: true, resolved });
+            } else if (msg?.type === 'error') {
+              try {
+                child.kill();
+              } catch {
+                // ignore
+              }
+              finish({
+                ok: false,
+                resolved,
+                detail: `子进程返回错误: ${msg.message ?? 'unknown'}${stderr ? ` (${stderr})` : ''}`,
+              });
+            }
+          });
+          child.on('exit', (code) => {
+            finish({
+              ok: false,
+              resolved,
+              detail: `子进程提前退出 (code=${code})${stderr ? `: ${stderr}` : ''}`,
+            });
+          });
+        });
+      });
+
+      if (!forkProbe.ok) {
+        throw new Error(
+          `❌ [verify-postbuild] 打包态定位或 fork @app/local-llm-service 失败 (${forkProbe.resolved}): ${forkProbe.detail ?? '未知原因'}`,
+        );
+      }
+      console.log(
+        `✅ [verify-postbuild] 打包态成功定位并 fork @app/local-llm-service 完成握手 (${forkProbe.resolved})！`,
+      );
     } finally {
       await app.close();
       console.log('🛑 [verify-postbuild] 应用程序已正常优雅退出。');

@@ -96,9 +96,15 @@ export const providerConnectivityTestInputSchema = z
     apiKey: z.string().max(512).optional(),
     modelId: z.string().max(200).optional(),
   })
-  .refine((data) => data.providerId !== undefined || data.baseUrl !== undefined, {
-    message: '必须提供 providerId 或草稿 baseUrl',
-  });
+  .refine(
+    (data) =>
+      data.providerId !== undefined ||
+      data.baseUrl !== undefined ||
+      data.protocol === 'local-llama',
+    {
+      message: '必须提供 providerId 或草稿 baseUrl',
+    },
+  );
 export type ProviderConnectivityTestInput = z.infer<typeof providerConnectivityTestInputSchema>;
 
 /** 拉取上游模型列表入参：与连通性测试同构（providerId 或未保存草稿） */
@@ -109,7 +115,13 @@ export const fetchProviderModelsInputSchema = z
     baseUrl: z.string().max(500).optional(),
     apiKey: z.string().max(512).optional(),
   })
-  .refine((data) => data.providerId !== undefined || data.baseUrl !== undefined, {
-    message: '必须提供 providerId 或草稿 baseUrl',
-  });
+  .refine(
+    (data) =>
+      data.providerId !== undefined ||
+      data.baseUrl !== undefined ||
+      data.protocol === 'local-llama',
+    {
+      message: '必须提供 providerId 或草稿 baseUrl',
+    },
+  );
 export type FetchProviderModelsInput = z.infer<typeof fetchProviderModelsInputSchema>;

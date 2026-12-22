@@ -7,6 +7,12 @@ import {
 import type { TestConnectionResult } from '@app/shared/schemas/config';
 import type { DictSense } from '@app/shared/schemas/translate';
 import { AppError } from '../errors/AppError';
+import {
+  getLocalLlmSupervisorModule,
+  LocalLlmSupervisorError,
+  type LocalLlmSupervisorGenerateInput,
+  type LocalLlmSupervisorGenerateResult,
+} from '../modules/local-llm-supervisor.module';
 import type { ModelRuntimeEndpoint } from './config.service';
 
 /**
@@ -36,12 +42,20 @@ export const CONNECTIVITY_TIMEOUT_MS = 10_000;
 const UNSUPPORTED_PARAM_PATTERN =
   /unsupported|unknown (parameter|field)|not supported|unrecognized/i;
 
+export interface LocalLlmAdapterRuntime {
+  generate(input: LocalLlmSupervisorGenerateInput): Promise<LocalLlmSupervisorGenerateResult>;
+  testConnection(modelId?: string, timeoutMs?: number): Promise<TestConnectionResult>;
+  listInstalledModels?(): string[];
+}
+
 export interface AdapterCallContext {
   fetchFn: FetchLike;
   /** 端点维度 400 兼容记忆（每次翻译/测试运行新建） */
   quirks: EndpointQuirks;
   /** 外部取消信号（用户中止翻译）；连通测试/拉模型可不传 */
   signal?: AbortSignal;
+  /** 端侧推理运行时接缝（缺省使用 LocalLlmSupervisorModule 单例；单测可注入隔离实例） */
+  localLlm?: LocalLlmAdapterRuntime;
 }
 
 export interface JsonSchemaConstraint {
@@ -120,6 +134,10 @@ function rememberQuirk(quirks: EndpointQuirks, key: string, quirk: EndpointQuirk
   const set = quirks.get(key) ?? new Set<EndpointQuirk>();
   set.add(quirk);
   quirks.set(key, set);
+}
+
+function isLoopbackBaseUrl(baseUrl: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/i.test(baseUrl.trim());
 }
 
 function buildHeaders(apiKey: string): Record<string, string> {
@@ -413,6 +431,15 @@ const openAiCompatibleAdapter: ModelProtocolAdapter = {
 
   async testConnection(args, ctx) {
     const endpoint = args.endpoint;
+    if (!endpoint.baseUrl.trim()) {
+      return { ok: false, latencyMs: 0, message: '还没有配置 Base URL' };
+    }
+    if (!endpoint.apiKey && !isLoopbackBaseUrl(endpoint.baseUrl)) {
+      return { ok: false, latencyMs: 0, message: '还没有配置 API Key' };
+    }
+    if (!endpoint.modelId.trim()) {
+      return { ok: false, latencyMs: 0, message: '还没有选择模型' };
+    }
     const t0 = performance.now();
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -470,6 +497,12 @@ const openAiCompatibleAdapter: ModelProtocolAdapter = {
 
   async fetchModels(args, ctx) {
     const endpoint = args.endpoint;
+    if (!endpoint.baseUrl.trim()) {
+      throw new AppError('还没有配置 Base URL', ErrorCode.INVALID_ARGUMENT);
+    }
+    if (!endpoint.apiKey && !isLoopbackBaseUrl(endpoint.baseUrl)) {
+      throw new AppError('还没有配置 API Key', ErrorCode.INVALID_ARGUMENT);
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => {
       controller.abort(new Error('TIMEOUT'));
@@ -669,6 +702,15 @@ const typeSafeSystemOneAdapter: ModelProtocolAdapter = {
 
   async testConnection(args, ctx) {
     const endpoint = args.endpoint;
+    if (!endpoint.baseUrl.trim()) {
+      return { ok: false, latencyMs: 0, message: '还没有配置 Base URL' };
+    }
+    if (!endpoint.apiKey && !isLoopbackBaseUrl(endpoint.baseUrl)) {
+      return { ok: false, latencyMs: 0, message: '还没有配置 API Key' };
+    }
+    if (!endpoint.modelId.trim()) {
+      return { ok: false, latencyMs: 0, message: '还没有选择决策模型' };
+    }
     const t0 = performance.now();
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -712,6 +754,12 @@ const typeSafeSystemOneAdapter: ModelProtocolAdapter = {
 
   async fetchModels(args, ctx) {
     const endpoint = args.endpoint;
+    if (!endpoint.baseUrl.trim()) {
+      throw new AppError('还没有配置 Base URL', ErrorCode.INVALID_ARGUMENT);
+    }
+    if (!endpoint.apiKey && !isLoopbackBaseUrl(endpoint.baseUrl)) {
+      throw new AppError('还没有配置 API Key', ErrorCode.INVALID_ARGUMENT);
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => {
       controller.abort(new Error('TIMEOUT'));
@@ -735,11 +783,128 @@ const typeSafeSystemOneAdapter: ModelProtocolAdapter = {
   },
 };
 
+// ---------- local-llama 协议（内置端侧引擎，ADR-0017 / 工单 #107）----------
+
+function splitChatMessagesForLocalLlm(messages: ChatMessage[]): {
+  systemPrompt?: string;
+  userPrompt: string;
+} {
+  const systemParts: string[] = [];
+  const userParts: string[] = [];
+  for (const msg of messages) {
+    if (msg.role === 'system') {
+      if (msg.content) {
+        systemParts.push(msg.content);
+      }
+    } else if (msg.content) {
+      userParts.push(msg.content);
+    }
+  }
+  return {
+    ...(systemParts.length > 0 ? { systemPrompt: systemParts.join('\n\n') } : {}),
+    userPrompt: userParts.join('\n\n'),
+  };
+}
+
+function mapLocalLlmError(err: unknown, timeoutMs: number): AppError {
+  if (err instanceof AppError) {
+    return err;
+  }
+  if (err instanceof LocalLlmSupervisorError) {
+    if (err.code === 'ABORTED') {
+      return new AppError('翻译已取消', ErrorCode.TRANSLATION_ABORTED);
+    }
+    if (err.code === 'TIMEOUT') {
+      return new AppError(
+        `请求超时（${Math.round(timeoutMs / 1000)}s）· 端侧模型未响应`,
+        ErrorCode.TRANSLATION_TIMEOUT,
+      );
+    }
+    if (err.code === 'MODEL_NOT_INSTALLED') {
+      return new AppError(
+        '尚未安装可用的端侧模型，请先在设置页下载 Qwen3.5 端侧模型',
+        ErrorCode.MODEL_NOT_CONFIGURED,
+      );
+    }
+    return new AppError(`端侧推理失败 · ${err.message}`, ErrorCode.TRANSLATION_UPSTREAM_ERROR);
+  }
+  return new AppError(
+    `端侧推理失败 · ${err instanceof Error ? err.message : String(err)}`,
+    ErrorCode.TRANSLATION_UPSTREAM_ERROR,
+  );
+}
+
+function resolveLocalLlmRuntime(ctx: AdapterCallContext): LocalLlmAdapterRuntime {
+  return ctx.localLlm ?? getLocalLlmSupervisorModule();
+}
+
+const localLlamaAdapter: ModelProtocolAdapter = {
+  protocol: 'local-llama',
+  capabilities: MODEL_PROTOCOL_CAPABILITIES['local-llama'],
+
+  async translateStream(args, ctx) {
+    const { systemPrompt, userPrompt } = splitChatMessagesForLocalLlm(args.messages);
+    try {
+      const result = await resolveLocalLlmRuntime(ctx).generate({
+        modelId: args.endpoint.modelId,
+        systemPrompt,
+        userPrompt,
+        temperature: 0,
+        disableThinking: true,
+        ...(args.jsonSchema ? { jsonSchema: args.jsonSchema.schema } : {}),
+        stream: true,
+        timeoutMs: TRANSLATE_TIMEOUT_MS,
+        signal: ctx.signal,
+        onChunk: args.onDelta,
+      });
+      return result.text;
+    } catch (err) {
+      throw mapLocalLlmError(err, TRANSLATE_TIMEOUT_MS);
+    }
+  },
+
+  async completion(args, ctx) {
+    const { systemPrompt, userPrompt } = splitChatMessagesForLocalLlm(args.messages);
+    try {
+      const result = await resolveLocalLlmRuntime(ctx).generate({
+        modelId: args.endpoint.modelId,
+        systemPrompt,
+        userPrompt,
+        temperature: 0,
+        disableThinking: true,
+        ...(args.jsonSchema ? { jsonSchema: args.jsonSchema.schema } : {}),
+        stream: false,
+        timeoutMs: JUDGE_TIMEOUT_MS,
+        signal: ctx.signal,
+      });
+      return result.text;
+    } catch (err) {
+      throw mapLocalLlmError(err, JUDGE_TIMEOUT_MS);
+    }
+  },
+
+  async systemOneChoice() {
+    throw new AppError('local-llama 协议不支持 System One 决策', ErrorCode.INVALID_ARGUMENT);
+  },
+
+  async testConnection(args, ctx) {
+    return resolveLocalLlmRuntime(ctx).testConnection(
+      args.endpoint.modelId,
+      CONNECTIVITY_TIMEOUT_MS,
+    );
+  },
+
+  async fetchModels(_args, ctx) {
+    return resolveLocalLlmRuntime(ctx).listInstalledModels?.() ?? [];
+  },
+};
+
 // ---------- 分发注册表（协议扩展位） ----------
 
 const PROTOCOL_ADAPTERS: Readonly<Record<ModelProtocol, ModelProtocolAdapter>> = {
   'openai-compatible': openAiCompatibleAdapter,
   'typesafe-systemone': typeSafeSystemOneAdapter,
+  'local-llama': localLlamaAdapter,
 };
 
 /** 按协议取适配器；未知协议抛校验错误 */

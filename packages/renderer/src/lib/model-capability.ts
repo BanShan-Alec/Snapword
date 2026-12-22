@@ -1,4 +1,8 @@
-import { MODEL_PROTOCOL_CAPABILITIES, type ModelCapability } from '@shared/constants/model-presets';
+import {
+  LOCAL_LLM_PROTOCOL,
+  MODEL_PROTOCOL_CAPABILITIES,
+  type ModelCapability,
+} from '@shared/constants/model-presets';
 import type { ModelProviderDto } from '@shared/schemas/model-providers';
 
 /**
@@ -58,7 +62,11 @@ export function isLocalEndpointUrl(baseUrl: string): boolean {
   }
 }
 
-/** 判断服务商当前凭据是否就绪（已配置密钥，或本机回环端点免密钥直连） */
+/** 判断服务商当前凭据是否就绪（已配置密钥、内置端侧引擎免密钥，或本机回环端点免密钥直连） */
 export function isProviderCredentialReady(provider: ModelProviderDto): boolean {
-  return provider.apiKeyStatus.configured || isLocalEndpointUrl(provider.baseUrl);
+  return (
+    provider.protocol === LOCAL_LLM_PROTOCOL ||
+    provider.apiKeyStatus.configured ||
+    isLocalEndpointUrl(provider.baseUrl)
+  );
 }

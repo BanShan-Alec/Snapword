@@ -205,9 +205,7 @@ function resolveTranslationTarget(input: TranslationInput): ResolvedTranslationT
         ? { providerId: runtime.judge.providerId, modelId: runtime.judge.modelId }
         : null,
       lookupMode: input.lookupMode ?? runtime.wordLookupMode,
-      // 术语表版本号在此读一次进指纹。注意：`translation.service.translate` 当前并不读取术语表
-      // 版本（也不把术语表内容注入 prompt），故不存在「指纹用一个版本、翻译用另一个版本」的分叉。
-      // 该维度只用于「术语表改动后让旧缓存失效」，等术语表真正接入翻译链路时需重新评估取值口径。
+      // 术语表版本号在此读一次进指纹：术语表变更后推进版本号，令在途合并与本次运行 LRU 缓存失效
       glossaryRevision: termService.getRevision(),
     };
   } catch (err) {

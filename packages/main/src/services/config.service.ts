@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import { ErrorCode } from '@app/shared/constants/error-codes';
 import {
+  BUILTIN_LOCAL_PROVIDER_BASE,
+  LOCAL_LLM_PROTOCOL,
+  LOCAL_LLM_PROVIDER_ID,
   MODEL_PROTOCOL_CAPABILITIES,
   type ModelCapability,
   type ModelProtocol,
@@ -133,11 +136,15 @@ export type SecretStoreLike = Pick<
   | 'clearAllSecrets'
 >;
 
-/** ConfigService 可注入依赖（测试隔离：临时目录 store + mock 密钥存储） */
+/** 已安装端侧模型 ID 列表解析器（#107 预留接缝，#108 接入真实下载目录） */
+export type LocalModelsResolver = () => readonly string[];
+
+/** ConfigService 可注入依赖（测试隔离：临时目录 store + mock 密钥存储 + 端侧已安装模型解析器） */
 export interface ConfigServiceDeps {
   settingRepo?: SettingRepository;
   store?: Pick<ConfigStore, 'getAll' | 'set' | 'reset'>;
   secrets?: SecretStoreLike;
+  listInstalledLocalModels?: LocalModelsResolver;
 }
 
 /**
@@ -149,11 +156,52 @@ export class ConfigService {
   private readonly settingRepo: SettingRepository;
   private readonly customStore?: Pick<ConfigStore, 'getAll' | 'set' | 'reset'>;
   private readonly customSecrets?: SecretStoreLike;
+  private localModelsResolver: LocalModelsResolver;
 
   constructor(deps: ConfigServiceDeps = {}) {
     this.settingRepo = deps.settingRepo ?? new SettingRepository();
     this.customStore = deps.store;
     this.customSecrets = deps.secrets;
+    this.localModelsResolver = deps.listInstalledLocalModels ?? (() => []);
+  }
+
+  /** 注册或替换本机已安装端侧模型解析器（供 #108 本地模型管理器在启动期挂载） */
+  setLocalModelsResolver(resolver: LocalModelsResolver): void {
+    this.localModelsResolver = resolver;
+  }
+
+  private resolveInstalledLocalModels(): string[] {
+    let raw: readonly string[];
+    try {
+      raw = this.localModelsResolver();
+    } catch {
+      return [];
+    }
+    const seen = new Set<string>();
+    const models: string[] = [];
+    for (const item of raw) {
+      const id = typeof item === 'string' ? item.trim() : '';
+      if (id && !seen.has(id) && models.length < 100) {
+        seen.add(id);
+        models.push(id);
+      }
+    }
+    return models;
+  }
+
+  /** 构造系统内置端侧模型服务商（不可删除、免 Base URL 与 API Key、模型列表动态反映本机已安装权重） */
+  private buildBuiltinLocalProvider(): ModelProviderDto {
+    return {
+      ...BUILTIN_LOCAL_PROVIDER_BASE,
+      models: this.resolveInstalledLocalModels(),
+      apiKeyStatus: NEUTRAL_KEY_STATUS,
+    };
+  }
+
+  /** 合并系统内置端侧服务商与用户服务商（去重防御磁盘手改残留） */
+  private mergeProvidersWithoutSecrets(cfg: AppConfig): ModelProviderDto[] {
+    const userProviders = cfg.providers.filter((provider) => provider.id !== LOCAL_LLM_PROVIDER_ID);
+    return [this.buildBuiltinLocalProvider(), ...userProviders];
   }
 
   private get store(): Pick<ConfigStore, 'getAll' | 'set' | 'reset'> {
@@ -216,15 +264,32 @@ export class ConfigService {
    */
   getConfig(): AppConfig {
     const base = this.store.getAll();
+    const userProviders = base.providers.filter(
+      (provider) => provider.id !== LOCAL_LLM_PROVIDER_ID,
+    );
     const keysById = new Map(
-      base.providers.map((provider) => [provider.id, this.secrets.getProviderKey(provider.id)]),
+      userProviders.map((provider) => [provider.id, this.secrets.getProviderKey(provider.id)]),
     );
     return {
       ...base,
-      providers: base.providers.map((provider) => ({
-        ...provider,
-        apiKeyStatus: this.buildProviderKeyStatus(provider.id, base, keysById),
-      })),
+      providers: [
+        this.buildBuiltinLocalProvider(),
+        ...userProviders.map((provider) => ({
+          ...provider,
+          apiKeyStatus: this.buildProviderKeyStatus(provider.id, base, keysById),
+        })),
+      ],
+    };
+  }
+
+  /**
+   * 轻量读取当前场景模型指派快照（不触发服务商池 DPAPI 解密，供划词圆点投机预热等热路径消费）。
+   */
+  getModelAssignmentsSnapshot(): Pick<AppConfig, 'primaryModel' | 'judgeModel'> {
+    const base = this.store.getAll();
+    return {
+      primaryModel: base.primaryModel,
+      judgeModel: base.judgeModel,
     };
   }
 
@@ -233,6 +298,9 @@ export class ConfigService {
     cfg: AppConfig,
     keysById: ReadonlyMap<string, string>,
   ): SecretKeyStatus {
+    if (providerId === LOCAL_LLM_PROVIDER_ID) {
+      return NEUTRAL_KEY_STATUS;
+    }
     // 环境变量优先（ADR-0007）：仅覆盖「当前被场景指派引用」的服务商槽位
     const envPrimary = getEnvPrimaryApiKey();
     const envJudge = getEnvJudgeApiKey();
@@ -311,9 +379,11 @@ export class ConfigService {
     return { primary, judge, wordLookupMode: cfg.wordLookupMode };
   }
 
-  /** 服务商池 → id 索引 Map（运行时端点解析与指派校验共用，避免重复构建） */
+  /** 服务商池 → id 索引 Map（运行时端点解析与指派校验共用，包含内置端侧引擎并避免重复构建） */
   private buildProvidersById(cfg: AppConfig): Map<string, ModelProviderDto> {
-    return new Map(cfg.providers.map((provider) => [provider.id, provider]));
+    return new Map(
+      this.mergeProvidersWithoutSecrets(cfg).map((provider) => [provider.id, provider]),
+    );
   }
 
   /** 服务商存在性校验：不存在即抛 NOT_FOUND（服务商池写链路统一入口） */
@@ -347,9 +417,19 @@ export class ConfigService {
       );
     }
     assertProtocolCapability(provider.protocol, 'translate', '主翻译模型');
-    const baseUrl = provider.baseUrl.trim();
     const modelId = ref.modelId.trim();
-    if (!baseUrl || !modelId) return null;
+    if (!modelId) return null;
+    if (provider.protocol === LOCAL_LLM_PROTOCOL) {
+      return {
+        providerId: provider.id,
+        protocol: LOCAL_LLM_PROTOCOL,
+        baseUrl: '',
+        modelId,
+        apiKey: '',
+      };
+    }
+    const baseUrl = provider.baseUrl.trim();
+    if (!baseUrl) return null;
     return {
       providerId: provider.id,
       protocol: provider.protocol,
@@ -369,16 +449,32 @@ export class ConfigService {
     protocolEnv: ModelProtocol | null;
     fallbackProtocol: ModelProtocol;
   }): ModelRuntimeEndpoint | null {
-    const baseUrl = (args.baseUrlEnv || args.provider?.baseUrl || '').trim();
+    const protocol =
+      args.protocolEnv ??
+      (args.baseUrlEnv ? args.fallbackProtocol : args.provider?.protocol) ??
+      args.fallbackProtocol;
     const modelId = (args.modelEnv || args.ref?.modelId || '').trim();
-    if (!baseUrl || !modelId) return null;
+    if (!modelId) return null;
+
+    if (protocol === LOCAL_LLM_PROTOCOL) {
+      return {
+        providerId: args.provider?.id ?? LOCAL_LLM_PROVIDER_ID,
+        protocol: LOCAL_LLM_PROTOCOL,
+        baseUrl: '',
+        modelId,
+        apiKey: '',
+      };
+    }
+
+    const baseUrl = (args.baseUrlEnv || args.provider?.baseUrl || '').trim();
+    if (!baseUrl) return null;
 
     const apiKey =
       args.apiKeyEnv || (args.provider ? this.secrets.getProviderKey(args.provider.id) : '');
 
     return {
       providerId: args.provider?.id ?? null,
-      protocol: args.protocolEnv ?? args.provider?.protocol ?? args.fallbackProtocol,
+      protocol,
       baseUrl,
       modelId,
       apiKey,
@@ -399,6 +495,7 @@ export class ConfigService {
    * 保证设置页「测试连接 / 拉取模型」与实际翻译请求使用同一把密钥。
    */
   private resolveProviderApiKey(cfg: AppConfig, providerId: string): string {
+    if (providerId === LOCAL_LLM_PROVIDER_ID) return '';
     const envPrimary = getEnvPrimaryApiKey();
     const envJudge = getEnvJudgeApiKey();
     const primaryRefId = cfg.primaryModel?.providerId ?? null;
@@ -435,6 +532,12 @@ export class ConfigService {
    * judge 指派回退 null（跟随主模型）。
    */
   updateProvider(input: UpdateProviderInput): AppConfig {
+    if (input.id === LOCAL_LLM_PROVIDER_ID) {
+      throw new AppError(
+        '内置端侧引擎服务商不可修改协议、地址或模型列表',
+        ErrorCode.INVALID_OPERATION,
+      );
+    }
     const store = this.store;
     const cfg = store.getAll();
     this.requireProvider(cfg, input.id);
@@ -467,6 +570,9 @@ export class ConfigService {
    * 删除服务商：联动清除其加密密文并级联回退场景指派（primary 清空、judge 跟随主模型）。
    */
   deleteProvider(input: DeleteProviderInput): AppConfig {
+    if (input.providerId === LOCAL_LLM_PROVIDER_ID) {
+      throw new AppError('内置端侧引擎服务商不可删除', ErrorCode.INVALID_OPERATION);
+    }
     const store = this.store;
     const cfg = store.getAll();
     this.requireProvider(cfg, input.providerId);
@@ -489,6 +595,9 @@ export class ConfigService {
    * 密文只进 secrets.json，永不回传明文或密文给渲染进程。
    */
   setProviderApiKey(input: SetProviderApiKeyInput): AppConfig {
+    if (input.providerId === LOCAL_LLM_PROVIDER_ID) {
+      throw new AppError('内置端侧引擎无需配置 API Key', ErrorCode.INVALID_OPERATION);
+    }
     const cfg = this.store.getAll();
     this.requireProvider(cfg, input.providerId);
     this.secrets.setProviderKey(input.providerId, input.apiKey);
@@ -527,6 +636,41 @@ export class ConfigService {
       primaryModel: patch.primaryModel ? patch.primaryModel.modelId : undefined,
       judgeModel: patch.judgeModel === null ? '(follow primary)' : patch.judgeModel?.modelId,
     });
+    return this.getConfig();
+  }
+
+  /**
+   * 端侧模型删除后的场景指派级联回退（#108）：
+   * - 若主翻译指派指向被删端侧模型，安全回退为 null（未选择）；
+   * - 若语境决策指派指向被删端侧模型，安全回退为 null（跟随主翻译模型）；
+   * - 返回最新完整 AppConfig（内置 snapword-local.models 同步反映剩余已安装模型）。
+   */
+  reconcileRemovedLocalModel(modelId: string): AppConfig {
+    const store = this.store;
+    const cfg = store.getAll();
+    const patch: Partial<AppConfig> = {};
+
+    if (
+      cfg.primaryModel?.providerId === LOCAL_LLM_PROVIDER_ID &&
+      cfg.primaryModel.modelId === modelId
+    ) {
+      patch.primaryModel = null;
+    }
+    if (
+      cfg.judgeModel?.providerId === LOCAL_LLM_PROVIDER_ID &&
+      cfg.judgeModel.modelId === modelId
+    ) {
+      patch.judgeModel = null;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      store.set(patch);
+      this.logger.info('Cascaded local model removal to assignments:', {
+        modelId,
+        resetPrimary: patch.primaryModel === null,
+        resetJudge: patch.judgeModel === null,
+      });
+    }
     return this.getConfig();
   }
 

@@ -9,7 +9,7 @@
 ```text
 packages/capture-service/
 ├── src/index.ts             # 唯一公开出口 + utilityProcess 自启入口（唯一入口 → dist/index.cjs）
-├── src/service.ts           # CaptureService 守护进程：握手 / 心跳 / 配置 / 取词 / 圆点事件转发
+├── src/service.ts           # CaptureService 守护进程：握手 / 心跳 / 配置 / 取词 / 圆点事件转发（含 dot_shown 异步通知）
 ├── src/native.ts            # 原生层深模块：INativeAddon 契约 + 真实/Mock 适配器 + loadNativeAddon + 圆点几何
 ├── scripts/copy-native.ts   # 从 @app/native/dist/uia-probe.node 落位到本包 dist/（缺产物仅告警）
 ├── tests/                   # TypeScript 契约单测（loadNativeAddon / 适配器 / 圆点几何）
@@ -21,7 +21,7 @@ packages/capture-service/
 
 - **守护进程**：`CaptureService`、`CaptureServiceOptions`、`MessagePortLike`、`getParentPort()`、`runCaptureService(port?)`。
 - **类型**：`INativeAddon`、`NativeProbeResult`、`NativeForegroundInfo`、`NativeDiagnoseResult`、`NativeDotEvent`、`MockSelectionOptions`、`LoadNativeAddonOptions`。
-- **适配器**：`RealNativeAdapter`（包装真实 N-API binding）、`MockNativeAdapter`（无 Rust / 非 Windows / 测试环境降级，含 `triggerMockDotClick` 测试辅助）。
+- **适配器**：`RealNativeAdapter`（包装真实 N-API binding）、`MockNativeAdapter`（无 Rust / 非 Windows / 测试环境降级，含 `triggerMockDotShown` / `triggerMockDotClick` 测试辅助）。
 - **加载**：`loadNativeAddon(options?)`、`resolveNativeAddonCandidates()`。
 - **圆点几何**：`calculateDotPosition` 与 `DOT_VISUAL_SIZE`/`DOT_HIT_SIZE`/`DOT_OFFSET`/`DOT_DEBOUNCE_MS`/`DOT_APPEAR_BUDGET_MS`。
 - **Mock 选区**：`MockSelectionEmitter`。

@@ -140,7 +140,15 @@ pub fn start_dot(callback: ThreadsafeFunction<DotEventJs>) -> Result<()> {
     let tsfn_arc = Arc::new(callback);
 
     dot_mgr.set_callback(Box::new(move |event| {
+        let is_shown = matches!(event, dot_window::DotEvent::Shown { .. });
         let js_event = match event {
+            dot_window::DotEvent::Shown { seq } => DotEventJs {
+                event_type: "shown".to_string(),
+                seq,
+                reason: None,
+                payload: None,
+                foreground: None,
+            },
             dot_window::DotEvent::Clicked(sel) => DotEventJs {
                 event_type: "clicked".to_string(),
                 seq: sel.seq,
@@ -174,7 +182,12 @@ pub fn start_dot(callback: ThreadsafeFunction<DotEventJs>) -> Result<()> {
             },
         };
 
-        let _ = tsfn_arc.call(Ok(js_event), ThreadsafeFunctionCallMode::Blocking);
+        let mode = if is_shown {
+            ThreadsafeFunctionCallMode::NonBlocking
+        } else {
+            ThreadsafeFunctionCallMode::Blocking
+        };
+        let _ = tsfn_arc.call(Ok(js_event), mode);
     }));
 
     dot_mgr

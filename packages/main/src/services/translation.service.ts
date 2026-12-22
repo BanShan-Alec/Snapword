@@ -7,6 +7,7 @@ import type {
   ModelRef,
   ProviderConnectivityTestInput,
 } from '@app/shared/schemas/model-providers';
+import type { TermAction, TermMatchType } from '@app/shared/schemas/terms';
 import type {
   DictEntry,
   DictSense,
@@ -23,7 +24,6 @@ import {
   type ConfigService,
   configService,
   type EffectiveModelRuntimeConfig,
-  isLocalEndpoint,
   type ModelRuntimeEndpoint,
 } from './config.service';
 import { type DictService, dictService } from './dict.service';
@@ -34,7 +34,10 @@ import {
   type FetchLike,
   getProtocolAdapter,
   type JsonSchemaConstraint,
+  type LocalLlmAdapterRuntime,
+  protocolSupportsCapability,
 } from './protocol-adapter.service';
+import { termService } from './term.service';
 
 export type { FetchLike } from './protocol-adapter.service';
 
@@ -48,6 +51,94 @@ export type ModelConfigGateway = Pick<
   ConfigService,
   'getConfig' | 'getProviderApiKey' | 'getEffectiveModelRuntimeConfig'
 >;
+
+/** 句子模式术语表注入所需的最小词条字段 */
+export interface GlossaryTermEntry {
+  term: string;
+  matchType: TermMatchType;
+  action: TermAction;
+  translation: string | null;
+  enabled: boolean;
+}
+
+/**
+ * 构造句子模式提示词的术语表映射块（prompt-contract.md §5）：
+ * - 仅注入 `enabled=true` 且在当前文本中命中的 `exact`/`contains` 术语；
+ * - `matchType=regex` 不直接把原始正则写入提示词；
+ * - 最多注入 50 条，格式：`'term': 'translation'`。
+ */
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function matchesGlossaryTerm(
+  rawText: string,
+  rawTextLower: string,
+  trimmedTerm: string,
+  termLower: string,
+  matchType: TermMatchType,
+): boolean {
+  if (!trimmedTerm) return false;
+  if (matchType === 'contains') {
+    return rawTextLower.includes(termLower);
+  }
+  if (matchType === 'exact') {
+    if (!rawTextLower.includes(termLower)) {
+      return false;
+    }
+    const escaped = escapeRegExp(trimmedTerm);
+    const startsWithWord = /^[A-Za-z0-9_]/.test(trimmedTerm);
+    const endsWithWord = /[A-Za-z0-9_]$/.test(trimmedTerm);
+    const prefix = startsWithWord ? '(?<![A-Za-z0-9_])' : '';
+    const suffix = endsWithWord ? '(?![A-Za-z0-9_])' : '';
+    return new RegExp(`${prefix}${escaped}${suffix}`, 'i').test(rawText);
+  }
+  return false;
+}
+
+function sanitizeGlossaryPromptText(value: string): string {
+  // 转义单引号并折叠控制字符，避免用户输入（如 `don't` 或换行）破坏 `'term': 'translation'` 提示词结构
+  return value
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .trim();
+}
+
+export function buildGlossaryPromptBlock(
+  rawText: string,
+  terms: readonly GlossaryTermEntry[],
+): string {
+  // 按契约 prompt-contract.md §5.2 排序：exact 优先于 contains，同级按词条长度降序
+  const ordered = [...terms]
+    .filter((item) => item.enabled && item.matchType !== 'regex')
+    .sort((a, b) => {
+      const rankDiff = (a.matchType === 'exact' ? 0 : 1) - (b.matchType === 'exact' ? 0 : 1);
+      if (rankDiff !== 0) return rankDiff;
+      return b.term.trim().length - a.term.trim().length;
+    });
+
+  const matched: string[] = [];
+  const seen = new Set<string>();
+  const rawTextLower = rawText.toLowerCase();
+
+  for (const item of ordered) {
+    const trimmed = item.term.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    if (!matchesGlossaryTerm(rawText, rawTextLower, trimmed, key, item.matchType)) continue;
+    const target = item.action === 'keep' ? trimmed : item.translation?.trim() || trimmed;
+    const safeTerm = sanitizeGlossaryPromptText(trimmed);
+    const safeTarget = sanitizeGlossaryPromptText(target);
+    if (!safeTerm || !safeTarget) continue;
+    seen.add(key);
+    matched.push(`'${safeTerm}': '${safeTarget}'`);
+    if (matched.length >= 50) break;
+  }
+
+  return matched.join(', ');
+}
 
 /**
  * 构造注入（ADR-0013 零调参：温度/超时/思考链不再是用户配置项，
@@ -67,6 +158,10 @@ export interface TranslationServiceOptions {
   runtimeConfigProvider?: (modelOverride?: ModelRef) => EffectiveModelRuntimeConfig;
   /** 配置网关：注入后服务商池/密钥/运行时解析全部经此网关（缺省 configService 单例） */
   configGateway?: ModelConfigGateway;
+  /** 端侧推理运行时接缝（缺省使用 LocalLlmSupervisorModule 单例） */
+  localLlm?: LocalLlmAdapterRuntime;
+  /** 术语表提供者接缝（缺省读取 termService，无数据库环境时静默回退空数组） */
+  termsProvider?: () => readonly GlossaryTermEntry[];
 }
 
 export interface LocalReadyPayload {
@@ -413,6 +508,8 @@ export class TranslationService {
     modelOverride?: ModelRef,
   ) => EffectiveModelRuntimeConfig;
   private readonly configGateway?: ModelConfigGateway;
+  private readonly localLlm?: LocalLlmAdapterRuntime;
+  private readonly termsProvider?: () => readonly GlossaryTermEntry[];
 
   constructor(options: TranslationServiceOptions = {}) {
     this.staticOptions = options;
@@ -427,11 +524,30 @@ export class TranslationService {
     this.dict = options.dictService ?? dictService;
     this.runtimeConfigProvider = options.runtimeConfigProvider;
     this.configGateway = options.configGateway;
+    this.localLlm = options.localLlm;
+    this.termsProvider = options.termsProvider;
   }
 
   /** 每次翻译/测试运行新建端点兼容记忆（ADR-0013：本次运行内有效） */
   private beginRun(signal?: AbortSignal): AdapterCallContext {
-    return { fetchFn: this.fetchFn, quirks: new Map(), signal };
+    return {
+      fetchFn: this.fetchFn,
+      quirks: new Map(),
+      signal,
+      localLlm: this.localLlm,
+    };
+  }
+
+  /** 安全读取当前启用术语表（无数据库环境时回退空数组，避免阻断隔离单测） */
+  private loadGlossaryTerms(): readonly GlossaryTermEntry[] {
+    if (this.termsProvider) {
+      return this.termsProvider();
+    }
+    try {
+      return termService.listTerms();
+    } catch {
+      return [];
+    }
   }
 
   /** 服务商池操作统一走配置网关（缺省 configService 单例） */
@@ -560,20 +676,6 @@ export class TranslationService {
       modelId = input.modelId?.trim() || '';
     }
 
-    if (!baseUrl) {
-      return { ok: false, latencyMs: 0, message: '还没有配置 Base URL' };
-    }
-    if (!apiKey && !isLocalEndpoint(baseUrl)) {
-      return { ok: false, latencyMs: 0, message: '还没有配置 API Key' };
-    }
-    if (!modelId) {
-      return {
-        ok: false,
-        latencyMs: 0,
-        message: protocol === 'typesafe-systemone' ? '还没有选择决策模型' : '还没有选择模型',
-      };
-    }
-
     return getProtocolAdapter(protocol).testConnection(
       {
         endpoint: {
@@ -584,16 +686,14 @@ export class TranslationService {
           apiKey,
         },
       },
-      { fetchFn: this.fetchFn, quirks: new Map() },
+      { fetchFn: this.fetchFn, quirks: new Map(), localLlm: this.localLlm },
     );
   }
 
   /**
    * 拉取上游服务商模型列表（ADR-0013 §5，经协议适配器分发）：
    * 传 providerId 用已保存服务商（含解密密钥），或传草稿（protocol/baseUrl/apiKey）。
-   * openai-compatible 走 GET {baseUrl}/models，typesafe-systemone 走 GET {base}/v1/models；
-   * 解析 data[].id 返回模型 ID 列表（去重、保序、最多 100 条，对齐 schema 上限）。
-   * 上游不支持 /models 时抛出友好错误，由设置页降级提示手动输入模型 ID。
+   * 各协议前置校验与通信细节统一收敛在协议适配器层。
    */
   async fetchProviderModels(input: FetchProviderModelsInput): Promise<string[]> {
     let protocol: ModelProtocol;
@@ -616,13 +716,6 @@ export class TranslationService {
       apiKey = input.apiKey?.trim() || '';
     }
 
-    if (!baseUrl) {
-      throw new AppError('还没有配置 Base URL', ErrorCode.INVALID_ARGUMENT);
-    }
-    if (!apiKey && !isLocalEndpoint(baseUrl)) {
-      throw new AppError('还没有配置 API Key', ErrorCode.INVALID_ARGUMENT);
-    }
-
     return getProtocolAdapter(protocol).fetchModels(
       {
         endpoint: {
@@ -633,7 +726,7 @@ export class TranslationService {
           apiKey,
         },
       },
-      { fetchFn: this.fetchFn, quirks: new Map() },
+      { fetchFn: this.fetchFn, quirks: new Map(), localLlm: this.localLlm },
     );
   }
 
@@ -744,12 +837,12 @@ export class TranslationService {
         { endpoint: judge, word, context, senses, persona },
         run.ctx,
       );
-      // 若 TypeSafe 判定所有候选义项均不贴切且主 LLM（OpenAI 兼容）可用，
+      // 若 TypeSafe 判定所有候选义项均不贴切且主模型支持补全决策，
       // 尝试补齐定制语境义，同时保持不高亮错误义项
-      const fallbackEndpoint = this.resolveOpenAiEndpoint(runtime, false);
+      const fallbackEndpoint = this.resolveCompletionJudgeEndpoint(runtime, false);
       if (tsResult.matchedIndex === null && fallbackEndpoint) {
         try {
-          const complement = await this.judgeWordWithOpenAi(
+          const complement = await this.judgeWordWithCompletion(
             run,
             fallbackEndpoint,
             word,
@@ -771,35 +864,39 @@ export class TranslationService {
       return tsResult;
     }
 
-    const judgeOpenAi = this.resolveOpenAiEndpoint(runtime, true);
-    if (judgeOpenAi) {
-      return this.judgeWordWithOpenAi(run, judgeOpenAi, word, context, senses, persona);
+    const judgeCompletion = this.resolveCompletionJudgeEndpoint(runtime, true);
+    if (judgeCompletion) {
+      return this.judgeWordWithCompletion(run, judgeCompletion, word, context, senses, persona);
     }
 
     return { contextSense: null, matchedIndex: null, offline: true };
   }
 
   /**
-   * 解析可用的 OpenAI 兼容决策端点：
+   * 解析可用于补全决策的端点（openai-compatible / local-llama 等具备 judge 能力的通用补全协议）：
    * forJudge=true 优先 judge 指派（null = 跟随主模型），否则回退主模型；
    * forJudge=false 只用主模型（TypeSafe 判定后的补齐回退路径）。
    */
-  private resolveOpenAiEndpoint(
+  private resolveCompletionJudgeEndpoint(
     runtime: EffectiveModelRuntimeConfig,
     forJudge: boolean,
   ): ModelRuntimeEndpoint | null {
-    if (forJudge && runtime.judge?.protocol === 'openai-compatible') {
+    const canJudgeViaCompletion = (endpoint: ModelRuntimeEndpoint | null): boolean =>
+      endpoint !== null &&
+      endpoint.protocol !== 'typesafe-systemone' &&
+      protocolSupportsCapability(endpoint.protocol, 'judge');
+
+    if (forJudge && canJudgeViaCompletion(runtime.judge)) {
       return runtime.judge;
     }
-    const primary = runtime.primary;
-    return primary?.protocol === 'openai-compatible' ? primary : null;
+    return canJudgeViaCompletion(runtime.primary) ? runtime.primary : null;
   }
 
   /**
-   * OpenAI 兼容极简决策契约（word-judge-v1）：经 openai-compatible 适配器
+   * 通用极简决策契约（word-judge-v1）：经对应协议适配器
    * 非流式补全（10s、temperature 0、JSON Schema 约束）后解析判定结果。
    */
-  private async judgeWordWithOpenAi(
+  private async judgeWordWithCompletion(
     run: TranslationRun,
     endpoint: ModelRuntimeEndpoint,
     word: string,
@@ -819,7 +916,7 @@ export class TranslationService {
       { role: 'user', content: userPrompt },
     ];
 
-    const rawContent = await getProtocolAdapter('openai-compatible').completion(
+    const rawContent = await getProtocolAdapter(endpoint.protocol).completion(
       {
         endpoint,
         messages,
@@ -832,7 +929,11 @@ export class TranslationService {
     );
 
     const cleaned = stripCodeFence(rawContent);
-    const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+    const rawParsed: unknown = JSON.parse(cleaned);
+    if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+      throw new AppError('语境决策响应顶层不是 JSON 对象', ErrorCode.TRANSLATION_INVALID_JSON);
+    }
+    const parsed = rawParsed as Record<string, unknown>;
     const contextSense =
       typeof parsed.context_sense === 'string' && parsed.context_sense.trim()
         ? parsed.context_sense.trim()
@@ -903,7 +1004,8 @@ export class TranslationService {
           err instanceof AppError &&
           (err.code === ErrorCode.TRANSLATION_AUTH_FAILED ||
             err.code === ErrorCode.TRANSLATION_ABORTED ||
-            err.code === ErrorCode.TRANSLATION_RATE_LIMITED)
+            err.code === ErrorCode.TRANSLATION_RATE_LIMITED ||
+            err.code === ErrorCode.MODEL_NOT_CONFIGURED)
         ) {
           throw err;
         }
@@ -1028,12 +1130,13 @@ export class TranslationService {
         )
       : SENTENCE_SYSTEM_PROMPT;
 
-    // 占位符保护
+    // 占位符保护与命中术语表注入（prompt-contract.md §5 & §6）
     const { protectedText, mapping } = protectPlaceholders(rawText);
-    const delim = resolveDelimiters(`${protectedText}\n${context}`);
+    const glossaryBlock = buildGlossaryPromptBlock(rawText, this.loadGlossaryTerms());
+    const delim = resolveDelimiters(`${protectedText}\n${context}\n${glossaryBlock}`);
 
     const buildUserPrompt = (textToTranslate: string) => {
-      return `Text:\n${delim.textStart}\n${textToTranslate}\n${delim.textEnd}\n\nContext (optional; may be empty):\n${delim.contextStart}\n${context}\n${delim.contextEnd}\n\nGlossary (optional; may be empty):\n<<<GLOSSARY>>>\n\n<<<END>>>`;
+      return `Text:\n${delim.textStart}\n${textToTranslate}\n${delim.textEnd}\n\nContext (optional; may be empty):\n${delim.contextStart}\n${context}\n${delim.contextEnd}\n\nGlossary (optional; may be empty):\n<<<GLOSSARY>>>\n${glossaryBlock}\n<<<END>>>`;
     };
 
     let retryCount = 0;
@@ -1134,7 +1237,8 @@ export class TranslationService {
           err instanceof AppError &&
           (err.code === ErrorCode.TRANSLATION_AUTH_FAILED ||
             err.code === ErrorCode.TRANSLATION_ABORTED ||
-            err.code === ErrorCode.TRANSLATION_RATE_LIMITED)
+            err.code === ErrorCode.TRANSLATION_RATE_LIMITED ||
+            err.code === ErrorCode.MODEL_NOT_CONFIGURED)
         ) {
           throw err;
         }

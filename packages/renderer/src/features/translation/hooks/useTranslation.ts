@@ -22,7 +22,7 @@ import { t } from '@lingui/core/macro';
 import { App } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { callIpc, IpcError, subscribeIpc } from '@/lib/ipc';
-import { isLocalEndpointUrl } from '@/lib/model-capability';
+import { isProviderCredentialReady } from '@/lib/model-capability';
 import { releaseActiveRequest } from '@/lib/request-release';
 import { shouldHandleTranslationEvent } from '@/lib/translation-event';
 import {
@@ -107,13 +107,12 @@ export function useTranslation() {
   useEffect(() => {
     let mounted = true;
     const resolveConfigured = (cfg: AppConfig): boolean => {
-      // 主模型已指派且其服务商凭据就绪即视为已配置；
-      // 本机回环端点（Ollama 等）免 API Key 直连，与诊断自检同口径，不得误判为未配置
+      // 主模型已指派且其服务商凭据就绪即视为已配置（复用全局统一判据，覆盖内置端侧引擎与本机回环端点）
       const primaryProvider = cfg.primaryModel
         ? cfg.providers.find((p) => p.id === cfg.primaryModel?.providerId)
         : undefined;
       if (!cfg.primaryModel || !primaryProvider) return false;
-      return primaryProvider.apiKeyStatus.configured || isLocalEndpointUrl(primaryProvider.baseUrl);
+      return isProviderCredentialReady(primaryProvider);
     };
     void callIpc('config.get')
       .then((cfg) => {
