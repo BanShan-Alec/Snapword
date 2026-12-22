@@ -4,55 +4,30 @@ import { InMemoryVcsAdapter } from '../../src/adapters/in-memory-vcs.ts';
 import * as processUtils from '../../src/utils/process.ts';
 
 describe('InMemoryVcsAdapter', () => {
-  it('provides configured branch context and commits', async () => {
+  it('provides configured branch context and existing PR lookup', async () => {
     const vcs = new InMemoryVcsAdapter({
       currentBranch: 'feat/test-branch',
       defaultBranch: 'main',
       isClean: true,
-      commits: [{ sha: 'sha1', subject: 'feat: initial commit', body: 'some details' }],
+      existingPr: {
+        number: 2,
+        title: 'feat: add feature 2',
+        url: 'https://github.com/owner/repo/pull/2',
+        baseRefName: 'spec/demo',
+        headRefName: 'feat/test-branch',
+      },
     });
 
     const ctx = await vcs.getBranchContext();
     expect(ctx.currentBranch).toBe('feat/test-branch');
     expect(ctx.isClean).toBe(true);
 
-    const commits = await vcs.getCommitsAgainst('main');
-    expect(commits).toHaveLength(1);
-    expect(commits[0]?.subject).toBe('feat: initial commit');
-  });
+    const pr = await vcs.getPrForBranch('feat/test-branch');
+    expect(pr?.number).toBe(2);
+    expect(pr?.baseRefName).toBe('spec/demo');
 
-  it('records pushed branches and PR creation with dynamic numbering', async () => {
-    const vcs = new InMemoryVcsAdapter({
-      currentBranch: 'feat/pr-1',
-      defaultBranch: 'main',
-      isClean: true,
-    });
-
-    await vcs.pushBranch('feat/pr-1');
-    expect(vcs.pushedBranches).toContain('feat/pr-1');
-
-    const created1 = await vcs.createPr({
-      base: 'main',
-      head: 'feat/pr-1',
-      title: 'feat: add feature 1',
-      body: 'PR body 1',
-    });
-    expect(created1.number).toBe(1);
-
-    const created2 = await vcs.createPr({
-      base: 'develop',
-      head: 'feat/pr-2',
-      title: 'feat: add feature 2',
-      body: 'PR body 2',
-    });
-    expect(created2.number).toBe(2);
-
-    const pr2 = await vcs.getPrForBranch('feat/pr-2');
-    expect(pr2?.number).toBe(2);
-    expect(pr2?.baseRefName).toBe('develop');
-
-    const conflict = await vcs.checkConflict('feat/pr-2', 'main');
-    expect(conflict.targetBranch).toBe('develop');
+    const conflict = await vcs.checkConflict('feat/test-branch', 'main');
+    expect(conflict.targetBranch).toBe('spec/demo');
   });
 
   it('resets internal state when reset() is called', async () => {
@@ -65,7 +40,8 @@ describe('InMemoryVcsAdapter', () => {
 
     vcs.reset();
     expect(vcs.currentPollIndex).toBe(0);
-    expect(vcs.createdPrs).toHaveLength(0);
+    expect(vcs.mergedPrs).toHaveLength(0);
+    expect(vcs.syncedBranches).toHaveLength(0);
   });
 
   it('reports conflict according to preset status', async () => {
@@ -190,15 +166,5 @@ describe('CliVcsAdapter.syncLocalBranch', () => {
       '--ff-only',
       'origin/spec/demo',
     ]);
-  });
-
-  it('is idempotent when marking an already ready PR as ready', async () => {
-    vi.spyOn(processUtils, 'probe').mockReturnValue('false');
-    const runSpy = vi.spyOn(processUtils, 'runOrThrow').mockImplementation(() => {});
-
-    const vcs = new CliVcsAdapter();
-    await vcs.readyPr('123');
-
-    expect(runSpy).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { evaluateRun, formatStepSummary, saveRunMetrics } from '../../src/commands/verify-run.ts';
+import {
+  evaluateRun,
+  formatStepSummary,
+  parseVerifyRunArgs,
+  saveRunMetrics,
+} from '../../src/commands/verify-run.ts';
 
 function artifact(terminalState: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -77,5 +82,33 @@ describe('formatStepSummary', () => {
 
     expect(md).toContain('覆盖 1/3');
     expect(md).toContain('UNKNOWN');
+  });
+});
+
+describe('parseVerifyRunArgs', () => {
+  it('parses --artifact and --run in space and equals forms', () => {
+    expect(parseVerifyRunArgs(['--artifact', '/tmp/ocr.json', '--run', '12345'])).toEqual({
+      help: false,
+      artifactPath: '/tmp/ocr.json',
+      runId: '12345',
+    });
+    expect(parseVerifyRunArgs(['--artifact=/tmp/ocr.json', '--run=99'])).toEqual({
+      help: false,
+      artifactPath: '/tmp/ocr.json',
+      runId: '99',
+    });
+  });
+
+  it('returns help=true for --help and -h', () => {
+    expect(parseVerifyRunArgs(['--help'])).toEqual({ help: true });
+    expect(parseVerifyRunArgs(['-h'])).toEqual({ help: true });
+  });
+
+  it('rejects invalid run IDs, unknown flags, positionals and missing values', () => {
+    expect(() => parseVerifyRunArgs(['--run', 'abc'])).toThrow('无效的 --run 参数');
+    expect(() => parseVerifyRunArgs(['--run', '0'])).toThrow('无效的 --run 参数');
+    expect(() => parseVerifyRunArgs(['--unknown'])).toThrow('未知参数: --unknown');
+    expect(() => parseVerifyRunArgs(['extra'])).toThrow('不支持的位置参数: extra');
+    expect(() => parseVerifyRunArgs(['--artifact'])).toThrow('--artifact 需要提供值');
   });
 });

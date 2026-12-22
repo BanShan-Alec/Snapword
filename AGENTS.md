@@ -27,7 +27,7 @@ Playwright（E2E，真实 Electron 窗口）· pnpm 12 monorepo · Node >= 24
 | `@app/preload`         | 安全桥接层：contextBridge 暴露 `window.api`                          | [packages/preload/AGENTS.md](packages/preload/AGENTS.md)                                                             |
 | `@app/renderer`        | React 界面层：Feature 驱动 + LinguiJS                                | [packages/renderer/AGENTS.md](packages/renderer/AGENTS.md)（视觉另见 [DESIGN.md](packages/renderer/docs/DESIGN.md)） |
 | `@app/shared`          | 跨端契约单一事实源：Schema / 通道 / 类型                             | [packages/shared/AGENTS.md](packages/shared/AGENTS.md)                                                               |
-| `@app/pr-review`       | PR 生命周期与 OCR 审查工具链                                         | [packages/pr-review/AGENTS.md](packages/pr-review/AGENTS.md)                                                         |
+| `@app/pr-review`       | OCR 覆盖裁决、五态状态查询与安全合入护栏 CLI                         | [packages/pr-review/AGENTS.md](packages/pr-review/AGENTS.md)                                                         |
 | `@app/extension`       | 浏览器扩展（MV3）：网页翻译；强依赖桌面端主进程作为唯一模型出口      | [packages/extension/AGENTS.md](packages/extension/AGENTS.md)                                                         |
 | `@app/native`          | 原生件工作区（Rust）：UIA 取词插件与扩展桥接二进制，无 TS 运行时入口 | [packages/native/AGENTS.md](packages/native/AGENTS.md)                                                               |
 
@@ -67,17 +67,17 @@ Playwright（E2E，真实 Electron 窗口）· pnpm 12 monorepo · Node >= 24
 
 ## 5. 开发流与验证门禁矩阵（根目录执行）
 
-| 研发场景                                       | 机器门禁判据与组合命令                                                                                  | 拦截重点与避坑指南                                                           |
-| :--------------------------------------------- | :------------------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------- |
-| **日常编码闭环**                               | `pnpm typecheck` · `pnpm lint` · `pnpm test`                                                            | 快速增量校验，运行全仓核心单元测试套件                                       |
-| **PR 提交前全量门禁**                          | `pnpm typecheck && pnpm lint && pnpm test && pnpm verify:prebuild`                                      | 必须全绿方可提 PR；CI 将执行相同流水线阻断合并                               |
-| **PR 生命周期管理**                            | `pnpm pr-review <create\|status\|merge\|review-status\|edit\|comment\|ready>`                           | 统一收敛命令，严禁手写散装 gh 命令；`pull` / `trigger` 为可选本地工具        |
-| **pr-review 模块改动**                         | `pnpm test:pr-review`                                                                                   | ⚠️ **关键判据**：根 `pnpm test` 排除了本包，改动后必须单独执行此命令！       |
-| **多语言文案变动**                             | `pnpm i18n:extract` ➔ 补译 ➔ `pnpm i18n:check`                                                          | `messages.po` 缺少英译将直接导致 CI 失败                                     |
-| **规格 PR**（`spec/*` → 默认分支，Draft 看板） | CI 按分支名跳过 OCR；收口用 `pnpm pr-review review-status --spec-branch <branch>` 单次查询状态          | 不做逐行评审：逐行评审发生在 Ticket PR 与 Closing PR；不轮询、不等待异步评审 |
-| **单张工单 PR**（→ 规格分支）                  | 基础门禁 `typecheck / lint / test`；>15 文件仅拆分提示（真源：`SIZE_OK_MAX_FILES`），不再按大小跳过 OCR | 文件数**含测试与跨包胶水**；垂直切片优先，不为凑文件数按层横切               |
-| **单 PR**（直接 implement，→ 默认分支）        | 本地 `code-review` + `main` 四项必需门禁；OCR 自动运行但仅作信息性评审                                  | 不强制等待远端评审；不按文件数跳过 OCR                                       |
-| **发版与分发预检**                             | `pnpm verify:prebuild` · `pnpm build:unpack`                                                            | 检查主进程 external 依赖隔离，验证打包产物完整性                             |
+| 研发场景                                       | 机器门禁判据与组合命令                                                                                                                  | 拦截重点与避坑指南                                                            |
+| :--------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------- |
+| **日常编码闭环**                               | `pnpm typecheck` · `pnpm lint` · `pnpm test`                                                                                            | 快速增量校验，运行全仓核心单元测试套件                                        |
+| **PR 提交前全量门禁**                          | `pnpm typecheck && pnpm lint && pnpm test && pnpm verify:prebuild`                                                                      | 必须全绿方可提 PR；CI 将执行相同流水线阻断合并                                |
+| **PR 生命周期管理**                            | 常规 CRUD 用原生 `gh pr`；`pnpm pr-review <merge\|review-status\|verify-run>`                                                           | 配方见 [.agents/skills/pr-review/SKILL.md](.agents/skills/pr-review/SKILL.md) |
+| **pr-review 模块改动**                         | `pnpm test:pr-review`                                                                                                                   | ⚠️ **关键判据**：根 `pnpm test` 排除了本包，改动后必须单独执行此命令！        |
+| **多语言文案变动**                             | `pnpm i18n:extract` ➔ 补译 ➔ `pnpm i18n:check`                                                                                          | `messages.po` 缺少英译将直接导致 CI 失败                                      |
+| **规格 PR**（`spec/*` → 默认分支，Draft 看板） | CI 按分支名跳过 OCR；收口用 `pnpm pr-review review-status --spec-branch <branch>` 单次查询状态                                          | 不做逐行评审：逐行评审发生在 Ticket PR 与 Closing PR；不轮询、不等待异步评审  |
+| **单张工单 PR**（→ 规格分支）                  | 基础门禁 `typecheck / lint / test`；>15 文件仅拆分提示（真源：`docs/contracts/pr-workflow.md` `SIZE_OK_MAX_FILES`），不再按大小跳过 OCR | 文件数**含测试与跨包胶水**；垂直切片优先，不为凑文件数按层横切                |
+| **单 PR**（直接 implement，→ 默认分支）        | 本地 `code-review` + `main` 四项必需门禁；OCR 自动运行但仅作信息性评审                                                                  | 不强制等待远端评审；不按文件数跳过 OCR                                        |
+| **发版与分发预检**                             | `pnpm verify:prebuild` · `pnpm build:unpack`                                                                                            | 检查主进程 external 依赖隔离，验证打包产物完整性                              |
 
 ## 6. 指针
 

@@ -7,121 +7,6 @@ describe('PrWorkflowEngine', () => {
     sleep: vi.fn().mockResolvedValue(undefined),
   };
 
-  describe('createPr', () => {
-    it('throws if workspace is dirty', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        isClean: false,
-        uncommittedFiles: ['packages/pr-review/src/cli.ts'],
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await expect(engine.createPr()).rejects.toThrow('工作区存在未提交变更');
-    });
-
-    it('throws if current branch is main', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'main',
-        defaultBranch: 'main',
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await expect(engine.createPr()).rejects.toThrow('请在 feature 分支上执行');
-    });
-
-    it('throws if no commits relative to main', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/empty',
-        commits: [],
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await expect(engine.createPr()).rejects.toThrow('分支上没有相对 main 的提交');
-    });
-
-    it('throws if branch already has a PR', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/has-pr',
-        commits: [{ sha: '1', subject: 'feat: add', body: '' }],
-        existingPr: {
-          number: 12,
-          title: 'Existing',
-          url: 'http://pr/12',
-          baseRefName: 'main',
-          headRefName: 'feat/has-pr',
-        },
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await expect(engine.createPr()).rejects.toThrow('已有 PR');
-    });
-
-    it('pushes branch and creates PR successfully', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/new-feature',
-        commits: [{ sha: 'sha1', subject: 'feat: add new feature', body: 'Intent description' }],
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      const result = await engine.createPr();
-      expect(vcs.pushedBranches).toContain('feat/new-feature');
-      expect(vcs.createdPrs).toHaveLength(1);
-      expect(vcs.createdPrs[0]?.title).toBe('feat: add new feature');
-      expect(vcs.createdPrs[0]?.body).toContain('Intent description');
-      expect(vcs.createdPrs[0]?.body).toContain('- feat: add new feature');
-      expect(result.number).toBe(1);
-    });
-
-    it('creates a Ticket PR targeting a custom base with the ticket id appended', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/issue-117-native-workspace',
-        defaultBranch: 'main',
-        commits: [{ sha: 'sha1', subject: 'feat(native): 新增原生工作区', body: '' }],
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await engine.createPr({ base: 'spec/my-spec', ticket: 117 });
-
-      expect(vcs.createdPrs[0]?.base).toBe('spec/my-spec');
-      expect(vcs.createdPrs[0]?.title).toBe('feat(native): 新增原生工作区（#117）');
-      expect(vcs.createdPrs[0]?.draft).toBeUndefined();
-    });
-
-    it('rejects empty title or body overrides', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/empty-title',
-        defaultBranch: 'main',
-        commits: [{ sha: 'sha1', subject: 'feat: add', body: '' }],
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await expect(engine.createPr({ title: '  ' })).rejects.toThrow('--title 不能为空');
-      await expect(engine.createPr({ body: '' })).rejects.toThrow('--body 不能为空');
-    });
-
-    it('creates a draft Spec PR with custom title and body from files', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'spec/my-spec',
-        defaultBranch: 'main',
-        commits: [{ sha: 'sha1', subject: 'docs(spec): 快照', body: '' }],
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await engine.createPr({
-        base: 'main',
-        draft: true,
-        title: '网页翻译跨进程桥接底座',
-        body: '## 目标\n\n完成 spec',
-      });
-
-      expect(vcs.createdPrs[0]).toMatchObject({
-        base: 'main',
-        draft: true,
-        title: '网页翻译跨进程桥接底座',
-        body: '## 目标\n\n完成 spec',
-      });
-    });
-  });
-
   describe('conflict preflight', () => {
     it('detects when conflict exists with target branch', async () => {
       const vcs = new InMemoryVcsAdapter({
@@ -211,6 +96,26 @@ describe('PrWorkflowEngine', () => {
   });
 
   describe('mergePr', () => {
+    it('throws if workspace is dirty', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        isClean: false,
+        uncommittedFiles: ['packages/pr-review/src/cli.ts'],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await expect(engine.mergePr({ yes: true })).rejects.toThrow('工作区存在未提交变更');
+    });
+
+    it('throws if current branch is main', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'main',
+        defaultBranch: 'main',
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await expect(engine.mergePr({ yes: true })).rejects.toThrow('请在 feature 分支上执行');
+    });
+
     it('aborts immediately before prompt if conflict exists', async () => {
       const vcs = new InMemoryVcsAdapter({
         currentBranch: 'feat/conflict',
@@ -323,81 +228,6 @@ describe('PrWorkflowEngine', () => {
       await engine.mergePr({ yes: true, requiredChecks: ['typecheck'] });
 
       expect(vcs.mergedPrs).toHaveLength(1);
-    });
-  });
-
-  describe('PR metadata commands', () => {
-    it('edits body, comments and marks PR ready', async () => {
-      const vcs = new InMemoryVcsAdapter();
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await engine.editPrBody('12', 'new body');
-      await engine.commentPr('12', 'code-review report');
-      await engine.readyPr('12');
-
-      expect(vcs.editedBodies).toEqual([{ target: '12', body: 'new body' }]);
-      expect(vcs.comments).toEqual([{ target: '12', body: 'code-review report' }]);
-      expect(vcs.readyPrs).toEqual(['12']);
-    });
-  });
-
-  describe('triggerReview', () => {
-    it('throws if branch has no open PR', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/no-pr',
-        existingPr: null,
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await expect(engine.triggerReview()).rejects.toThrow('尚未开启 PR');
-    });
-
-    it('comments /review on existing PR', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/ready',
-        existingPr: {
-          number: 42,
-          title: 'Ready PR',
-          url: 'http://pr/42',
-          baseRefName: 'main',
-          headRefName: 'feat/ready',
-        },
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      const result = await engine.triggerReview();
-      expect(result.number).toBe(42);
-      expect(vcs.comments).toContainEqual({ target: '42', body: '/review' });
-    });
-  });
-
-  describe('statusPr', () => {
-    it('shows status and logs clean conflict state', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/clean',
-        hasConflict: false,
-      });
-      const showStatusSpy = vi.spyOn(vcs, 'showStatus');
-      const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock, logger });
-
-      await engine.statusPr();
-      expect(showStatusSpy).toHaveBeenCalled();
-      expect(logger.log).toHaveBeenCalledWith(expect.stringContaining('无代码冲突'));
-    });
-
-    it('shows status and logs conflict warning when conflict exists', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/conflict',
-        hasConflict: true,
-      });
-      const showStatusSpy = vi.spyOn(vcs, 'showStatus');
-      const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock, logger });
-
-      await engine.statusPr();
-      expect(showStatusSpy).toHaveBeenCalled();
-      expect(logger.log).toHaveBeenCalledWith(expect.stringContaining('存在代码冲突'));
     });
   });
 });

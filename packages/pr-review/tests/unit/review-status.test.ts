@@ -70,16 +70,26 @@ describe('summarizeReviewStatus', () => {
 describe('parseReviewStatusArgs', () => {
   it('parses --spec-branch and --json', () => {
     expect(parseReviewStatusArgs(['--spec-branch', 'spec/demo', '--json'])).toEqual({
+      help: false,
       specBranch: 'spec/demo',
       json: true,
     });
     expect(parseReviewStatusArgs(['--spec-branch=spec/demo'])).toEqual({
+      help: false,
       specBranch: 'spec/demo',
       json: false,
     });
   });
 
-  it('rejects unknown flags instead of silently ignoring them', () => {
+  it('returns help=true for --help and -h', () => {
+    expect(parseReviewStatusArgs(['--help']).help).toBe(true);
+    expect(parseReviewStatusArgs(['-h']).help).toBe(true);
+  });
+
+  it('rejects unknown flags, positional args, duplicates and missing values', () => {
     expect(() => parseReviewStatusArgs(['--specBranch', 'spec/demo'])).toThrow('未知参数');
+    expect(() => parseReviewStatusArgs(['extra'])).toThrow('不支持的位置参数');
+    expect(() => parseReviewStatusArgs(['--json', '--json'])).toThrow('重复参数: --json');
+    expect(() => parseReviewStatusArgs(['--spec-branch'])).toThrow('--spec-branch 需要提供值');
   });
 });
