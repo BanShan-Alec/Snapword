@@ -85,12 +85,24 @@ function collectSignals(artifact: Record<string, unknown>): string {
   return parts.join(' ').toLowerCase();
 }
 
+function isSafeSkipped(
+  terminalState: string,
+  budgetExceeded: boolean,
+  coverage: Record<string, unknown>,
+  findingsTotal: number,
+): boolean {
+  if (terminalState !== 'skipped' || budgetExceeded || findingsTotal > 0) return false;
+  if (!Array.isArray(coverage.selected) || !Array.isArray(coverage.failed)) return false;
+  return coverage.selected.length === 0 && coverage.failed.length === 0;
+}
+
 function classifyVerdict(
   terminalState: string,
   budgetExceeded: boolean,
   signals: string,
+  safeSkipped: boolean,
 ): RunVerdict {
-  if (terminalState === 'complete') return 'complete';
+  if (terminalState === 'complete' || safeSkipped) return 'complete';
   if (budgetExceeded) return 'budget';
   if (signals.includes('token_budget') || signals.includes('review_limit_reached')) return 'budget';
   if (
@@ -134,7 +146,10 @@ export function extractRunMetrics(raw: unknown, meta: { runId: string }): RunMet
   const terminalState = text(manifest.terminal_state);
   const budgetExceeded = summary.budget_exceeded === true;
   const signals = collectSignals(artifact);
-  const verdict = classifyVerdict(terminalState, budgetExceeded, signals);
+  const comments = artifact.comments;
+  const findingsTotal = Array.isArray(comments) ? comments.length : 0;
+  const safeSkipped = isSafeSkipped(terminalState, budgetExceeded, coverage, findingsTotal);
+  const verdict = classifyVerdict(terminalState, budgetExceeded, signals, safeSkipped);
 
   const inputTokens = num(summary.input_tokens);
   const cacheRead = num(summary.cache_read_tokens);
@@ -146,7 +161,6 @@ export function extractRunMetrics(raw: unknown, meta: { runId: string }): RunMet
     low: 0,
     unknown: 0,
   };
-  const comments = artifact.comments;
   if (Array.isArray(comments)) {
     for (const comment of comments) {
       const severity = text(asRecord(comment).severity) as keyof SeverityCounts;
@@ -184,7 +198,7 @@ export function extractRunMetrics(raw: unknown, meta: { runId: string }): RunMet
       uncachedInput: Math.max(0, inputTokens - cacheRead),
     },
     findingsBySeverity,
-    findingsTotal: Array.isArray(comments) ? comments.length : 0,
+    findingsTotal,
   };
 }
 

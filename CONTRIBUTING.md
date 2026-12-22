@@ -74,7 +74,7 @@ OCR 的发现是**调查线索**，不是变更要求。它不构成合并门禁
 
 完整的交付结构、分支命名、CI 分层、门禁与收口规则见 [docs/contracts/pr-workflow.md](docs/contracts/pr-workflow.md)。要点：
 
-- **Ticket PR**（目标为规格分支）是逐行评审发生的地方；**Spec PR**（`spec/*` 分支 → 默认分支）永不做逐行评审，只作为 Draft 进度看板与交付汇总；**Closing PR** 是收口修复进入规格分支的唯一非工单路径；**单 PR** 直接面向默认分支，本地 `code-review` 与四项必需门禁是准入门槛，远端 OCR 仅作信息性评审。
+- **Ticket PR**（目标为规格分支）是逐行评审发生的地方；**Spec PR**（`spec/*` 分支 → 默认分支）永不做逐行评审，只作为 Draft 进度看板与交付汇总；**Closing PR**（`closing/<slug>` → 规格分支）是收口修复进入规格分支的唯一非工单路径；**单 PR** 直接面向默认分支，本地 `code-review` 与四项必需门禁是准入门槛，远端 OCR 仅作信息性评审。Closing PR 与单 PR 合入后的未完覆盖或 `medium+` 发现须落入 `needs-triage` 耐久 Issue（见契约 §2 与 [ADR-0016](docs/adr/0016-async-review-followup-issue.md)），不留给下一次 `/implement-spec`。
 - OCR 跳过只看规格分支命名（`spec/*` → 默认分支），不再使用标签或文件数判定；`>40` 文件自动跳过已取消。
 - 不再做提交来源校验（`verify-provenance` 已删除）。
 - 收口评审状态用 `pnpm pr-review review-status --spec-branch <branch>` 单次查询，不轮询、不等待。

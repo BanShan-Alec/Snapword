@@ -24,12 +24,12 @@
 - **Spec branch（规格分支）** `spec/<slug>`：承载全部工单，首个提交是 `.agents/specs/<slug>/spec.md` 快照。
 - **Ticket PR（工单 PR）**：目标为规格分支，标题带 `（#<n>）`；逐行评审发生在这里，OCR 自动运行。
 - **Spec PR（规格 PR）**：从规格分支到默认分支，Draft 进度看板；按 `spec/*` 分支名跳过 OCR，本身不做逐行评审。
-- **Closing PR（收口 PR）**：收口修复进入规格分支的唯一非工单路径；只等基础门禁，不等其异步评审。
+- **Closing PR（收口 PR）** `closing/<slug>`：收口修复进入规格分支的唯一非工单路径；只等基础门禁，不等其异步评审；未完覆盖或合入后 `medium+` 发现落入 `needs-triage` 耐久 Issue（见 [pr-workflow.md](../../docs/contracts/pr-workflow.md) §2）。
 - **单 PR（single PR）**：直接 `implement` 模式的唯一 PR，面向默认分支；本地 `code-review` + 四项必需门禁是准入门槛，OCR 仅作信息性评审。
 
 ## 评审状态
 
-收口时使用一次 `review-status` 查询，不轮询、不等待。每个 Ticket PR 归入五种状态：`queued`、`in progress`、`finished with full coverage`、`failed`、`partial coverage`。Spec PR 仅在所有已合入 Ticket PR 均 `finished with full coverage`（或仓库无异步远端评审）时才可转 Ready。
+收口时使用一次 `review-status` 查询，不轮询、不等待。每个 Ticket PR 归入五种状态：`queued`、`in progress`、`finished with full coverage`、`failed`、`partial coverage`。Spec PR 仅在所有已合入 Ticket PR 均 `finished with full coverage`（或仓库无异步远端评审）时才可转 Ready（目标态按 `closing/*` 排除 Closing PR，跟踪见 Issue #150）。
 
 ## CI 与门禁
 
