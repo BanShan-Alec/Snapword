@@ -93,6 +93,46 @@ describe('PrWorkflowEngine', () => {
         engine.waitForChecks('feat/checks', { maxPolls: 3, pollIntervalMs: 10 }),
       ).rejects.toThrow('门禁等待超时');
     });
+
+    it('waits until all required checks have reported before passing', async () => {
+      const clock = { sleep: vi.fn().mockResolvedValue(undefined) };
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/partial-report',
+        requiredChecks: ['typecheck', 'lint', 'test'],
+        checksPollSequence: [
+          [{ name: 'lint', state: 'SUCCESS' }],
+          [
+            { name: 'lint', state: 'SUCCESS' },
+            { name: 'typecheck', state: 'SUCCESS' },
+            { name: 'test', state: 'SUCCESS' },
+          ],
+        ],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock });
+
+      const res = await engine.waitForChecks('feat/partial-report');
+      expect(res.status).toBe('PASSED');
+      expect(res.checks).toHaveLength(3);
+      expect(clock.sleep).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails on non-success terminal states such as SKIPPING or STARTUP_FAILURE', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/skipped-check',
+        requiredChecks: ['typecheck', 'e2e'],
+        checksPollSequence: [
+          [
+            { name: 'typecheck', state: 'SUCCESS' },
+            { name: 'e2e', state: 'SKIPPING' },
+          ],
+        ],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await expect(engine.waitForChecks('feat/skipped-check')).rejects.toThrow(
+        '门禁失败: e2e (SKIPPING)',
+      );
+    });
   });
 
   describe('mergePr', () => {
@@ -114,6 +154,18 @@ describe('PrWorkflowEngine', () => {
       const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
 
       await expect(engine.mergePr({ yes: true })).rejects.toThrow('请在 feature 分支上执行');
+    });
+
+    it('throws if local branch has unpushed commits', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/unpushed',
+        defaultBranch: 'main',
+        unpushedCommits: 2,
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await expect(engine.mergePr({ yes: true })).rejects.toThrow('存在 2 个未推送提交');
+      expect(vcs.mergedPrs).toHaveLength(0);
     });
 
     it('aborts immediately before prompt if conflict exists', async () => {
@@ -228,6 +280,115 @@ describe('PrWorkflowEngine', () => {
       await engine.mergePr({ yes: true, requiredChecks: ['typecheck'] });
 
       expect(vcs.mergedPrs).toHaveLength(1);
+    });
+
+    it('prints closing PR review advice before confirmation when merging a Spec PR', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'spec/demo',
+        defaultBranch: 'main',
+        hasConflict: false,
+        existingPr: {
+          number: 20,
+          title: 'spec: demo',
+          url: 'https://example.com/20',
+          baseRefName: 'main',
+          headRefName: 'spec/demo',
+        },
+        requiredChecks: ['typecheck'],
+        checksPollSequence: [[{ name: 'typecheck', state: 'SUCCESS' }]],
+      });
+      const events: string[] = [];
+      const log = vi.fn((...args: unknown[]) => {
+        events.push(`log:${String(args[0])}`);
+      });
+      const inspectClosingPrs = vi.fn().mockResolvedValue([
+        {
+          prNumber: 19,
+          title: 'closing: fix issues',
+          url: 'https://example.com/19',
+          headRefName: 'closing/demo',
+          state: 'finished with full coverage' as const,
+          metrics: {
+            model: 'qwen',
+            elapsedMs: 45_000,
+            tokens: { total: 800, input: 600, output: 200, cacheRead: 0, uncachedInput: 600 },
+            coverage: { selected: 2, completed: 2, reused: 0, failed: 0 },
+            findingsTotal: 1,
+            findingsBySeverity: { critical: 0, high: 0, medium: 1, low: 0, unknown: 0 },
+          },
+        },
+      ]);
+      const confirmMerge = vi.fn(() => {
+        events.push('confirm');
+        return false;
+      });
+      const engine = new PrWorkflowEngine({
+        vcs,
+        clock: dummyClock,
+        logger: { log, warn: vi.fn(), error: vi.fn() },
+        inspectClosingPrs,
+        confirmMerge,
+      });
+
+      const result = await engine.mergePr();
+      expect(result.cancelled).toBe(true);
+      expect(inspectClosingPrs).toHaveBeenCalledWith('spec/demo');
+      const adviceIndex = events.findIndex((e) => e.includes('合并 Spec PR 前检查'));
+      const confirmIndex = events.indexOf('confirm');
+      expect(adviceIndex).toBeGreaterThan(-1);
+      expect(adviceIndex).toBeLessThan(confirmIndex);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('请核实 PR 评论'));
+    });
+
+    it('warns and continues merging a Spec PR when inspecting closing PRs fails', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'spec/demo',
+        defaultBranch: 'main',
+        hasConflict: false,
+        existingPr: {
+          number: 20,
+          title: 'spec: demo',
+          url: 'https://example.com/20',
+          baseRefName: 'main',
+          headRefName: 'spec/demo',
+        },
+        requiredChecks: ['typecheck'],
+        checksPollSequence: [[{ name: 'typecheck', state: 'SUCCESS' }]],
+      });
+      const warn = vi.fn();
+      const inspectClosingPrs = vi.fn().mockRejectedValue(new Error('gh rate limit'));
+      const engine = new PrWorkflowEngine({
+        vcs,
+        clock: dummyClock,
+        logger: { log: vi.fn(), warn, error: vi.fn() },
+        inspectClosingPrs,
+      });
+
+      const result = await engine.mergePr({ yes: true });
+      expect(result.merged).toBe(true);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('查询 Closing PR 异步 OCR 状态失败'),
+      );
+    });
+
+    it('does not inspect closing PRs when merging non-Spec PRs', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/single-pr',
+        defaultBranch: 'main',
+        hasConflict: false,
+        requiredChecks: ['typecheck'],
+        checksPollSequence: [[{ name: 'typecheck', state: 'SUCCESS' }]],
+      });
+      const inspectClosingPrs = vi.fn();
+      const engine = new PrWorkflowEngine({
+        vcs,
+        clock: dummyClock,
+        inspectClosingPrs,
+      });
+
+      const result = await engine.mergePr({ yes: true });
+      expect(result.merged).toBe(true);
+      expect(inspectClosingPrs).not.toHaveBeenCalled();
     });
   });
 });
