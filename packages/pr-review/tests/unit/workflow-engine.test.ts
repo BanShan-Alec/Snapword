@@ -229,5 +229,114 @@ describe('PrWorkflowEngine', () => {
 
       expect(vcs.mergedPrs).toHaveLength(1);
     });
+
+    it('prints closing PR review advice before confirmation when merging a Spec PR', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'spec/demo',
+        defaultBranch: 'main',
+        hasConflict: false,
+        existingPr: {
+          number: 20,
+          title: 'spec: demo',
+          url: 'https://example.com/20',
+          baseRefName: 'main',
+          headRefName: 'spec/demo',
+        },
+        requiredChecks: ['typecheck'],
+        checksPollSequence: [[{ name: 'typecheck', state: 'SUCCESS' }]],
+      });
+      const events: string[] = [];
+      const log = vi.fn((...args: unknown[]) => {
+        events.push(`log:${String(args[0])}`);
+      });
+      const inspectClosingPrs = vi.fn().mockResolvedValue([
+        {
+          prNumber: 19,
+          title: 'closing: fix issues',
+          url: 'https://example.com/19',
+          headRefName: 'closing/demo',
+          state: 'finished with full coverage' as const,
+          metrics: {
+            model: 'qwen',
+            elapsedMs: 45_000,
+            tokens: { total: 800, input: 600, output: 200, cacheRead: 0, uncachedInput: 600 },
+            coverage: { selected: 2, completed: 2, reused: 0, failed: 0 },
+            findingsTotal: 1,
+            findingsBySeverity: { critical: 0, high: 0, medium: 1, low: 0, unknown: 0 },
+          },
+        },
+      ]);
+      const confirmMerge = vi.fn(() => {
+        events.push('confirm');
+        return false;
+      });
+      const engine = new PrWorkflowEngine({
+        vcs,
+        clock: dummyClock,
+        logger: { log, warn: vi.fn(), error: vi.fn() },
+        inspectClosingPrs,
+        confirmMerge,
+      });
+
+      const result = await engine.mergePr();
+      expect(result.cancelled).toBe(true);
+      expect(inspectClosingPrs).toHaveBeenCalledWith('spec/demo');
+      const adviceIndex = events.findIndex((e) => e.includes('合并 Spec PR 前检查'));
+      const confirmIndex = events.indexOf('confirm');
+      expect(adviceIndex).toBeGreaterThan(-1);
+      expect(adviceIndex).toBeLessThan(confirmIndex);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('请核实 PR 评论'));
+    });
+
+    it('warns and continues merging a Spec PR when inspecting closing PRs fails', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'spec/demo',
+        defaultBranch: 'main',
+        hasConflict: false,
+        existingPr: {
+          number: 20,
+          title: 'spec: demo',
+          url: 'https://example.com/20',
+          baseRefName: 'main',
+          headRefName: 'spec/demo',
+        },
+        requiredChecks: ['typecheck'],
+        checksPollSequence: [[{ name: 'typecheck', state: 'SUCCESS' }]],
+      });
+      const warn = vi.fn();
+      const inspectClosingPrs = vi.fn().mockRejectedValue(new Error('gh rate limit'));
+      const engine = new PrWorkflowEngine({
+        vcs,
+        clock: dummyClock,
+        logger: { log: vi.fn(), warn, error: vi.fn() },
+        inspectClosingPrs,
+      });
+
+      const result = await engine.mergePr({ yes: true });
+      expect(result.merged).toBe(true);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('查询 Closing PR 异步 OCR 状态失败'),
+      );
+    });
+
+    it('does not inspect closing PRs when merging non-Spec PRs', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/single-pr',
+        defaultBranch: 'main',
+        hasConflict: false,
+        requiredChecks: ['typecheck'],
+        checksPollSequence: [[{ name: 'typecheck', state: 'SUCCESS' }]],
+      });
+      const inspectClosingPrs = vi.fn();
+      const engine = new PrWorkflowEngine({
+        vcs,
+        clock: dummyClock,
+        inspectClosingPrs,
+      });
+
+      const result = await engine.mergePr({ yes: true });
+      expect(result.merged).toBe(true);
+      expect(inspectClosingPrs).not.toHaveBeenCalled();
+    });
   });
 });

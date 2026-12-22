@@ -17,7 +17,7 @@ const TOP_LEVEL_USAGE = `
   merge [--required <name,...>] [--yes]
       冲突预演、等待所需检查通过后 squash 合并，并同步本地目标分支（支持多 worktree）
   review-status --spec-branch <branch> [--json]
-      单次查看规格分支下所有已合入 Ticket PR 的异步评审状态（不等待）
+      单次分组查看规格分支下已合入 Ticket PR 与 Closing PR 的异步评审状态（不等待）
   verify-run [--run <RunID>] [--artifact <path>]
       裁决单次远端评审运行是否完整覆盖（未覆盖则退出码非 0）
 

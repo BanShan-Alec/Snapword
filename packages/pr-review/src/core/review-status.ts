@@ -59,7 +59,17 @@ export interface TicketPrReviewStatus {
 export interface ReviewStatusReport {
   specBranch: string;
   ticketPrs: TicketPrReviewStatus[];
+  /** 已合入规格分支的 Closing PR（`closing/*`），不计入 Ready gate，供合并 Spec PR 前检查 */
+  closingPrs: TicketPrReviewStatus[];
   allFinishedWithFullCoverage: boolean;
+}
+
+export function isClosingBranch(headRefName: string | undefined): boolean {
+  return typeof headRefName === 'string' && headRefName.startsWith('closing/');
+}
+
+export function isSpecPr(headRefName: string, baseRefName: string, defaultBranch: string): boolean {
+  return headRefName.startsWith('spec/') && baseRefName === defaultBranch;
 }
 
 export function formatElapsedMs(elapsedMs: number | null): string {
@@ -89,13 +99,59 @@ export function formatFindingsBySeverity(total: number, counts: SeverityCounts):
 
 export function summarizeReviewStatus(
   specBranch: string,
-  ticketPrs: TicketPrReviewStatus[],
+  mergedPrs: TicketPrReviewStatus[],
 ): ReviewStatusReport {
+  const ticketPrs: TicketPrReviewStatus[] = [];
+  const closingPrs: TicketPrReviewStatus[] = [];
+  for (const pr of mergedPrs) {
+    if (isClosingBranch(pr.headRefName)) {
+      closingPrs.push(pr);
+    } else {
+      ticketPrs.push(pr);
+    }
+  }
   return {
     specBranch,
     ticketPrs,
+    closingPrs,
     allFinishedWithFullCoverage: ticketPrs.every(
       (pr) => pr.state === 'finished with full coverage',
     ),
   };
+}
+
+/**
+ * 合并 Spec PR 前对已合入 Closing PR 的非阻塞提醒（ADR-0017）：
+ * - 未跑完或失败：按约定直接抛弃，不阻塞合并；
+ * - 已完成评审：提醒先核实 PR 评论发现，有真问题则先修复后再合并 Spec PR。
+ */
+export function formatClosingPrMergeAdvice(closingPrs: readonly TicketPrReviewStatus[]): string[] {
+  if (closingPrs.length === 0) return [];
+
+  const lines = [`📌 合并 Spec PR 前检查：规格分支存在 ${closingPrs.length} 个已合入 Closing PR：`];
+  for (const pr of closingPrs) {
+    const urlPart = pr.url ? ` — ${pr.url}` : '';
+    if (pr.state === 'finished with full coverage') {
+      if (pr.metrics && pr.metrics.findingsTotal > 0) {
+        const findings = formatFindingsBySeverity(
+          pr.metrics.findingsTotal,
+          pr.metrics.findingsBySeverity,
+        );
+        lines.push(
+          `  #${pr.prNumber} ${pr.title} — 已完成评审（发现 ${findings}）：请核实 PR 评论，若有真实问题请先修复后再合并 Spec PR${urlPart}`,
+        );
+      } else if (pr.metrics) {
+        lines.push(`  #${pr.prNumber} ${pr.title} — 已完成评审（0 条发现）${urlPart}`);
+      } else {
+        lines.push(
+          `  #${pr.prNumber} ${pr.title} — 已完成评审（OCR 产物已过期，请查看 PR 评论确认无未核实问题后再合并 Spec PR）${urlPart}`,
+        );
+      }
+    } else {
+      lines.push(
+        `  #${pr.prNumber} ${pr.title} — ${pr.state}（按约定直接抛弃，不阻塞合并 Spec PR）${urlPart}`,
+      );
+    }
+  }
+  return lines;
 }

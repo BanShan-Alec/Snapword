@@ -5,6 +5,11 @@ import {
   type ConflictCheckResult,
   type VcsProvider,
 } from '../ports/vcs-provider.ts';
+import {
+  formatClosingPrMergeAdvice,
+  isSpecPr,
+  type TicketPrReviewStatus,
+} from './review-status.ts';
 
 export interface Clock {
   sleep: (ms: number) => Promise<void>;
@@ -26,6 +31,10 @@ export interface PrWorkflowEngineOptions {
   clock?: Clock;
   logger?: WorkflowLogger;
   confirmMerge?: (info: MergeConfirmationInfo) => Promise<boolean> | boolean;
+  /** 合并 Spec PR 前查询已合入 Closing PR 的异步 OCR 状态（仅用于非阻塞提醒） */
+  inspectClosingPrs?: (
+    specBranch: string,
+  ) => Promise<TicketPrReviewStatus[]> | TicketPrReviewStatus[];
 }
 
 export interface MergeResult {
@@ -57,6 +66,9 @@ export class PrWorkflowEngine {
   private readonly confirmMergeCallback?: (
     info: MergeConfirmationInfo,
   ) => Promise<boolean> | boolean;
+  private readonly inspectClosingPrs?: (
+    specBranch: string,
+  ) => Promise<TicketPrReviewStatus[]> | TicketPrReviewStatus[];
 
   constructor(options: PrWorkflowEngineOptions) {
     this.vcs = options.vcs;
@@ -69,6 +81,7 @@ export class PrWorkflowEngine {
       error: console.error,
     };
     this.confirmMergeCallback = options.confirmMerge;
+    this.inspectClosingPrs = options.inspectClosingPrs;
   }
 
   private async preflight(): Promise<{ branch: string; defaultBranch: string }> {
@@ -190,6 +203,20 @@ export class PrWorkflowEngine {
       );
     }
     this.logger.log(`✓ 与 origin/${targetBranch} 无代码冲突（无需同步最新目标分支代码）`);
+
+    if (isSpecPr(branch, targetBranch, defaultBranch) && this.inspectClosingPrs) {
+      try {
+        const closingPrs = await this.inspectClosingPrs(branch);
+        for (const line of formatClosingPrMergeAdvice(closingPrs)) {
+          this.logger.log(line);
+        }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.warn(
+          `⚠️ 查询 Closing PR 异步 OCR 状态失败（不阻塞合并，可手动运行 pnpm pr-review review-status --spec-branch ${branch} 确认）: ${message}`,
+        );
+      }
+    }
 
     if (!options?.yes && this.confirmMergeCallback) {
       const confirmed = await this.confirmMergeCallback({ branch, targetBranch });

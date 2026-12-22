@@ -3,6 +3,7 @@ import { CliVcsAdapter } from '../adapters/cli-vcs.ts';
 import { PrWorkflowEngine } from '../core/workflow-engine.ts';
 import { parseArgs } from '../utils/args.ts';
 import { fail, toErrorMessage } from '../utils/process.ts';
+import { queryClosingPrsReviewStatus } from './review-status.ts';
 
 export const MERGE_USAGE = `
 用法: pnpm pr-review merge [--required <name,...>] [--yes]
@@ -25,6 +26,7 @@ function createEngine(): PrWorkflowEngine {
   const vcs = new CliVcsAdapter();
   return new PrWorkflowEngine({
     vcs,
+    inspectClosingPrs: (specBranch) => queryClosingPrsReviewStatus(specBranch),
     confirmMerge: ({ branch, targetBranch }) => {
       process.stdout.write(`确认将 ${branch} 合并入 ${targetBranch}? (y/N): `);
       let answer = '';

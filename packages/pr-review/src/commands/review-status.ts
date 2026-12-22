@@ -7,6 +7,7 @@ import {
   formatElapsedMs,
   formatFindingsBySeverity,
   formatTokensCompact,
+  isClosingBranch,
   type ReviewCheckSnapshot,
   type ReviewStatusReport,
   type ReviewStatusState,
@@ -24,7 +25,7 @@ const REVIEW_WORKFLOW_NAME = 'OpenCodeReview';
 export const REVIEW_STATUS_USAGE = `
 用法: pnpm pr-review review-status --spec-branch <branch> [--json]
 
-单次列出指定规格分支下所有已合入 Ticket PR 的异步评审状态（不等待、不轮询）。
+单次分组列出指定规格分支下已合入 Ticket PR（决定 Ready gate）与 Closing PR（不计入 Ready gate，供合并 Spec PR 前检查）的异步评审状态（不等待、不轮询）。
 
 选项:
   --spec-branch <branch>  目标规格分支（必填，例如 spec/my-spec）
@@ -181,6 +182,13 @@ function readReviewStatus(
   };
 }
 
+function formatPrStatusLine(pr: TicketPrReviewStatus): string {
+  const metricsPart = pr.metrics
+    ? ` — 耗时 ${formatElapsedMs(pr.metrics.elapsedMs)} · token ${formatTokensCompact(pr.metrics.tokens)} · 覆盖 ${pr.metrics.coverage.completed}/${pr.metrics.coverage.selected} · 发现 ${formatFindingsBySeverity(pr.metrics.findingsTotal, pr.metrics.findingsBySeverity)}${pr.metrics.model ? ` · ${pr.metrics.model}` : ''}`
+    : ' — 指标 —';
+  return `  #${pr.prNumber} ${pr.title} — ${pr.state as ReviewStatusState}${metricsPart}${pr.url ? ` — ${pr.url}` : ''}`;
+}
+
 export function formatReviewStatusReport(report: ReviewStatusReport): string {
   const lines = [
     `🔍 规格分支 ${report.specBranch} 的已合入 Ticket PR 评审状态（共 ${report.ticketPrs.length} 个）`,
@@ -193,12 +201,7 @@ export function formatReviewStatusReport(report: ReviewStatusReport): string {
   const totalTokens = { total: 0, input: 0, output: 0, cacheRead: 0, uncachedInput: 0 };
 
   for (const pr of report.ticketPrs) {
-    const metricsPart = pr.metrics
-      ? ` — 耗时 ${formatElapsedMs(pr.metrics.elapsedMs)} · token ${formatTokensCompact(pr.metrics.tokens)} · 覆盖 ${pr.metrics.coverage.completed}/${pr.metrics.coverage.selected} · 发现 ${formatFindingsBySeverity(pr.metrics.findingsTotal, pr.metrics.findingsBySeverity)}${pr.metrics.model ? ` · ${pr.metrics.model}` : ''}`
-      : ' — 指标 —';
-    lines.push(
-      `  #${pr.prNumber} ${pr.title} — ${pr.state as ReviewStatusState}${metricsPart}${pr.url ? ` — ${pr.url}` : ''}`,
-    );
+    lines.push(formatPrStatusLine(pr));
     if (pr.metrics) {
       if (
         pr.metrics.elapsedMs !== null &&
@@ -228,12 +231,60 @@ export function formatReviewStatusReport(report: ReviewStatusReport): string {
     const findingsText = hasMetrics ? formatFindingsBySeverity(totalFindings, totalSeverity) : '—';
     lines.push(`累计：耗时 ${elapsedText} · token ${tokenText} · 发现 ${findingsText}`);
   }
+  if (report.closingPrs.length > 0) {
+    lines.push(
+      `📌 已合入 Closing PR 评审状态（共 ${report.closingPrs.length} 个，不计入 Ready gate；合并 Spec PR 前核实已完成发现，未完/失败直接抛弃）`,
+    );
+    for (const pr of report.closingPrs) {
+      lines.push(formatPrStatusLine(pr));
+    }
+  }
   lines.push(
     report.allFinishedWithFullCoverage
       ? '结论：所有已合入 Ticket PR 均为 finished with full coverage'
       : '结论：仍有 Ticket PR 未达到 finished with full coverage（见上方状态）',
   );
   return lines.join('\n');
+}
+
+function listMergedPrsForSpecBranch(specBranch: string): MergedPrSummary[] {
+  const prsRaw = probe('gh', [
+    'pr',
+    'list',
+    '--base',
+    specBranch,
+    '--state',
+    'merged',
+    '--json',
+    'number,title,url,headRefName',
+    '--limit',
+    '100',
+  ]);
+  if (prsRaw === null) {
+    throw new Error('查询已合入 PR 失败（gh pr list 无返回，请检查 gh 认证与网络）');
+  }
+  const prs = safeParseJson<MergedPrSummary[]>(prsRaw);
+  if (prs === null) {
+    throw new Error('解析已合入 PR 列表失败（gh pr list 输出不是有效 JSON）');
+  }
+  return prs;
+}
+
+/** 仅查询指定规格分支下已合入 Closing PR 的异步 OCR 状态（供合并 Spec PR 前提醒复用） */
+export function queryClosingPrsReviewStatus(specBranch: string): TicketPrReviewStatus[] {
+  ensureGh();
+  const ownerRepo = resolveOwnerRepo();
+  const closingPrs = listMergedPrsForSpecBranch(specBranch).filter((pr) =>
+    isClosingBranch(pr.headRefName),
+  );
+  if (closingPrs.length === 0) return [];
+
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-review-closing-'));
+  try {
+    return closingPrs.map((pr) => readReviewStatus(ownerRepo, pr, cacheDir));
+  } finally {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  }
 }
 
 export function runReviewStatus(args: readonly string[]): void {
@@ -250,30 +301,12 @@ export function runReviewStatus(args: readonly string[]): void {
 
   ensureGh();
   const ownerRepo = resolveOwnerRepo();
-  const prsRaw = probe('gh', [
-    'pr',
-    'list',
-    '--base',
-    options.specBranch,
-    '--state',
-    'merged',
-    '--json',
-    'number,title,url,headRefName',
-    '--limit',
-    '100',
-  ]);
-  if (prsRaw === null) {
-    throw new Error('查询已合入 Ticket PR 失败（gh pr list 无返回，请检查 gh 认证与网络）');
-  }
-  const prs = safeParseJson<MergedPrSummary[]>(prsRaw);
-  if (prs === null) {
-    throw new Error('解析已合入 Ticket PR 列表失败（gh pr list 输出不是有效 JSON）');
-  }
+  const prs = listMergedPrsForSpecBranch(options.specBranch);
 
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-review-status-'));
   try {
-    const ticketPrs = prs.map((pr) => readReviewStatus(ownerRepo, pr, cacheDir));
-    const report = summarizeReviewStatus(options.specBranch, ticketPrs);
+    const mergedStatuses = prs.map((pr) => readReviewStatus(ownerRepo, pr, cacheDir));
+    const report = summarizeReviewStatus(options.specBranch, mergedStatuses);
     if (options.json) {
       console.log(JSON.stringify(report, null, 2));
     } else {
