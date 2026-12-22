@@ -161,7 +161,9 @@ docs/
 │   ├── 0011-native-addon-workspace-package.md # [部分取代] 原生取词插件升级为独立 workspace 包（包边界见 0012）
 │   ├── 0012-capture-service-package.md # 取词守护进程下沉，收敛为 @app/capture-service 一包一产物
 │   ├── 0013-provider-pool-and-zero-tuning-model-config.md # 服务商池 + 场景指派模型配置、内置协议适配器与零高级调参
-│   └── 0014-extension-and-page-translation.md # 网页翻译由独立浏览器扩展交付，主进程保留唯一模型请求层
+│   ├── 0014-extension-and-page-translation.md # 网页翻译由独立浏览器扩展交付，主进程保留唯一模型请求层
+│   ├── 0015-pr-review-attribution-and-closeout.md # 按规格分支命名决定评审归属，收口只走 Closing PR
+│   └── 0016-async-review-followup-issue.md # 异步评审未完与合入后发现落入耐久 GitHub Issue
 │
 ├── tasks/                             # [交接任务卡] 原型 → 代码的六道门与完成判据
 │   └── 0010-visual-ia-handoff.md # 视觉与 IA 交接任务卡（门 0–5）

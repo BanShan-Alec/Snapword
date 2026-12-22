@@ -37,12 +37,12 @@ description: 项目专用的 PR 生命周期与 OpenCodeReview (OCR) 评审工�
 
 1. 运行 `pnpm pr-review merge`（Ticket PR / Closing PR 默认只等待 `typecheck / lint / test`；目标为 `main` 时读取分支保护的四项必需门禁）。
 2. 合并后把工单行更新到 Spec PR 正文：`pnpm pr-review edit --pr <spec-pr> --body-file <path>`。
-3. 收口修复走 Closing PR（目标为规格分支），不等待其自身异步评审。
+3. 收口修复使用 `closing/<slug>` 分支开 Closing PR（目标为规格分支），不等待其自身异步评审；未完整覆盖或合入后产出的 `medium+` 发现须落入耐久 `needs-triage` Issue（契约与过渡期手工模板见 [pr-workflow.md](../../../docs/contracts/pr-workflow.md) §2）。
 
 ### 3. 收口与评审状态
 
 1. 所有工单合入规格分支后，在规格分支运行本地 `code-review`，把报告评论到 Spec PR：`pnpm pr-review comment --pr <spec-pr> --body-file <report>`。
-2. 需要修复的已验证问题由单个修复子代理处理，通过 Closing PR 进入规格分支。
+2. 需要修复的已验证问题由单个修复子代理处理，使用 `closing/<slug>` 分支通过 Closing PR 进入规格分支。
 3. 做一次远端评审状态检查，**不要轮询、不要等待**：
 
    ```bash

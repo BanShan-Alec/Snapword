@@ -19,7 +19,7 @@ _Avoid_: 普通 PR、子 PR
 _Avoid_: 集成 PR、spec-integration PR
 
 **收口 PR** (Closing PR):
-收口修复进入**规格分支**的唯一非工单 PR。
+收口修复进入**规格分支**的唯一非工单 PR，分支命名为 `closing/<slug>`。
 _Avoid_: fallback PR、收口豁免提交
 
 **单 PR** (single PR):
