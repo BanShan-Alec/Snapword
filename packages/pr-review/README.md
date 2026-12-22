@@ -19,6 +19,7 @@
 ## 架构要点
 
 - `merge` 默认对规格分支只等待基础门禁 `typecheck / lint / test`（不等待异步 `AI Code Review`）；对默认分支读取分支保护四项必需门禁。
-- `review-status` 将每个已合入 Ticket PR 归入五态：`queued`、`in progress`、`finished with full coverage`、`failed`、`partial coverage`。
-- `verify-run` 在 GitHub Actions 中以 `npx --yes tsx packages/pr-review/src/cli.ts verify-run --artifact ... --run ...` 零依赖直接运行。
+- `review-status` 将每个已合入 Ticket PR 归入五态：`queued`、`in progress`、`finished with full coverage`、`failed`、`partial coverage`（目标态按 `closing/*` 排除 Closing PR，跟踪见 Issue #150）。
+- Closing PR（`closing/<slug>`）与单 PR 合入后的未完覆盖或 `medium+` 发现须落入 `needs-triage` 耐久 Issue（见 [pr-workflow.md](../../docs/contracts/pr-workflow.md) §2 与 [ADR-0016](../../docs/adr/0016-async-review-followup-issue.md)）。
+- `verify-run` 在 GitHub Actions 中以 `npx --yes tsx packages/pr-review/src/cli.ts verify-run --artifact ... --run ...` 零依赖直接运行（含安全 `skipped` 折叠）。
 - 文件数不再触发自动跳过 OCR；`SIZE_OK_MAX_FILES`（15）只作拆分提示，真源见 [docs/contracts/pr-workflow.md](../../docs/contracts/pr-workflow.md)。

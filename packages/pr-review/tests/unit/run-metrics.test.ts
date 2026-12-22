@@ -139,6 +139,69 @@ describe('extractRunMetrics', () => {
     expect(metrics.findingsTotal).toBe(0);
     expect(exitCodeForVerdict(metrics.verdict)).toBe(1);
   });
+
+  it('folds a safe skipped run (0 selected, 0 failed, all excluded) into complete', () => {
+    const artifact = {
+      status: 'skipped',
+      message: 'Review skipped: no items were selected.',
+      manifest: {
+        terminal_state: 'skipped',
+        elapsed_ms: 20,
+        input: { resolved_base: 'base', resolved_head: 'head' },
+        coverage: {
+          selected: [],
+          completed: [],
+          reused: [],
+          failed: [],
+          excluded: [{ path: 'docs/README.md', exclude_reason: 'unsupported_ext' }],
+        },
+      },
+      summary: { total_tokens: 0, input_tokens: 0, output_tokens: 0 },
+      comments: [],
+    };
+
+    const metrics = extractRunMetrics(artifact, { runId: '50981914892' });
+
+    expect(metrics.verdict).toBe('complete');
+    expect(metrics.terminalState).toBe('skipped');
+    expect(metrics.coverage).toEqual({ selected: 0, completed: 0, reused: 0, failed: 0 });
+    expect(exitCodeForVerdict(metrics.verdict)).toBe(0);
+  });
+
+  it('keeps skipped as unknown when coverage is missing or non-empty', () => {
+    const missingCoverage = extractRunMetrics(
+      { manifest: { terminal_state: 'skipped' }, comments: [] },
+      { runId: '2' },
+    );
+    expect(missingCoverage.verdict).toBe('unknown');
+    expect(exitCodeForVerdict(missingCoverage.verdict)).toBe(1);
+
+    const withSelected = extractRunMetrics(
+      {
+        manifest: {
+          terminal_state: 'skipped',
+          coverage: { selected: [{}], completed: [], reused: [], failed: [] },
+        },
+        comments: [],
+      },
+      { runId: '3' },
+    );
+    expect(withSelected.verdict).toBe('unknown');
+    expect(exitCodeForVerdict(withSelected.verdict)).toBe(1);
+
+    const withFailed = extractRunMetrics(
+      {
+        manifest: {
+          terminal_state: 'skipped',
+          coverage: { selected: [], completed: [], reused: [], failed: [{}] },
+        },
+        comments: [],
+      },
+      { runId: '4' },
+    );
+    expect(withFailed.verdict).toBe('unknown');
+    expect(exitCodeForVerdict(withFailed.verdict)).toBe(1);
+  });
 });
 
 describe('formatCoverageLine', () => {

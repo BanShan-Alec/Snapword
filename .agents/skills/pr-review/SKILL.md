@@ -16,7 +16,7 @@ description: 项目专用的 PR 生命周期与 OpenCodeReview (OCR) 评审工�
 | :-------------- | :-------------------------------------------------------------------------------------------- | :-------------------------------------------------------- |
 | 创建 Ticket PR  | `gh pr create --base spec/<slug> --head <branch> --title "<标题>（#<n>）" --body-file <path>` | 推送工单分支后创建；目标为规格分支，标题末尾带 `（#<n>）` |
 | 创建 Spec PR    | `gh pr create --base main --head spec/<slug> --draft --title "<标题>" --body-file <path>`     | 从规格分支指向默认分支，作为 Draft 进度看板               |
-| 创建 Closing PR | `gh pr create --base spec/<slug> --head <branch> --title "<标题>" --body-file <path>`         | 收口修复分支指向规格分支；正文使用 `Refs #<n>`            |
+| 创建 Closing PR | `gh pr create --base spec/<slug> --head closing/<slug> --title "<标题>" --body-file <path>`   | 收口修复分支指向规格分支；正文使用 `Refs #<n>`            |
 | 创建单 PR       | `gh pr create --base main --head <branch> --title "<标题>" --body-file <path>`                | 普通分支直提默认分支                                      |
 | 查看状态        | `gh pr status` / `gh pr view [<n>]`                                                           | 查看 PR、检查与冲突状态                                   |
 | 更新 PR 正文    | `gh pr edit <n> --body-file <path>`                                                           | Spec PR 进度更新或收口重写正文                            |
@@ -39,19 +39,19 @@ description: 项目专用的 PR 生命周期与 OpenCodeReview (OCR) 评审工�
 
 - **Ticket PR**：实现子代理完成本地验证后，先 `git push -u origin <branch>`，再用 `gh pr create --base spec/<slug> --head <branch> --title "<标题>（#<n>）" --body-file <path>` 创建 PR，正文引用对应工单。
 - **Spec PR**：规格分支首个提交（`.agents/specs/<slug>/spec.md` 快照）推送后，立即用 `gh pr create --base main --head spec/<slug> --draft --title "<标题>" --body-file <path>` 创建唯一 Draft Spec PR；正文包含目标、规格快照链接、全部工单清单与关闭关键词。
-- **Closing PR**：收口修复分支推送后，用 `gh pr create --base spec/<slug> --head <branch> --title "<标题>" --body-file <path>` 创建，正文使用 `Refs #<n>`。
+- **Closing PR**：使用 `closing/<slug>` 分支推送后，用 `gh pr create --base spec/<slug> --head closing/<slug> --title "<标题>" --body-file <path>` 创建，正文使用 `Refs #<n>`。
 - **单 PR**：普通分支推送后，用 `gh pr create --base main --head <branch> --title "<标题>" --body-file <path>` 创建。
 
 ### 2. 合入 Ticket PR / Closing PR
 
 1. 运行 `pnpm pr-review merge`（Ticket PR / Closing PR 默认只等待 `typecheck / lint / test`，不会阻塞在异步 `AI Code Review` 上；目标为 `main` 时读取分支保护的四项必需门禁；合并后自动感知多 worktree 并 fast-forward 本地目标分支）。
 2. 合并后把工单行更新到 Spec PR 正文：`gh pr edit <spec-pr> --body-file <path>`。
-3. 收口修复走 Closing PR（目标为规格分支），不等待其自身异步评审。
+3. 收口修复使用 `closing/<slug>` 分支开 Closing PR（目标为规格分支），不等待其自身异步评审；未完整覆盖或合入后产出的 `medium+` 发现须落入耐久 `needs-triage` Issue（契约与过渡期手工模板见 [pr-workflow.md](../../../docs/contracts/pr-workflow.md) §2）。
 
 ### 3. 收口与评审状态
 
 1. 所有工单合入规格分支后，在规格分支运行本地 `code-review`，把报告评论到 Spec PR：`gh pr comment <spec-pr> --body-file <report>`。
-2. 需要修复的已验证问题由单个修复子代理处理，通过 Closing PR 进入规格分支。
+2. 需要修复的已验证问题由单个修复子代理处理，使用 `closing/<slug>` 分支通过 Closing PR 进入规格分支。
 3. 做一次远端评审状态检查，**不要轮询、不要等待**：
 
    ```bash
