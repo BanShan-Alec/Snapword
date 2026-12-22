@@ -5,6 +5,7 @@ import { fetchOcrResult } from '../core/ocr.ts';
 import {
   classifyReviewStatus,
   formatElapsedMs,
+  formatFindingsBySeverity,
   formatTokensCompact,
   type ReviewCheckSnapshot,
   type ReviewStatusReport,
@@ -172,6 +173,8 @@ function readReviewStatus(
             elapsedMs: runMetrics.elapsedMs,
             tokens: runMetrics.tokens,
             coverage: runMetrics.coverage,
+            findingsTotal: runMetrics.findingsTotal,
+            findingsBySeverity: runMetrics.findingsBySeverity,
           },
         }
       : {}),
@@ -184,12 +187,14 @@ export function formatReviewStatusReport(report: ReviewStatusReport): string {
   ];
   let totalElapsedMs = 0;
   let hasElapsed = false;
-  let hasTokens = false;
+  let hasMetrics = false;
+  let totalFindings = 0;
+  const totalSeverity = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
   const totalTokens = { total: 0, input: 0, output: 0, cacheRead: 0, uncachedInput: 0 };
 
   for (const pr of report.ticketPrs) {
     const metricsPart = pr.metrics
-      ? ` — 耗时 ${formatElapsedMs(pr.metrics.elapsedMs)} · token ${formatTokensCompact(pr.metrics.tokens)} · 覆盖 ${pr.metrics.coverage.completed}/${pr.metrics.coverage.selected}${pr.metrics.model ? ` · ${pr.metrics.model}` : ''}`
+      ? ` — 耗时 ${formatElapsedMs(pr.metrics.elapsedMs)} · token ${formatTokensCompact(pr.metrics.tokens)} · 覆盖 ${pr.metrics.coverage.completed}/${pr.metrics.coverage.selected} · 发现 ${formatFindingsBySeverity(pr.metrics.findingsTotal, pr.metrics.findingsBySeverity)}${pr.metrics.model ? ` · ${pr.metrics.model}` : ''}`
       : ' — 指标 —';
     lines.push(
       `  #${pr.prNumber} ${pr.title} — ${pr.state as ReviewStatusState}${metricsPart}${pr.url ? ` — ${pr.url}` : ''}`,
@@ -208,13 +213,20 @@ export function formatReviewStatusReport(report: ReviewStatusReport): string {
       totalTokens.output += pr.metrics.tokens.output;
       totalTokens.cacheRead += pr.metrics.tokens.cacheRead;
       totalTokens.uncachedInput += pr.metrics.tokens.uncachedInput;
-      hasTokens = true;
+      totalFindings += pr.metrics.findingsTotal;
+      totalSeverity.critical += pr.metrics.findingsBySeverity.critical;
+      totalSeverity.high += pr.metrics.findingsBySeverity.high;
+      totalSeverity.medium += pr.metrics.findingsBySeverity.medium;
+      totalSeverity.low += pr.metrics.findingsBySeverity.low;
+      totalSeverity.unknown += pr.metrics.findingsBySeverity.unknown;
+      hasMetrics = true;
     }
   }
-  if (hasElapsed || hasTokens) {
+  if (hasElapsed || hasMetrics) {
     const elapsedText = hasElapsed ? formatElapsedMs(totalElapsedMs) : '—';
-    const tokenText = hasTokens ? formatTokensCompact(totalTokens) : '—';
-    lines.push(`累计：耗时 ${elapsedText} · token ${tokenText}`);
+    const tokenText = hasMetrics ? formatTokensCompact(totalTokens) : '—';
+    const findingsText = hasMetrics ? formatFindingsBySeverity(totalFindings, totalSeverity) : '—';
+    lines.push(`累计：耗时 ${elapsedText} · token ${tokenText} · 发现 ${findingsText}`);
   }
   lines.push(
     report.allFinishedWithFullCoverage

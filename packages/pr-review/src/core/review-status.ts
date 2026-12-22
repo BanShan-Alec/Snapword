@@ -1,4 +1,4 @@
-import type { RunCoverage, RunTokens, RunVerdict } from './run-metrics.ts';
+import type { RunCoverage, RunTokens, RunVerdict, SeverityCounts } from './run-metrics.ts';
 
 /**
  * 单个已合入 Ticket PR 的异步远端评审状态（对齐 implement-spec PR-MODE 的五种状态）。
@@ -42,6 +42,8 @@ export interface TicketPrOcrMetrics {
   elapsedMs: number | null;
   tokens: RunTokens;
   coverage: RunCoverage;
+  findingsTotal: number;
+  findingsBySeverity: SeverityCounts;
 }
 
 export interface TicketPrReviewStatus {
@@ -72,6 +74,17 @@ export function formatElapsedMs(elapsedMs: number | null): string {
 export function formatTokensCompact(tokens: RunTokens): string {
   const fmt = (n: number) => n.toLocaleString('en-US');
   return `${fmt(tokens.total)}（未命中 ${fmt(tokens.uncachedInput)} / 缓存读 ${fmt(tokens.cacheRead)} / 输出 ${fmt(tokens.output)}）`;
+}
+
+export function formatFindingsBySeverity(total: number, counts: SeverityCounts): string {
+  const parts = [
+    `C ${counts.critical}`,
+    `H ${counts.high}`,
+    `M ${counts.medium}`,
+    `L ${counts.low}`,
+  ];
+  if (counts.unknown > 0) parts.push(`U ${counts.unknown}`);
+  return `${total}（${parts.join(' / ')}）`;
 }
 
 export function summarizeReviewStatus(
