@@ -37,7 +37,7 @@ export function classifyReviewStatus(input: ReviewStatusInput): ReviewStatusStat
   return 'failed';
 }
 
-export interface TicketPrOcrMetrics {
+export interface PrOcrMetrics {
   model: string | null;
   elapsedMs: number | null;
   tokens: RunTokens;
@@ -46,21 +46,21 @@ export interface TicketPrOcrMetrics {
   findingsBySeverity: SeverityCounts;
 }
 
-export interface TicketPrReviewStatus {
+export interface MergedPrReviewStatus {
   prNumber: number;
   title: string;
   url: string;
   headRefName?: string;
   state: ReviewStatusState;
   /** OCR 产物未过期且可解析时附带的耗时 / token / 覆盖指标 */
-  metrics?: TicketPrOcrMetrics;
+  metrics?: PrOcrMetrics;
 }
 
 export interface ReviewStatusReport {
   specBranch: string;
-  ticketPrs: TicketPrReviewStatus[];
+  ticketPrs: MergedPrReviewStatus[];
   /** 已合入规格分支的 Closing PR（`closing/*`），不计入 Ready gate，供合并 Spec PR 前检查 */
-  closingPrs: TicketPrReviewStatus[];
+  closingPrs: MergedPrReviewStatus[];
   allFinishedWithFullCoverage: boolean;
 }
 
@@ -68,6 +68,7 @@ export function isClosingBranch(headRefName: string | undefined): boolean {
   return typeof headRefName === 'string' && headRefName.startsWith('closing/');
 }
 
+/** 判据与 `.github/workflows/open-code-review.yml` 的 `isSpecPr` 保持一致 */
 export function isSpecPr(headRefName: string, baseRefName: string, defaultBranch: string): boolean {
   return headRefName.startsWith('spec/') && baseRefName === defaultBranch;
 }
@@ -99,10 +100,10 @@ export function formatFindingsBySeverity(total: number, counts: SeverityCounts):
 
 export function summarizeReviewStatus(
   specBranch: string,
-  mergedPrs: TicketPrReviewStatus[],
+  mergedPrs: MergedPrReviewStatus[],
 ): ReviewStatusReport {
-  const ticketPrs: TicketPrReviewStatus[] = [];
-  const closingPrs: TicketPrReviewStatus[] = [];
+  const ticketPrs: MergedPrReviewStatus[] = [];
+  const closingPrs: MergedPrReviewStatus[] = [];
   for (const pr of mergedPrs) {
     if (isClosingBranch(pr.headRefName)) {
       closingPrs.push(pr);
@@ -125,7 +126,7 @@ export function summarizeReviewStatus(
  * - 未跑完或失败：按约定直接抛弃，不阻塞合并；
  * - 已完成评审：提醒先核实 PR 评论发现，有真问题则先修复后再合并 Spec PR。
  */
-export function formatClosingPrMergeAdvice(closingPrs: readonly TicketPrReviewStatus[]): string[] {
+export function formatClosingPrMergeAdvice(closingPrs: readonly MergedPrReviewStatus[]): string[] {
   if (closingPrs.length === 0) return [];
 
   const lines = [`📌 合并 Spec PR 前检查：规格分支存在 ${closingPrs.length} 个已合入 Closing PR：`];

@@ -1,14 +1,15 @@
 import {
   type CheckGateResult,
-  CI_CHECK_FAILURE_STATES,
   CI_CHECK_PENDING_STATES,
+  CI_CHECK_SUCCESS_STATE,
   type ConflictCheckResult,
   type VcsProvider,
 } from '../ports/vcs-provider.ts';
+import { toErrorMessage } from '../utils/process.ts';
 import {
   formatClosingPrMergeAdvice,
   isSpecPr,
-  type TicketPrReviewStatus,
+  type MergedPrReviewStatus,
 } from './review-status.ts';
 
 export interface Clock {
@@ -34,7 +35,7 @@ export interface PrWorkflowEngineOptions {
   /** 合并 Spec PR 前查询已合入 Closing PR 的异步 OCR 状态（仅用于非阻塞提醒） */
   inspectClosingPrs?: (
     specBranch: string,
-  ) => Promise<TicketPrReviewStatus[]> | TicketPrReviewStatus[];
+  ) => Promise<MergedPrReviewStatus[]> | MergedPrReviewStatus[];
 }
 
 export interface MergeResult {
@@ -68,7 +69,7 @@ export class PrWorkflowEngine {
   ) => Promise<boolean> | boolean;
   private readonly inspectClosingPrs?: (
     specBranch: string,
-  ) => Promise<TicketPrReviewStatus[]> | TicketPrReviewStatus[];
+  ) => Promise<MergedPrReviewStatus[]> | MergedPrReviewStatus[];
 
   constructor(options: PrWorkflowEngineOptions) {
     this.vcs = options.vcs;
@@ -97,6 +98,11 @@ export class PrWorkflowEngine {
     const defaultBranch = ctx.defaultBranch;
     if (!branch || branch === defaultBranch || branch === 'HEAD') {
       throw new Error(`当前分支 "${branch || 'detached HEAD'}", 请在 feature 分支上执行`);
+    }
+    if ((ctx.unpushedCommits ?? 0) > 0) {
+      throw new Error(
+        `本地分支 "${branch}" 存在 ${ctx.unpushedCommits} 个未推送提交，请先执行 git push 后再合并`,
+      );
     }
 
     return { branch, defaultBranch };
@@ -160,18 +166,23 @@ export class PrWorkflowEngine {
         continue;
       }
 
-      const failed = checks.filter((c) =>
-        (CI_CHECK_FAILURE_STATES as readonly string[]).includes(c.state),
+      const isPendingState = (state: string): boolean =>
+        (CI_CHECK_PENDING_STATES as readonly string[]).includes(state);
+
+      // 任何既非 SUCCESS 也非 PENDING 的终态（含 FAILURE / ERROR / CANCELLED / TIMED_OUT /
+      // STARTUP_FAILURE / ACTION_REQUIRED / SKIPPING / STALE / NEUTRAL 等）一律视为门禁未通过
+      const failed = checks.filter(
+        (c) => c.state !== CI_CHECK_SUCCESS_STATE && !isPendingState(c.state),
       );
       if (failed.length > 0) {
         const detail = failed.map((c) => `${c.name} (${c.state})`).join(', ');
         throw new Error(`门禁失败: ${detail}\n修复后 push 触发重跑`);
       }
 
-      const pending = checks.filter((c) =>
-        (CI_CHECK_PENDING_STATES as readonly string[]).includes(c.state),
-      );
-      if (pending.length === 0) {
+      const reportedNames = new Set(checks.map((c) => c.name));
+      const missing = required.filter((name) => !reportedNames.has(name));
+      const pending = checks.filter((c) => isPendingState(c.state));
+      if (missing.length === 0 && pending.length === 0) {
         this.logger.log(`✓ 所有所需检查均已通过 (${checks.length} 项)`);
         return {
           status: 'PASSED',
@@ -179,8 +190,9 @@ export class PrWorkflowEngine {
         };
       }
 
+      const waitingLabels = [...pending.map((c) => c.name), ...missing.map((n) => `${n}(未上报)`)];
       this.logger.log(
-        `  [${poll}/${maxPolls}] 仍在运行: ${pending.map((c) => c.name).join(', ')} (${interval / 1000}s 后检查)`,
+        `  [${poll}/${maxPolls}] 仍在等待: ${waitingLabels.join(', ')} (${interval / 1000}s 后检查)`,
       );
       await this.clock.sleep(interval);
     }
@@ -202,7 +214,7 @@ export class PrWorkflowEngine {
         `检测到分支 "${branch}" 与目标分支 "${targetBranch}" 存在代码冲突${details}，请在本地解决冲突并推送后再合并`,
       );
     }
-    this.logger.log(`✓ 与 origin/${targetBranch} 无代码冲突（无需同步最新目标分支代码）`);
+    this.logger.log(`✓ 与 origin/${targetBranch} 无代码冲突`);
 
     if (isSpecPr(branch, targetBranch, defaultBranch) && this.inspectClosingPrs) {
       try {
@@ -211,9 +223,8 @@ export class PrWorkflowEngine {
           this.logger.log(line);
         }
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : String(err);
         this.logger.warn(
-          `⚠️ 查询 Closing PR 异步 OCR 状态失败（不阻塞合并，可手动运行 pnpm pr-review review-status --spec-branch ${branch} 确认）: ${message}`,
+          `⚠️ 查询 Closing PR 异步 OCR 状态失败（不阻塞合并，可手动运行 pnpm pr-review review-status --spec-branch ${branch} 确认）: ${toErrorMessage(err)}`,
         );
       }
     }
@@ -245,9 +256,8 @@ export class PrWorkflowEngine {
       await this.vcs.syncLocalBranch(targetBranch);
       this.logger.log(`✓ 已同步本地 ${targetBranch}`);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
       this.logger.warn(
-        `⚠️ 远端已合并，但同步本地 ${targetBranch} 失败: ${message}；请手动 fetch 并 fast-forward`,
+        `⚠️ 远端已合并，但同步本地 ${targetBranch} 失败: ${toErrorMessage(err)}；请手动 fetch 并 fast-forward`,
       );
     }
     this.logger.log(`\n已合并并删除远端分支。清理本地分支:\n  git branch -d ${branch}`);

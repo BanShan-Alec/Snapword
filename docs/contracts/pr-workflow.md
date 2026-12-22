@@ -24,7 +24,7 @@
 - **Ticket PR**：打开、更新（`synchronize`）时自动运行 OCR；采用 `low` effort，不因文件数跳过。
 - **Spec PR**：**永不做逐行评审**，不等待其异步评审，也不作为评审门禁。OCR 与 CI 的跳过判据只看分支名：`head.ref` 匹配 `spec/*` 且 `base.ref` 等于默认分支。
 - **Closing PR**（`closing/*` → `spec/*`）：只等待基础门禁，不等待其自身异步评审。利用 Closing PR 合入与最终合并 Spec PR 之间的人工验收窗口，在**合并 Spec PR 前**做一次检查（决策见 [ADR-0017](../adr/0017-drop-async-review-followup-issue.md)）：
-  - 若此时 Closing PR 的 OCR 已跑完，经代码二次核实其 PR 评论发现；确认有真实问题则提示修复（沿用新的 Closing PR 合入 `spec/<slug>`，修完后再合并 Spec PR，不递归等待新 Closing PR 的 OCR）；
+  - 若此时 Closing PR 的 OCR 已跑完，经代码二次核实其 PR 评论发现；确认有真实问题则提示修复（沿用新的 Closing PR，如新开 `closing/<slug>-2` 或复用 `closing/<slug>` 合入 `spec/<slug>`，修完后再合并 Spec PR，不递归等待新 Closing PR 的 OCR）；
   - 若此时 OCR 仍未跑完或已失败（`queued` / `in progress` / `failed` / `partial coverage`），直接抛弃，不等待、不阻塞合并 Spec PR，也不创建遗留 Issue。
 - **单 PR**（非 `spec/*` → 默认分支）：本地 `code-review` 与 `main` 四个必需门禁是准入门槛；OCR 自动运行但仅作信息性评审，不强制等待或阻断。与 Closing PR 采用同一口径：合并前若 OCR 已跑完就核实其发现（有真问题先修），未跑完或失败直接抛弃，不创建遗留 Issue。
 - 不使用 `spec-integration` / `force-ai-review` 标签；文件数不再改变 PR 角色或跳过 OCR。单张 PR 建议拆分阈值 `SIZE_OK_MAX_FILES` = `15`（仅作拆分提示，不作硬门禁）。
@@ -37,7 +37,7 @@
 pnpm pr-review review-status --spec-branch spec/<slug> [--json]
 ```
 
-每个 Ticket PR 归入五种状态之一：
+每个已合入 PR（Ticket PR 与 Closing PR 分组展示）均归入五种状态之一：
 
 - `queued`：尚无匹配的远端评审 Check Run；
 - `in progress`：Check Run 仍处于排队或运行中；
@@ -45,9 +45,9 @@ pnpm pr-review review-status --spec-branch spec/<slug> [--json]
 - `failed`：评审任务失败、取消或超时且无可判定覆盖产物；
 - `partial coverage`：OCR 产物存在但覆盖不完整（`budget` / `timeout` / `provider` / `unknown`）。
 
-Spec PR 的 Ready gate：所有已合入 Ticket PR 均为 `finished with full coverage`，或仓库没有声明异步远端评审。否则保持 Draft，并在 Spec PR 正文逐条披露未完成 Ticket PR 与其当前状态。
+Spec PR 的 Ready gate：所有已合入 Ticket PR 均为 `finished with full coverage`，或仓库没有声明异步远端评审（Closing PR 不计入 Ready gate）。否则保持 Draft，并在 Spec PR 正文逐条披露未完成 Ticket PR 与其当前状态。
 
-`review-status` 在 OCR 产物（保留 1 天）未过期时，会复用单次拉取的 `extractRunMetrics` 结果一并输出每张 Ticket PR 的 `metrics`（`model`、`elapsedMs`、`tokens`、`coverage`、`findingsTotal`、`findingsBySeverity`）及累计耗时 / token / 发现数（文本模式与 `--json` 均包含；产物缺失或已过期时降级为 `—` / 省略 `metrics`，不报错）。
+`review-status` 在 OCR 产物（保留 1 天）未过期时，会复用单次拉取的 `extractRunMetrics` 结果一并输出每张已合入 PR（含 Ticket PR 与 Closing PR）的 `metrics`（`model`、`elapsedMs`、`tokens`、`coverage`、`findingsTotal`、`findingsBySeverity`）以及 Ticket PR 累计耗时 / token / 发现数（文本模式与 `--json` 均包含；产物缺失或已过期时降级为 `—` / 省略 `metrics`，不报错）。
 
 ### Spec PR 上的 `<!-- ocr-spec-rollup -->` 核实汇总评论
 

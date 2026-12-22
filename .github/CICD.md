@@ -81,25 +81,25 @@ pnpm pr-review merge --required lint,typecheck,test  # 显式指定所需检查
 ```
 
 - 目标为规格分支（Ticket PR / Closing PR）时默认只等待基础门禁 `lint / typecheck / test`。
-- 目标为默认分支时读取 `main` 分支保护的四项必需门禁。
-- 合并后自动 fetch 并 fast-forward 本地目标分支。
+- 目标为默认分支时读取 `main` 分支保护的四项必需门禁；合并 Spec PR（`spec/*` → 默认分支）前自动打印已合入 Closing PR 的异步 OCR 状态非阻塞提醒。
+- 合并前会拦截本地未推送提交，并等待所有必需门禁全部上报且严格通过；合并后自动 fetch 并 fast-forward 本地目标分支。
 
 ---
 
 ## 🛠️ 2. 命令与权限矩阵 (Command & Permissions)
 
-| 命令                                                  | 作用                                          | AI 权限级别     | 触发前提                         |
-| :---------------------------------------------------- | :-------------------------------------------- | :-------------- | :------------------------------- |
-| `pnpm lint` / `typecheck` / `test`                    | 本地质量与单测自检                            | ✅ **自主允许** | 随时自检                         |
-| `pnpm test:e2e`                                       | 端到端自动化测试                              | ✅ **自主允许** | 提交代码前必须验证               |
-| `git commit`                                          | 规范提交代码                                  | ✅ **自主允许** | 需符合 commitlint 规范           |
-| `gh pr create`                                        | 创建 Ticket PR / Spec PR / Closing PR / 单 PR | ✅ **自主允许** | 收到用户提 PR / 走 PR 流程意图   |
-| `gh pr status` / `view`                               | 查看 PR 与门禁状态                            | ✅ **自主允许** | 随时查询状态                     |
-| `gh pr edit / comment / ready / close`                | 更新 PR 正文、评论报告、转 Ready、误建补救    | ✅ **自主允许** | Spec PR 收口或误建修正           |
-| `pnpm pr-review review-status --spec-branch <branch>` | 单次列出已合入 Ticket PR 的远端评审状态       | ✅ **自主允许** | 收口检查                         |
-| `pnpm pr-review verify-run`                           | CI 侧裁决单次 OCR 运行是否完整覆盖            | ✅ **自主允许** | CI 或本地排查                    |
-| `pnpm pr-review merge`                                | 合并 PR 到目标分支                            | ⛔ **严格受限** | **必须有用户显式下达的合并指令** |
-| `pnpm release:*`                                      | 版本升级与打 tag                              | ⛔ **严格受限** | **必须有用户显式下达的发版指令** |
+| 命令                                                  | 作用                                                                   | AI 权限级别     | 触发前提                         |
+| :---------------------------------------------------- | :--------------------------------------------------------------------- | :-------------- | :------------------------------- |
+| `pnpm lint` / `typecheck` / `test`                    | 本地质量与单测自检                                                     | ✅ **自主允许** | 随时自检                         |
+| `pnpm test:e2e`                                       | 端到端自动化测试                                                       | ✅ **自主允许** | 提交代码前必须验证               |
+| `git commit`                                          | 规范提交代码                                                           | ✅ **自主允许** | 需符合 commitlint 规范           |
+| `gh pr create`                                        | 创建 Ticket PR / Spec PR / Closing PR / 单 PR                          | ✅ **自主允许** | 收到用户提 PR / 走 PR 流程意图   |
+| `gh pr status` / `view`                               | 查看 PR 与门禁状态                                                     | ✅ **自主允许** | 随时查询状态                     |
+| `gh pr edit / comment / ready / close`                | 更新 PR 正文、评论报告、转 Ready、误建补救                             | ✅ **自主允许** | Spec PR 收口或误建修正           |
+| `pnpm pr-review review-status --spec-branch <branch>` | 单次分组列出已合入 Ticket PR（Ready gate）与 Closing PR 的异步评审状态 | ✅ **自主允许** | 收口 / 合并 Spec PR 前检查       |
+| `pnpm pr-review verify-run`                           | CI 侧裁决单次 OCR 运行是否完整覆盖                                     | ✅ **自主允许** | CI 或本地排查                    |
+| `pnpm pr-review merge`                                | 合并 PR 到目标分支                                                     | ⛔ **严格受限** | **必须有用户显式下达的合并指令** |
+| `pnpm release:*`                                      | 版本升级与打 tag                                                       | ⛔ **严格受限** | **必须有用户显式下达的发版指令** |
 
 ---
 

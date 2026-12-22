@@ -93,6 +93,46 @@ describe('PrWorkflowEngine', () => {
         engine.waitForChecks('feat/checks', { maxPolls: 3, pollIntervalMs: 10 }),
       ).rejects.toThrow('门禁等待超时');
     });
+
+    it('waits until all required checks have reported before passing', async () => {
+      const clock = { sleep: vi.fn().mockResolvedValue(undefined) };
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/partial-report',
+        requiredChecks: ['typecheck', 'lint', 'test'],
+        checksPollSequence: [
+          [{ name: 'lint', state: 'SUCCESS' }],
+          [
+            { name: 'lint', state: 'SUCCESS' },
+            { name: 'typecheck', state: 'SUCCESS' },
+            { name: 'test', state: 'SUCCESS' },
+          ],
+        ],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock });
+
+      const res = await engine.waitForChecks('feat/partial-report');
+      expect(res.status).toBe('PASSED');
+      expect(res.checks).toHaveLength(3);
+      expect(clock.sleep).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails on non-success terminal states such as SKIPPING or STARTUP_FAILURE', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/skipped-check',
+        requiredChecks: ['typecheck', 'e2e'],
+        checksPollSequence: [
+          [
+            { name: 'typecheck', state: 'SUCCESS' },
+            { name: 'e2e', state: 'SKIPPING' },
+          ],
+        ],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await expect(engine.waitForChecks('feat/skipped-check')).rejects.toThrow(
+        '门禁失败: e2e (SKIPPING)',
+      );
+    });
   });
 
   describe('mergePr', () => {
@@ -114,6 +154,18 @@ describe('PrWorkflowEngine', () => {
       const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
 
       await expect(engine.mergePr({ yes: true })).rejects.toThrow('请在 feature 分支上执行');
+    });
+
+    it('throws if local branch has unpushed commits', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/unpushed',
+        defaultBranch: 'main',
+        unpushedCommits: 2,
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await expect(engine.mergePr({ yes: true })).rejects.toThrow('存在 2 个未推送提交');
+      expect(vcs.mergedPrs).toHaveLength(0);
     });
 
     it('aborts immediately before prompt if conflict exists', async () => {

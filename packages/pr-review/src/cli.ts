@@ -15,7 +15,7 @@ const TOP_LEVEL_USAGE = `
 
 命令:
   merge [--required <name,...>] [--yes]
-      冲突预演、等待所需检查通过后 squash 合并，并同步本地目标分支（支持多 worktree）
+      冲突预演、合并 Spec PR 前非阻塞提醒 Closing PR OCR 状态、等待检查后 squash 合并并同步分支
   review-status --spec-branch <branch> [--json]
       单次分组查看规格分支下已合入 Ticket PR 与 Closing PR 的异步评审状态（不等待）
   verify-run [--run <RunID>] [--artifact <path>]

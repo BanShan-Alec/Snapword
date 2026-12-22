@@ -1,14 +1,14 @@
 import fs from 'node:fs';
 import { CliVcsAdapter } from '../adapters/cli-vcs.ts';
+import { queryClosingPrsReviewStatus } from '../adapters/review-status-query.ts';
 import { PrWorkflowEngine } from '../core/workflow-engine.ts';
 import { parseArgs } from '../utils/args.ts';
 import { fail, toErrorMessage } from '../utils/process.ts';
-import { queryClosingPrsReviewStatus } from './review-status.ts';
 
 export const MERGE_USAGE = `
 用法: pnpm pr-review merge [--required <name,...>] [--yes]
 
-冲突预演、等待所需检查通过后 squash 合并当前分支 PR，并同步本地目标分支（支持多 worktree）。
+冲突预演、合并 Spec PR 前非阻塞提醒 Closing PR OCR 状态、等待所需检查通过后 squash 合并当前分支 PR，并同步本地目标分支（支持多 worktree）。
 
 选项:
   --required <name,...>  显式指定需等待的检查名（逗号分隔，忽略重复）

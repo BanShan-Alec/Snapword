@@ -64,10 +64,14 @@ description: 项目专用的 PR 生命周期与 OpenCodeReview (OCR) 评审工�
    - 汇总每张 PR 的模型、耗时、token（未命中 / 缓存读 / 输出）、覆盖文件数、OCR 发现总数（`C / H / M / L`）与最终采纳数（`X / Y`，含 `已修改` / `已缓解` / `未采纳`）；
    - 明细仅列经核实的「已修改」或「核实成立/已缓解（附理由）」项，不贴未核实的原始 OCR 发现（契约见 [pr-workflow.md](../../../docs/contracts/pr-workflow.md) §3）。
 5. Spec PR Ready gate：所有已合入 Ticket PR 均为 `finished with full coverage`，或仓库没有异步远端评审，才执行 `gh pr ready <n>`；否则保持 Draft，并在 Spec PR 正文逐条披露未完成 Ticket PR 与状态。
-6. **合并 Spec PR 前检查 Closing PR**（同样适用于单 PR 合并前）：
+6. **合并 Spec PR 前检查 Closing PR**：
    - 执行一次 `pnpm pr-review review-status --spec-branch spec/<slug>`（执行 `pnpm pr-review merge` 合并 Spec PR 时也会自动打印非阻塞提醒）；
    - 若 Closing PR 的 OCR 为 `queued` / `in progress` / `failed` / `partial coverage`，**直接抛弃**，不阻塞合并、不建遗留 Issue；
-   - 若已完成评审，读取其 PR 评论（`gh pr view <n> --comments`）按下方第 4 节二次核实；确认有真实问题时提示修复（再开一次 Closing PR 合入 `spec/<slug>`，修完不再递归等待新 Closing PR 的 OCR），无真实问题即可合并 Spec PR。
+   - 若已完成评审，读取其 PR 评论（`gh pr view <n> --comments`）按下方第 4 节二次核实；确认有真实问题时提示修复（新开 `closing/<slug>-2` 或复用 `closing/<slug>` 开新 Closing PR 合入 `spec/<slug>`，修完不再递归等待新 Closing PR 的 OCR），无真实问题即可合并 Spec PR。
+7. **合并单 PR 前检查自身异步 OCR**：
+   - 单 PR 不经过 `spec/<slug>`，不需要调用 `review-status`；合并前用 `gh pr view <n> --comments` 查看自身异步 OCR 状态；
+   - 若已完成评审，按下方第 4 节二次核实发现，确认有真实问题则直接在当前分支提交修复并推送后再合并；
+   - 若合并时仍未跑完或失败，**直接抛弃**，不等待、不阻塞合并、不建遗留 Issue。
 
 ### 4. 评审发现处理纪律（OCR 结论默认不可信，必须二次核验）
 
