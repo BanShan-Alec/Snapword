@@ -8,8 +8,26 @@ import {
   formatCoverageLine,
   formatVerdictLine,
 } from '../core/run-metrics.ts';
+import { parseArgs } from '../utils/args.ts';
 import { getCurrentBranch, resolveOwnerRepo } from '../utils/git.ts';
 import { fail } from '../utils/process.ts';
+
+export const VERIFY_RUN_USAGE = `
+用法: pnpm pr-review verify-run [--run <RunID>] [--artifact <path>]
+
+裁决一次远端评审运行是否完整覆盖；非全覆盖时以非 0 退出码结束。
+
+选项:
+  --run <RunID>      指定 GitHub Actions Run ID（正整数）
+  --artifact <path>  直接读取本地 ocr-result.json 路径（CI 侧使用，免 gh 下载）
+  -h, --help         显示本命令帮助信息
+`.trimStart();
+
+export interface VerifyRunOptions {
+  help: boolean;
+  runId?: string;
+  artifactPath?: string;
+}
 
 /** 裁决一个评审轮次是否真的跑完了；退出码由调用方（workflow）直接复用 */
 export function evaluateRun(
@@ -56,30 +74,24 @@ export function writeStepSummary(metrics: RunMetrics, summaryPath?: string): voi
   }
 }
 
-function parseRunIdArg(args: readonly string[]): string | undefined {
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === '--run') {
-      const value = args[i + 1];
-      if (!value || !/^\d+$/.test(value)) fail('无效的 --run 参数: 需要正整数 Run ID');
-      return value;
-    }
-    if (arg.startsWith('--run=')) {
-      const value = arg.slice('--run='.length);
-      if (!/^\d+$/.test(value)) fail('无效的 --run 参数: 需要正整数 Run ID');
-      return value;
-    }
+export function parseVerifyRunArgs(args: readonly string[]): VerifyRunOptions {
+  const parsed = parseArgs(args, {
+    valueFlags: ['--run', '--artifact'],
+  });
+  if (parsed.help) {
+    return { help: true };
   }
-  return undefined;
-}
-
-/** workflow 里直接给产物路径，避免为此再走一次 gh 下载 */
-export function parseArtifactArg(args: readonly string[]): string | undefined {
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--artifact') return args[i + 1];
-    if (args[i].startsWith('--artifact=')) return args[i].slice('--artifact='.length) || undefined;
+  const runId = parsed.values['--run'];
+  if (runId !== undefined && !/^[1-9]\d*$/.test(runId)) {
+    throw new Error('无效的 --run 参数: 需要正整数 Run ID');
   }
-  return undefined;
+  return {
+    help: false,
+    ...(runId !== undefined ? { runId } : {}),
+    ...(parsed.values['--artifact'] !== undefined
+      ? { artifactPath: parsed.values['--artifact'] }
+      : {}),
+  };
 }
 
 /**
@@ -87,8 +99,13 @@ export function parseArtifactArg(args: readonly string[]): string | undefined {
  * 判定逻辑全部在纯函数里，这里只负责 I/O，避免把规则写进 YAML。
  */
 export function runVerifyRun(args: readonly string[], reviewsDir: string): void {
-  const artifactPath = parseArtifactArg(args);
-  const runIdArg = parseRunIdArg(args);
+  const options = parseVerifyRunArgs(args);
+  if (options.help) {
+    console.log(VERIFY_RUN_USAGE);
+    return;
+  }
+
+  const { artifactPath, runId: runIdArg } = options;
   const branch = getCurrentBranch();
   if (!branch && !artifactPath) fail('无法获取当前 Git 分支名');
 

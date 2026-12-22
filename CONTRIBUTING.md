@@ -20,7 +20,7 @@
 
 - **Commit**：Conventional Commits，subject 必须含简体中文；规则真源 [`.config/commitlint.config.ts`](.config/commitlint.config.ts)。提交时 pre-commit（lint-staged + Biome）与 commit-msg（commitlint）自动校验，失败即中断。
 - **PR**：所有改动经 PR 合入 `main`（squash-only，required checks 任一失败即阻断）。`main` 上每个提交对应一个完整 PR——回滚以功能为单位，CHANGELOG 按 PR 生成。PR 标题就是 release 条目，写成一句用户能看懂的话；一个 PR 只做一件事。
-- **门禁与发版**：见 [.github/CICD.md](.github/CICD.md)；PR 操作统一用 `pnpm pr-review <cmd>`（用法见 `.agents/skills/pr-review/SKILL.md`）。
+- **门禁与发版**：见 [.github/CICD.md](.github/CICD.md)；常规 PR CRUD 使用原生 `gh` CLI，合入护栏与 OCR 裁决使用 `pnpm pr-review <merge|review-status|verify-run>`（配方见 `.agents/skills/pr-review/SKILL.md`）。
 
 ## 三、配置与依赖归属
 
@@ -81,7 +81,7 @@ OCR 的发现是**调查线索**，不是变更要求。它不构成合并门禁
 
 ### 体量约束的两条防跑偏口径
 
-文件数只作拆分提示，阈值真源是 `packages/pr-review` 的 `SIZE_OK_MAX_FILES`（15），文档只是引用——改阈值先改代码。
+文件数只作拆分提示，阈值真源是 [docs/contracts/pr-workflow.md](docs/contracts/pr-workflow.md) 中的 `SIZE_OK_MAX_FILES`（15）。
 
 1. **文件数包含测试与跨包胶水文件**：把测试挪出这个 PR、或把 `index.ts` 不算进去，都是自欺欺人。
 2. **垂直切片优先，不为了凑文件数按层横切**：横切出来的"干净"小 PR 会牺牲可验证性。自检问句：**这个 PR 能用一句话说清它做的一件可验证的事吗？不能就拆。**

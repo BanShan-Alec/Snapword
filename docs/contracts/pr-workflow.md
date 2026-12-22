@@ -31,7 +31,7 @@
   - **门槛与粒度**：每 PR 至多 1 个 Issue，触发门槛 = 未完整覆盖 **或** 存在 `>= 1` 条 `medium` / `high` / `critical` 发现（与 CI `route_severity_below: "medium"` 对齐）；命中时顺带附 `low` 摘要，全覆盖且纯 `low` 不建单。
   - **幂等与标签**：正文携带隐藏标记 `<!-- ocr-followup:pr-<n> -->`（重跑时原地更新，不重复建单），默认贴 `needs-triage`（不新增标签），由人工或 `/triage` 对照默认分支代码复核后经**单 PR** 修复或留证关单，与下一次 `/implement-spec` 无关。
   - **过渡期（工具落地 #150 完成前）**：CI 自动落盘尚未实现；在此期间，遇到上述命中条件时由收口人或代理按同一模板（`needs-triage` + `<!-- ocr-followup:pr-<n> -->` + 来源 PR / 覆盖裁决与未审文件 / `medium+` 发现与 `low` 摘要）手工建 Issue 兜底。
-- 不使用 `spec-integration` / `force-ai-review` 标签；文件数不再改变 PR 角色或跳过 OCR。`SIZE_OK_MAX_FILES`（15）只作拆分提示，见 `packages/pr-review/src/commands/pull.ts`。
+- 不使用 `spec-integration` / `force-ai-review` 标签；文件数不再改变 PR 角色或跳过 OCR。单张 PR 建议拆分阈值 `SIZE_OK_MAX_FILES` = `15`（仅作拆分提示，不作硬门禁）。
 
 ## 3. 远端评审状态（单次检查）
 
@@ -64,27 +64,40 @@ Spec PR 的 Ready gate：所有已合入 Ticket PR 均为 `finished with full co
 
 ## 5. 命令契约
 
-| 命令                                                                                                     | 用途                                           |
-| :------------------------------------------------------------------------------------------------------- | :--------------------------------------------- |
-| `pnpm pr-review create [--base <branch>] [--draft] [--title <text>] [--body-file <path>] [--ticket <n>]` | 创建 Ticket PR / Spec PR / 单 PR               |
-| `pnpm pr-review status`                                                                                  | 查看当前分支 PR 与检查状态                     |
-| `pnpm pr-review merge [--required <name,...>] [--yes]`                                                   | 等待所需检查后 squash 合并，并同步本地目标分支 |
-| `pnpm pr-review review-status --spec-branch <branch> [--json]`                                           | 单次列出已合入 Ticket PR 的异步评审状态        |
-| `pnpm pr-review edit --pr <n> --body-file <path>`                                                        | 更新 PR 正文（Spec PR 收口）                   |
-| `pnpm pr-review comment --pr <n> (--body <text> \| --body-file <path>)`                                  | 评论 PR（发布 `code-review` 报告）             |
-| `pnpm pr-review ready --pr <n>`                                                                          | 将 Spec PR 转为 Ready                          |
-| `pnpm pr-review verify-run [--run <RunID>] [--artifact <path>]`                                          | CI 侧裁决单次 OCR 运行是否完整覆盖             |
+常规 PR CRUD 统一使用原生 `gh` CLI；仅仓库专属的确定性校验与合入护栏由 `@app/pr-review`（`pnpm pr-review`）承担。
+
+### 标准 PR 操作（原生 `gh` CLI）
+
+| 意图            | 命令                                                                                          | 说明                                        |
+| :-------------- | :-------------------------------------------------------------------------------------------- | :------------------------------------------ |
+| 创建 Ticket PR  | `gh pr create --base spec/<slug> --head <branch> --title "<标题>（#<n>）" --body-file <path>` | 先 `git push -u origin <branch>`；引用工单  |
+| 创建 Spec PR    | `gh pr create --base main --head spec/<slug> --draft --title "<标题>" --body-file <path>`     | 规格分支首个提交推送后立即以 Draft 打开     |
+| 创建 Closing PR | `gh pr create --base spec/<slug> --head closing/<slug> --title "<标题>" --body-file <path>`   | 正文使用 `Refs #<n>`                        |
+| 创建单 PR       | `gh pr create --base main --head <branch> --title "<标题>" --body-file <path>`                | 普通分支直提默认分支                        |
+| 查看状态        | `gh pr status` / `gh pr view [<n>]`                                                           | 查看 PR、检查与冲突状态                     |
+| 编辑 / 误建补救 | `gh pr edit <n> [--base <branch>] [--title <text>] [--body-file <path>]`                      | Spec PR 正文更新或修正误建 PR               |
+| 关闭误建 PR     | `gh pr close <n>`                                                                             | 关闭误建或作废的 PR                         |
+| 评论 PR         | `gh pr comment <n> (--body <text> \| --body-file <path>)`                                     | 发布 `code-review` 报告或手动评论 `/review` |
+| 转 Ready        | `gh pr ready <n>`                                                                             | 仅在 Ready gate 满足时执行                  |
+
+### 仓库专属工具（`pnpm pr-review`）
+
+所有子命令与顶层入口均支持 `--help` / `-h`（零副作用、退出码 `0`），并严格拒绝未知标志位、多余位置参数、重复赋值与缺值/空值。
+
+| 命令                                                            | 用途                                                                        |
+| :-------------------------------------------------------------- | :-------------------------------------------------------------------------- |
+| `pnpm pr-review merge [--required <name,...>] [--yes]`          | 冲突预演、等待所需检查后 squash 合并，并同步本地目标分支（支持多 worktree） |
+| `pnpm pr-review review-status --spec-branch <branch> [--json]`  | 单次列出已合入 Ticket PR 的异步评审状态                                     |
+| `pnpm pr-review verify-run [--run <RunID>] [--artifact <path>]` | CI 侧裁决单次 OCR 运行是否完整覆盖                                          |
 
 `merge` 的所需检查解析顺序：显式 `--required` > 目标分支为默认分支时读取保护（不可读则回退四项）> 目标为规格分支时的基础门禁三项。
 
-## 6. 可选本地工具
-
-`pull`、`trigger` 与 `packages/pr-review/reviews/` 下的看板 / 决策账本属于旧本地治理层，保留为可选本地工具，不属于上述主流程，也不构成任何门禁或收口要求。
-
-## 7. 已废除
+## 6. 已废除
 
 - `verify-provenance` 与“来源校验”概念：收口修复必须走 Closing PR，提交来源由流程约定与分支保护保证，不再做机器校验。
 - `spec-integration`、`force-ai-review` 标签。
 - 文件数 >40 自动跳过 OCR。
 - 批量等待、退避、硬截止与二元 `Review coverage` 结算。
+- 旧本地多轮看板治理层：`pull`、`trigger`、`dashboard`、`decisions`、`finding-verification`、`diff`、`review-storage` 及 `packages/pr-review/reviews/` 看板 / 决策账本。
+- `@app/pr-review` 对通用 PR CRUD 的薄封装：`create`、`edit`、`comment`、`ready`、`status`（全面回归原生 `gh` CLI）。
 - 「Closing PR 评审发现留给下一次 `/implement-spec`」约定（由 [ADR-0016](../adr/0016-async-review-followup-issue.md) 的耐久 `needs-triage` Issue 取代）。

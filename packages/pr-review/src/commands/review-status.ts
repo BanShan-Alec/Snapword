@@ -11,11 +11,23 @@ import {
   type TicketPrReviewStatus,
 } from '../core/review-status.ts';
 import { extractRunMetrics, type RunVerdict } from '../core/run-metrics.ts';
+import { parseArgs } from '../utils/args.ts';
 import { ensureGh, resolveOwnerRepo } from '../utils/git.ts';
 import { probe, safeParseJson } from '../utils/process.ts';
 
 const REVIEW_CHECK_NAME = 'AI Code Review';
 const REVIEW_WORKFLOW_NAME = 'OpenCodeReview';
+
+export const REVIEW_STATUS_USAGE = `
+用法: pnpm pr-review review-status --spec-branch <branch> [--json]
+
+单次列出指定规格分支下所有已合入 Ticket PR 的异步评审状态（不等待、不轮询）。
+
+选项:
+  --spec-branch <branch>  目标规格分支（必填，例如 spec/my-spec）
+  --json                  以 JSON 格式输出结果
+  -h, --help              显示本命令帮助信息
+`.trimStart();
 
 interface RollupEntry {
   name?: string;
@@ -34,33 +46,21 @@ interface MergedPrSummary {
 }
 
 export interface ReviewStatusOptions {
+  help: boolean;
   specBranch?: string;
   json: boolean;
 }
 
 export function parseReviewStatusArgs(args: readonly string[]): ReviewStatusOptions {
-  let specBranch: string | undefined;
-  let json = false;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === '--json') {
-      json = true;
-      continue;
-    }
-    if (arg === '--spec-branch') {
-      specBranch = args[i + 1];
-      i++;
-      continue;
-    }
-    if (arg.startsWith('--spec-branch=')) {
-      specBranch = arg.slice('--spec-branch='.length);
-      continue;
-    }
-    if (arg.startsWith('--')) {
-      throw new Error(`未知参数: ${arg}`);
-    }
-  }
-  return { specBranch, json };
+  const parsed = parseArgs(args, {
+    booleanFlags: ['--json'],
+    valueFlags: ['--spec-branch'],
+  });
+  return {
+    help: parsed.help,
+    specBranch: parsed.values['--spec-branch'],
+    json: parsed.flags['--json'],
+  };
 }
 
 function findReviewCheck(entries: RollupEntry[]): RollupEntry | undefined {
@@ -185,6 +185,10 @@ export function formatReviewStatusReport(report: ReviewStatusReport): string {
 
 export function runReviewStatus(args: readonly string[]): void {
   const options = parseReviewStatusArgs(args);
+  if (options.help) {
+    console.log(REVIEW_STATUS_USAGE);
+    return;
+  }
   if (!options.specBranch) {
     throw new Error(
       '缺少 --spec-branch 参数，例如 pnpm pr-review review-status --spec-branch spec/my-spec',
@@ -206,7 +210,7 @@ export function runReviewStatus(args: readonly string[]): void {
     '100',
   ]);
   if (prsRaw === null) {
-    throw new Error(`查询已合入 Ticket PR 失败（gh pr list 无返回，请检查 gh 认证与网络）`);
+    throw new Error('查询已合入 Ticket PR 失败（gh pr list 无返回，请检查 gh 认证与网络）');
   }
   const prs = safeParseJson<MergedPrSummary[]>(prsRaw);
   if (prs === null) {

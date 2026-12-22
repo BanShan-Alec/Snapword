@@ -1,22 +1,13 @@
 import type {
   BranchContext,
   CiCheck,
-  CommitSummary,
   ConflictCheckResult,
-  CreatePrInput,
-  CreatePrResult,
   MergePrInput,
   PrDetails,
   VcsProvider,
 } from '../ports/vcs-provider.ts';
 import { ensureGhAuth, getCurrentBranch, getDefaultBranch } from '../utils/git.ts';
-import {
-  probe,
-  probeRaw,
-  runOrThrow,
-  runOrThrowWithInput,
-  safeParseJson,
-} from '../utils/process.ts';
+import { probe, probeRaw, runOrThrow, safeParseJson } from '../utils/process.ts';
 
 function unquoteGitPath(raw: string): string {
   const trimmed = raw.trim();
@@ -64,34 +55,6 @@ export class CliVcsAdapter implements VcsProvider {
       isClean: uncommittedFiles.length === 0,
       uncommittedFiles,
     });
-  }
-
-  getCommitsAgainst(baseBranch: string): Promise<CommitSummary[]> {
-    runOrThrow('git', ['fetch', 'origin', baseBranch]);
-    const range = `origin/${baseBranch}..HEAD`;
-    const subjectsRaw = probe('git', ['log', '--reverse', '--format=%H%x09%s', range]) ?? '';
-    if (!subjectsRaw.trim()) {
-      return Promise.resolve([]);
-    }
-
-    const lines = subjectsRaw
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const summaries: CommitSummary[] = lines.map((line) => {
-      const [sha = '', ...rest] = line.split('\t');
-      const subject = rest.join('\t');
-      return { sha, subject, body: '' };
-    });
-
-    if (summaries.length > 0 && summaries[0]) {
-      const firstSha = summaries[0].sha;
-      const body = probe('git', ['log', '-1', '--format=%b', firstSha]) ?? '';
-      summaries[0].body = body;
-    }
-
-    return Promise.resolve(summaries);
   }
 
   checkConflict(branch: string, targetBranch: string): Promise<ConflictCheckResult> {
@@ -172,38 +135,6 @@ export class CliVcsAdapter implements VcsProvider {
     });
   }
 
-  pushBranch(branch: string): Promise<void> {
-    runOrThrow('git', ['push', '-u', 'origin', branch]);
-    return Promise.resolve();
-  }
-
-  createPr(input: CreatePrInput): Promise<CreatePrResult> {
-    runOrThrow('gh', [
-      'pr',
-      'create',
-      '--base',
-      input.base,
-      '--head',
-      input.head,
-      '--title',
-      input.title,
-      '--body',
-      input.body,
-      ...(input.draft ? ['--draft'] : []),
-    ]);
-
-    const created = probe('gh', ['pr', 'view', input.head, '--json', 'number,url']);
-    const parsed = safeParseJson<{ number?: number; url?: string }>(created);
-    if (!parsed?.number) {
-      throw new Error(`无法确认 PR 创建状态: 未能在分支 "${input.head}" 上查询到已创建的 PR`);
-    }
-
-    return Promise.resolve({
-      number: parsed.number,
-      url: parsed.url,
-    });
-  }
-
   getRequiredCheckNames(baseBranch: string): Promise<string[] | null> {
     const encodedBranch = encodeURIComponent(baseBranch);
     const raw = probe('gh', [
@@ -258,31 +189,6 @@ export class CliVcsAdapter implements VcsProvider {
     return Promise.resolve();
   }
 
-  commentPr(prNumberOrBranch: string, body: string): Promise<void> {
-    runOrThrowWithInput('gh', ['pr', 'comment', prNumberOrBranch, '--body-file', '-'], body);
-    return Promise.resolve();
-  }
-
-  editPrBody(prNumberOrBranch: string, body: string): Promise<void> {
-    runOrThrowWithInput('gh', ['pr', 'edit', prNumberOrBranch, '--body-file', '-'], body);
-    return Promise.resolve();
-  }
-
-  readyPr(prNumberOrBranch: string): Promise<void> {
-    const isDraft = probe('gh', [
-      'pr',
-      'view',
-      prNumberOrBranch,
-      '--json',
-      'isDraft',
-      '--jq',
-      '.isDraft',
-    ]);
-    if (isDraft === 'false') return Promise.resolve();
-    runOrThrow('gh', ['pr', 'ready', prNumberOrBranch]);
-    return Promise.resolve();
-  }
-
   syncLocalBranch(branch: string): Promise<void> {
     runOrThrow('git', ['fetch', 'origin', branch]);
     if (getCurrentBranch() === branch) {
@@ -298,11 +204,6 @@ export class CliVcsAdapter implements VcsProvider {
     } else {
       runOrThrow('git', ['fetch', 'origin', `${branch}:${branch}`]);
     }
-    return Promise.resolve();
-  }
-
-  showStatus(): Promise<void> {
-    runOrThrow('gh', ['pr', 'status']);
     return Promise.resolve();
   }
 }

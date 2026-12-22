@@ -26,27 +26,3 @@ export interface RunInfo {
   status: string;
   allPrRunIds?: string[];
 }
-
-export interface GhReviewComment {
-  path: string;
-  line?: number;
-  original_line?: number;
-  html_url: string;
-}
-
-export interface HistoricalIssueState {
-  path: string;
-  line: number;
-  summary: string;
-  isIgnored: boolean;
-  userNote: string;
-  fingerprint: string;
-}
-
-export interface CiCheckItem {
-  name: string;
-  status?: string;
-  conclusion?: string | null;
-  detailsUrl?: string;
-  workflowName?: string;
-}

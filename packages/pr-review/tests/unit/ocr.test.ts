@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchOcrResult, fetchPrComments, getLatestRunInfo } from '../../src/core/ocr.ts';
+import { fetchOcrResult, getLatestRunInfo } from '../../src/core/ocr.ts';
 import * as processUtils from '../../src/utils/process.ts';
 
 const mockSpawnSync = vi.fn();
@@ -433,26 +433,6 @@ describe('fetchOcrResult', () => {
     });
 
     expect(() => fetchOcrResult('999', tempDir)).toThrow(/解析 ocr-result\.json 失败/);
-  });
-});
-
-describe('fetchPrComments', () => {
-  const mockedProbe = vi.mocked(processUtils.probe);
-
-  it('returns empty map when prNumber is null', () => {
-    const map = fetchPrComments('owner/repo', null);
-    expect(map.size).toBe(0);
-  });
-
-  it('maps file path and line numbers to GitHub comment URL', () => {
-    mockedProbe.mockReturnValue(`{"path":"src/foo.ts","line":42,"html_url":"https://github.com/c1"}
-{"path":"src/bar.ts","original_line":10,"html_url":"https://github.com/c2"}
-{"broken_json": true
-`);
-
-    const map = fetchPrComments('owner/repo', 38);
-    expect(map.get('src/foo.ts:42')).toBe('https://github.com/c1');
-    expect(map.get('src/bar.ts:10')).toBe('https://github.com/c2');
   });
 });
 
