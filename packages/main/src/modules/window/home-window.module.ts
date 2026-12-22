@@ -151,6 +151,7 @@ export class HomeWindowModule implements AppModule {
       this.closeRequestPending = false;
       this.closeGuardBypass = false;
       this.quitAfterCancelPending = false;
+      this.pendingDeepLinkAction = null;
       forgetWindow(WINDOW_IDS.HOME, browserWindow);
     });
 

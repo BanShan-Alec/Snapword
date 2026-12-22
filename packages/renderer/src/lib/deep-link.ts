@@ -9,7 +9,7 @@ import type { PendingDeepLinkTranslate } from '@/stores/useAppStore';
 export interface DeepLinkConsumerDeps {
   navigate: (to: string) => void;
   setPendingTranslate: (payload: PendingDeepLinkTranslate) => void;
-  focusTranslateInput: () => void;
+  focusTranslateInput?: () => void;
   storage?: Pick<Storage, 'setItem' | 'removeItem'> | null;
   targetWindow?: Pick<Window, 'dispatchEvent'> | null;
 }
@@ -50,30 +50,26 @@ export function applyDeepLinkAction(
       deps.navigate(PRIMARY_NAV_ROUTES.vocabulary);
       return true;
 
-    case 'settings':
+    case 'settings': {
+      const targetSection = action.section ?? 'general';
       try {
-        if (action.section) {
-          storage?.setItem(SETTINGS_SECTION_STORAGE_KEY, action.section);
-        } else {
-          storage?.removeItem(SETTINGS_SECTION_STORAGE_KEY);
-        }
+        storage?.setItem(SETTINGS_SECTION_STORAGE_KEY, targetSection);
       } catch {
         // 忽略沙盒或隐私模式下的存储写入异常
       }
-      if (action.section) {
-        targetWindow?.dispatchEvent(
-          new CustomEvent(SETTINGS_SECTION_NAVIGATE_EVENT, { detail: action.section }),
-        );
-      }
+      targetWindow?.dispatchEvent(
+        new CustomEvent(SETTINGS_SECTION_NAVIGATE_EVENT, { detail: targetSection }),
+      );
       deps.navigate(PRIMARY_NAV_ROUTES.settings);
       return true;
+    }
 
     case 'translate':
       deps.setPendingTranslate(
         action.truncated ? { text: action.text, truncated: true } : { text: action.text },
       );
       deps.navigate(PRIMARY_NAV_ROUTES.translation);
-      deps.focusTranslateInput();
+      deps.focusTranslateInput?.();
       return true;
   }
 }

@@ -90,6 +90,8 @@ export interface BridgeClient {
   abortAll(): void;
   /** 两步历史记账（B-13 §7.6）：未连接时静默丢弃，不写已断开的传输。 */
   recordHistory(record: HistoryRecord): void;
+  /** 幂等释放资源：清除握手定时器、关闭传输、置为 disconnected，安全 settle 未决 connect 且不触发错误回写。 */
+  dispose(): void;
 }
 
 /** 未完成握手就发起翻译请求：属于调用方编排错误，不静默丢弃。 */
@@ -159,6 +161,7 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
   let settleConnect: ((value: BridgeConnectionSnapshot) => void) | null = null;
   let buffer: Uint8Array = new Uint8Array(0);
   let handshakeTimer: ReturnType<typeof setTimeout> | null = null;
+  let disposed = false;
 
   function clearHandshakeTimer(): void {
     if (handshakeTimer === null) return;
@@ -411,6 +414,19 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
     recordHistory(record: HistoryRecord): void {
       if (snapshot.state !== 'connected') return;
       send(record);
+    },
+
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      clearHandshakeTimer();
+      pendingSegments.clear();
+      const settle = settleConnect;
+      settleConnect = null;
+      pendingConnect = null;
+      snapshot = { ...initialSnapshot(), state: 'disconnected' };
+      transport.close();
+      settle?.(snapshot);
     },
   };
 }

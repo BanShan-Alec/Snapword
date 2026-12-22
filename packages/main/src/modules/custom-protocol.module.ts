@@ -64,20 +64,34 @@ export function hasCustomProtocolArg(argv: readonly string[] | undefined): boole
   return extractCustomProtocolUrl(argv) !== null;
 }
 
+function truncatePreservingSurrogates(text: string, maxChars: number): string {
+  if (text.length <= maxChars) {
+    return text;
+  }
+  let end = maxChars;
+  if (end > 0) {
+    const lastUnit = text.charCodeAt(end - 1);
+    const nextUnit = text.charCodeAt(end);
+    if (lastUnit >= 0xd800 && lastUnit <= 0xdbff && nextUnit >= 0xdc00 && nextUnit <= 0xdfff) {
+      end -= 1;
+    }
+  }
+  return text.slice(0, end);
+}
+
 /**
  * Custom protocol (`snapword://`) lifecycle module:
  * 1) Registers the OS default protocol handler idempotently when packaged
  *    (or when explicitly opted in via SNAPWORD_REGISTER_DEV_PROTOCOL=1 during development).
  * 2) Unifies cold-start argv, second-instance commandLine, and macOS open-url
- *    (including buffering early open-url events emitted before app.whenReady()).
- * 3) Routes `snapword://` and `snapword://open` to focus the home window; degrades
- *    unknown or malformed URLs to focusing the home window with redacted warn logs.
- *
- * #155 extends `parseIncomingUrl` / dispatch here for `translate`, `vocabulary`, and `settings`.
+ *    (buffering early events until app.whenReady() and cold-start flush finish).
+ * 3) Routes `open`, `translate`, `vocabulary`, and `settings` with strict serialization;
+ *    degrades unknown or malformed URLs to focusing the home window with redacted warn logs.
  */
 export class CustomProtocolModule implements AppModule {
   private readonly options: CustomProtocolModuleOptions;
   private readonly pendingUrls: string[] = [];
+  private dispatchChain: Promise<void> = Promise.resolve();
   private isReady = false;
   private listenersAttached = false;
   private logger: IScopedLogger | null = null;
@@ -94,17 +108,20 @@ export class CustomProtocolModule implements AppModule {
     this.attachListeners(electronApp);
 
     await electronApp.whenReady();
-    this.isReady = true;
 
     const coldStartUrl = extractCustomProtocolUrl(this.options.argv ?? process.argv);
     if (coldStartUrl) {
-      await this.handleIncomingUrl(coldStartUrl);
+      await this.enqueueDispatch(coldStartUrl);
     }
 
-    const queued = this.pendingUrls.splice(0, this.pendingUrls.length);
-    for (const url of queued) {
-      await this.handleIncomingUrl(url);
+    while (this.pendingUrls.length > 0) {
+      const queued = this.pendingUrls.splice(0, this.pendingUrls.length);
+      for (const url of queued) {
+        await this.enqueueDispatch(url);
+      }
     }
+
+    this.isReady = true;
   }
 
   private registerProtocol(electronApp: Electron.App, logger: IScopedLogger): void {
@@ -174,7 +191,16 @@ export class CustomProtocolModule implements AppModule {
       this.pendingUrls.push(url);
       return;
     }
-    void this.handleIncomingUrl(url);
+    void this.enqueueDispatch(url);
+  }
+
+  private enqueueDispatch(url: string): Promise<void> {
+    const next = this.dispatchChain.then(
+      () => this.handleIncomingUrl(url),
+      () => this.handleIncomingUrl(url),
+    );
+    this.dispatchChain = next;
+    return next;
   }
 
   private parseIncomingUrl(rawUrl: string): ParsedCustomProtocolUrl {
@@ -235,7 +261,7 @@ export class CustomProtocolModule implements AppModule {
           kind: 'action',
           action: {
             type: 'translate',
-            text: rawText.slice(0, MAX_TRANSLATABLE_CHARS),
+            text: truncatePreservingSurrogates(rawText, MAX_TRANSLATABLE_CHARS),
             truncated: true,
           },
           route: 'translate',

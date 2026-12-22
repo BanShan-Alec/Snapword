@@ -40,11 +40,15 @@ class FakePort {
     },
   };
 
+  disconnectCalls = 0;
+
   postMessage(message: unknown): void {
     this.posted.push(message);
   }
 
-  disconnect(): void {}
+  disconnect(): void {
+    this.disconnectCalls += 1;
+  }
 
   emitMessage(message: unknown): void {
     for (const listener of this.messageListeners) listener(message);
@@ -560,8 +564,9 @@ describe('service worker：手动唤起与 30 秒冷启动轮询状态机', () =
       expect(chromeMock.runtime.connectNative).toHaveBeenCalledTimes(19);
       expect(send({ type: 'popup:get-status', tabId: 1 })).toMatchObject({ bridge: 'launching' });
 
-      // 30s 总窗口耗尽时立即退出 launching 并展示超时引导
+      // 30s 总窗口耗尽时立即退出 launching、释放超时在途端口并展示超时引导
       await vi.advanceTimersByTimeAsync(1_500);
+      expect(ports[18]?.disconnectCalls).toBe(1);
       expect(send({ type: 'popup:get-status', tabId: 1 })).toMatchObject({
         bridge: 'app-not-running',
         bridgeMessage:
@@ -576,6 +581,115 @@ describe('service worker：手动唤起与 30 秒冷启动轮询状态机', () =
         bridgeMessage:
           '启动等待超时，未能连接 Snapword 桌面端。请确认已安装 Snapword 并在系统弹窗中允许打开，也可以手动启动后重试。',
       });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('探测遇到 protocol-mismatch 或 capability-missing 终态错误时立即早停并保留真实文案', async () => {
+    const cases = [
+      {
+        welcome: {
+          type: 'bridge.welcome',
+          protocol: '2.0',
+          appVersion: '9.9.9',
+          capabilities: ['translate'],
+          compatible: false,
+        },
+        expectedState: 'protocol-mismatch',
+        expectedMessage: '扩展与 Snapword 版本不兼容，请更新扩展或桌面端。',
+      },
+      {
+        welcome: {
+          type: 'bridge.welcome',
+          protocol: EXTENSION_BRIDGE_PROTOCOL_VERSION,
+          appVersion: '0.9.0',
+          capabilities: ['history'],
+        },
+        expectedState: 'capability-missing',
+        expectedMessage: '当前 Snapword 版本不支持网页翻译能力，请更新桌面端。',
+      },
+    ];
+
+    for (const item of cases) {
+      vi.useFakeTimers();
+      try {
+        const { chromeMock, send } = setupChrome();
+        chromeMock.runtime.connectNative = vi.fn(() => {
+          const nextPort = new FakePort();
+          queueMicrotask(() => nextPort.emitMessage(item.welcome));
+          return nextPort;
+        });
+        await loadServiceWorker();
+
+        send({ type: 'popup:launch-app' });
+        await vi.advanceTimersByTimeAsync(1_500);
+
+        expect(send({ type: 'popup:get-status', tabId: 1 })).toMatchObject({
+          bridge: item.expectedState,
+          bridgeMessage: item.expectedMessage,
+        });
+
+        const callsAfterEarlyStop = chromeMock.runtime.connectNative.mock.calls.length;
+        expect(callsAfterEarlyStop).toBe(1);
+
+        // 推进超过 30 秒：不再继续轮询，且真实文案不被超时文案覆写
+        await vi.advanceTimersByTimeAsync(35_000);
+        expect(chromeMock.runtime.connectNative).toHaveBeenCalledTimes(1);
+        expect(send({ type: 'popup:get-status', tabId: 1 })).toMatchObject({
+          bridge: item.expectedState,
+          bridgeMessage: item.expectedMessage,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  });
+
+  it('冷启动探测失败时不提前创建 TranslationSessionManager（cs:segment 返回 sw:error 而非 sw:stop）', async () => {
+    vi.useFakeTimers();
+    try {
+      const { chromeMock, runtimeMessages, send } = setupChrome();
+      chromeMock.runtime.connectNative = vi.fn(() => {
+        const nextPort = new FakePort();
+        queueMicrotask(() =>
+          nextPort.emitMessage({
+            type: 'translate.error',
+            requestId: 'bridge',
+            code: 'BRIDGE_APP_NOT_RUNNING',
+            message: 'not running',
+            retryable: false,
+          }),
+        );
+        return nextPort;
+      });
+      await loadServiceWorker();
+
+      send({ type: 'popup:translate', tabId: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(send({ type: 'popup:get-status', tabId: 1 })).toMatchObject({
+        bridge: 'app-not-running',
+      });
+      runtimeMessages.length = 0;
+
+      send(
+        { type: 'cs:segment', requestId: 'r-cold', text: 'hello' },
+        { tab: { id: 1 }, frameId: 0 },
+      );
+
+      expect(runtimeMessages).toEqual([
+        {
+          tabId: 1,
+          frameId: 0,
+          message: {
+            type: 'sw:error',
+            requestId: 'r-cold',
+            code: 'TRANSLATION_ABORTED',
+            userMessage: '翻译已取消。',
+            retryable: false,
+          },
+        },
+      ]);
     } finally {
       vi.useRealTimers();
     }

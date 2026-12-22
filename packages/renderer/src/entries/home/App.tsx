@@ -87,22 +87,12 @@ const _App = () => {
     }
   }, [location, navigate]);
 
-  // 订阅自定义协议深链粘性通道（ADR-0018 / ADR-0005）：冷启动晚挂载零丢失，translate 只填不译
+  // 订阅自定义协议深链粘性通道（ADR-0018 / ADR-0005）：冷启动晚挂载零丢失，translate 只填不译；聚焦置尾由 TranslationFeature 在填充后完成
   useEffect(() => {
     return subscribeIpc('deepLink.onAction', (action) => {
       applyDeepLinkAction(action, {
         navigate,
         setPendingTranslate: setPendingDeepLinkTranslate,
-        focusTranslateInput: () => {
-          requestAnimationFrame(() => {
-            const textarea = mainRef.current?.querySelector('textarea');
-            if (textarea) {
-              textarea.focus();
-              const end = textarea.value.length;
-              textarea.setSelectionRange(end, end);
-            }
-          });
-        },
       });
     });
   }, [navigate, setPendingDeepLinkTranslate]);
