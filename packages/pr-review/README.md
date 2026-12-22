@@ -4,6 +4,8 @@
 
 常规 PR CRUD（创建 / 查看 / 编辑 / 评论 / 转 Ready / 关闭）直接使用原生 `gh` CLI；仓库侧流程契约见 [docs/contracts/pr-workflow.md](../../docs/contracts/pr-workflow.md)，命令配方见 [.agents/skills/pr-review/SKILL.md](../../.agents/skills/pr-review/SKILL.md)。
 
+**环境前置**：本地使用 `merge` 与 `review-status` 需预装系统级 `gh`（GitHub CLI）并完成 `gh auth login`（`verify-run --artifact` 在 CI 中零依赖运行，不依赖 `gh`）。
+
 ## 命令速查
 
 在项目根目录通过 `pnpm pr-review <command>` 调用（均支持 `--help` / `-h`）：
