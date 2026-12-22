@@ -32,6 +32,11 @@ import type {
   UpdateProviderInput,
 } from '@app/shared/schemas/model-providers';
 import type {
+  ListPageTranslationHistoryInput,
+  ListPageTranslationHistoryResult,
+  OpenPageTranslationSourceInput,
+} from '@app/shared/schemas/page-translation-history';
+import type {
   DeletePersonaInput,
   PersonaDto,
   SavePersonaInput,
@@ -264,6 +269,12 @@ export const apiBridge: ElectronApi = {
     onRuntimeStatus: createStickyChannel<LocalLlmRuntimeStatus>(
       IPC_CHANNELS.LOCAL_MODEL_EVENT_RUNTIME_STATUS,
     ),
+  },
+  pageTranslationHistory: {
+    list: (input?: ListPageTranslationHistoryInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST, input, options),
+    openSource: (url: OpenPageTranslationSourceInput, options?: IpcCallOptions) =>
+      invokeTraced(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_OPEN_SOURCE, url, options),
   },
   // 遵循 specs-electron-fullstack / renderer/ipc-consumption.md 安全规范
   getPathForFile: (file: File) => webUtils.getPathForFile(file),

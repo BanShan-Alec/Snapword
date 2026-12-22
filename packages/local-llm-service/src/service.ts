@@ -31,7 +31,7 @@ export interface MessagePortLike {
 
 /**
  * 读取 Electron utilityProcess 注入的 parentPort。
- * 不直接引用 electron 类型包，保持子进程与主进程依赖图彻底隔离（ADR-0012 / ADR-0015）。
+ * 不直接引用 electron 类型包，保持子进程与主进程依赖图彻底隔离（ADR-0012 / ADR-0017）。
  */
 export function getParentPort(): MessagePortLike | null {
   const parentPort = (process as unknown as { parentPort?: unknown }).parentPort;

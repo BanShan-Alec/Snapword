@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "PR Lifecycle & OpenCodeReview Dashboard Workflow Toolkit",
+  "description": "OCR Coverage Verdict, Review Status & Safe Merge Guardrail CLI",
   "main": "dist/index.cjs",
   "scripts": {
     "cli": "tsx src/cli.ts",

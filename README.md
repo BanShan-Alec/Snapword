@@ -43,7 +43,7 @@ snapword/
 │   ├── renderer/      # 渲染进程：React 19 + Feature 驱动 + 浅色纸感单主题 + LinguiJS
 │   ├── shared/        # 跨进程契约层：IPC_CHANNELS / Result<T> / zod schemas
 │   ├── capture-service/ # 取词服务 + 原生插件：Rust N-API 工作区（uia-probe / dot-window）+ TS 深模块
-│   ├── pr-review/     # PR 生命周期与 AI 审查看板 CLI
+│   ├── pr-review/     # OCR 覆盖裁决、五态状态查询与安全合入护栏 CLI
 │   └── tsconfig/      # base / node / react 编译配置继承包
 ├── .agents/           # AI 横切规则与 pr-review skill
 ├── .config/           # Biome / commitlint / changelogen / Playwright / Vitest
@@ -69,19 +69,19 @@ pnpm install   # 安装工作区依赖（.npmrc 已内置 npmmirror 镜像加速
 pnpm dev       # 开发模式：Vite DevServer + Electron 双进程热重载
 ```
 
-| 命令                     | 用途                                                            |
-| :----------------------- | :-------------------------------------------------------------- |
-| `pnpm dev`               | 开发模式（Vite + Electron 热重载）                              |
-| `pnpm preview`           | 生产预览（构建后以生产形态启动；`pnpm start` 为等价别名）       |
-| `pnpm build:win`         | Windows 打包（NSIS 安装包 + portable）                          |
-| `pnpm build:unpack`      | 仅生成未打包目录，用于验证产物                                  |
-| `pnpm test`              | Vitest 单元测试（`pnpm test:pr-review` 单独跑 pr-review 包）    |
-| `pnpm test:e2e`          | Playwright 桌面端 E2E                                           |
-| `pnpm typecheck`         | TypeScript 全工作区类型检查                                     |
-| `pnpm lint` / `lint:fix` | Biome 检查 / 自动修复                                           |
-| `pnpm i18n:extract`      | 提取中文词条到 PO 字典（改文案后执行）                          |
-| `pnpm i18n:check`        | 校验英译完整性（CI 门禁）                                       |
-| `pnpm pr-review <cmd>`   | PR 生命周期：`create` / `status` / `pull` / `trigger` / `merge` |
+| 命令                     | 用途                                                         |
+| :----------------------- | :----------------------------------------------------------- |
+| `pnpm dev`               | 开发模式（Vite + Electron 热重载）                           |
+| `pnpm preview`           | 生产预览（构建后以生产形态启动；`pnpm start` 为等价别名）    |
+| `pnpm build:win`         | Windows 打包（NSIS 安装包 + portable）                       |
+| `pnpm build:unpack`      | 仅生成未打包目录，用于验证产物                               |
+| `pnpm test`              | Vitest 单元测试（`pnpm test:pr-review` 单独跑 pr-review 包） |
+| `pnpm test:e2e`          | Playwright 桌面端 E2E                                        |
+| `pnpm typecheck`         | TypeScript 全工作区类型检查                                  |
+| `pnpm lint` / `lint:fix` | Biome 检查 / 自动修复                                        |
+| `pnpm i18n:extract`      | 提取中文词条到 PO 字典（改文案后执行）                       |
+| `pnpm i18n:check`        | 校验英译完整性（CI 门禁）                                    |
+| `pnpm pr-review <cmd>`   | OCR 与合入护栏：`merge` / `review-status` / `verify-run`     |
 
 完整命令清单见根 `package.json` 的 `scripts`。
 

@@ -1,16 +1,10 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   type CheckGateResult,
   CI_CHECK_FAILURE_STATES,
   CI_CHECK_PENDING_STATES,
-  type CommitSummary,
   type ConflictCheckResult,
-  type CreatePrResult,
-  type PrDetails,
   type VcsProvider,
 } from '../ports/vcs-provider.ts';
-import { getRepoRoot } from '../utils/git.ts';
 
 export interface Clock {
   sleep: (ms: number) => Promise<void>;
@@ -32,7 +26,6 @@ export interface PrWorkflowEngineOptions {
   clock?: Clock;
   logger?: WorkflowLogger;
   confirmMerge?: (info: MergeConfirmationInfo) => Promise<boolean> | boolean;
-  repoRoot?: string;
 }
 
 export interface MergeResult {
@@ -42,8 +35,20 @@ export interface MergeResult {
   targetBranch: string;
 }
 
+export interface MergePrOptions {
+  yes?: boolean;
+  maxPolls?: number;
+  pollIntervalMs?: number;
+  requiredChecks?: string[];
+}
+
 const DEFAULT_POLL_INTERVAL_MS = 15_000;
 const DEFAULT_MAX_POLLS = 40;
+
+/** 工单 PR / 收口 PR 合入规格分支前只需通过的基础门禁 */
+export const BASELINE_CHECKS = ['typecheck', 'lint', 'test'] as const;
+/** 默认分支保护不可读时的兜底必需门禁 */
+export const DEFAULT_MAIN_REQUIRED_CHECKS = ['typecheck', 'lint', 'test', 'e2e'] as const;
 
 export class PrWorkflowEngine {
   private readonly vcs: VcsProvider;
@@ -52,7 +57,6 @@ export class PrWorkflowEngine {
   private readonly confirmMergeCallback?: (
     info: MergeConfirmationInfo,
   ) => Promise<boolean> | boolean;
-  private readonly repoRoot: string;
 
   constructor(options: PrWorkflowEngineOptions) {
     this.vcs = options.vcs;
@@ -65,7 +69,6 @@ export class PrWorkflowEngine {
       error: console.error,
     };
     this.confirmMergeCallback = options.confirmMerge;
-    this.repoRoot = options.repoRoot ?? getRepoRoot();
   }
 
   private async preflight(): Promise<{ branch: string; defaultBranch: string }> {
@@ -86,88 +89,6 @@ export class PrWorkflowEngine {
     return { branch, defaultBranch };
   }
 
-  private buildBody(commitList: CommitSummary[], intent: string): string {
-    const fills: Record<string, string> = {
-      '意图 / Intent': intent || '_（提交里没提取到动机，编辑本节补一句）_',
-      '改动 / Changes': commitList.map((c) => `- ${c.subject}`).join('\n'),
-      '人工验证 / Manual Verification': '- [ ] （列出 CI 查不了的人工验证项；无则删掉本节）',
-    };
-
-    const templatePath = path.join(this.repoRoot, '.github/PULL_REQUEST_TEMPLATE.md');
-    let template = '';
-    try {
-      if (fs.existsSync(templatePath)) {
-        template = fs.readFileSync(templatePath, 'utf-8');
-      }
-    } catch {
-      // ignore
-    }
-
-    if (!template) {
-      return `## 改动 / Changes\n\n${fills['改动 / Changes']}\n\n## 人工验证 / Manual Verification\n\n${fills['人工验证 / Manual Verification']}\n`;
-    }
-
-    const lines = template.split('\n');
-    const out: string[] = [];
-    let pendingFill: string | null = null;
-
-    for (const line of lines) {
-      if (line.startsWith('## ')) {
-        if (pendingFill) {
-          out.push('', pendingFill);
-          pendingFill = null;
-        }
-        out.push(line);
-        const headerTitle = line.replace(/^##\s+/, '').trim();
-        const matchedKey = Object.keys(fills).find(
-          (k) => headerTitle === k || headerTitle.startsWith(k.split(' / ')[0] ?? k),
-        );
-        pendingFill = matchedKey ? (fills[matchedKey] ?? null) : null;
-      } else {
-        out.push(line);
-      }
-    }
-
-    if (pendingFill) {
-      out.push('', pendingFill);
-    }
-
-    return `${out.join('\n').trim()}\n`;
-  }
-
-  async createPr(options: { labels?: string[] } = {}): Promise<CreatePrResult> {
-    const { branch, defaultBranch } = await this.preflight();
-    const commits = await this.vcs.getCommitsAgainst(defaultBranch);
-    if (commits.length === 0) {
-      throw new Error(`分支上没有相对 ${defaultBranch} 的提交, 无从生成 PR 标题`);
-    }
-
-    const existing = await this.vcs.getPrForBranch(branch);
-    if (existing) {
-      throw new Error(`分支 ${branch} 已有 PR: 直接 push 即可更新, 查看用 pnpm pr-review status`);
-    }
-
-    this.logger.log(`→ push -u origin ${branch}`);
-    await this.vcs.pushBranch(branch);
-
-    const title = commits[0]?.subject ?? '';
-    const body = this.buildBody(commits, commits[0]?.body ?? '');
-
-    this.logger.log('→ 创建 PR (标题 = 分支首个提交, 正文 = 模板骨架 + 自动填充)');
-    const labels = options.labels ?? [];
-    const result = await this.vcs.createPr({
-      base: defaultBranch,
-      head: branch,
-      title,
-      body,
-      ...(labels.length > 0 ? { labels } : {}),
-    });
-
-    this.logger.log('\n后续: 门禁在 GitHub Actions 运行, 全绿后 pnpm pr-review merge');
-    this.logger.log('正文若有占位未填(意图/人工验证), 用 gh pr edit --web 或 PR 页编辑补全');
-    return result;
-  }
-
   async checkConflict(
     branchName?: string,
     targetBranchName?: string,
@@ -178,15 +99,36 @@ export class PrWorkflowEngine {
     return this.vcs.checkConflict(branch, targetBranch);
   }
 
+  /** 解析本次合并需要等待的检查集合：显式 > 默认分支保护 > 基础门禁 */
+  private async resolveRequiredChecks(baseBranch: string, explicit?: string[]): Promise<string[]> {
+    if (explicit && explicit.length > 0) return explicit;
+
+    const ctx = await this.vcs.getBranchContext();
+    if (baseBranch === ctx.defaultBranch) {
+      const protectedChecks = await this.vcs.getRequiredCheckNames(baseBranch);
+      if (protectedChecks && protectedChecks.length > 0) return protectedChecks;
+      this.logger.log(
+        `  ⚠ 分支保护不可读，使用默认必需门禁集合 (${DEFAULT_MAIN_REQUIRED_CHECKS.join('/')})`,
+      );
+      return [...DEFAULT_MAIN_REQUIRED_CHECKS];
+    }
+    return [...BASELINE_CHECKS];
+  }
+
   async waitForChecks(
     branch: string,
-    options?: { maxPolls?: number; pollIntervalMs?: number; baseBranch?: string },
+    options?: {
+      maxPolls?: number;
+      pollIntervalMs?: number;
+      baseBranch?: string;
+      requiredChecks?: string[];
+    },
   ): Promise<CheckGateResult> {
     const maxPolls = options?.maxPolls ?? DEFAULT_MAX_POLLS;
     const interval = options?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     const baseBranch = options?.baseBranch ?? (await this.vcs.getBranchContext()).defaultBranch;
-    const req = await this.vcs.getRequiredCheckNames(baseBranch);
-    const isRequired = (name: string): boolean => (req === null ? true : req.includes(name));
+    const required = await this.resolveRequiredChecks(baseBranch, options?.requiredChecks);
+    const isRequired = (name: string): boolean => required.includes(name);
 
     for (let poll = 1; poll <= maxPolls; poll++) {
       const rawChecks = await this.vcs.getChecks(branch);
@@ -199,7 +141,7 @@ export class PrWorkflowEngine {
       const checks = rawChecks.filter((c) => isRequired(c.name));
       if (checks.length === 0) {
         this.logger.log(
-          `  [${poll}/${maxPolls}] required checks 尚未上报, ${interval / 1000}s 后重试…`,
+          `  [${poll}/${maxPolls}] 等待检查上报: ${required.join(', ')} (${interval / 1000}s 后检查)`,
         );
         await this.clock.sleep(interval);
         continue;
@@ -217,7 +159,7 @@ export class PrWorkflowEngine {
         (CI_CHECK_PENDING_STATES as readonly string[]).includes(c.state),
       );
       if (pending.length === 0) {
-        this.logger.log(`✓ 所有 required checks 均已通过 (${checks.length} 项)`);
+        this.logger.log(`✓ 所有所需检查均已通过 (${checks.length} 项)`);
         return {
           status: 'PASSED',
           checks,
@@ -233,11 +175,7 @@ export class PrWorkflowEngine {
     throw new Error(`门禁等待超时 (${(interval * maxPolls) / 1000}s), 请至 GitHub 确认状态`);
   }
 
-  async mergePr(options?: {
-    yes?: boolean;
-    maxPolls?: number;
-    pollIntervalMs?: number;
-  }): Promise<MergeResult> {
+  async mergePr(options?: MergePrOptions): Promise<MergeResult> {
     const { branch, defaultBranch } = await this.preflight();
     this.logger.log('→ 检查与目标分支是否存在代码冲突…');
 
@@ -261,65 +199,31 @@ export class PrWorkflowEngine {
       }
     }
 
-    this.logger.log(`→ 等待 ${branch} 的门禁全绿…`);
+    this.logger.log(`→ 等待 ${branch} 的所需检查通过…`);
     await this.waitForChecks(branch, {
       maxPolls: options?.maxPolls,
       pollIntervalMs: options?.pollIntervalMs,
       baseBranch: targetBranch,
+      requiredChecks: options?.requiredChecks,
     });
 
-    this.logger.log('→ 门禁全绿, squash 合并并删除远端分支');
+    this.logger.log('→ 检查通过, squash 合并并删除远端分支');
     await this.vcs.mergePr({
       branch,
       squash: true,
       deleteBranch: true,
     });
 
-    this.logger.log(
-      `\n已合并并删除远端分支。清理本地分支:\n  git checkout ${targetBranch}\n  git pull\n  git branch -d ${branch}`,
-    );
+    try {
+      await this.vcs.syncLocalBranch(targetBranch);
+      this.logger.log(`✓ 已同步本地 ${targetBranch}`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `⚠️ 远端已合并，但同步本地 ${targetBranch} 失败: ${message}；请手动 fetch 并 fast-forward`,
+      );
+    }
+    this.logger.log(`\n已合并并删除远端分支。清理本地分支:\n  git branch -d ${branch}`);
     return { merged: true, branch, targetBranch };
-  }
-
-  async statusPr(): Promise<void> {
-    await this.vcs.ensureAuth();
-    await this.vcs.showStatus();
-
-    const ctx = await this.vcs.getBranchContext();
-    if (
-      ctx.currentBranch &&
-      ctx.currentBranch !== ctx.defaultBranch &&
-      ctx.currentBranch !== 'HEAD'
-    ) {
-      const conflict = await this.checkConflict(ctx.currentBranch, ctx.defaultBranch);
-      if (conflict.hasConflict) {
-        this.logger.log(
-          `\n\x1b[33m⚠️ 冲突警告: 当前分支与 origin/${conflict.targetBranch} 存在代码冲突，合并前需先解决冲突。\x1b[0m\n`,
-        );
-      } else {
-        this.logger.log(
-          `\n\x1b[32m✓ 冲突状态: 当前分支与 origin/${conflict.targetBranch} 无代码冲突（可直接合入，无需每次同步最新目标分支）。\x1b[0m\n`,
-        );
-      }
-    }
-  }
-
-  async triggerReview(): Promise<PrDetails> {
-    await this.vcs.ensureAuth();
-    const ctx = await this.vcs.getBranchContext();
-    const branch = ctx.currentBranch;
-    if (!branch || branch === ctx.defaultBranch) {
-      throw new Error(`无法对 ${branch || '当前'} 分支触发 Review: 请切换到具体的特性分支`);
-    }
-
-    const pr = await this.vcs.getPrForBranch(branch);
-    if (!pr) {
-      throw new Error(`分支 ${branch} 尚未开启 PR: 请先运行 pnpm pr-review create`);
-    }
-
-    this.logger.log(`→ 正在为 PR #${pr.number} (${pr.title || branch}) 触发 OpenCodeReview 审查…`);
-    await this.vcs.commentPr(String(pr.number), '/review');
-    this.logger.log('✓ 审查请求已成功发送！');
-    return pr;
   }
 }

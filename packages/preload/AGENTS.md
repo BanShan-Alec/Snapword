@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld('api', apiBridge);
 
 **端侧模型按需下载与运行状态域桥接要点（#108 / #110）**：`localModel`（`list` / `download` / `cancel` / `delete` / `getRuntimeStatus` / `releaseRuntime`）经 `invokeTraced` 透明转发，严禁泄露 Node 文件系统模块；`localModel.onProgress` 声明为普通事件通道（`createEventChannel`，订阅必须成对释放，消费侧以 `localModel.list` 为状态真源），`localModel.onRuntimeStatus` 声明为粘性状态通道（`createStickyChannel`，挂载即得最新运行态快照并支持 `localModel.getRuntimeStatus` 回拉真源），由 `tests/unit/api-bridge.test.ts` 契约测试守护。
 
+**网页翻译记录只读桥接要点（工单 #125 / spec #116）**：`pageTranslationHistory` 域**恰只暴露 `list`（只读列表）与 `openSource`（只读导航）两个方法**，纯 `invokeTraced` 透明转发到 `page-translation-history:list` / `page-translation-history:open-source`（入参引用原样、缺省不补值、Result 原样透传）；桌面端只读展示网页翻译消耗与打开来源页面，**严禁**在此域新增触发 / 停止 / 删除 / 清空方法。桥接形状由 `tests/unit/api-bridge.test.ts` 的 `apiBridge.pageTranslationHistory` 契约测试守护（期望通道用手写字面量，勿改用 `IPC_CHANNELS` 同源常量）。
+
 ## 4. 提交前门禁
 
 - 根目录执行：`pnpm typecheck`（重点校验 `apiBridge` 与 `@app/shared` 契约是否 100% 对齐）。

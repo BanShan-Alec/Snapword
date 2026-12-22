@@ -11,7 +11,7 @@ const APP_UPDATE_CONFIG_FILE = 'app-update.yml';
 
 /**
  * 默认 app.asar 体积门禁上限（MB）。
- * ADR-0015 引入外置 `node-llama-cpp` 后，其纯 JS 传递依赖与 unpacked 元数据头使
+ * ADR-0017 引入外置 `node-llama-cpp` 后，其纯 JS 传递依赖与 unpacked 元数据头使
  * app.asar 基线由 ~9.2 MB 增至 ~13.6 MB；上限设为 16 MB 既留出合理余量，仍可拦截误打入二进制/权重/SourceMap。
  */
 export const DEFAULT_MAX_ASAR_SIZE_MB = 16;
@@ -20,7 +20,7 @@ const FORBIDDEN_CUDA_PACKAGE_PATTERN = /-cuda(-ext)?$/i;
 
 /**
  * 构造用于 Playwright 启动打包 Electron 产物的环境变量。
- * ADR-0015 放开 `electronFuses.runAsNode: true` 后，若宿主终端（如 Electron 系 IDE/Agent）
+ * ADR-0017 放开 `electronFuses.runAsNode: true` 后，若宿主终端（如 Electron 系 IDE/Agent）
  * 透传了 `ELECTRON_RUN_AS_NODE=1`，`Snapword.exe` 会被当作纯 Node 启动并拒绝 Chromium 参数；
  * 显式剔除该变量以确保始终按完整 Electron 应用启动。
  */
@@ -60,7 +60,7 @@ export interface LocalLlmPackagedCheckResult {
  * 校验打包后的 app.asar 与 app.asar.unpacked 中 `@app/local-llm-service` 与 `@node-llama-cpp` 完整性：
  * 1. `app.asar` 内必须包含 `node_modules/@app/local-llm-service/dist/index.cjs`；
  * 2. `app.asar.unpacked` 内必须包含 `node_modules/node-llama-cpp` 与非空的 `node_modules/@node-llama-cpp`；
- * 3. `app.asar` 与 `app.asar.unpacked` 中严禁混入任何 `*-cuda-ext` 或 `*-cuda` 体积膨胀包（ADR-0015）。
+ * 3. `app.asar` 与 `app.asar.unpacked` 中严禁混入任何 `*-cuda-ext` 或 `*-cuda` 体积膨胀包（ADR-0017）。
  */
 export function verifyLocalLlmPackagedArtifacts(asarPath: string): LocalLlmPackagedCheckResult {
   const errors: string[] = [];
@@ -332,7 +332,7 @@ async function verifyPostbuild(options: PostbuildVerificationOptions = {}): Prom
   }
   console.log('✅ [verify-postbuild] asar 体积门禁检查通过！');
 
-  // 1.5 端侧推理包与预编译二进制解包/裁剪验真（ADR-0015）
+  // 1.5 端侧推理包与预编译二进制解包/裁剪验真（ADR-0017）
   const localLlmCheck = verifyLocalLlmPackagedArtifacts(artifact.asarPath);
   if (localLlmCheck.errors.length > 0) {
     throw new Error(
@@ -426,7 +426,7 @@ async function verifyPostbuild(options: PostbuildVerificationOptions = {}): Prom
         );
       }
 
-      // 4. 打包态验证主进程可按包名解析并 fork @app/local-llm-service 完成握手（ADR-0015）
+      // 4. 打包态验证主进程可按包名解析并 fork @app/local-llm-service 完成握手（ADR-0017）
       console.log('⏳ [verify-postbuild] 校验打包态定位并 fork @app/local-llm-service...');
       const forkProbe = await app.evaluate(async ({ utilityProcess }) => {
         const nodeModule = process.getBuiltinModule('node:module') as typeof import('node:module');

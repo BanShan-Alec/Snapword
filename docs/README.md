@@ -88,6 +88,7 @@ B-02 取词服务协议    ──> docs/contracts/ipc-contract.md    (utilityPro
 B-03 数据库 Schema   ──> docs/contracts/data-model.md     (Drizzle ORM / 软删除撤销)
 B-04 提示词契约      ──> docs/contracts/prompt-contract.md (词句双 Prompt / 占位符保护)
 B-13 扩展桥接契约    ──> docs/contracts/extension-bridge.md (NM 消息 / 流式分帧 / 取消语义)
+B-14 PR 工作流契约   ──> docs/contracts/pr-workflow.md    (分支命名 / 评审归属 / CI 分层 / 门禁)
 B-05~B-08 质量规格  ──> 测试用例集 / 错误码表 / 50条评测集 / 构建说明
 B-09~B-12 发布合规  ──> PRIVACY.md / FAQ / CHANGELOG.md / Issue 模板
 ```
@@ -161,7 +162,9 @@ docs/
 │   ├── 0012-capture-service-package.md # 取词守护进程下沉，收敛为 @app/capture-service 一包一产物
 │   ├── 0013-provider-pool-and-zero-tuning-model-config.md # 服务商池 + 场景指派模型配置、内置协议适配器与零高级调参
 │   ├── 0014-extension-and-page-translation.md # 网页翻译由独立浏览器扩展交付，主进程保留唯一模型请求层
-│   └── 0015-local-llm-utility-process-runtime.md # 端侧推理独立包 @app/local-llm-service、node-llama-cpp 裁剪与 runAsNode 取舍
+│   ├── 0015-pr-review-attribution-and-closeout.md # 按规格分支命名决定评审归属，收口只走 Closing PR
+│   ├── 0016-async-review-followup-issue.md # 异步评审未完与合入后发现落入耐久 GitHub Issue
+│   └── 0017-local-llm-utility-process-runtime.md # 端侧推理独立包 @app/local-llm-service、node-llama-cpp 裁剪与 runAsNode 取舍
 │
 ├── tasks/                             # [交接任务卡] 原型 → 代码的六道门与完成判据
 │   └── 0010-visual-ia-handoff.md # 视觉与 IA 交接任务卡（门 0–5）

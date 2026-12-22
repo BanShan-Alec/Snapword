@@ -110,7 +110,7 @@ function stripLeadingPosTag(candidateText: string): string {
 
 function buildMockWordJudgePayload(userPrompt: string): Record<string, unknown> {
   const candidates: Array<{ index: number; raw: string }> = [];
-  const lineRegex = /^(\d+):\s*(.+)$/gm;
+  const lineRegex = /^(\d+):[ \t]*(\S.*)$/gm;
   for (const match of userPrompt.matchAll(lineRegex)) {
     const index = Number.parseInt(match[1], 10);
     const raw = match[2]?.trim() ?? '';
@@ -451,7 +451,7 @@ export interface NodeLlamaCppBackendOptions {
 }
 
 async function defaultLoadNodeLlamaCppModule(): Promise<NodeLlamaCppModule> {
-  // 动态 ESM 导入外部依赖 node-llama-cpp，不内联打包以保留预编译二进制目录结构（ADR-0015）
+  // 动态 ESM 导入外部依赖 node-llama-cpp，不内联打包以保留预编译二进制目录结构（ADR-0017）
   const mod = await import('node-llama-cpp');
   return mod as unknown as NodeLlamaCppModule;
 }

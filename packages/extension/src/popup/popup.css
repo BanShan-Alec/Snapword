@@ -1,0 +1,88 @@
+:root {
+  --popup-bg: #ffffff;
+  --popup-text: #1f2328;
+  --popup-muted: #6b7280;
+  --popup-border: #e5e7eb;
+  --popup-accent: #2563eb;
+  --popup-danger: #b42318;
+}
+
+body {
+  margin: 0;
+  width: 280px;
+  background: var(--popup-bg);
+  color: var(--popup-text);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.popup {
+  padding: 14px 16px 12px;
+}
+
+.popup__title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.popup__status {
+  margin: 0 0 4px;
+  font-weight: 500;
+}
+
+.popup__status[data-state="connected"] {
+  color: var(--popup-accent);
+}
+
+.popup__status[data-state="app-not-running"],
+.popup__status[data-state="host-not-registered"],
+.popup__status[data-state="protocol-mismatch"],
+.popup__status[data-state="capability-missing"],
+.popup__status[data-state="disconnected"] {
+  color: var(--popup-danger);
+}
+
+.popup__detail {
+  margin: 0 0 12px;
+  color: var(--popup-muted);
+}
+
+.popup__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.popup__actions button {
+  padding: 7px 10px;
+  border: 1px solid var(--popup-border);
+  border-radius: 6px;
+  background: var(--popup-bg);
+  color: var(--popup-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.popup__actions button:hover:not(:disabled) {
+  border-color: var(--popup-accent);
+}
+
+.popup__actions button:disabled {
+  color: var(--popup-muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.popup__hint {
+  margin: 12px 0 0;
+  color: var(--popup-muted);
+  font-size: 12px;
+}
+
+.popup__error {
+  margin: 8px 0 0;
+  color: var(--popup-danger);
+  font-size: 12px;
+}

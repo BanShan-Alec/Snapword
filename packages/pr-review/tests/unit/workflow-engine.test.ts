@@ -7,83 +7,6 @@ describe('PrWorkflowEngine', () => {
     sleep: vi.fn().mockResolvedValue(undefined),
   };
 
-  describe('createPr', () => {
-    it('throws if workspace is dirty', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        isClean: false,
-        uncommittedFiles: ['packages/pr-review/src/cli.ts'],
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await expect(engine.createPr()).rejects.toThrow('工作区存在未提交变更');
-    });
-
-    it('throws if current branch is main', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'main',
-        defaultBranch: 'main',
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await expect(engine.createPr()).rejects.toThrow('请在 feature 分支上执行');
-    });
-
-    it('throws if no commits relative to main', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/empty',
-        commits: [],
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await expect(engine.createPr()).rejects.toThrow('分支上没有相对 main 的提交');
-    });
-
-    it('throws if branch already has a PR', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/has-pr',
-        commits: [{ sha: '1', subject: 'feat: add', body: '' }],
-        existingPr: {
-          number: 12,
-          title: 'Existing',
-          url: 'http://pr/12',
-          baseRefName: 'main',
-          headRefName: 'feat/has-pr',
-        },
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await expect(engine.createPr()).rejects.toThrow('已有 PR');
-    });
-
-    it('pushes branch and creates PR successfully', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/new-feature',
-        commits: [{ sha: 'sha1', subject: 'feat: add new feature', body: 'Intent description' }],
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      const result = await engine.createPr();
-      expect(vcs.pushedBranches).toContain('feat/new-feature');
-      expect(vcs.createdPrs).toHaveLength(1);
-      expect(vcs.createdPrs[0]?.title).toBe('feat: add new feature');
-      expect(vcs.createdPrs[0]?.body).toContain('Intent description');
-      expect(vcs.createdPrs[0]?.body).toContain('- feat: add new feature');
-      expect(result.number).toBe(1);
-    });
-
-    it('passes labels through so an integration PR can be declared at creation time', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/spec-93',
-        commits: [{ sha: 'sha1', subject: 'feat: spec 收口', body: '' }],
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await engine.createPr({ labels: ['spec-integration'] });
-
-      expect(vcs.createdPrs[0]?.labels).toEqual(['spec-integration']);
-    });
-  });
-
   describe('conflict preflight', () => {
     it('detects when conflict exists with target branch', async () => {
       const vcs = new InMemoryVcsAdapter({
@@ -173,6 +96,26 @@ describe('PrWorkflowEngine', () => {
   });
 
   describe('mergePr', () => {
+    it('throws if workspace is dirty', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        isClean: false,
+        uncommittedFiles: ['packages/pr-review/src/cli.ts'],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await expect(engine.mergePr({ yes: true })).rejects.toThrow('工作区存在未提交变更');
+    });
+
+    it('throws if current branch is main', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'main',
+        defaultBranch: 'main',
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await expect(engine.mergePr({ yes: true })).rejects.toThrow('请在 feature 分支上执行');
+    });
+
     it('aborts immediately before prompt if conflict exists', async () => {
       const vcs = new InMemoryVcsAdapter({
         currentBranch: 'feat/conflict',
@@ -217,66 +160,74 @@ describe('PrWorkflowEngine', () => {
         squash: true,
         deleteBranch: true,
       });
-    });
-  });
-
-  describe('triggerReview', () => {
-    it('throws if branch has no open PR', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/no-pr',
-        existingPr: null,
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      await expect(engine.triggerReview()).rejects.toThrow('尚未开启 PR');
+      expect(vcs.syncedBranches).toEqual(['main']);
     });
 
-    it('comments /review on existing PR', async () => {
+    it('still reports merge success when syncing the local branch fails', async () => {
       const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/ready',
-        existingPr: {
-          number: 42,
-          title: 'Ready PR',
-          url: 'http://pr/42',
-          baseRefName: 'main',
-          headRefName: 'feat/ready',
-        },
-      });
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
-
-      const result = await engine.triggerReview();
-      expect(result.number).toBe(42);
-      expect(vcs.comments).toContainEqual({ target: '42', body: '/review' });
-    });
-  });
-
-  describe('statusPr', () => {
-    it('shows status and logs clean conflict state', async () => {
-      const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/clean',
+        currentBranch: 'feat/merge-sync-fail',
         hasConflict: false,
+        requiredChecks: ['typecheck'],
+        checksPollSequence: [[{ name: 'typecheck', state: 'SUCCESS' }]],
       });
-      const showStatusSpy = vi.spyOn(vcs, 'showStatus');
-      const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      vi.spyOn(vcs, 'syncLocalBranch').mockRejectedValue(new Error('network down'));
+      const warn = vi.fn();
+      const logger = { log: vi.fn(), warn, error: vi.fn() };
       const engine = new PrWorkflowEngine({ vcs, clock: dummyClock, logger });
 
-      await engine.statusPr();
-      expect(showStatusSpy).toHaveBeenCalled();
-      expect(logger.log).toHaveBeenCalledWith(expect.stringContaining('无代码冲突'));
+      const result = await engine.mergePr({ yes: true });
+      expect(result.merged).toBe(true);
+      expect(vcs.mergedPrs).toHaveLength(1);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('同步本地 main 失败'));
     });
 
-    it('shows status and logs conflict warning when conflict exists', async () => {
+    it('waits only for baseline checks when merging into a Spec branch', async () => {
       const vcs = new InMemoryVcsAdapter({
-        currentBranch: 'feat/conflict',
-        hasConflict: true,
+        currentBranch: 'feat/ticket-1',
+        hasConflict: false,
+        existingPr: {
+          number: 7,
+          title: 'feat: ticket',
+          url: 'http://pr/7',
+          baseRefName: 'spec/demo',
+          headRefName: 'feat/ticket-1',
+        },
+        requiredChecks: ['typecheck', 'lint', 'test', 'e2e'],
+        checksPollSequence: [
+          [
+            { name: 'typecheck', state: 'SUCCESS' },
+            { name: 'lint', state: 'SUCCESS' },
+            { name: 'test', state: 'SUCCESS' },
+          ],
+        ],
       });
-      const showStatusSpy = vi.spyOn(vcs, 'showStatus');
-      const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
-      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock, logger });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
 
-      await engine.statusPr();
-      expect(showStatusSpy).toHaveBeenCalled();
-      expect(logger.log).toHaveBeenCalledWith(expect.stringContaining('存在代码冲突'));
+      await engine.mergePr({ yes: true });
+
+      expect(vcs.mergedPrs).toHaveLength(1);
+      expect(vcs.syncedBranches).toEqual(['spec/demo']);
+    });
+
+    it('honours an explicit --required check list', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/ticket-2',
+        hasConflict: false,
+        existingPr: {
+          number: 8,
+          title: 'feat: ticket 2',
+          url: 'http://pr/8',
+          baseRefName: 'spec/demo',
+          headRefName: 'feat/ticket-2',
+        },
+        requiredChecks: ['typecheck'],
+        checksPollSequence: [[{ name: 'typecheck', state: 'SUCCESS' }]],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await engine.mergePr({ yes: true, requiredChecks: ['typecheck'] });
+
+      expect(vcs.mergedPrs).toHaveLength(1);
     });
   });
 });

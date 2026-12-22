@@ -192,7 +192,11 @@ export function getLatestRunInfo(
   };
 }
 
-export function fetchOcrResult(runId: string, cacheDir: string): OcrResult {
+export function fetchOcrResult(
+  runId: string,
+  cacheDir: string,
+  options: { quiet?: boolean } = {},
+): OcrResult {
   const runCacheDir = path.join(cacheDir, String(runId));
 
   const findResultFile = (dir: string): string | null => {
@@ -229,7 +233,9 @@ export function fetchOcrResult(runId: string, cacheDir: string): OcrResult {
   }
   fs.mkdirSync(runCacheDir, { recursive: true });
 
-  console.log(`→ 正在从 GitHub Actions 下载 Review 产物 (Run ID: ${runId})...`);
+  if (!options.quiet) {
+    console.log(`→ 正在从 GitHub Actions 下载 Review 产物 (Run ID: ${runId})...`);
+  }
   const downloadResult = spawnSync('gh', ['run', 'download', runId, '-D', runCacheDir], {
     encoding: 'utf-8',
   });
@@ -252,48 +258,4 @@ export function fetchOcrResult(runId: string, cacheDir: string): OcrResult {
   } catch (e: unknown) {
     throw new Error(`解析 ocr-result.json 失败: ${(e as Error).message}`);
   }
-}
-
-/** 取某个轮次的 head sha：用于校验「拉到的看板是否对应 PR 当前提交」 */
-export function getRunHeadSha(runId: string): string | undefined {
-  try {
-    const sha = probe('gh', ['run', 'view', runId, '--json', 'headSha', '--jq', '.headSha']);
-    return sha ? sha.trim() || undefined : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export function fetchPrComments(ownerRepo: string, prNumber: number | null): Map<string, string> {
-  const map = new Map<string, string>();
-  if (!prNumber) return map;
-
-  const raw = probe('gh', [
-    'api',
-    `repos/${ownerRepo}/pulls/${prNumber}/comments`,
-    '--jq',
-    '.[] | {path: .path, line: .line, original_line: .original_line, html_url: .html_url}',
-  ]);
-
-  if (!raw) return map;
-
-  const lines = raw.split('\n').filter((l) => l.trim().length > 0);
-  for (const line of lines) {
-    try {
-      const item = JSON.parse(line) as {
-        path: string;
-        line?: number;
-        original_line?: number;
-        html_url: string;
-      };
-      const commentLine = item.line || item.original_line;
-      if (item.path && commentLine && item.html_url) {
-        map.set(`${item.path}:${commentLine}`, item.html_url);
-      }
-    } catch {
-      // 容错忽略单行解析失败
-    }
-  }
-
-  return map;
 }

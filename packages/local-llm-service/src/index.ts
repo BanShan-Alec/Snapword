@@ -3,7 +3,7 @@
  *
  * 本包是「端侧推理服务」的单一运行时产物来源：`dist/index.cjs` 是 Electron utilityProcess
  * 里运行的端侧推理守护进程入口，经动态 ESM import 加载外部依赖 `node-llama-cpp`。
- * 主进程只按包名解析它的路径并 fork，不 import 它的任何值（ADR-0012 / ADR-0015）。
+ * 主进程只按包名解析它的路径并 fork，不 import 它的任何值（ADR-0012 / ADR-0017）。
  */
 import {
   type CreateLocalLlmBackendOptions,

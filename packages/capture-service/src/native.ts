@@ -560,7 +560,7 @@ export class MockNativeAdapter implements INativeAddon {
  * 所有候选路径均相对本包自身推导（`__dirname`），主进程无需再感知任何物理路径：
  * - `dist/uia-probe.node`：构建/打包态产物（打包后位于
  *   `app.asar.unpacked/node_modules/@app/capture-service/dist/uia-probe.node`）
- * - `native/target/{release,debug}/...`：开发态 cargo 编译产物
+ * - `@app/native/dist/uia-probe.node`：开发态统一原生工作区产物目录
  */
 export function resolveNativeAddonCandidates(): string[] {
   const candidates: string[] = [];
@@ -586,11 +586,8 @@ export function resolveNativeAddonCandidates(): string[] {
     );
   }
 
-  // 3. 开发态：包内 Cargo 输出目录
-  for (const profile of ['release', 'debug']) {
-    candidates.push(path.join(pkgRoot, 'native', 'target', profile, 'uia-probe.node'));
-    candidates.push(path.join(pkgRoot, 'native', 'target', profile, 'uia_probe_addon.dll'));
-  }
+  // 3. 开发态：统一原生工作区 @app/native 的产物目录
+  candidates.push(path.join(pkgRoot, '..', 'native', 'dist', 'uia-probe.node'));
 
   return Array.from(new Set(candidates));
 }
@@ -620,7 +617,7 @@ export function loadNativeAddon(options?: LoadNativeAddonOptions): INativeAddon 
   for (const candidate of resolveNativeAddonCandidates()) {
     let loadPath = candidate;
 
-    // cargo 产物为 .dll，加载前重命名为 .node 同级文件
+    // 包内 dist 遗留的 cargo .dll 产物：N-API 要求以 .node 结尾，加载前复制为同级 .node
     if (candidate.endsWith('.dll')) {
       if (!fs.existsSync(candidate)) {
         continue;

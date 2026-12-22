@@ -1,9 +1,10 @@
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
+import type { PageTranslationHistoryItem } from '@app/shared/schemas/page-translation-history';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Skeleton, Tooltip } from 'antd';
 import { clsx } from 'clsx';
-import { AlignLeft, Book, CircleAlert, Trash2 } from 'lucide-react';
+import { AlignLeft, Book, CircleAlert, ExternalLink, Globe, Trash2 } from 'lucide-react';
 import { memo } from 'react';
 import { EllipsisText } from '@/components/ui/EllipsisText';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -11,6 +12,11 @@ import { Icon } from '@/components/ui/Icon';
 import { StatusTag } from '@/components/ui/StatusTag';
 import { historyAbortText } from '@/lib/history-abort-copy';
 import { formatHistoryPreview } from '@/lib/history-preview';
+import {
+  PAGE_TRANSLATION_STATUS_TONES,
+  pageTranslationCostText,
+  pageTranslationStatusLabel,
+} from '@/lib/page-translation-history';
 import {
   formatHistoryTime,
   groupHistoryByDay,
@@ -57,6 +63,11 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
     onSelectItem,
     onDeleteItem,
     onHoverIndex,
+    pageItems = [],
+    pageTotal = 0,
+    pageMaxItems = 0,
+    pageLoading = false,
+    onOpenPageItem,
   } = props;
 
   // ② 组件状态
@@ -72,8 +83,14 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
   });
 
   // 为每条记录分配稳定的扁平列表索引，用于 aria-activedescendant 与键盘上下定位
+  // 网页翻译记录（只读分组）置顶，先占前 N 个下标，其后才是划词 / 工作台历史
   const flatIndexById = new Map<string, number>();
+  const pageFlatIndexById = new Map<string, number>();
   let cursor = 0;
+  for (const item of pageItems) {
+    pageFlatIndexById.set(item.recordId, cursor);
+    cursor += 1;
+  }
   for (const group of dayGroups) {
     for (const item of group.items) {
       flatIndexById.set(item.id, cursor);
@@ -211,9 +228,122 @@ const _HistoryScopeList = (props: HistoryScopeListProps) => {
         <div
           id="palette-listbox"
           role="listbox"
-          aria-label={t`翻译历史列表`}
+          aria-label={t`翻译历史与网页翻译记录列表`}
           className={PALETTE_LIST_CLASS}
         >
+          {/* 网页翻译记录：只读分组置顶（桌面端不承载网页翻译控制，仅核对消耗） */}
+          <div className="mb-2">
+            <div
+              className={clsx(PALETTE_GROUP_TITLE_CLASS, 'flex items-center justify-between gap-2')}
+            >
+              <span>{t`网页翻译记录`}</span>
+              {pageTotal > 0 && (
+                <span
+                  data-testid="palette-page-history-stats"
+                  className="font-mono text-xs font-normal tabular-nums text-foreground-muted"
+                >
+                  {`${pageItems.length} / ${pageMaxItems}`}
+                </span>
+              )}
+            </div>
+            {pageLoading && pageItems.length === 0 ? (
+              <div className="px-2 py-2">
+                <Skeleton active={false} title={false} paragraph={{ rows: 2 }} />
+              </div>
+            ) : pageItems.length === 0 ? (
+              <div data-testid="palette-page-history-empty" className="px-2.5 pb-2">
+                {pageTotal > 0 ? (
+                  // 有记录但关键词过滤后无匹配：不得误报成「暂无记录」
+                  <EmptyState
+                    title={t`未找到匹配的网页翻译记录`}
+                    description={t`换个关键词再试一次`}
+                  />
+                ) : (
+                  <EmptyState
+                    title={t`暂无网页翻译记录`}
+                    description={t`在浏览器扩展中翻译网页后，消耗将记录于此`}
+                  />
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-0.5">
+                {pageItems.map((item) => {
+                  const flatIndex = pageFlatIndexById.get(item.recordId) ?? -1;
+                  const isActive = flatIndex === activeIndex;
+
+                  return (
+                    <div
+                      key={item.recordId}
+                      id={`palette-option-${flatIndex}`}
+                      role="option"
+                      tabIndex={-1}
+                      aria-selected={isActive}
+                      data-testid="palette-page-history-item"
+                      data-page-id={item.recordId}
+                      data-active={isActive ? 'true' : 'false'}
+                      data-status={item.status}
+                      onMouseEnter={() => onHoverIndex(flatIndex)}
+                      onClick={() => onOpenPageItem?.(item)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          onOpenPageItem?.(item);
+                        }
+                      }}
+                      className={paletteRowStateClass({ isActive })}
+                    >
+                      <span aria-hidden="true" className={paletteIconBoxClass(isActive)}>
+                        <Icon glyph={Globe} size="sm" className="text-xs" />
+                      </span>
+
+                      <div className="flex flex-1 min-w-0 flex-col gap-0.5">
+                        <div className="flex items-baseline gap-2 min-w-0">
+                          <EllipsisText
+                            tooltip={item.title}
+                            className={clsx(paletteRowTitleClass(isActive), 'flex-1')}
+                          >
+                            {item.title}
+                          </EllipsisText>
+                          <StatusTag tone={PAGE_TRANSLATION_STATUS_TONES[item.status]}>
+                            {pageTranslationStatusLabel(item.status)}
+                          </StatusTag>
+                        </div>
+                        <span className={paletteRowDescriptionClass(isActive)}>
+                          {pageTranslationCostText(item)}
+                        </span>
+                      </div>
+
+                      {/* 右侧区：只读条目无删除动作，常驻来源外链入口 */}
+                      <span
+                        className={paletteRightGroupClass({
+                          mode: 'meta',
+                          isActive,
+                          hasActions: false,
+                        })}
+                      >
+                        <Tooltip placement="left" classNames={TOOLTIP_CLASS_NAMES} title={item.url}>
+                          <button
+                            type="button"
+                            data-testid="palette-page-history-source-link"
+                            data-page-url={item.url}
+                            aria-label={t`打开来源页面`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onOpenPageItem?.(item);
+                            }}
+                            className="no-drag inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-chip text-foreground-muted transition-colors duration-150 hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                          >
+                            <Icon glyph={ExternalLink} size="sm" />
+                          </button>
+                        </Tooltip>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {loading && total === 0 ? (
             <div className="px-2 py-3">
               <Skeleton active={false} title={false} paragraph={{ rows: 5 }} />
@@ -380,6 +510,13 @@ export interface HistoryScopeListProps {
   onSelectItem: (item: TranslationHistoryItem) => void;
   onDeleteItem: (id: string) => void;
   onHoverIndex: (index: number) => void;
+  /** 网页翻译记录（只读分组，置于列表顶部；缺省视为无记录） */
+  pageItems?: readonly PageTranslationHistoryItem[];
+  pageTotal?: number;
+  pageMaxItems?: number;
+  pageLoading?: boolean;
+  /** 打开来源页面外链（桌面端不做任何网页翻译控制） */
+  onOpenPageItem?: (item: PageTranslationHistoryItem) => void;
 }
 
 // 5. 导出与 Memo

@@ -274,6 +274,11 @@ msgstr "Pure LLM lookup"
 msgid "传输速率"
 msgstr "Transfer speed"
 
+#. placeholder {0}: item.estimatedTokens
+#: src/lib/page-translation-history.ts
+msgid "估算 {0} token"
+msgstr "Est. {0} tokens"
+
 #: src/features/updater/status-mapping.ts
 msgid "你可以关闭此窗口，下载会在后台继续。"
 msgstr "You can close this window. The download will continue in the background."
@@ -953,6 +958,11 @@ msgstr "Translations from the floating card or main window will appear here auto
 msgid "在文件管理器中定位本地运行日志"
 msgstr "Reveal local runtime logs in file explorer"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+#: src/features/translation/components/PageTranslationHistory/index.tsx
+msgid "在浏览器扩展中翻译网页后，消耗将记录于此"
+msgstr "Costs show up here after you translate a page with the browser extension"
+
 #: src/features/vocabulary/components/VocabularyList/index.tsx
 msgid "在翻译卡片或翻译工作台点击收藏图标即可加入生词本"
 msgstr "Star any word in the floating card or Translate workbench to save it here."
@@ -1174,6 +1184,10 @@ msgstr "Show {remainingCount} more senses"
 msgid "展开原文"
 msgstr "Show more"
 
+#: src/lib/page-translation-history.ts
+msgid "已中止"
+msgstr "Aborted"
+
 #: src/features/settings/components/LocalEngineCard/index.tsx
 msgid "已休眠"
 msgstr "Idle"
@@ -1289,6 +1303,10 @@ msgstr "Sanitized diagnostic report copied to clipboard"
 #: src/features/settings/components/LocalEngineCard/index.tsx
 msgid "已安装"
 msgstr "Installed"
+
+#: src/lib/page-translation-history.ts
+msgid "已完成"
+msgstr "Completed"
 
 #: src/features/settings/components/LocalEngineCard/index.tsx
 msgid "已将 {displayName} 设为默认主翻译模型（语境决策同步跟随）"
@@ -1413,6 +1431,10 @@ msgstr "{0} chars · ~{1} segments, est. ~{2} tokens"
 #: src/features/translation/components/TranslationInput/index.tsx
 msgid "已输入 {0} 字，超过 {1} 字上限。请精简内容或分段粘贴后再翻译。"
 msgstr "{0} chars exceeds the {1}-char limit. Shorten or split the text before translating."
+
+#: src/lib/page-translation-history.ts
+msgid "已达上限"
+msgstr "Limit reached"
 
 #: src/features/settings/hooks/useLocalModels.ts
 msgid "已释放端侧模型内存"
@@ -1627,6 +1649,17 @@ msgstr "Couldn't open the update window"
 msgid "打开更新窗口失败，请稍后重试"
 msgstr "Failed to open updater window; please try again later"
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+#: src/components/layout/CommandPalette/index.tsx
+#: src/features/translation/components/PageTranslationHistory/index.tsx
+msgid "打开来源页面"
+msgstr "Open source page"
+
+#: src/components/layout/CommandPalette/hooks/useCommandPalette.ts
+#: src/features/translation/hooks/usePageTranslationHistory.ts
+msgid "打开来源页面失败，请稍后重试"
+msgstr "Failed to open source page; please try again later"
+
 #: src/components/layout/CommandPalette/index.tsx
 msgid "打开软件更新与关于窗口"
 msgstr "Open Updates & About window"
@@ -1691,6 +1724,10 @@ msgstr "Captured sentence"
 #: src/components/layout/CommandPalette/components/CommandScopeList/index.tsx
 msgid "换个关键词，或用 Tab 切回历史与生词本。"
 msgstr "Try another keyword, or press Tab to switch back to history and vocabulary."
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "换个关键词再试一次"
+msgstr "Try another keyword."
 
 #: src/features/vocabulary/components/VocabularySidebarContext/index.tsx
 msgid "排序方式"
@@ -1866,6 +1903,11 @@ msgid "暂无模型 · 点击上方「拉取模型」或手动输入模型 ID"
 msgstr "No models yet · Click Fetch Models above or enter a model ID manually"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+#: src/features/translation/components/PageTranslationHistory/index.tsx
+msgid "暂无网页翻译记录"
+msgstr "No page translation records yet"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
 msgid "暂无翻译历史"
 msgstr "No translation history yet"
 
@@ -1969,6 +2011,10 @@ msgstr "No matching commands or settings"
 #: src/components/layout/CommandPalette/components/VocabScopeList/index.tsx
 msgid "未找到匹配的生词"
 msgstr "No matching vocabulary words"
+
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+msgid "未找到匹配的网页翻译记录"
+msgstr "No matching page translation records"
 
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "未指派"
@@ -2696,6 +2742,11 @@ msgstr "Maintain glossary rules: which terms stay untranslated and which use a f
 msgid "维护模型服务商与密钥，并把主翻译与语境决策指派到具体模型。"
 msgstr "Manage providers and keys, and assign the primary translation and context model."
 
+#. placeholder {0}: item.cacheHits
+#: src/lib/page-translation-history.ts
+msgid "缓存命中 {0} 段"
+msgstr "{0} segments from cache"
+
 #: src/features/settings/components/GlossarySettingsCard/index.tsx
 #: src/features/settings/components/PersonasCard/index.tsx
 msgid "编辑"
@@ -2725,6 +2776,11 @@ msgstr "Network failed or timed out. Check your connection."
 msgid "网络连接异常、代理阻断，或接口 Base URL 无法访问。"
 msgstr "Network connection failed, a proxy blocked the request, or the Base URL is unreachable."
 
+#: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
+#: src/features/translation/components/PageTranslationHistory/index.tsx
+msgid "网页翻译记录"
+msgstr "Page translations"
+
 #: src/features/card/components/CardHeader/index.tsx
 msgid "置顶卡片"
 msgstr "Pin card on top"
@@ -2739,6 +2795,10 @@ msgstr "Pin card on top (stays above other windows)"
 msgid "翻译"
 msgstr "Translate"
 
+#: src/lib/page-translation-history.ts
+msgid "翻译中"
+msgstr "Translating"
+
 #: src/features/card/components/CardNotice/index.tsx
 msgid "翻译剪贴板内容"
 msgstr "Translate clipboard content"
@@ -2749,8 +2809,8 @@ msgid "翻译历史"
 msgstr "History"
 
 #: src/components/layout/CommandPalette/components/HistoryScopeList/index.tsx
-msgid "翻译历史列表"
-msgstr "Translation history list"
+msgid "翻译历史与网页翻译记录列表"
+msgstr "Translation history and page translation records"
 
 #: src/components/layout/CommandPalette/index.tsx
 msgid "翻译工作台"
@@ -2856,6 +2916,11 @@ msgstr "Persona deleted"
 #: src/features/settings/hooks/useBackup.ts
 msgid "解析备份文件失败: {detail}"
 msgstr "Failed to inspect backup file: {detail}"
+
+#. placeholder {0}: item.triggerCount
+#: src/lib/page-translation-history.ts
+msgid "触发 {0} 次"
+msgstr "{0} triggers"
 
 #: src/features/settings/components/ProviderWizardModal/index.tsx
 msgid "设为主翻译"
@@ -3176,6 +3241,10 @@ msgstr "Reads the foreground selection through Windows UIA without injecting int
 #: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
 msgid "遇到异常可在 GitHub Issues 附带诊断信息反馈，便于定位环境差异"
 msgstr "If something breaks, report it on GitHub Issues with the diagnostics attached so environment differences can be traced"
+
+#: src/lib/page-translation-history.ts
+msgid "部分完成"
+msgstr "Partially completed"
 
 #: src/features/settings/components/ProviderPoolCard/index.tsx
 msgid "配置"

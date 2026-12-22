@@ -9,16 +9,6 @@ export function toErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function run(cmd: string, args: string[]): void {
-  const result = spawnSync(cmd, args, { stdio: 'inherit' });
-  if (result.error) {
-    fail(`无法执行 ${cmd}: ${result.error.message} (是否已安装并在 PATH 中?)`);
-  }
-  if (result.status !== 0) {
-    process.exit(result.status ?? 1);
-  }
-}
-
 export function runOrThrow(cmd: string, args: string[]): void {
   const result = spawnSync(cmd, args, { stdio: 'inherit' });
   if (result.error) {
@@ -59,8 +49,4 @@ export function safeParseJson<T>(raw: string | null | undefined): T | null {
   } catch {
     return null;
   }
-}
-
-export function sleepSync(ms: number): void {
-  spawnSync(process.execPath, ['-e', `setTimeout(() => {}, ${ms})`], { stdio: 'ignore' });
 }

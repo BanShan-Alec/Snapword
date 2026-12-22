@@ -9,6 +9,7 @@ import { terminateAppOnLastWindowClose } from './modules/auto-terminate.module';
 import { createCaptureSupervisorModule } from './modules/capture-supervisor.module';
 import { createConfigModule, getAppConfigStore } from './modules/config.module';
 import { createDatabaseModule } from './modules/db.module';
+import { createExtensionBridgeModule } from './modules/extension-bridge.module';
 import { createIPCModule } from './modules/ipc.module';
 import { createLocalLlmSupervisorModule } from './modules/local-llm-supervisor.module';
 import { createLogModule } from './modules/log.module';
@@ -43,6 +44,7 @@ export async function initApp(initConfig: AppInitConfig) {
     .init(createConfigModule())
     .init(createDatabaseModule())
     .init(createIPCModule())
+    .init(createExtensionBridgeModule())
     .init(createHomeWindowModule({ initConfig }))
     .init(createUpdaterWindowModule({ initConfig }))
     .init(createCardWindowModule({ initConfig }))

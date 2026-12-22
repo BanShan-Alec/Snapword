@@ -22,6 +22,9 @@ export const RECENT_HISTORY_LIMIT = 8;
 /** 侧栏「最近翻译」速览上限（DESIGN.md §4.1「最近 6–8 条」中的收敛值，原型 `slice(0, 7)`） */
 export const RECENT_SIDEBAR_LIMIT = 7;
 
+/** 侧栏「网页翻译记录」只读速览上限（窄侧栏只放最近 3 条，完整记录在 `Ctrl+P` 面板） */
+export const SIDEBAR_PAGE_HISTORY_LIMIT = 3;
+
 export interface LongTextEstimate {
   charCount: number;
   isLongText: boolean;

@@ -166,7 +166,7 @@ function verifyCaptureServiceBoundary(rootDir: string): string[] {
 }
 
 /**
- * 端侧推理服务边界门禁（ADR-0012 / ADR-0015）：
+ * 端侧推理服务边界门禁（ADR-0012 / ADR-0017）：
  * `@app/local-llm-service` 运行在独立 Electron utilityProcess 中，必须满足：
  * 1. 单一产物入口 `main` 与 `exports["."].default` 均为 `./dist/index.cjs`；
  * 2. 声明 `node-llama-cpp` 为运行时外部依赖并在 vite.config.ts 保持 external（禁止内联打包）；
@@ -176,7 +176,7 @@ export function verifyLocalLlmServiceBoundary(rootDir: string): string[] {
   const problems: string[] = [];
   const pkgPath = join(rootDir, LOCAL_LLM_SERVICE_DIR, 'package.json');
   if (!fs.existsSync(pkgPath)) {
-    problems.push(`[端侧推理包缺失] 未找到 ${LOCAL_LLM_SERVICE_DIR}/package.json（ADR-0015）`);
+    problems.push(`[端侧推理包缺失] 未找到 ${LOCAL_LLM_SERVICE_DIR}/package.json（ADR-0017）`);
     return problems;
   }
 
@@ -200,7 +200,7 @@ export function verifyLocalLlmServiceBoundary(rootDir: string): string[] {
     nodeLlamaVersion.trim() === 'latest'
   ) {
     problems.push(
-      `[端侧推理依赖违规] ${LOCAL_LLM_SERVICE_DIR}/package.json 的 dependencies 必须声明明确版本的 node-llama-cpp（不得为空或通配符）以便运行时动态加载并保留原生二进制结构（ADR-0015）`,
+      `[端侧推理依赖违规] ${LOCAL_LLM_SERVICE_DIR}/package.json 的 dependencies 必须声明明确版本的 node-llama-cpp（不得为空或通配符）以便运行时动态加载并保留原生二进制结构（ADR-0017）`,
     );
   }
 
@@ -227,22 +227,22 @@ export function verifyLocalLlmServiceBoundary(rootDir: string): string[] {
       {
         packageRelDir: LOCAL_LLM_SERVICE_DIR,
         serviceLabel: '端侧推理服务',
-        adrRef: 'ADR-0015',
+        adrRef: 'ADR-0017',
         forbiddenDeps: [
           {
             name: FORBIDDEN_DEPENDENCY,
             pkgViolationMessage: (pkgRelPath, field) =>
               `[端侧推理依赖方向违规] ${pkgRelPath} 的 ${field} 声明了 ${FORBIDDEN_DEPENDENCY}。\n` +
-              `  -> 规范要求: 依赖方向只能是 @app/main → @app/local-llm-service（ADR-0012 / ADR-0015）。`,
+              `  -> 规范要求: 依赖方向只能是 @app/main → @app/local-llm-service（ADR-0012 / ADR-0017）。`,
             importViolationMessage: (relativePath, line, specifier) =>
-              `[端侧推理依赖方向违规] ${relativePath}:${line} import "${specifier}"，端侧推理服务不得引用主进程（ADR-0015）`,
+              `[端侧推理依赖方向违规] ${relativePath}:${line} import "${specifier}"，端侧推理服务不得引用主进程（ADR-0017）`,
           },
           {
             name: FORBIDDEN_ELECTRON_DEPENDENCY,
             pkgViolationMessage: (pkgRelPath, field) =>
               `[端侧推理依赖违规] ${pkgRelPath} 的 ${field} 不得声明 ${FORBIDDEN_ELECTRON_DEPENDENCY}（utilityProcess 内无主进程 Electron 模块）。`,
             importViolationMessage: (relativePath, line, specifier) =>
-              `[端侧推理模块违规] ${relativePath}:${line} import "${specifier}"，utilityProcess 子进程禁止引入 electron 主进程模块（ADR-0015）`,
+              `[端侧推理模块违规] ${relativePath}:${line} import "${specifier}"，utilityProcess 子进程禁止引入 electron 主进程模块（ADR-0017）`,
           },
         ],
       },
@@ -254,7 +254,7 @@ export function verifyLocalLlmServiceBoundary(rootDir: string): string[] {
 }
 
 /**
- * 端侧推理打包裁剪与熔丝静态断言（ADR-0015）：
+ * 端侧推理打包裁剪与熔丝静态断言（ADR-0017）：
  * 1. `@app/main` 的 dependencies 声明 `@app/local-llm-service`；
  * 2. `build/electron-builder.ts` 收集 `local-llm-service` 产物、解包 `node-llama-cpp` / `@node-llama-cpp` 原生二进制；
  * 3. `build/electron-builder.ts` 显式排除 `*-cuda-ext`，防止百 MB 级 CUDA 扩展运行时打入安装包；
@@ -267,7 +267,7 @@ export function verifyLocalLlmPackagingRules(rootDir: string): string[] {
     const mainPkg = JSON.parse(fs.readFileSync(mainPkgPath, 'utf8'));
     if (!mainPkg.dependencies?.['@app/local-llm-service']) {
       problems.push(
-        `[端侧推理打包违规] packages/main/package.json 的 dependencies 缺少 "@app/local-llm-service"（ADR-0015）`,
+        `[端侧推理打包违规] packages/main/package.json 的 dependencies 缺少 "@app/local-llm-service"（ADR-0017）`,
       );
     }
   }
@@ -294,14 +294,14 @@ export function verifyLocalLlmPackagingRules(rootDir: string): string[] {
   }
   if (!/!.*node_modules\/@node-llama-cpp\/\*?-cuda-ext/.test(builderContent)) {
     problems.push(
-      '[端侧推理打包违规] build/electron-builder.ts 的 files 未显式排除 *-cuda-ext（禁止百 MB 级 CUDA 扩展进入安装包，ADR-0015）',
+      '[端侧推理打包违规] build/electron-builder.ts 的 files 未显式排除 *-cuda-ext（禁止百 MB 级 CUDA 扩展进入安装包，ADR-0017）',
     );
   }
   const fusesBlockMatch = /\belectronFuses\s*:\s*\{([\s\S]*?)\}/.exec(builderContent);
   const fusesBlock = fusesBlockMatch?.[1] ?? '';
   if (!/\brunAsNode\s*:\s*true\b/.test(fusesBlock)) {
     problems.push(
-      '[端侧推理熔丝违规] build/electron-builder.ts 需按 ADR-0015 将 electronFuses.runAsNode 设为 true 以兼容 utilityProcess 内二进制自检',
+      '[端侧推理熔丝违规] build/electron-builder.ts 需按 ADR-0017 将 electronFuses.runAsNode 设为 true 以兼容 utilityProcess 内二进制自检',
     );
   }
   if (!/\benableNodeOptionsEnvironmentVariable\s*:\s*false\b/.test(fusesBlock)) {
@@ -318,6 +318,92 @@ export function verifyLocalLlmPackagingRules(rootDir: string): string[] {
     problems.push(
       '[端侧推理熔丝违规] build/electron-builder.ts 必须保持 enableEmbeddedAsarIntegrityValidation: true',
     );
+  }
+
+  return problems;
+}
+
+/**
+ * 原生件工作区边界门禁（ADR-0014 §2）：
+ * `@app/native` 只承载 Rust 原生件与产物，不得新增 TypeScript 运行时入口或 Node 依赖；
+ * 既有取词原生工作区也必须已从 `@app/capture-service` 迁出，避免双轨 Cargo 工作区。
+ */
+function verifyNativeWorkspaceBoundary(rootDir: string): string[] {
+  const adrRef = 'ADR-0014 §2';
+  const problems: string[] = [];
+  const nativeDir = join(rootDir, 'packages/native');
+  const pkgPath = join(nativeDir, 'package.json');
+
+  if (!fs.existsSync(pkgPath)) {
+    problems.push(
+      `[原生件工作区违规] 缺少 packages/native/package.json：@app/native 必须作为独立原生二进制工作区存在（${adrRef}）`,
+    );
+  } else {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as Record<string, unknown>;
+    for (const forbidden of ['main', 'module', 'exports', 'browser']) {
+      if (pkg[forbidden] !== undefined) {
+        problems.push(
+          `[原生件工作区违规] packages/native/package.json 声明了 ${forbidden}：@app/native 不得包含任何 TypeScript 运行时入口（${adrRef}）`,
+        );
+      }
+    }
+    for (const field of [
+      'dependencies',
+      'peerDependencies',
+      'optionalDependencies',
+      'devDependencies',
+    ]) {
+      const value = pkg[field];
+      if (value && typeof value === 'object' && Object.keys(value).length > 0) {
+        problems.push(
+          `[原生件工作区违规] packages/native/package.json 的 ${field} 非空：@app/native 不得携带 Node 依赖（${adrRef}）`,
+        );
+      }
+    }
+  }
+
+  const nativeRuntimeSources = listSourceFiles(join(nativeDir, 'src'));
+  if (nativeRuntimeSources.length > 0) {
+    problems.push(
+      `[原生件工作区违规] packages/native/src 下存在 TypeScript 运行时文件：${nativeRuntimeSources
+        .map((file) => relative(rootDir, file).replace(/\\/g, '/'))
+        .join(', ')}（${adrRef}）`,
+    );
+  }
+
+  if (fs.existsSync(join(rootDir, 'packages/capture-service/native'))) {
+    problems.push(
+      `[原生件工作区违规] packages/capture-service/native 仍存在：既有取词原生 crates 必须统一收敛到 packages/native（${adrRef}）`,
+    );
+  }
+
+  const cargoToml = join(nativeDir, 'Cargo.toml');
+  if (!fs.existsSync(cargoToml)) {
+    problems.push(
+      '[原生件工作区违规] 缺少 packages/native/Cargo.toml：@app/native 必须建立统一 Cargo workspace',
+    );
+  } else {
+    const cargoText = fs.readFileSync(cargoToml, 'utf8');
+    const membersMatch = cargoText.match(/\[workspace\][\s\S]*?members\s*=\s*\[([\s\S]*?)\]/);
+    if (!membersMatch) {
+      problems.push(
+        '[原生件工作区违规] packages/native/Cargo.toml 未声明 [workspace].members：无法确认原生 crates 收敛关系',
+      );
+    } else {
+      const members = Array.from(membersMatch[1].matchAll(/"([^"]+)"/g))
+        .map((match) => match[1])
+        .filter((member): member is string => Boolean(member));
+      if (members.length === 0) {
+        problems.push('[原生件工作区违规] packages/native/Cargo.toml 的 [workspace].members 为空');
+      }
+      for (const member of members) {
+        if (!fs.existsSync(join(nativeDir, member, 'Cargo.toml'))) {
+          problems.push(
+            `[原生件工作区违规] packages/native/Cargo.toml 声明的成员 "${member}" 缺少 Cargo.toml`,
+          );
+        }
+      }
+    }
   }
 
   return problems;
@@ -391,7 +477,7 @@ export async function verifyPrebuild(): Promise<VerificationResult> {
     console.log('  ✅ 取词服务依赖方向校验通过 (不引用 @app/main)');
   }
 
-  // 5. 端侧推理服务边界与打包裁剪门禁（ADR-0015）
+  // 5. 端侧推理服务边界与打包裁剪门禁（ADR-0017）
   const localLlmBoundaryProblems = verifyLocalLlmServiceBoundary(rootDir);
   if (localLlmBoundaryProblems.length > 0) {
     errors.push(...localLlmBoundaryProblems);
@@ -408,6 +494,14 @@ export async function verifyPrebuild(): Promise<VerificationResult> {
     console.log(
       '  ✅ 端侧推理打包裁剪与熔丝校验通过 (已解包 @node-llama-cpp、排除 *-cuda-ext、仅放开 runAsNode)',
     );
+  }
+
+  // 6. 原生件工作区边界门禁（ADR-0014 §2：@app/native 只装原生件，无 TS 运行时入口/Node 依赖）
+  const nativeBoundaryProblems = verifyNativeWorkspaceBoundary(rootDir);
+  if (nativeBoundaryProblems.length > 0) {
+    errors.push(...nativeBoundaryProblems);
+  } else {
+    console.log('  ✅ 原生件工作区边界校验通过 (@app/native 无 TS 运行时入口与 Node 依赖)');
   }
 
   // en-US 词条门禁不在此处：缺译/空译由 CI 的 `pnpm i18n:check`（lingui check missing）负责

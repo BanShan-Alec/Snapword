@@ -5,12 +5,6 @@ export interface BranchContext {
   uncommittedFiles: string[];
 }
 
-export interface CommitSummary {
-  sha: string;
-  subject: string;
-  body: string;
-}
-
 export interface PrDetails {
   number: number;
   title: string;
@@ -37,20 +31,6 @@ export interface CheckGateResult {
   checks: CiCheck[];
 }
 
-export interface CreatePrInput {
-  base: string;
-  head: string;
-  title: string;
-  body: string;
-  /** 创建时一并打上的标签，用于声明 PR 类型（如 `spec-integration`） */
-  labels?: string[];
-}
-
-export interface CreatePrResult {
-  number?: number;
-  url?: string;
-}
-
 export interface MergePrInput {
   branch: string;
   squash: boolean;
@@ -64,19 +44,15 @@ export interface ConflictCheckResult {
 }
 
 /**
- * VCS Provider 端口：解耦 Git 与 GitHub 外部实现
+ * VCS Provider 端口：仅保留安全合入护栏所需的最小 Git 与 GitHub 契约。
  */
 export interface VcsProvider {
   ensureAuth(): Promise<void> | void;
   getBranchContext(): Promise<BranchContext>;
-  getCommitsAgainst(baseBranch: string): Promise<CommitSummary[]>;
   checkConflict(branch: string, targetBranch: string): Promise<ConflictCheckResult>;
   getPrForBranch(branch: string): Promise<PrDetails | null>;
-  pushBranch(branch: string): Promise<void>;
-  createPr(input: CreatePrInput): Promise<CreatePrResult>;
   getRequiredCheckNames(baseBranch: string): Promise<string[] | null>;
   getChecks(branch: string): Promise<CiCheck[] | null>;
   mergePr(input: MergePrInput): Promise<void>;
-  commentPr(prNumberOrBranch: string, body: string): Promise<void>;
-  showStatus(): Promise<void>;
+  syncLocalBranch(branch: string): Promise<void>;
 }

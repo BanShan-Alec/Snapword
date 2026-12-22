@@ -277,7 +277,7 @@ export function formatLocalLlmAcceleratorLabel(accelerator: LocalLlmAccelerator 
 
 /**
  * LocalLlmSupervisorModule
- * 端侧推理子进程按需监督器（ADR-0015 / 工单 #107）：
+ * 端侧推理子进程按需监督器（ADR-0017 / 工单 #107）：
  * - 冷启动不提前拉起子进程，首次翻译或连通测试按需 fork `@app/local-llm-service`；
  * - 严格按包名 `createRequire(__filename).resolve('@app/local-llm-service')` 定位入口，
  *   主进程运行时零 import `@app/local-llm-service` 值；

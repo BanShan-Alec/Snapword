@@ -783,7 +783,7 @@ const typeSafeSystemOneAdapter: ModelProtocolAdapter = {
   },
 };
 
-// ---------- local-llama 协议（内置端侧引擎，ADR-0015 / 工单 #107）----------
+// ---------- local-llama 协议（内置端侧引擎，ADR-0017 / 工单 #107）----------
 
 function splitChatMessagesForLocalLlm(messages: ChatMessage[]): {
   systemPrompt?: string;

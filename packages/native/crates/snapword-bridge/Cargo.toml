@@ -1,0 +1,13 @@
+[package]
+name = "snapword-bridge"
+version = "0.1.0"
+edition = "2021"
+description = "Snapword 扩展桥接薄二进制：Native Messaging stdio 长度前缀帧 ↔ 主进程本机命名管道透传"
+
+[[bin]]
+name = "snapword-bridge"
+path = "src/main.rs"
+
+[lib]
+name = "snapword_bridge"
+path = "src/lib.rs"

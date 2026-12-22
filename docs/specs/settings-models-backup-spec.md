@@ -1,9 +1,9 @@
 # Snapword 规格说明书：设置页模型配置（服务商池 + 场景指派）、翻译角色与业务备份
 
-> **文档状态**：已定稿（已通过多轮设计访谈逐条确认，见 `ADR-0013`、`ADR-0015`）  
-> **状态**：现行（2026-12-14 修订，对齐 `ADR-0013`、`ADR-0015` 与 Spec `#105` 内置端侧引擎）  
+> **文档状态**：已定稿（已通过多轮设计访谈逐条确认，见 `ADR-0013`、`ADR-0017`）  
+> **状态**：现行（2026-12-14 修订，对齐 `ADR-0013`、`ADR-0017` 与 Spec `#105` 内置端侧引擎）  
 > **适用范围**：主进程极简本地配置存储、`safeStorage` 多服务商凭据映射、内置协议适配器（含端侧 `local-llama`）、内置端侧模型按需下载与运行态治理、主窗口「设置」页（模型与接口 / 翻译角色 / 业务备份）与 `Ctrl+P` 快捷切模型  
-> **上游依据**：`docs/adr/0013-provider-pool-and-zero-tuning-model-config.md`、`docs/adr/0015-local-llm-utility-process-runtime.md`、`docs/contracts/architecture.md`（B-01 v1.3）、`docs/contracts/data-model.md`（v2.3）、`docs/contracts/prompt-contract.md`（v1.3）、`docs/specs/personas-spec.md`、`docs/specs/two-phase-word-lookup-spec.md`
+> **上游依据**：`docs/adr/0013-provider-pool-and-zero-tuning-model-config.md`、`docs/adr/0017-local-llm-utility-process-runtime.md`、`docs/contracts/architecture.md`（B-01 v1.3）、`docs/contracts/data-model.md`（v2.3）、`docs/contracts/prompt-contract.md`（v1.3）、`docs/specs/personas-spec.md`、`docs/specs/two-phase-word-lookup-spec.md`
 
 ---
 

@@ -1,6 +1,6 @@
 # @app/local-llm-service AGENTS.md — 端侧推理服务包（node-llama-cpp + utilityProcess 守护进程）
 
-> 全局红线与全仓任务路由见[根 AGENTS.md](../../AGENTS.md)。本文件为该包架构与日常开发规则的唯一真源；决策背景见 [ADR-0015](../../docs/adr/0015-local-llm-utility-process-runtime.md) 与 [ADR-0012](../../docs/adr/0012-capture-service-package.md)。
+> 全局红线与全仓任务路由见[根 AGENTS.md](../../AGENTS.md)。本文件为该包架构与日常开发规则的唯一真源；决策背景见 [ADR-0017](../../docs/adr/0017-local-llm-utility-process-runtime.md) 与 [ADR-0012](../../docs/adr/0012-capture-service-package.md)。
 
 ## 1. 职责与结构
 
@@ -46,7 +46,7 @@ packages/local-llm-service/
 
 - `@app/main` 在 `dependencies` 声明 `@app/local-llm-service`，根 `package.json` `dependencies` 继续严格仅含 `@app/main`。
 - `scripts/build.ts` 与 `scripts/dev.ts` 必须先构建 `@app/capture-service` 与 `@app/local-llm-service`，再构建 `@app/main`。
-- `build/electron-builder.ts` 收集 `local-llm-service`、解包 `node-llama-cpp` / `@node-llama-cpp`、显式排除 `*-cuda-ext` 与 `*-cuda`，并按 ADR-0015 仅放开 `runAsNode: true`。（门禁：`pnpm verify:prebuild` 的 `verifyLocalLlmPackagingRules()`）
+- `build/electron-builder.ts` 收集 `local-llm-service`、解包 `node-llama-cpp` / `@node-llama-cpp`、显式排除 `*-cuda-ext` 与 `*-cuda`，并按 ADR-0017 仅放开 `runAsNode: true`。（门禁：`pnpm verify:prebuild` 的 `verifyLocalLlmPackagingRules()`）
 
 ## 6. 可选本机真实权重抽样基准校验指引（非 CI 阻断项）
 

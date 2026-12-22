@@ -32,7 +32,7 @@
 - **为单测生硬抽离微型纯函数** — 严禁为了所谓的“测试方便”破坏面向对象/深模块封装，将类的私有分类、状态映射或策略逻辑生硬剥离成外部微型文件（如原 `updater-classify.ts`、`csp-policy.ts`）；应当通过构造函数可选注入底层依赖测试接缝（Dependency Injection），由公开 API（如 `service.check()`）驱动端到端单元测试。
 - **窗口模块间越权操纵** — 窗口模块（如 `HomeWindowModule`、`UpdaterWindowModule`）自治管理自身生命周期，严禁在一个窗口关闭时跨模块显式销毁其他窗口；所有原生窗口的创建与销毁收敛至 `window-registry` 集中感知与清理。
 - **漏配 external 导致打包污染** — 主进程生产依赖必须 100% 排除在 bundle 之外：`packages/main/vite.config.ts` 从 `package.json` 的 `dependencies` 自动生成 `rolldownOptions.external`（外加固有 `electron`；门禁：CI `pnpm verify:prebuild`；`@sentry/electron`/`electron-log`/`zod` 经 `ssr.noExternal` 主动内联除外）。新增运行时依赖进 `dependencies`，纯 JS 内联依赖进 `devDependencies`。`@app/capture-service` 与 `@app/local-llm-service` 必须在 `dependencies` 里，才能被 external 掉并由 `require.resolve` 在运行时定位。
-- **把 utilityProcess 服务并回主进程** — 取词子进程（`@app/capture-service`）与端侧推理子进程（`@app/local-llm-service`）均为独立包的唯一产物，主进程只按包名 fork、**不 import 它们的任何运行时值**，主进程构建里也只允许一个入口（`src/index.ts` → `dist/index.cjs`）。历史上取词服务曾是主进程的第二个构建入口（`vite.capture.config.ts` + `vite.shared.config.ts`）：一旦两次构建共享 chunk，打包器会把 `zod`/`@app/shared` 折进 `index` chunk，令子进程产物反向 `require('./index.cjs')`，把整段主进程 bootstrap（`app.whenReady`、`UpdaterService` 等）拖进 utilityProcess 而崩溃。根因已由 [ADR-0012](../../docs/adr/0012-capture-service-package.md) 与 [ADR-0015](../../docs/adr/0015-local-llm-utility-process-runtime.md) 从结构上消除，别再把它们改回同一构建。
+- **把 utilityProcess 服务并回主进程** — 取词子进程（`@app/capture-service`）与端侧推理子进程（`@app/local-llm-service`）均为独立包的唯一产物，主进程只按包名 fork、**不 import 它们的任何运行时值**，主进程构建里也只允许一个入口（`src/index.ts` → `dist/index.cjs`）。历史上取词服务曾是主进程的第二个构建入口（`vite.capture.config.ts` + `vite.shared.config.ts`）：一旦两次构建共享 chunk，打包器会把 `zod`/`@app/shared` 折进 `index` chunk，令子进程产物反向 `require('./index.cjs')`，把整段主进程 bootstrap（`app.whenReady`、`UpdaterService` 等）拖进 utilityProcess 而崩溃。根因已由 [ADR-0012](../../docs/adr/0012-capture-service-package.md) 与 [ADR-0017](../../docs/adr/0017-local-llm-utility-process-runtime.md) 从结构上消除，别再把它们改回同一构建。
 
 ## 4. 模型服务商池与零调参请求层（ADR-0013）
 
@@ -75,3 +75,25 @@
 - **多窗口广播与定向单播**：实时 chunk / finish / error / aborted 统一经 `emitTranslationEvent(channel, payload, requester)` 双播到存活的 `CARD` 与 `HOME`（卡片 → 主窗口接管依赖它），渲染层各自按 `requestId` 过滤。**唯一例外是「异步向 `event.sender` 回放快照」与「缓存命中 FINISH」**：这两类必须经协调器的 `emitToRequester(requester, …)` 单播给发起方窗口，否则另一窗口在「等待 requestId 返回」的窗口期会认领任意 `requestId`，把别人的结果渲染到自己卡片上；定向目标窗口已销毁时静默丢弃，不得退回广播。
 - **发起方标识必须容得下未注册窗口**：`requester` 由 `translation.controller.ts` 的 `resolveTranslationRequester(ctx)` 产出——注册窗口取 `ctx.windowName`，注册表之外的窗口（主进程直建的卡片窗口 / 未来动态窗口）退回 `win#<BrowserWindow.id>`。广播只覆盖注册窗口，这类窗口的事件必须在双播之外再直投其 `webContents`；否则它发起的请求会「主进程跑完、页面永远收不到」，退化为永久骨架屏（`e2e/helpers/card.ts` 即此路径）。注册窗口名已在双播中覆盖，不得重复派发。
 - **终止语义**：`translation.abort({ requestId, reason })` → 中止上游 + 清 `activeRequests`/`inFlightByKey` + 广播 `TRANSLATION_EVENT_ABORTED`；`user_stopped` / `superseded` 落 `status:'aborted'` 历史（未收到首包时写结构化空结果），`app_quit`（`before-quit` 全量中止）不落库。按来源中止的旧接口已随调用方下线一并删除。
+
+## 9. 网页翻译持久化（B-03 v2.5 / spec #115）
+
+- **两张表**：`translation_cache`（段落级译文缓存，key = `sha256(原文 + "\u0000" + 模型)`，`context_version` 世代校验，TTL 7 天 + 5,000 条 FIFO）与 `page_translation_history`（网页翻译记录，两步 upsert + 同 url 30 分钟窗口累加 + 500 条 FIFO，不存原文与译文）；schema 真源在 `db/schema.ts`，迁移由 `drizzle-kit generate` 产出（TEXT PRIMARY KEY 的显式 `NOT NULL` 沿用 #6165 补丁）。
+- **仓储与服务**：`db/repository.ts` 提供 `TranslationCacheRepository` / `PageTranslationHistoryRepository`；`services/translation-cache.service.ts` 计算 `context_version = hash(PROMPT_CONTRACT_VERSION + terms.max(updated_at) + personas.max(updated_at))`（`PROMPT_CONTRACT_VERSION` 真源在 `@app/shared/constants/prompt-contract.ts`），`services/page-translation-history.service.ts` 封装 upsert 与只读列表。两表与桌面端 200 条本次运行内存 LRU 完全正交、互不读写。
+- **启动清理**：`DatabaseModule.enable()` 在迁移完成后执行一次 `translationCacheService.cleanupOnStartup()`（过期 + 超容量 FIFO），不设定时器；失败仅记日志不阻塞启动。
+- **备份隔离**：`BackupService` 快照只含 vocabulary/terms/personas/settings，`translation_cache` 与 `page_translation_history` 显式排除在导出/导入与未来同步之外。
+
+## 10. 浏览器扩展桥接服务端（B-13 / spec #115）
+
+- **分层落位**：`services/extension-bridge-framing.ts`（4 字节小端长度前缀封帧/流式解帧，零长度与超限帧抛 `BridgeFrameError`）、`services/extension-bridge-handler.ts`（单连接会话状态机，只依赖注入的 `ExtensionBridgeHandlerDeps`，无 Electron 依赖可直接单测）、`services/extension-bridge-server.ts`（限定当前用户的命名管道 / Unix domain socket 服务端，无任何网络端口）、`services/extension-bridge-runtime.ts`（生产装配：复用 `translationService` 句子管线与 `translationCacheService`/`pageTranslationHistoryService`，**绕过**划词协调器与本次运行内存 LRU）。
+- **协议纪律**：首条消息必须 `bridge.hello`，主版本不同回 `bridge.welcome(compatible:false)` 并关闭、次版本不同兼容；入站统一走 `@app/shared/schemas/extension-bridge.ts` 的 Zod 校验，非法载荷回 `VALIDATION_ERROR` 且不断连；业务单连接在途上限 8（`EXTENSION_BRIDGE_MAX_INFLIGHT`），超限立即 `BRIDGE_BUSY` 不排队；`translate.abort` 与连接断开均触发 `AbortController` 真中断，未知 `requestId` 静默忽略。
+- **缓存与记账**：先按「原文 + 模型」与请求起始时捕获的 `context_version` 查缓存，命中直接 `translate.done(fromCache:true)` 不调上游；仅完整 `translate.done` 返回前写缓存，失败/中断/断连绝不写；`history.record` 委托 `pageTranslationHistoryService.upsertRecord` 完成两步 upsert 与窗口合并。
+- **管道命名**：Windows `\\.\pipe\snapword-ext-<userSid>`，POSIX `/tmp/snapword-ext-<uid>.sock`（0600）；支持 `SNAPWORD_BRIDGE_ENDPOINT` 本地联调覆写（与 Rust `snapword-bridge` 同口径）。启动/停止由 `modules/extension-bridge.module.ts` 接入生命周期（见 §11）。
+
+## 11. 扩展桥接启动生命周期与宿主自注册（B-13 §3 / spec #115）
+
+- **模块装配**：`modules/extension-bridge.module.ts`（`createExtensionBridgeModule()`）在 `index.ts` 的 `DatabaseModule` / `IPCModule` 之后 `.init()`：启动时同步执行一次 `services/extension-bridge-host.service.ts` 的幂等落位 + 宿主清单 + HKCU 注册表写入（Chrome 与 Edge 两键，共用同一 manifest），随后启动 `ExtensionBridgeServer`；应用 `before-quit` 调用 `stop()` 有序关闭管道并中止全部连接在途请求。宿主注册或管道启动失败仅记录诊断日志，绝不阻塞桌面端启动。
+- **固定路径与幂等**：桥接二进制固定落位 `%LOCALAPPDATA%\Snapword\bin\snapword-bridge.exe`（安装版/便携版/OTA 共用），宿主清单 `com.snapword.bridge.json` 与二进制同目录，`allowed_origins` 绑定固定扩展 ID（`@app/shared/constants/extension-bridge.ts`，由随包公钥派生）；二进制按字节内容比对跳过或覆盖，清单按序列化文本比对跳过或覆盖，注册表值一致跳过。
+- **随包资源**：`build/electron-builder.ts` 的 `extraResources` 将 `packages/native/dist` 中 `snapword-bridge*` 复制到 `resources/native/`（与 `asarUnpack: ['**/*.node']` 分离）；无 Rust 产物时 electron-builder 告警跳过，不阻断打包。`resolveBundledBridgeBinaryCandidates` 打包态优先读 `process.resourcesPath/native/`，开发态回落 `packages/native/dist/`。
+- **只读查询（桌面端已消费，工单 #125）**：`controllers/page-translation-history.controller.ts` 注册 `IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST`（Zod `listPageTranslationHistoryInputSchema`），委托 `pageTranslationHistoryService.listRecords`，preload 暴露 `window.api.pageTranslationHistory.list` 供桌面端既有历史视图（语境侧栏与 `Ctrl+P` 面板）只读展示；**写入仍只归桥接处理器**，桌面端通道不得新增任何触发 / 停止 / 删除能力。
+- **打开来源页面（只读导航）**：同一控制器另注册 `IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_OPEN_SOURCE`（Zod `openPageTranslationSourceInputSchema`），委托 `modules/security/external-urls.ts` 的 `openPageTranslationSourceUrl`——它与 `openExternalUrl` **共用同一份协议闸门**（只放行 http/https），但不做 origin 白名单（来源站点不受 `ALLOWED_EXTERNAL_URLS` 约束）；**不得**借此放宽或绕过既有白名单路径，其它调用方的安全语义不变。
