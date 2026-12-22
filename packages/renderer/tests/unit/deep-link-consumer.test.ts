@@ -68,16 +68,18 @@ describe('主窗口深链消费契约（#155 / ADR-0018）', () => {
     expect(deps.translateSpy).not.toHaveBeenCalled();
   });
 
-  it('settings 无 section 时清除残留深链键并导航到 /settings', () => {
+  it('settings 无 section 时显式回落默认分组 general 并派发导航事件', () => {
     const deps = createDeps();
     const consumed = new WeakSet<object>();
     deps.storageMap.set(SETTINGS_SECTION_STORAGE_KEY, 'models');
 
     applyDeepLinkAction({ type: 'settings' }, deps, consumed);
 
-    expect(deps.storage.removeItem).toHaveBeenCalledWith(SETTINGS_SECTION_STORAGE_KEY);
+    expect(deps.storage.setItem).toHaveBeenCalledWith(SETTINGS_SECTION_STORAGE_KEY, 'general');
+    expect(deps.dispatchedEvents).toEqual([
+      { type: SETTINGS_SECTION_NAVIGATE_EVENT, detail: 'general' },
+    ]);
     expect(deps.navigate).toHaveBeenCalledWith('/settings');
-    expect(deps.dispatchedEvents).toHaveLength(0);
   });
 
   it('settings 带白名单 section 时复用 sessionStorage + 自定义事件并导航到 /settings', () => {
@@ -126,17 +128,27 @@ describe('主窗口深链消费契约（#155 / ADR-0018）', () => {
     expect(deps.navigate).toHaveBeenCalledTimes(2);
   });
 
-  it('源码接线契约：App.tsx 经 subscribeIpc 订阅深链，TranslationFeature 只填不译', () => {
+  it('源码接线契约：App.tsx 经 subscribeIpc 订阅深链且不抢跑聚焦，TranslationFeature 保留空草稿并在渲染后聚焦置尾', () => {
     expect(appSource).toContain("subscribeIpc('deepLink.onAction'");
     expect(appSource).not.toMatch(/window\.api\.deepLink/);
     expect(appSource).toContain('applyDeepLinkAction');
+    const deepLinkSubscribeSlice = appSource.slice(
+      appSource.indexOf("subscribeIpc('deepLink.onAction'"),
+      appSource.indexOf('// 主窗口全局壳层快捷键'),
+    );
+    expect(deepLinkSubscribeSlice).not.toContain('focusTranslateInput');
+    expect(deepLinkSubscribeSlice).not.toContain('requestAnimationFrame');
 
     const deepLinkEffectSlice = translationFeatureSource.slice(
       translationFeatureSource.indexOf('if (pendingDeepLinkTranslate)'),
       translationFeatureSource.indexOf('// ⑦ 组件渲染'),
     );
+    expect(deepLinkEffectSlice).toContain('pendingDeepLinkTranslate.text.length > 0');
     expect(deepLinkEffectSlice).toContain('handleTextChange');
     expect(deepLinkEffectSlice).toContain('setPendingDeepLinkTranslate(null)');
+    expect(deepLinkEffectSlice).toContain('requestAnimationFrame');
+    expect(deepLinkEffectSlice).toContain('textarea.focus()');
+    expect(deepLinkEffectSlice).toContain('textarea.setSelectionRange');
     expect(deepLinkEffectSlice).not.toContain('handleTranslate');
     expect(deepLinkEffectSlice).not.toContain("callIpc('translation.translate'");
   });

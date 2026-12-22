@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { CUSTOM_PROTOCOL_SCHEME } from '@app/shared/constants/custom-protocol';
 import { MAX_TRANSLATABLE_CHARS } from '@app/shared/constants/preferences';
@@ -447,10 +448,10 @@ describe('CustomProtocolModule', () => {
         fake.app.emit('open-url', event, rawUrl);
         expect(event.preventDefault).toHaveBeenCalledTimes(1);
       }
-      await Promise.resolve();
-
-      expect(focusHomeWindow).toHaveBeenCalledTimes(2);
-      expect(logger.warn).toHaveBeenCalledTimes(2);
+      await vi.waitFor(() => {
+        expect(focusHomeWindow).toHaveBeenCalledTimes(2);
+        expect(logger.warn).toHaveBeenCalledTimes(2);
+      });
 
       const serialized = serializeLogCalls(calls);
       expect(serialized).not.toContain('TOP_SECRET_ALPHA');
@@ -530,9 +531,9 @@ describe('CustomProtocolModule', () => {
 
       fake.app.emit('open-url', { preventDefault: vi.fn() }, 'snapword://unknown-route?foo=bar');
       fake.app.emit('open-url', { preventDefault: vi.fn() }, 'snapword://[invalid?text=secret');
-      await Promise.resolve();
-
-      expect(focusHomeWindow).toHaveBeenCalledTimes(2);
+      await vi.waitFor(() => {
+        expect(focusHomeWindow).toHaveBeenCalledTimes(2);
+      });
       expect(dispatchDeepLinkAction).not.toHaveBeenCalled();
     });
 
@@ -694,8 +695,9 @@ describe('CustomProtocolModule', () => {
         { preventDefault: vi.fn() },
         'snapword://settings?section=SECRET_INVALID_SECTION',
       );
-      await Promise.resolve();
-      await Promise.resolve();
+      await vi.waitFor(() => {
+        expect(dispatched).toHaveLength(SETTINGS_SECTION_IDS.length + 2);
+      });
 
       expect(dispatched[0]).toEqual({ type: 'settings' });
       SETTINGS_SECTION_IDS.forEach((section, index) => {
@@ -765,6 +767,122 @@ describe('CustomProtocolModule', () => {
       const serialized = serializeLogCalls(calls);
       expect(serialized).not.toContain('PRIVATE_PHRASE');
       expect(serialized).not.toMatch(/[\u4e00-\u9fff]/);
+    });
+  });
+
+  describe('并发串行化、UTF-16 代理对安全截断与打包配置防漂移', () => {
+    it('冷启动冲刷前到达的事件与运行期多事件严格串行执行，不并发重叠且保持 FIFO', async () => {
+      const fake = createFakeApp({ isPackaged: false });
+      const { logger } = createFakeLogger();
+      const events: string[] = [];
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const coldFocusDeferred = createDeferred<void>();
+      let focusCount = 0;
+
+      const mod = createCustomProtocolModule({
+        isPackaged: false,
+        argv: ['C:\\Snapword.exe', 'snapword://translate?text=first'],
+        focusHomeWindow: async () => {
+          focusCount += 1;
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          const current = focusCount;
+          events.push(`focus:start:${current}`);
+          if (current === 1) {
+            await coldFocusDeferred.promise;
+          } else {
+            await Promise.resolve();
+          }
+          events.push(`focus:end:${current}`);
+          inFlight -= 1;
+        },
+        dispatchDeepLinkAction: (action) => {
+          events.push(`dispatch:${action.type}:${action.type === 'translate' ? action.text : ''}`);
+        },
+        logger,
+      });
+
+      const enablePromise = mod.enable(fake.context);
+      fake.ready.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      // 冷启动聚焦尚未完成时到达新事件：必须排队等待，不得并发闯入
+      fake.app.emit('open-url', { preventDefault: vi.fn() }, 'snapword://vocabulary');
+      await Promise.resolve();
+
+      expect(events).toEqual(['focus:start:1']);
+      expect(maxInFlight).toBe(1);
+
+      coldFocusDeferred.resolve();
+      await enablePromise;
+
+      // 就绪后连续触发两个运行期事件：同样必须严格串行
+      fake.app.emit('open-url', { preventDefault: vi.fn() }, 'snapword://translate?text=second');
+      fake.app.emit('open-url', { preventDefault: vi.fn() }, 'snapword://translate?text=third');
+      await vi.waitFor(() => {
+        expect(events).toContain('dispatch:translate:third');
+      });
+
+      expect(maxInFlight).toBe(1);
+      expect(events).toEqual([
+        'focus:start:1',
+        'focus:end:1',
+        'dispatch:translate:first',
+        'focus:start:2',
+        'focus:end:2',
+        'dispatch:vocabulary:',
+        'focus:start:3',
+        'focus:end:3',
+        'dispatch:translate:second',
+        'focus:start:4',
+        'focus:end:4',
+        'dispatch:translate:third',
+      ]);
+    });
+
+    it('超长文本在 UTF-16 代理对边界截断时回退 1 位，避免产生孤立代理项', async () => {
+      const fake = createFakeApp({ isPackaged: false });
+      const { logger } = createFakeLogger();
+      const dispatched: DeepLinkAction[] = [];
+      // 长度刚好为 MAX_TRANSLATABLE_CHARS - 1 个 'a' 加上一个占 2 UTF-16 单元的 emoji（总长 MAX_TRANSLATABLE_CHARS + 1）
+      const overLimitWithEmoji = `${'a'.repeat(MAX_TRANSLATABLE_CHARS - 1)}😀`;
+
+      const mod = createCustomProtocolModule({
+        isPackaged: false,
+        argv: [
+          'C:\\Snapword.exe',
+          `snapword://translate?text=${encodeURIComponent(overLimitWithEmoji)}`,
+        ],
+        focusHomeWindow: vi.fn(),
+        dispatchDeepLinkAction: (action) => {
+          dispatched.push(action);
+        },
+        logger,
+      });
+
+      const enablePromise = mod.enable(fake.context);
+      fake.ready.resolve();
+      await enablePromise;
+
+      expect(dispatched).toHaveLength(1);
+      const action = dispatched[0];
+      expect(action?.type).toBe('translate');
+      if (action?.type === 'translate') {
+        expect(action.truncated).toBe(true);
+        expect(action.text.length).toBe(MAX_TRANSLATABLE_CHARS - 1);
+        const lastCodeUnit = action.text.charCodeAt(action.text.length - 1);
+        expect(lastCodeUnit < 0xd800 || lastCodeUnit > 0xdbff).toBe(true);
+      }
+    });
+
+    it('build/electron-builder.ts 的 schemes 与 CUSTOM_PROTOCOL_SCHEME 保持一致', () => {
+      const builderConfig = readFileSync(
+        new URL('../../../../build/electron-builder.ts', import.meta.url),
+        'utf8',
+      );
+      expect(builderConfig).toContain(`schemes: ['${CUSTOM_PROTOCOL_SCHEME}']`);
     });
   });
 });

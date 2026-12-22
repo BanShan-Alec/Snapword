@@ -151,4 +151,32 @@ describe('HomeWindowModule.sendDeepLinkAction（冷启动时序保护，#155）'
     expect(win.webContents.send).toHaveBeenCalledTimes(1);
     expect(win.webContents.send).toHaveBeenCalledWith(IPC_CHANNELS.DEEP_LINK_EVENT_ACTION, action);
   });
+
+  it('窗口 closed 时清理暂存的 pendingDeepLinkAction，避免重建窗口误派发过期动作', async () => {
+    const mod = new HomeWindowModule({
+      initConfig: {
+        preload: { path: '/fake/preload.cjs' },
+        windows: {
+          home: new URL('http://localhost:5173/src/entries/home/index.html'),
+          updater: new URL('http://localhost:5173/src/entries/updater/index.html'),
+          card: new URL('http://localhost:5173/src/entries/card/index.html'),
+        },
+      },
+    });
+
+    await mod.createWindow();
+    const firstWin = createdWindows[0];
+    firstWin.webContents.loading = true;
+    mod.sendDeepLinkAction({ type: 'translate', text: 'stale action' });
+
+    firstWin.destroyed = true;
+    firstWin.emit('closed');
+
+    await mod.createWindow();
+    const secondWin = createdWindows[1];
+    secondWin.webContents.loading = false;
+    secondWin.webContents.emit('did-finish-load');
+
+    expect(secondWin.webContents.send).not.toHaveBeenCalled();
+  });
 });

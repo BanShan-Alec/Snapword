@@ -1,3 +1,4 @@
+import { CUSTOM_PROTOCOL_SCHEME } from '@app/shared/constants/custom-protocol';
 import { LAUNCHING_APP_MESSAGE } from '../bridge/error-messages';
 import type {
   BridgeStatus,
@@ -12,7 +13,7 @@ import type {
  */
 
 const STATUS_POLL_INTERVAL_MS = 500;
-const SNAPWORD_OPEN_URL = 'snapword://open';
+const SNAPWORD_OPEN_URL = `${CUSTOM_PROTOCOL_SCHEME}://open`;
 
 /** 读取状态失败 / 触发动作失败时的可见文案（上下文失效、service worker 异常等）。 */
 const STATUS_FAILED_MESSAGE = '读取状态失败，请稍后重试。';
@@ -48,6 +49,8 @@ const errorElement = requireElement<HTMLElement>('action-error');
 
 /** 动作失败后的反馈不得被后续轮询立刻抹掉（轮询每 500ms 一次）。 */
 let actionFailed = false;
+/** launch-app 请求在途锁：避免 500ms 轮询在应答返回前短暂恢复按钮可点。 */
+let launchRequestInFlight = false;
 
 function showError(text: string): void {
   errorElement.textContent = text;
@@ -82,11 +85,14 @@ function render(status: PopupStatus): void {
   translationStatusElement.textContent = describeTranslation(status);
 
   const isLaunching = status.bridge === 'launching';
-  launchButton.hidden = !isLaunching && !canOfferLaunch(status.bridge);
-  launchButton.disabled = isLaunching;
-  launchButton.textContent = isLaunching ? LAUNCH_BUTTON_LAUNCHING_TEXT : LAUNCH_BUTTON_IDLE_TEXT;
+  const isLaunchLocked = isLaunching || launchRequestInFlight;
+  launchButton.hidden = !isLaunchLocked && !canOfferLaunch(status.bridge);
+  launchButton.disabled = isLaunchLocked;
+  launchButton.textContent = isLaunchLocked
+    ? LAUNCH_BUTTON_LAUNCHING_TEXT
+    : LAUNCH_BUTTON_IDLE_TEXT;
 
-  translateButton.disabled = isLaunching;
+  translateButton.disabled = isLaunchLocked;
   stopButton.disabled = status.pendingSegments === 0;
   closeButton.disabled = !status.translating;
 }
@@ -108,6 +114,8 @@ function openSnapwordProtocol(): void {
 }
 
 async function launchApp(): Promise<void> {
+  if (launchRequestInFlight) return;
+  launchRequestInFlight = true;
   launchButton.disabled = true;
   launchButton.textContent = LAUNCH_BUTTON_LAUNCHING_TEXT;
   let status: PopupStatus | undefined;
@@ -121,11 +129,13 @@ async function launchApp(): Promise<void> {
     launchButton.disabled = false;
     launchButton.textContent = LAUNCH_BUTTON_IDLE_TEXT;
     return;
+  } finally {
+    launchRequestInFlight = false;
   }
   actionFailed = false;
   clearError();
   if (status) render(status);
-  if (status?.bridge === 'connected') return;
+  if (status?.bridge !== 'launching') return;
   openSnapwordProtocol();
 }
 

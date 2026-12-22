@@ -3,6 +3,7 @@ import { EXTENSION_BRIDGE_HOST_NAME } from '@app/shared/constants/extension-brid
 import {
   type BridgeClient,
   type BridgeConnectionSnapshot,
+  type BridgeConnectionState,
   createBridgeClient,
 } from '../bridge/bridge-client';
 import {
@@ -91,6 +92,14 @@ async function ensureBridge(): Promise<BridgeConnectionSnapshot> {
   return pendingEnsure;
 }
 
+function isLaunchableState(state: BridgeConnectionState): boolean {
+  return state === 'app-not-running' || state === 'host-not-registered';
+}
+
+function isTerminalLaunchError(state: BridgeConnectionState): boolean {
+  return state === 'protocol-mismatch' || state === 'capability-missing';
+}
+
 async function establishBridge(): Promise<BridgeConnectionSnapshot> {
   const attemptId = ++bridgeAttemptId;
   client = null;
@@ -120,15 +129,17 @@ async function establishBridge(): Promise<BridgeConnectionSnapshot> {
   }
 
   client = nextClient;
-  sessions = createTranslationSessionManager({
-    bridge: nextClient,
-    sendToFrame,
-    sendHistory: (record) => nextClient.recordHistory(record),
-    notifyLimitReached: (tabId) => broadcastToTab(tabId, { type: 'sw:limit-reached' }),
-  });
   const snapshot = await nextClient.connect();
   if (attemptId === bridgeAttemptId) {
     lastConnection = snapshot;
+    if (snapshot.state === 'connected') {
+      sessions = createTranslationSessionManager({
+        bridge: nextClient,
+        sendToFrame,
+        sendHistory: (record) => nextClient.recordHistory(record),
+        notifyLimitReached: (tabId) => broadcastToTab(tabId, { type: 'sw:limit-reached' }),
+      });
+    }
   }
   return snapshot;
 }
@@ -157,19 +168,22 @@ function finishLaunchTimeout(state: LaunchState): void {
   // 作废任何在途探测：超时后立即展示失败引导，防止过期探测结果覆盖 lastConnection 或阻塞重试
   bridgeAttemptId += 1;
   pendingEnsure = null;
+  const staleClient = client;
   client = null;
   sessions = null;
+  staleClient?.dispose();
 
   const fallbackState = state.lastFailure?.state ?? 'app-not-running';
+  const launchable = isLaunchableState(fallbackState);
   lastConnection = {
     state: fallbackState,
     code:
       fallbackState === 'app-not-running'
         ? ErrorCode.BRIDGE_APP_NOT_RUNNING
         : (state.lastFailure?.code ?? null),
-    userMessage: LAUNCH_TIMEOUT_MESSAGE,
-    appVersion: null,
-    capabilities: [],
+    userMessage: launchable ? LAUNCH_TIMEOUT_MESSAGE : (state.lastFailure?.userMessage ?? null),
+    appVersion: launchable ? null : (state.lastFailure?.appVersion ?? null),
+    capabilities: launchable ? [] : (state.lastFailure?.capabilities ?? []),
   };
 }
 
@@ -206,6 +220,12 @@ async function runLaunchProbe(state: LaunchState): Promise<void> {
       // 探测成功仅停留在 connected 就绪态，绝不自动向当前标签页下发 sw:start
       return;
     }
+    if (isTerminalLaunchError(snapshot.state)) {
+      // 协议不兼容 / 能力缺失属终态错误，立即结束等待并保留真实失败文案，不再空转 30s
+      lastConnection = snapshot;
+      finishLaunchSuccess();
+      return;
+    }
     state.lastFailure = snapshot;
   } catch {
     if (launchState !== state) return;
@@ -233,10 +253,7 @@ function launchApp(): PopupStatus {
   }
 
   const current = client?.snapshot ?? lastConnection;
-  const previousFailure =
-    current && (current.state === 'app-not-running' || current.state === 'host-not-registered')
-      ? current
-      : null;
+  const previousFailure = current && isLaunchableState(current.state) ? current : null;
 
   const state: LaunchState = {
     deadlineAt: Date.now() + LAUNCH_TIMEOUT_MS,

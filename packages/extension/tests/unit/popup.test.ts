@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { CUSTOM_PROTOCOL_SCHEME } from '@app/shared/constants/custom-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PopupStatus, PopupToServiceWorkerMessage } from '../../src/shared/extension-messages';
 
@@ -461,5 +464,77 @@ describe('popup：手动唤起 snapword://open 与冷启动等待态', () => {
     expect(launchButton.disabled).toBe(false);
     expect(launchButton.textContent).toBe('启动 Snapword');
     expect(translateButton.disabled).toBe(false);
+  });
+
+  it('popup:launch-app 应答未返回期间，500ms 轮询不会覆盖禁用态防连点', async () => {
+    let resolveLaunch!: (status: PopupStatus) => void;
+    const launchingStatus: PopupStatus = {
+      ...STATUS,
+      bridge: 'launching',
+      bridgeMessage: '正在启动 Snapword，请稍候…',
+      appVersion: null,
+    };
+    setupChrome({
+      sendMessage: async (message) => {
+        if (message.type === 'popup:launch-app') {
+          return new Promise<PopupStatus>((resolve) => {
+            resolveLaunch = resolve;
+          });
+        }
+        return { ...STATUS, bridge: 'app-not-running', appVersion: null };
+      },
+    });
+
+    await loadPopup();
+    const launchButton = document.getElementById('launch') as HTMLButtonElement;
+    launchButton.click();
+
+    expect(launchButton.disabled).toBe(true);
+    expect(launchButton.textContent).toBe('正在启动…');
+
+    // 应答尚未返回时经过 500ms 轮询收到 app-not-running，按钮仍须保持锁定
+    await vi.advanceTimersByTimeAsync(500);
+    expect(launchButton.disabled).toBe(true);
+    expect(launchButton.textContent).toBe('正在启动…');
+    expect(launchButton.hidden).toBe(false);
+
+    resolveLaunch(launchingStatus);
+    await settle();
+    expect(launchButton.disabled).toBe(true);
+  });
+
+  it('后台返回缺失 status 或非 launching 状态时，不触发外部协议唤起', async () => {
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const invalidResponses: Array<PopupStatus | undefined> = [
+      undefined,
+      { ...STATUS, bridge: 'protocol-mismatch', appVersion: null },
+      { ...STATUS, bridge: 'connected', appVersion: '1.0.0' },
+    ];
+
+    for (const response of invalidResponses) {
+      document.body.innerHTML = POPUP_MARKUP;
+      setupChrome({
+        sendMessage: async (message) => {
+          if (message.type === 'popup:launch-app') return response;
+          return { ...STATUS, bridge: 'app-not-running', appVersion: null };
+        },
+      });
+
+      await loadPopup();
+      (document.getElementById('launch') as HTMLButtonElement).click();
+      await settle();
+
+      expect(clickSpy).not.toHaveBeenCalled();
+    }
+  });
+
+  it('复用 @app/shared 的 CUSTOM_PROTOCOL_SCHEME 构造唤起 URL', () => {
+    const popupSource = readFileSync(
+      resolve(import.meta.dirname, '../../src/popup/popup.ts'),
+      'utf8',
+    );
+    expect(popupSource).toContain('@app/shared/constants/custom-protocol');
+    expect(popupSource).toContain('CUSTOM_PROTOCOL_SCHEME');
+    expect(`${CUSTOM_PROTOCOL_SCHEME}://open`).toBe('snapword://open');
   });
 });

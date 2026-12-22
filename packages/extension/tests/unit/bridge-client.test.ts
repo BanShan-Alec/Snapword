@@ -493,4 +493,46 @@ describe('B-13 取消：translate.abort 与连接断开', () => {
         '未检测到 Snapword 桥接宿主，请在扩展弹窗中点击「启动 Snapword」，或手动安装并启动桌面端完成注册后重试。',
     });
   });
+
+  it('dispose() 幂等：清除握手定时器、仅关闭一次传输、置 disconnected、安全 settle 未决 connect 且不误报段错误', async () => {
+    vi.useFakeTimers();
+    try {
+      const { transport, client } = createClient();
+      const closeSpy = vi.spyOn(transport, 'close');
+      const pending = client.connect();
+
+      client.dispose();
+      client.dispose();
+
+      await expect(pending).resolves.toMatchObject({
+        state: 'disconnected',
+        code: null,
+        userMessage: null,
+      });
+      expect(client.snapshot.state).toBe('disconnected');
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+
+      // 推进超过 10s 握手超时，确认定时器已清除、状态不被覆写
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(client.snapshot.state).toBe('disconnected');
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('已连接态调用 dispose() 不向在途翻译段触发错误回写', async () => {
+    const { transport, client } = await connectedClient();
+    const closeSpy = vi.spyOn(transport, 'close');
+    const seg = recordSegment(client, 'req-dispose', 'hello world');
+
+    client.dispose();
+    // 即使传输层在关闭后回调 disconnect，也不得再向在途段报错
+    transport.emitDisconnect('closed');
+
+    expect(client.snapshot.state).toBe('disconnected');
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(seg.error).toBeNull();
+    expect(seg.done).toBeNull();
+  });
 });
