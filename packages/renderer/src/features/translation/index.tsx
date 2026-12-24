@@ -1,5 +1,8 @@
+import { MAX_TRANSLATABLE_CHARS_LABEL } from '@app/shared/constants/preferences';
+import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { useEffect } from 'react';
+import { App } from 'antd';
+import { useEffect, useRef } from 'react';
 import { useLocation } from 'wouter';
 import { SidebarSlot } from '@/components/layout/Sidebar/SidebarSlotContext';
 import { useAppStore } from '@/stores/useAppStore';
@@ -36,9 +39,13 @@ function TranslationFeature() {
   useLingui();
 
   // ① 变量声明、解构
+  const workbenchRef = useRef<HTMLDivElement>(null);
   const [, navigate] = useLocation();
+  const { message } = App.useApp();
   const pendingReplay = useAppStore((s) => s.pendingReplay);
   const setPendingReplay = useAppStore((s) => s.setPendingReplay);
+  const pendingDeepLinkTranslate = useAppStore((s) => s.pendingDeepLinkTranslate);
+  const setPendingDeepLinkTranslate = useAppStore((s) => s.setPendingDeepLinkTranslate);
 
   // ② 组件状态
 
@@ -105,6 +112,30 @@ function TranslationFeature() {
     }
   }, [pendingReplay, handleReplay, setPendingReplay]);
 
+  // 消费 `snapword://translate?text=...` 一次性填充载荷（只填不译，严禁调用翻译提交）
+  useEffect(() => {
+    if (pendingDeepLinkTranslate) {
+      const hasText = pendingDeepLinkTranslate.text.length > 0;
+      if (hasText) {
+        handleTextChange(pendingDeepLinkTranslate.text);
+      }
+      if (pendingDeepLinkTranslate.truncated) {
+        message.warning(t`输入内容超过 ${MAX_TRANSLATABLE_CHARS_LABEL} 字上限，已截断填入`);
+      }
+      // biome-ignore lint/nursery/useReactCompiler: 一次性消费深链填充载荷后清空
+      setPendingDeepLinkTranslate(null);
+      requestAnimationFrame(() => {
+        const textarea = workbenchRef.current?.querySelector('textarea');
+        if (!textarea) return;
+        textarea.focus();
+        if (hasText) {
+          const end = textarea.value.length;
+          textarea.setSelectionRange(end, end);
+        }
+      });
+    }
+  }, [pendingDeepLinkTranslate, handleTextChange, message, setPendingDeepLinkTranslate]);
+
   // ⑦ 组件渲染
   return (
     <>
@@ -119,6 +150,7 @@ function TranslationFeature() {
       </SidebarSlot>
 
       <div
+        ref={workbenchRef}
         data-testid="translation-workbench"
         className="mx-auto flex w-full min-w-0 max-w-[720px] flex-col gap-6"
       >

@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { CUSTOM_PROTOCOL_SCHEME } from '@app/shared/constants/custom-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PopupStatus, PopupToServiceWorkerMessage } from '../../src/shared/extension-messages';
 
@@ -11,6 +14,7 @@ const POPUP_MARKUP = `
   <p id="bridge-status"></p>
   <p id="translation-status"></p>
   <div>
+    <button id="launch" type="button" hidden>启动 Snapword</button>
     <button id="translate" type="button"></button>
     <button id="stop" type="button"></button>
     <button id="close" type="button"></button>
@@ -268,5 +272,269 @@ describe('popup：读取活动标签页失败', () => {
 
     expect(errorText()).toBe(ACTION_FAILED_TEXT);
     expect(harness.sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('popup：手动唤起 snapword://open 与冷启动等待态', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('app-not-running 与 host-not-registered 态显示「启动 Snapword」按钮，其他态隐藏', async () => {
+    let current: PopupStatus = {
+      ...STATUS,
+      bridge: 'app-not-running',
+      bridgeMessage:
+        '未检测到 Snapword 桌面端正在运行，请在扩展弹窗中点击「启动 Snapword」，或手动启动桌面端后重试。',
+    };
+    setupChrome({ sendMessage: async () => current });
+
+    await loadPopup();
+    const launchButton = document.getElementById('launch') as HTMLButtonElement;
+    expect(launchButton.hidden).toBe(false);
+    expect(launchButton.disabled).toBe(false);
+    expect(launchButton.textContent).toBe('启动 Snapword');
+
+    current = {
+      ...STATUS,
+      bridge: 'host-not-registered',
+      bridgeMessage:
+        '未检测到 Snapword 桥接宿主，请在扩展弹窗中点击「启动 Snapword」，或手动安装并启动桌面端完成注册后重试。',
+    };
+    await vi.advanceTimersByTimeAsync(500);
+    expect(launchButton.hidden).toBe(false);
+    expect(launchButton.disabled).toBe(false);
+
+    for (const bridge of [
+      'idle',
+      'connecting',
+      'connected',
+      'protocol-mismatch',
+      'capability-missing',
+      'disconnected',
+    ] as const) {
+      current = { ...STATUS, bridge, bridgeMessage: null };
+      await vi.advanceTimersByTimeAsync(500);
+      expect(launchButton.hidden).toBe(true);
+    }
+  });
+
+  it('点击按钮先通知后台进入 launching，收到应答后再通过 <a href="snapword://open"> 唤起且不残留节点', async () => {
+    const events: string[] = [];
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      events.push(`anchor:${this.getAttribute('href')}`);
+    });
+    let resolveLaunch!: (status: PopupStatus) => void;
+    const launchingStatus: PopupStatus = {
+      ...STATUS,
+      bridge: 'launching',
+      bridgeMessage: '正在启动 Snapword，请稍候…',
+      appVersion: null,
+    };
+    let current: PopupStatus = {
+      ...STATUS,
+      bridge: 'app-not-running',
+      bridgeMessage: '桌面端未运行',
+      appVersion: null,
+    };
+
+    setupChrome({
+      sendMessage: async (message) => {
+        if (message.type === 'popup:translate') {
+          events.push('send:popup:translate');
+        }
+        if (message.type === 'popup:launch-app') {
+          events.push('send:popup:launch-app');
+          return new Promise<PopupStatus>((resolve) => {
+            resolveLaunch = resolve;
+          });
+        }
+        return current;
+      },
+    });
+
+    await loadPopup();
+    const launchButton = document.getElementById('launch') as HTMLButtonElement;
+    const translateButton = document.getElementById('translate') as HTMLButtonElement;
+    launchButton.click();
+
+    // 应答未返回前已禁用防连点，且尚未触发 snapword://open
+    expect(launchButton.disabled).toBe(true);
+    expect(clickSpy).not.toHaveBeenCalled();
+    expect(events).toEqual(['send:popup:launch-app']);
+
+    // 后台应答 launching 后再触发协议唤起
+    current = launchingStatus;
+    resolveLaunch(launchingStatus);
+    await settle();
+
+    expect(events).toEqual(['send:popup:launch-app', 'anchor:snapword://open']);
+    expect(document.querySelector('a[href="snapword://open"]')).toBeNull();
+    expect(document.getElementById('bridge-status')?.textContent).toBe(
+      '正在启动 Snapword，请稍候…',
+    );
+    expect(document.getElementById('bridge-status')?.getAttribute('data-state')).toBe('launching');
+    expect(launchButton.hidden).toBe(false);
+    expect(launchButton.disabled).toBe(true);
+    expect(translateButton.disabled).toBe(true);
+
+    // 轮询切为 connected 后恢复可翻译态，不自动发 popup:translate
+    current = STATUS;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(launchButton.hidden).toBe(true);
+    expect(translateButton.disabled).toBe(false);
+    expect(document.getElementById('bridge-status')?.textContent).toBe(
+      '已连接 Snapword 桌面端（v1.0.0）',
+    );
+    expect(events).not.toContain('send:popup:translate');
+  });
+
+  it('后台在启动前已 connected 时，不触发 snapword://open 弹窗', async () => {
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    setupChrome({
+      sendMessage: async (message) => {
+        if (message.type === 'popup:launch-app') return STATUS;
+        return { ...STATUS, bridge: 'app-not-running', appVersion: null };
+      },
+    });
+
+    await loadPopup();
+    (document.getElementById('launch') as HTMLButtonElement).click();
+    await settle();
+
+    expect(clickSpy).not.toHaveBeenCalled();
+    expect((document.getElementById('launch') as HTMLButtonElement).hidden).toBe(true);
+  });
+
+  it('通知后台失败时不触发 snapword://open，展示错误并允许再次点击', async () => {
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    setupChrome({
+      sendMessage: async (message) => {
+        if (message.type === 'popup:launch-app') {
+          throw new Error('service worker unavailable');
+        }
+        return { ...STATUS, bridge: 'app-not-running', appVersion: null };
+      },
+    });
+
+    await loadPopup();
+    const launchButton = document.getElementById('launch') as HTMLButtonElement;
+    launchButton.click();
+    await settle();
+
+    expect(clickSpy).not.toHaveBeenCalled();
+    expect(errorText()).toBe(ACTION_FAILED_TEXT);
+    expect(launchButton.disabled).toBe(false);
+    expect(launchButton.textContent).toBe('启动 Snapword');
+  });
+
+  it('launching 超时失败后展示引导文案并重新允许点击重试', async () => {
+    const timeoutMessage =
+      '启动等待超时，未能连接 Snapword 桌面端。请确认已安装 Snapword 并在系统弹窗中允许打开，也可以手动启动后重试。';
+    let current: PopupStatus = {
+      ...STATUS,
+      bridge: 'launching',
+      bridgeMessage: '正在启动 Snapword，请稍候…',
+      appVersion: null,
+    };
+    setupChrome({ sendMessage: async () => current });
+
+    await loadPopup();
+    const launchButton = document.getElementById('launch') as HTMLButtonElement;
+    const translateButton = document.getElementById('translate') as HTMLButtonElement;
+    expect(launchButton.disabled).toBe(true);
+    expect(translateButton.disabled).toBe(true);
+
+    current = {
+      ...STATUS,
+      bridge: 'app-not-running',
+      bridgeMessage: timeoutMessage,
+      appVersion: null,
+    };
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(document.getElementById('bridge-status')?.textContent).toBe(timeoutMessage);
+    expect(launchButton.hidden).toBe(false);
+    expect(launchButton.disabled).toBe(false);
+    expect(launchButton.textContent).toBe('启动 Snapword');
+    expect(translateButton.disabled).toBe(false);
+  });
+
+  it('popup:launch-app 应答未返回期间，500ms 轮询不会覆盖禁用态防连点', async () => {
+    let resolveLaunch!: (status: PopupStatus) => void;
+    const launchingStatus: PopupStatus = {
+      ...STATUS,
+      bridge: 'launching',
+      bridgeMessage: '正在启动 Snapword，请稍候…',
+      appVersion: null,
+    };
+    setupChrome({
+      sendMessage: async (message) => {
+        if (message.type === 'popup:launch-app') {
+          return new Promise<PopupStatus>((resolve) => {
+            resolveLaunch = resolve;
+          });
+        }
+        return { ...STATUS, bridge: 'app-not-running', appVersion: null };
+      },
+    });
+
+    await loadPopup();
+    const launchButton = document.getElementById('launch') as HTMLButtonElement;
+    launchButton.click();
+
+    expect(launchButton.disabled).toBe(true);
+    expect(launchButton.textContent).toBe('正在启动…');
+
+    // 应答尚未返回时经过 500ms 轮询收到 app-not-running，按钮仍须保持锁定
+    await vi.advanceTimersByTimeAsync(500);
+    expect(launchButton.disabled).toBe(true);
+    expect(launchButton.textContent).toBe('正在启动…');
+    expect(launchButton.hidden).toBe(false);
+
+    resolveLaunch(launchingStatus);
+    await settle();
+    expect(launchButton.disabled).toBe(true);
+  });
+
+  it('后台返回缺失 status 或非 launching 状态时，不触发外部协议唤起', async () => {
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const invalidResponses: Array<PopupStatus | undefined> = [
+      undefined,
+      { ...STATUS, bridge: 'protocol-mismatch', appVersion: null },
+      { ...STATUS, bridge: 'connected', appVersion: '1.0.0' },
+    ];
+
+    for (const response of invalidResponses) {
+      document.body.innerHTML = POPUP_MARKUP;
+      setupChrome({
+        sendMessage: async (message) => {
+          if (message.type === 'popup:launch-app') return response;
+          return { ...STATUS, bridge: 'app-not-running', appVersion: null };
+        },
+      });
+
+      await loadPopup();
+      (document.getElementById('launch') as HTMLButtonElement).click();
+      await settle();
+
+      expect(clickSpy).not.toHaveBeenCalled();
+    }
+  });
+
+  it('复用 @app/shared 的 CUSTOM_PROTOCOL_SCHEME 构造唤起 URL', () => {
+    const popupSource = readFileSync(
+      resolve(import.meta.dirname, '../../src/popup/popup.ts'),
+      'utf8',
+    );
+    expect(popupSource).toContain('@app/shared/constants/custom-protocol');
+    expect(popupSource).toContain('CUSTOM_PROTOCOL_SCHEME');
+    expect(`${CUSTOM_PROTOCOL_SCHEME}://open`).toBe('snapword://open');
   });
 });

@@ -39,6 +39,7 @@ Snapword 主进程（Electron，唯一持有密钥与请求层）
 - 桥接进程**不得**是 Electron：主进程持有 `requestSingleInstanceLock`，第二个实例会立即退出且无法应答 stdio。
 - 桥接进程只做三件事：分帧读 stdin → 原样转发到本机 IPC → 把响应写回 stdout。**不做**任何文本处理、缓存、限流或策略判断。
 - 主进程未运行时，桥接进程必须立即返回 `BRIDGE_APP_NOT_RUNNING`，不得自行拉起 Electron。
+- **扩展侧手动唤起（[ADR-0018](../adr/0018-custom-protocol-and-deep-link-security.md)）**：扩展检测到 `app-not-running` 或 `host-not-registered` 时，仅允许用户在 popup 中显式点击「启动 Snapword」后发起 `snapword://open`；严禁快捷键（如 `Alt+T`）或后台逻辑自动弹协议。薄桥接二进制严禁自行拉起 Electron 的不变量保持不变。
 
 ---
 
@@ -61,7 +62,7 @@ Snapword 主进程（Electron，唯一持有密钥与请求层）
 
 **扩展 ID 固定**：`manifest.json` 必须带 `key` 字段；否则加载已解压扩展时 ID 漂移，`allowed_origins` 每次都要改。
 
-**注册缺失时的表现**：`chrome.runtime.connectNative` 抛出错误（host not found）。扩展必须把它映射为面向用户的一条文案（「未检测到 Snapword，请先安装并启动」），不得静默失败。
+**注册缺失时的表现**：`chrome.runtime.connectNative` 抛出错误（host not found）。扩展必须把它映射为面向用户的一条文案（引导用户在扩展弹窗中点击「启动 Snapword」，或手动安装并启动桌面端完成注册后重试），不得静默失败。
 
 ---
 
@@ -264,11 +265,13 @@ Snapword 主进程（Electron，唯一持有密钥与请求层）
 
 复用 `ErrorCode`（`packages/shared/src/constants/error-codes.ts`），桥接层**仅**新增三个：
 
-| 新增码                     | 触发条件                  | 扩展侧处理                        |
-| -------------------------- | ------------------------- | --------------------------------- |
-| `BRIDGE_APP_NOT_RUNNING`   | 主进程未运行 / 管道不存在 | 提示「请先启动 Snapword」，不重试 |
-| `BRIDGE_PROTOCOL_MISMATCH` | `protocol` major 不一致   | 提示版本不兼容，不重试            |
-| `BRIDGE_BUSY`              | 单连接在途 > 8            | 退避 500 ms 后重试                |
+| 新增码                     | 触发条件                  | 扩展侧处理                                                      |
+| -------------------------- | ------------------------- | --------------------------------------------------------------- |
+| `BRIDGE_APP_NOT_RUNNING`   | 主进程未运行 / 管道不存在 | 提示在扩展弹窗点击「启动 Snapword」或手动启动后重试，不自动重试 |
+| `BRIDGE_PROTOCOL_MISMATCH` | `protocol` major 不一致   | 提示版本不兼容，不重试                                          |
+| `BRIDGE_BUSY`              | 单连接在途 > 8            | 退避 500 ms 后重试                                              |
+
+**扩展侧 `launching` 冷启动等待态（不新增协议错误码）**：当用户在 popup 显式点击「启动 Snapword」触发 `snapword://open` 后，扩展内部连接状态（`BridgeStatus`）可进入独立的 `launching` 态（与既有 8 态并列，不修改 `B-13` 错误码体系）。后台在 30 秒总窗口内以 1.5 秒间隔幂等发起新桥接连接探测（单次握手仍沿用 10 秒超时保护）；等待期间屏蔽中间态 `app-not-running` / `host-not-registered` 避免矛盾闪现；连上后转为 `connected` 且**绝不自动发起**当前标签页翻译；30 秒耗尽仍未连上则退出 `launching` 并提示用户确认已安装、在系统弹窗中允许打开或手动启动后重试。
 
 其余一律透传既有翻译错误码（`TRANSLATION_AUTH_FAILED` / `TRANSLATION_RATE_LIMITED` / `TRANSLATION_UPSTREAM_ERROR` / `TRANSLATION_NETWORK_ERROR` / `TRANSLATION_TIMEOUT` / `TRANSLATION_EMPTY` / `TRANSLATION_ABORTED` 等），**禁止**在扩展内改写成自定义文案分类（文案映射留在扩展 i18n 层，不改变 `code`）。
 

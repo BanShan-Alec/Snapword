@@ -1,3 +1,5 @@
+import { CUSTOM_PROTOCOL_SCHEME } from '@app/shared/constants/custom-protocol';
+import { LAUNCHING_APP_MESSAGE } from '../bridge/error-messages';
 import type {
   BridgeStatus,
   PopupStatus,
@@ -5,20 +7,24 @@ import type {
 } from '../shared/extension-messages';
 
 /**
- * popup：连接与翻译状态展示 + 触发/停止/关闭还原入口。
+ * popup：连接与翻译状态展示 + 手动唤起桌面端 / 触发 / 停止 / 关闭还原入口。
  *
  * 状态以轮询方式读取：service worker 可能在空闲时被回收，popup 不依赖长连接推送。
  */
 
 const STATUS_POLL_INTERVAL_MS = 500;
+const SNAPWORD_OPEN_URL = `${CUSTOM_PROTOCOL_SCHEME}://open`;
 
 /** 读取状态失败 / 触发动作失败时的可见文案（上下文失效、service worker 异常等）。 */
 const STATUS_FAILED_MESSAGE = '读取状态失败，请稍后重试。';
 const ACTION_FAILED_MESSAGE = '操作失败，请稍后重试。';
+const LAUNCH_BUTTON_IDLE_TEXT = '启动 Snapword';
+const LAUNCH_BUTTON_LAUNCHING_TEXT = '正在启动…';
 
 const BRIDGE_STATUS_TEXT: Record<BridgeStatus, string> = {
   idle: '尚未连接 Snapword 桌面端',
   connecting: '正在连接 Snapword 桌面端…',
+  launching: LAUNCHING_APP_MESSAGE,
   connected: '已连接 Snapword 桌面端',
   'app-not-running': '桌面端未运行',
   'host-not-registered': '未检测到 Snapword 桥接宿主',
@@ -35,6 +41,7 @@ function requireElement<T extends HTMLElement>(id: string): T {
 
 const bridgeStatusElement = requireElement<HTMLElement>('bridge-status');
 const translationStatusElement = requireElement<HTMLElement>('translation-status');
+const launchButton = requireElement<HTMLButtonElement>('launch');
 const translateButton = requireElement<HTMLButtonElement>('translate');
 const stopButton = requireElement<HTMLButtonElement>('stop');
 const closeButton = requireElement<HTMLButtonElement>('close');
@@ -42,6 +49,8 @@ const errorElement = requireElement<HTMLElement>('action-error');
 
 /** 动作失败后的反馈不得被后续轮询立刻抹掉（轮询每 500ms 一次）。 */
 let actionFailed = false;
+/** launch-app 请求在途锁：避免 500ms 轮询在应答返回前短暂恢复按钮可点。 */
+let launchRequestInFlight = false;
 
 function showError(text: string): void {
   errorElement.textContent = text;
@@ -66,12 +75,68 @@ function describeTranslation(status: PopupStatus): string {
   return '当前页面已翻译';
 }
 
+function canOfferLaunch(bridge: BridgeStatus): boolean {
+  return bridge === 'app-not-running' || bridge === 'host-not-registered';
+}
+
 function render(status: PopupStatus): void {
   bridgeStatusElement.dataset.state = status.bridge;
   bridgeStatusElement.textContent = describeBridge(status);
   translationStatusElement.textContent = describeTranslation(status);
+
+  const isLaunching = status.bridge === 'launching';
+  const isLaunchLocked = isLaunching || launchRequestInFlight;
+  launchButton.hidden = !isLaunchLocked && !canOfferLaunch(status.bridge);
+  launchButton.disabled = isLaunchLocked;
+  launchButton.textContent = isLaunchLocked
+    ? LAUNCH_BUTTON_LAUNCHING_TEXT
+    : LAUNCH_BUTTON_IDLE_TEXT;
+
+  translateButton.disabled = isLaunchLocked;
   stopButton.disabled = status.pendingSegments === 0;
   closeButton.disabled = !status.translating;
+}
+
+/**
+ * 在 popup 用户手势上下文中通过临时隐藏锚点触发自定义协议唤起，
+ * 不新增 manifest 权限、不创建残留空白标签页，也不导航替换 popup 页面本身。
+ */
+function openSnapwordProtocol(): void {
+  const link = document.createElement('a');
+  link.href = SNAPWORD_OPEN_URL;
+  link.hidden = true;
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+  }
+}
+
+async function launchApp(): Promise<void> {
+  if (launchRequestInFlight) return;
+  launchRequestInFlight = true;
+  launchButton.disabled = true;
+  launchButton.textContent = LAUNCH_BUTTON_LAUNCHING_TEXT;
+  let status: PopupStatus | undefined;
+  try {
+    // 先通知后台进入 launching 并收到应答，再触发外部协议，避免系统弹窗抢走焦点关闭 popup 导致消息丢失
+    const message: PopupToServiceWorkerMessage = { type: 'popup:launch-app' };
+    status = (await chrome.runtime.sendMessage(message)) as PopupStatus | undefined;
+  } catch {
+    actionFailed = true;
+    showError(ACTION_FAILED_MESSAGE);
+    launchButton.disabled = false;
+    launchButton.textContent = LAUNCH_BUTTON_IDLE_TEXT;
+    return;
+  } finally {
+    launchRequestInFlight = false;
+  }
+  actionFailed = false;
+  clearError();
+  if (status) render(status);
+  if (status?.bridge !== 'launching') return;
+  openSnapwordProtocol();
 }
 
 async function activeTabId(): Promise<number | null> {
@@ -127,6 +192,9 @@ async function sendAction(type: 'popup:translate' | 'popup:stop' | 'popup:close'
   await refresh();
 }
 
+launchButton.addEventListener('click', () => {
+  void launchApp();
+});
 translateButton.addEventListener('click', () => {
   void sendAction('popup:translate');
 });

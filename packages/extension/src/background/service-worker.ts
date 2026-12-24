@@ -3,9 +3,15 @@ import { EXTENSION_BRIDGE_HOST_NAME } from '@app/shared/constants/extension-brid
 import {
   type BridgeClient,
   type BridgeConnectionSnapshot,
+  type BridgeConnectionState,
   createBridgeClient,
 } from '../bridge/bridge-client';
-import { describeBridgeError, HOST_NOT_REGISTERED_MESSAGE } from '../bridge/error-messages';
+import {
+  describeBridgeError,
+  HOST_NOT_REGISTERED_MESSAGE,
+  LAUNCH_TIMEOUT_MESSAGE,
+  LAUNCHING_APP_MESSAGE,
+} from '../bridge/error-messages';
 import {
   createNativeMessagingTransport,
   NativeMessagingHostNotFoundError,
@@ -34,12 +40,28 @@ import {
  * 翻译请求一律经 B-13 转交桌面端主进程；本文件不持有任何模型凭据、端点或提示词。
  */
 
+const LAUNCH_POLL_INTERVAL_MS = 1_500;
+const LAUNCH_TIMEOUT_MS = 30_000;
+
+interface LaunchState {
+  deadlineAt: number;
+  pollTimer: ReturnType<typeof setTimeout> | null;
+  timeoutTimer: ReturnType<typeof setTimeout> | null;
+  polling: boolean;
+  /** 本轮等待期间最近一次真实探测失败快照（超时退出 launching 时回落用）。 */
+  lastFailure: BridgeConnectionSnapshot | null;
+}
+
 let client: BridgeClient | null = null;
 let sessions: TranslationSessionManager | null = null;
 /** 进行中的连接建立：并发触发复用同一份，避免建出第二条 native messaging 连接并孤立第一个客户端。 */
 let pendingEnsure: Promise<BridgeConnectionSnapshot> | null = null;
+/** 连接尝试代次：冷启动超时后废弃旧探测结果，避免过期应答覆盖超时引导文案。 */
+let bridgeAttemptId = 0;
 /** 最近一次连接尝试的结果：宿主未注册等失败态没有客户端实例，需要单独记住供 popup 展示。 */
 let lastConnection: BridgeConnectionSnapshot | null = null;
+/** 用户在 popup 手动点击「启动 Snapword」后的幂等冷启动等待周期。 */
+let launchState: LaunchState | null = null;
 /** 已开启翻译的标签页（停止后仍保留译文，关闭还原后才移除）。 */
 const translatedTabs = new Set<number>();
 
@@ -61,13 +83,25 @@ function broadcastToTab(tabId: number, message: ServiceWorkerToContentMessage): 
 async function ensureBridge(): Promise<BridgeConnectionSnapshot> {
   if (client?.snapshot.state === 'connected') return client.snapshot;
   // 并发触发（popup + content script 几乎同时到达）复用进行中的连接建立
-  pendingEnsure ??= establishBridge().finally(() => {
-    pendingEnsure = null;
-  });
+  if (!pendingEnsure) {
+    const current = establishBridge().finally(() => {
+      if (pendingEnsure === current) pendingEnsure = null;
+    });
+    pendingEnsure = current;
+  }
   return pendingEnsure;
 }
 
+function isLaunchableState(state: BridgeConnectionState): boolean {
+  return state === 'app-not-running' || state === 'host-not-registered';
+}
+
+function isTerminalLaunchError(state: BridgeConnectionState): boolean {
+  return state === 'protocol-mismatch' || state === 'capability-missing';
+}
+
 async function establishBridge(): Promise<BridgeConnectionSnapshot> {
+  const attemptId = ++bridgeAttemptId;
   client = null;
   sessions = null;
 
@@ -79,27 +113,161 @@ async function establishBridge(): Promise<BridgeConnectionSnapshot> {
     });
   } catch (err) {
     if (err instanceof NativeMessagingHostNotFoundError) {
-      lastConnection = {
+      const snapshot: BridgeConnectionSnapshot = {
         state: 'host-not-registered',
         code: null,
         userMessage: HOST_NOT_REGISTERED_MESSAGE,
         appVersion: null,
         capabilities: [],
       };
-      return lastConnection;
+      if (attemptId === bridgeAttemptId) {
+        lastConnection = snapshot;
+      }
+      return snapshot;
     }
     throw err;
   }
 
   client = nextClient;
-  sessions = createTranslationSessionManager({
-    bridge: nextClient,
-    sendToFrame,
-    sendHistory: (record) => nextClient.recordHistory(record),
-    notifyLimitReached: (tabId) => broadcastToTab(tabId, { type: 'sw:limit-reached' }),
-  });
-  lastConnection = await nextClient.connect();
-  return lastConnection;
+  const snapshot = await nextClient.connect();
+  if (attemptId === bridgeAttemptId) {
+    lastConnection = snapshot;
+    if (snapshot.state === 'connected') {
+      sessions = createTranslationSessionManager({
+        bridge: nextClient,
+        sendToFrame,
+        sendHistory: (record) => nextClient.recordHistory(record),
+        notifyLimitReached: (tabId) => broadcastToTab(tabId, { type: 'sw:limit-reached' }),
+      });
+    }
+  }
+  return snapshot;
+}
+
+function clearLaunchTimers(state: LaunchState): void {
+  if (state.pollTimer !== null) {
+    clearTimeout(state.pollTimer);
+    state.pollTimer = null;
+  }
+  if (state.timeoutTimer !== null) {
+    clearTimeout(state.timeoutTimer);
+    state.timeoutTimer = null;
+  }
+}
+
+function finishLaunchSuccess(): void {
+  if (launchState === null) return;
+  clearLaunchTimers(launchState);
+  launchState = null;
+}
+
+function finishLaunchTimeout(state: LaunchState): void {
+  if (launchState !== state) return;
+  clearLaunchTimers(state);
+  launchState = null;
+  // 作废任何在途探测：超时后立即展示失败引导，防止过期探测结果覆盖 lastConnection 或阻塞重试
+  bridgeAttemptId += 1;
+  pendingEnsure = null;
+  const staleClient = client;
+  client = null;
+  sessions = null;
+  staleClient?.dispose();
+
+  const fallbackState = state.lastFailure?.state ?? 'app-not-running';
+  const launchable = isLaunchableState(fallbackState);
+  lastConnection = {
+    state: fallbackState,
+    code:
+      fallbackState === 'app-not-running'
+        ? ErrorCode.BRIDGE_APP_NOT_RUNNING
+        : (state.lastFailure?.code ?? null),
+    userMessage: launchable ? LAUNCH_TIMEOUT_MESSAGE : (state.lastFailure?.userMessage ?? null),
+    appVersion: launchable ? null : (state.lastFailure?.appVersion ?? null),
+    capabilities: launchable ? [] : (state.lastFailure?.capabilities ?? []),
+  };
+}
+
+function scheduleNextLaunchPoll(state: LaunchState): void {
+  if (launchState !== state) return;
+  const remaining = state.deadlineAt - Date.now();
+  if (remaining <= 0) {
+    finishLaunchTimeout(state);
+    return;
+  }
+  state.pollTimer = setTimeout(
+    () => {
+      state.pollTimer = null;
+      void runLaunchProbe(state);
+    },
+    Math.min(LAUNCH_POLL_INTERVAL_MS, remaining),
+  );
+}
+
+async function runLaunchProbe(state: LaunchState): Promise<void> {
+  if (launchState !== state || state.polling) return;
+  state.polling = true;
+  try {
+    if (client?.snapshot.state === 'connected') {
+      lastConnection = client.snapshot;
+      finishLaunchSuccess();
+      return;
+    }
+    const snapshot = await ensureBridge();
+    if (launchState !== state) return;
+    if (snapshot.state === 'connected') {
+      lastConnection = snapshot;
+      finishLaunchSuccess();
+      // 探测成功仅停留在 connected 就绪态，绝不自动向当前标签页下发 sw:start
+      return;
+    }
+    if (isTerminalLaunchError(snapshot.state)) {
+      // 协议不兼容 / 能力缺失属终态错误，立即结束等待并保留真实失败文案，不再空转 30s
+      lastConnection = snapshot;
+      finishLaunchSuccess();
+      return;
+    }
+    state.lastFailure = snapshot;
+  } catch {
+    if (launchState !== state) return;
+    state.lastFailure = {
+      state: 'app-not-running',
+      code: ErrorCode.BRIDGE_APP_NOT_RUNNING,
+      userMessage: describeBridgeError(ErrorCode.BRIDGE_APP_NOT_RUNNING),
+      appVersion: null,
+      capabilities: [],
+    };
+  } finally {
+    state.polling = false;
+  }
+  scheduleNextLaunchPoll(state);
+}
+
+/** 进入（或幂等复用）30 秒冷启动等待与 1.5 秒间隔探测周期。 */
+function launchApp(): PopupStatus {
+  if (client?.snapshot.state === 'connected') {
+    finishLaunchSuccess();
+    return getStatus(null);
+  }
+  if (launchState !== null) {
+    return getStatus(null);
+  }
+
+  const current = client?.snapshot ?? lastConnection;
+  const previousFailure = current && isLaunchableState(current.state) ? current : null;
+
+  const state: LaunchState = {
+    deadlineAt: Date.now() + LAUNCH_TIMEOUT_MS,
+    pollTimer: null,
+    timeoutTimer: null,
+    polling: false,
+    lastFailure: previousFailure,
+  };
+  launchState = state;
+  state.timeoutTimer = setTimeout(() => {
+    finishLaunchTimeout(state);
+  }, LAUNCH_TIMEOUT_MS);
+  scheduleNextLaunchPoll(state);
+  return getStatus(null);
 }
 
 /** 历史记账用的页面快照；取不到时返回空串（会话层据此跳过记账）。 */
@@ -113,6 +281,12 @@ async function readPageInfo(tabId: number): Promise<PageInfo> {
 }
 
 async function startTranslation(tabId: number): Promise<void> {
+  // 冷启动等待期间不发起并发探测，也不自动弹协议
+  if (launchState !== null) {
+    broadcastToTab(tabId, { type: 'sw:notice', message: LAUNCHING_APP_MESSAGE });
+    return;
+  }
+
   try {
     const snapshot = await ensureBridge();
     if (snapshot.state !== 'connected' || !sessions) {
@@ -163,8 +337,18 @@ function closeTranslation(tabId: number): void {
 }
 
 function getStatus(tabId: number | null): PopupStatus {
-  const snapshot = client?.snapshot ?? lastConnection;
   const stats = sessions?.stats ?? { inFlight: 0, queued: 0, retrying: 0 };
+  if (launchState !== null) {
+    // 冷启动等待期间持续对外报告 launching，屏蔽中间探测失败以避免闪现矛盾报错
+    return {
+      bridge: 'launching',
+      bridgeMessage: LAUNCHING_APP_MESSAGE,
+      appVersion: null,
+      translating: tabId !== null && translatedTabs.has(tabId),
+      pendingSegments: stats.inFlight + stats.queued + stats.retrying,
+    };
+  }
+  const snapshot = client?.snapshot ?? lastConnection;
   return {
     bridge: snapshot?.state ?? 'idle',
     bridgeMessage: snapshot?.userMessage ?? null,
@@ -226,6 +410,9 @@ chrome.runtime.onMessage.addListener(
       }
       case 'popup:get-status':
         sendResponse(getStatus(message.tabId));
+        return false;
+      case 'popup:launch-app':
+        sendResponse(launchApp());
         return false;
       case 'popup:translate':
         void startTranslation(message.tabId);

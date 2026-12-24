@@ -87,16 +87,25 @@ export interface PopupStatusRequestMessage {
   tabId: number | null;
 }
 
+/** popup → service worker：用户显式点击「启动 Snapword」，通知后台进入冷启动等待与轮询重连。 */
+export interface PopupLaunchAppMessage {
+  type: 'popup:launch-app';
+}
+
 export type PopupActionMessage =
   | { type: 'popup:translate'; tabId: number }
   | { type: 'popup:stop'; tabId: number }
   | { type: 'popup:close'; tabId: number };
 
-export type PopupToServiceWorkerMessage = PopupStatusRequestMessage | PopupActionMessage;
+export type PopupToServiceWorkerMessage =
+  | PopupStatusRequestMessage
+  | PopupLaunchAppMessage
+  | PopupActionMessage;
 
 export type BridgeStatus =
   | 'idle'
   | 'connecting'
+  | 'launching'
   | 'connected'
   | 'app-not-running'
   | 'host-not-registered'

@@ -8,6 +8,7 @@ import { createModuleRunner } from './ModuleRunner';
 import { terminateAppOnLastWindowClose } from './modules/auto-terminate.module';
 import { createCaptureSupervisorModule } from './modules/capture-supervisor.module';
 import { createConfigModule, getAppConfigStore } from './modules/config.module';
+import { createCustomProtocolModule } from './modules/custom-protocol.module';
 import { createDatabaseModule } from './modules/db.module';
 import { createExtensionBridgeModule } from './modules/extension-bridge.module';
 import { createIPCModule } from './modules/ipc.module';
@@ -19,7 +20,7 @@ import { createSentryModule, initMainSentry } from './modules/sentry.module';
 import { disallowMultipleAppInstance } from './modules/single-instance.module';
 import { createTrayModule } from './modules/tray.module';
 import { createCardWindowModule } from './modules/window/card-window.module';
-import { createHomeWindowModule } from './modules/window/home-window.module';
+import { createHomeWindowModule, getHomeWindowModule } from './modules/window/home-window.module';
 import { createUpdaterWindowModule } from './modules/window/updater-window.module';
 import { autoLaunchService } from './services/auto-launch.service';
 import { updaterService } from './services/updater.service';
@@ -50,6 +51,24 @@ export async function initApp(initConfig: AppInitConfig) {
     .init(createTrayModule())
     .init(createCaptureSupervisorModule())
     .init(disallowMultipleAppInstance())
+    .init(
+      createCustomProtocolModule({
+        focusHomeWindow: async () => {
+          const homeWindow = getHomeWindowModule();
+          if (!homeWindow) {
+            throw new Error('Home window module is unavailable');
+          }
+          await homeWindow.restoreOrCreateWindow(true);
+        },
+        dispatchDeepLinkAction: (action) => {
+          const homeWindow = getHomeWindowModule();
+          if (!homeWindow) {
+            throw new Error('Home window module is unavailable');
+          }
+          homeWindow.sendDeepLinkAction(action);
+        },
+      }),
+    )
     .init(terminateAppOnLastWindowClose())
 
     // Security
