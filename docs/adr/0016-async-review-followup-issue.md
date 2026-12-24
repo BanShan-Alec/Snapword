@@ -1,6 +1,6 @@
 # ADR-0016：异步评审未完与合入后发现落入耐久 GitHub Issue
 
-- 状态：已接受
+- 状态：已取代（superseded by [ADR-0017](0017-drop-async-review-followup-issue.md)）
 - 日期：2026-12-22
 - 相关：[ADR-0015](0015-pr-review-attribution-and-closeout.md)、[ADR-0008](0008-doc-authority-chain.md)、[docs/contracts/pr-workflow.md](../contracts/pr-workflow.md)、工具落地 Issue #150
 

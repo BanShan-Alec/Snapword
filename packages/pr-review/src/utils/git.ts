@@ -1,15 +1,15 @@
-import { fail, probe } from './process.ts';
+import { probe } from './process.ts';
 
 export function ensureGh(): void {
   if (probe('gh', ['--version']) === null) {
-    fail('gh cli 不可用: 请先安装 GitHub CLI 并完成登录');
+    throw new Error('gh cli 不可用: 请先安装 GitHub CLI 并完成登录');
   }
 }
 
 export function ensureGhAuth(): void {
   ensureGh();
   if (probe('gh', ['auth', 'status']) === null) {
-    fail('gh 未认证: 运行 gh auth login 完成一次性认证');
+    throw new Error('gh 未认证: 运行 gh auth login 完成一次性认证');
   }
 }
 
@@ -25,7 +25,7 @@ export function resolveOwnerRepo(): string {
     }
   }
 
-  return fail('无法解析当前 Git 仓库信息，请检查远程 origin 配置或 gh auth 状态');
+  throw new Error('无法解析当前 Git 仓库信息，请检查远程 origin 配置或 gh auth 状态');
 }
 
 export function getCurrentBranch(): string {

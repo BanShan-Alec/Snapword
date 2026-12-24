@@ -2,7 +2,7 @@
 
 - 状态：已接受
 - 日期：2026-12-22
-- 相关：[ADR-0005](0005-preload-sticky-action-replay.md)、[ADR-0008](0008-doc-authority-chain.md)、[ADR-0014](0014-extension-and-page-translation.md)、[docs/contracts/extension-bridge.md](../contracts/extension-bridge.md)、Spec #153、Ticket #154 / #155 / #156（注：`ADR-0017` 编号预留给 #157 端侧模型调研）
+- 相关：[ADR-0005](0005-preload-sticky-action-replay.md)、[ADR-0008](0008-doc-authority-chain.md)、[ADR-0014](0014-extension-and-page-translation.md)、[docs/contracts/extension-bridge.md](../contracts/extension-bridge.md)、Spec #153、Ticket #154 / #155 / #156
 
 ## 背景
 
