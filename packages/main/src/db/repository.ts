@@ -1230,11 +1230,7 @@ export class TranslationHistoryRepository {
 }
 
 export type PageTranslationHistoryStatus =
-  | 'running'
-  | 'ok'
-  | 'partial'
-  | 'aborted'
-  | 'limit-reached';
+  'running' | 'ok' | 'partial' | 'aborted' | 'limit-reached';
 
 export interface TranslationCacheRecord {
   id: string;

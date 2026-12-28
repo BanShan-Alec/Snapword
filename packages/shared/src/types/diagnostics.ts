@@ -11,14 +11,7 @@ export interface OpenLogFolderResult {
 export type DiagnosticCheckStatus = 'pass' | 'warn' | 'fail' | 'unknown';
 
 export type DiagnosticCheckId =
-  | 'version'
-  | 'uia'
-  | 'whitelist'
-  | 'hotkey'
-  | 'api'
-  | 'proxy'
-  | 'storage'
-  | 'logs';
+  'version' | 'uia' | 'whitelist' | 'hotkey' | 'api' | 'proxy' | 'storage' | 'logs';
 
 export interface DiagnosticCheckItem {
   id: DiagnosticCheckId;

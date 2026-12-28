@@ -10,6 +10,14 @@ import { WINDOW_IDS } from '@app/shared/constants/windows';
 import type { BrowserWindow } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// 依赖链经 tray.module 间接引入 updater.service，后者静态导入 @sentry/electron/main；
+// 该 ESM 入口从 electron 取具名导出，在 Vitest node 环境下不可用，按外部协作方 mock。
+vi.mock('@sentry/electron/main', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  init: vi.fn(),
+}));
+
 describe('Tray & Window Destroy Lifecycle', () => {
   beforeEach(() => {
     appLifecycle.isQuitting = false;

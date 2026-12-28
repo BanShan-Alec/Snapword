@@ -9,10 +9,7 @@ import { PERSONA_NAME_MAX_LENGTH, PERSONA_PROMPT_MAX_LENGTH } from '@shared/sche
  */
 
 export type PersonaValidationErrorCode =
-  | 'name_empty'
-  | 'name_too_long'
-  | 'prompt_empty'
-  | 'prompt_too_long';
+  'name_empty' | 'name_too_long' | 'prompt_empty' | 'prompt_too_long';
 
 export interface PersonaDraft {
   name: string;

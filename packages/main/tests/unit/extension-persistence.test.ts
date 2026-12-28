@@ -4,7 +4,7 @@ import {
   TRANSLATION_CACHE_MAX_ENTRIES,
   TRANSLATION_CACHE_TTL_MS,
 } from '@app/shared/constants/extension-persistence';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDatabase, getDefaultMigrationsFolder, initDatabase } from '../../src/db/client';
 import {
   buildTranslationCacheKey,
@@ -22,6 +22,13 @@ const T0 = new Date('2026-12-15T00:00:00.000Z');
 function at(minutes: number): Date {
   return new Date(T0.getTime() + minutes * 60_000);
 }
+
+// @sentry/electron 在 Vitest node 环境下不可用（其 ESM 入口从 electron 取具名导出）：按外部协作方 mock。
+vi.mock('@sentry/electron/main', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  init: vi.fn(),
+}));
 
 describe('B-03 v2.5 翻译缓存与网页翻译记录迁移（真实 node:sqlite）', () => {
   let client: ReturnType<typeof initDatabase>['client'];

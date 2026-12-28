@@ -7,8 +7,7 @@ import { clipboardFallbackHint } from './notice-copy';
  * 纯函数零 IPC、零 React，hook 与无头单测共用同一份判据。
  */
 export type ClipboardFallbackDecision =
-  | { kind: 'translate'; text: string }
-  | { kind: 'hint'; hint: string };
+  { kind: 'translate'; text: string } | { kind: 'hint'; hint: string };
 
 export function decideClipboardFallback(
   snapshot: ClipboardFallbackSnapshot | null | undefined,

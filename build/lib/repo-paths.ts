@@ -14,10 +14,9 @@ import path from 'node:path';
  * 不依赖调用方目录深度，也不需要调用方传自己的目录；模块加载即校验锚点，
  * 文件被挪到别的层级会立刻失败，而不是静默算错根目录。
  *
- * 仅支持提供 `import.meta.dirname` 的加载器（tsx / Vite / Vitest / jiti），
- * 本仓全部构建期入口均属此类。转译后仍保留 `import.meta` 语法的 CJS 加载器
- * （如未开 ESM 时的 Playwright 配置）会在解析期报错，那里的配置改用相对路径或
- * `__dirname`，不要引入本模块。
+ * 仅支持提供 `import.meta.dirname` 的 ESM 加载器（tsx / Vite / Vitest / jiti，以及根包
+ * 开启 `"type": "module"` 后的 Playwright）；若文件被无 `"type": "module"` 边界的
+ * CJS 加载器解析，会在运行期报错，那类配置改用相对路径或 `__dirname`，不要引入本模块。
  */
 export const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 

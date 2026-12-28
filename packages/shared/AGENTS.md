@@ -14,6 +14,7 @@
 | `utils/`     | 跨端纯函数工具                     | 零 Electron/Node 依赖，包含环境编解码 (`env-packer`)、changelog 解析与结构化 (`changelog-parser`)、changelog 线格式编解码 (`changelog-codec`)、取词 Mock 状态判定 (`capture-mock`)、去重口径文本归一化 (`text`：`normalizeDedupeText` / `isSameDedupeText`，主进程语义指纹与渲染层「是否同一任务」判据共用) 与 W3C Trace 序列化 / trace_id 校验 | `@app/shared/utils/<util>`       |
 
 - **子路径直出与绝对禁止桶文件**：`package.json` 通过子路径 `exports` 直出具体文件，无根入口；严禁新增任何 `index.ts` 聚合导出或 `export *`（Biome `noBarrelFile` 硬拦截）。消费方必须按需直达具体文件。
+- **纯可擦除 ESM 模块**：`package.json` 声明 `"type": "module"`，`tsconfig.json` 开启 `erasableSyntaxOnly`（禁用 enum / namespace / 参数属性等需运行时转译的非纯 TS 语法），并遵循 base 的 `verbatimModuleSyntax`（类型一律 `import type` 导入导出）。
 
 ## 2. 核心契约与环境流转
 

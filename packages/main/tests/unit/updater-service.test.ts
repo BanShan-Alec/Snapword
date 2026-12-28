@@ -11,6 +11,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 // electron 在 Vitest node 环境下不可用（导出为二进制路径字符串）：按外部协作方 mock。
 // 本 PR 让快照出口注入 currentVersion（app.getVersion），取消分支还会读托盘偏好决定是否 app.quit
+// @sentry/electron 在 Vitest node 环境下不可用（其 ESM 入口从 electron 取具名导出）：按外部协作方 mock。
+vi.mock('@sentry/electron/main', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  init: vi.fn(),
+}));
+
 vi.mock('electron', () => {
   return {
     app: {

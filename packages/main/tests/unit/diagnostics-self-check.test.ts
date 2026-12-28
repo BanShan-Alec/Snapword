@@ -46,6 +46,13 @@ afterEach(() => {
   }
 });
 
+// @sentry/electron 在 Vitest node 环境下不可用（其 ESM 入口从 electron 取具名导出）：按外部协作方 mock。
+vi.mock('@sentry/electron/main', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  init: vi.fn(),
+}));
+
 describe('DiagnosticsService 8 项自检与隐私脱敏（Issue #55）', () => {
   it('sanitizeDiagnosticLogLine 屏蔽 Bearer、sk-*、apiKey 与原文/语境敏感字段', () => {
     const raw =

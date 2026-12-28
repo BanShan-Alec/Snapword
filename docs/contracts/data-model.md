@@ -109,12 +109,7 @@ import { sql, desc } from 'drizzle-orm';
 
 export type Sense = { pos: string; def: string; example: string };
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 export const vocabulary = sqliteTable(
   'vocabulary',

@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "description": "OCR Coverage Verdict, Review Status & Safe Merge Guardrail CLI",
-  "main": "dist/index.cjs",
   "scripts": {
     "cli": "tsx src/cli.ts",
     "test": "vitest run -c vitest.config.ts",
@@ -13,7 +12,7 @@
   "devDependencies": {
     "@app/tsconfig": "workspace:*",
     "@types/node": "catalog:",
-    "tsx": "^4.19.3",
+    "tsx": "^4.23.16",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }
