@@ -9,7 +9,7 @@ import type { TranslationResult } from '@app/shared/types/translate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeDatabase, getDefaultMigrationsFolder, initDatabase } from '../../src/db/client';
 import { PageTranslationHistoryRepository } from '../../src/db/repository';
-import { AppError } from '../../src/errors/AppError';
+import { AppError } from '../../src/errors/app-error';
 import { BridgeFrameDecoder, encodeBridgeFrame } from '../../src/services/extension-bridge-framing';
 import {
   type BridgeConnectionLike,

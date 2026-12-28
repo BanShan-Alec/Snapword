@@ -13,7 +13,6 @@
       "!!**/build/resources",
       "!!**/out",
       "!!**/public",
-      "!!**/.config",
       "!!**/target",
       "!!**/packages/renderer/docs/prototypes/*.html"
     ]

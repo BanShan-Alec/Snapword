@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { AppError } from '@app/main/errors/AppError';
+import { AppError } from '@app/main/errors/app-error';
 import { UpdaterService, type UpdaterServiceDeps } from '@app/main/services/updater.service';
 import { getTracer } from '@app/main/telemetry/tracer';
 import { ErrorCode } from '@app/shared/constants/error-codes';

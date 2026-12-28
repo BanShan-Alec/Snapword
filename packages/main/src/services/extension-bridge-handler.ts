@@ -14,7 +14,7 @@ import type { ModelRef } from '@app/shared/schemas/model-providers';
 import type { TranslationInput } from '@app/shared/schemas/translate';
 import type { TranslationResult } from '@app/shared/types/translate';
 import type { UpsertPageTranslationHistoryInput } from '../db/repository';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { BridgeFrameDecoder, encodeBridgeFrame } from './extension-bridge-framing';
 import type { StreamCallbacks } from './translation.service';
 

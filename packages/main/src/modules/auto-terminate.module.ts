@@ -1,6 +1,6 @@
-import type { AppModule } from '../AppModule';
-import { appLifecycle } from '../lifecycle';
-import type { ModuleContext } from '../ModuleContext';
+import { appLifecycle } from '../runtime/app-lifecycle';
+import type { AppModule } from '../runtime/app-module';
+import type { ModuleContext } from '../runtime/module-context';
 import { getAppConfigStore } from './config.module';
 import { getLogManager } from './log.module';
 

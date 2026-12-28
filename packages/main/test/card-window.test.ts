@@ -223,8 +223,8 @@ vi.mock('../src/modules/capture-supervisor.module', async (importOriginal) => {
   };
 });
 
-vi.mock('../src/env', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../src/env')>();
+vi.mock('../src/env/runtime-env', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/env/runtime-env')>();
   return {
     ...actual,
     getPackedEnvArgument: () => '--snapword-env=mock',
@@ -233,11 +233,11 @@ vi.mock('../src/env', async (importOriginal) => {
 
 import type { SelectionPayload } from '@app/shared/schemas/capture';
 import { registerCardControllers } from '../src/controllers/card.controller';
-import type { ModuleContext } from '../src/ModuleContext';
 import { CaptureProbeError } from '../src/modules/capture-supervisor.module';
 import { calculateCardBounds, type RectangleLike } from '../src/modules/window/card-geometry';
 import { isEnglishText, resolveSelectionDispatch } from '../src/modules/window/card-shortcut';
 import { CardWindowModule } from '../src/modules/window/card-window.module';
+import type { ModuleContext } from '../src/runtime/module-context';
 
 function createModule(): CardWindowModule {
   return new CardWindowModule({

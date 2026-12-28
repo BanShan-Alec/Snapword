@@ -1,5 +1,5 @@
 import type * as Electron from 'electron';
-import type { AppModule } from '../AppModule';
+import type { AppModule } from '../runtime/app-module';
 import { getLogManager } from './log.module';
 
 export class SingleInstanceApp implements AppModule {

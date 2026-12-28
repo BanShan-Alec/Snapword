@@ -1,6 +1,6 @@
 import type { AutoLaunchStatus, AutoLaunchUnsupportedReason } from '@app/shared/types/system';
 import { app } from 'electron';
-import { hasBuildRepoRoot, isInstalledCopy, isPackaged } from '../env';
+import { hasBuildRepoRoot, isInstalledCopy, isPackaged } from '../env/runtime-env';
 import { getAppConfigStore } from '../modules/config.module';
 import { getLogManager } from '../modules/log.module';
 

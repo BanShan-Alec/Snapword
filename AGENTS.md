@@ -13,9 +13,9 @@ Playwright（E2E，真实 Electron 窗口）· pnpm 12 monorepo · Node >= 24
 
 1. **根目录禁增业务依赖**：根 `package.json` 的 `dependencies` 只能包含 `@app/main`。（门禁：CI `verify:prebuild`）
 2. **禁止桶文件**：不得新增只做重导出的 `index.ts`，严禁 `export *`；Biome `noBarrelFile` /
-   `noReExportAll` 为 error，不设白名单。组件 `Xxx/index.tsx`（一组件一文件夹的本体实现）不是桶文件，除外。（例外澄清见 [CONTRIBUTING.md](CONTRIBUTING.md) §一「代码风格与工具链」）
-3. **路径推导最佳实践（非阻断门禁）**：Node 脚本与构建配置推荐优先基于 `__dirname` / `import.meta.dirname` 推导绝对路径，避免依赖 `process.cwd()` 产生工作目录偏移风险；作为工程指导原则遵循，非硬性机械阻断门禁。（事由：桌面快捷方式启动时工作目录偏移；规范见 [CONTRIBUTING.md](CONTRIBUTING.md) §五「Node 脚本与构建配置」）
-4. **配置与依赖归属**：有归属包的配置与运行时依赖进该包；跨包编排工具进 `.config/` 与根 `devDependencies`；只有工具解析机制强制才能留在根，且须在 CONTRIBUTING 的机制强制清单内备案。判定规则见 [CONTRIBUTING.md](CONTRIBUTING.md) §三「配置与依赖归属」。
+   `noReExportAll` 为 error，不设全局白名单，确需豁免走评审 + 单条 override（细则见 [CONTRIBUTING.md](CONTRIBUTING.md) §一「代码风格与工具链」）。组件 `Xxx/index.tsx`（一组件一文件夹的本体实现）不是桶文件，除外。
+3. **路径推导最佳实践（非阻断门禁）**：Node 脚本与构建配置推荐优先基于 `__dirname` / `import.meta.dirname` 推导绝对路径，避免依赖 `process.cwd()` 产生工作目录偏移风险；作为工程指导原则遵循，非硬性机械阻断门禁。仓库根统一用 `build/lib/repo-paths.ts` 的 `REPO_ROOT`（见 [CONTRIBUTING.md](CONTRIBUTING.md) §五），其余路径用 `__dirname` / `import.meta.dirname`。（事由：桌面快捷方式启动时工作目录偏移）
+4. **配置与依赖归属**：有归属包的配置与运行时依赖进该包；跨包编排工具的配置放根目录、依赖进根 `devDependencies`；工具解析机制强制的位置（如 `tsconfig.json`、`pnpm-workspace.yaml`、`.husky/`）不可挪动，根级配置白名单见 [CONTRIBUTING.md](CONTRIBUTING.md) §三「配置与依赖归属」。
 5. **文档与代码同 PR 同步**：新增 / 删除目录、模块、导出、脚本或依赖时，同一 PR 内更新对应包 `AGENTS.md`；规则表述与代码冲突时先改文档使其可执行。（细则见 [CONTRIBUTING.md](CONTRIBUTING.md) §六「文档同步纪律」）
 
 ## 3. 包索引（包级入口在 AGENTS.md，专项细则按指针）

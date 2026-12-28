@@ -17,7 +17,7 @@ import type {
   TranslationResult,
 } from '@app/shared/types/translate';
 import { normalizeDedupeText } from '@app/shared/utils/text';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import type { StreamCallbacks } from '../services/translation.service';
 
 /**

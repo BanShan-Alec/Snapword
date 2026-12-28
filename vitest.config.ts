@@ -1,15 +1,12 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
-import { findRepoRoot } from '../build/lib/repo-paths.ts';
+import { REPO_ROOT } from './build/lib/repo-paths.ts';
 
-const configDir = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = findRepoRoot(configDir);
 const isBenchmark = process.env.BENCHMARK === 'true';
 
 export default defineConfig({
-  root: rootDir,
-  tsconfig: path.join(rootDir, 'tsconfig.json'),
+  root: REPO_ROOT,
+  tsconfig: path.join(REPO_ROOT, 'tsconfig.json'),
   // 别名真源：packages/tsconfig/base.json（Vite 8 原生 tsconfigPaths）
   resolve: {
     tsconfigPaths: true,

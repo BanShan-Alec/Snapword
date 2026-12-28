@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import type { AfterPackContext, Configuration } from 'electron-builder';
 import { APP_IDENTITY } from './lib/app-identity';
+import { REPO_ROOT } from './lib/repo-paths';
 
-// 基于当前构建脚本目录确定全局确定的根目录
-const ROOT_DIR = join(__dirname, '..');
+// electron-builder 的 .ts 配置经 jiti 加载（支持 import.meta.dirname），仓库根统一取 REPO_ROOT
+const ROOT_DIR = REPO_ROOT;
 
 const config: Configuration = {
   appId: APP_IDENTITY.appId,

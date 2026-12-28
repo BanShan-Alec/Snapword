@@ -17,7 +17,7 @@ import type {
 } from '@app/shared/schemas/translate';
 import type { TranslationResult } from '@app/shared/types/translate';
 import { net } from 'electron';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { getLogManager } from '../modules/log.module';
 import {
   type ConfigService,

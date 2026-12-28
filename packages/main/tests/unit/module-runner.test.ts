@@ -1,5 +1,5 @@
 import { runInNewContext } from 'node:vm';
-import { createModuleRunner } from '@app/main/ModuleRunner';
+import { createModuleRunner } from '@app/main/runtime/module-runner';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({

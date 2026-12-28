@@ -122,7 +122,7 @@ GitHub Actions 流水线（`.github/workflows/ci.yml`）：
 
 ## 🚀 4. 发版 SOP（changelogen + tag 驱动）
 
-发版命令与版本推导规则以根 `package.json` scripts 与 `.config/changelog.config.ts` 为准。流程：
+发版命令与版本推导规则以根 `package.json` scripts 与 `changelog.config.ts` 为准。流程：
 
 1. 从 main 切 `chore/release-vX.Y.Z` 分支；确认 lint / typecheck 为 0 错误后运行 Release 命令（如 `pnpm release:minor`，生成版本号与 CHANGELOG 提交）；
 2. `git push -u origin chore/release-vX.Y.Z && gh pr create --base main --head chore/release-vX.Y.Z --title "<标题>" --body-file <path>` 开 PR；**删除分支上的本地 tag**（`git tag -d vX.Y.Z`，squash 合并会改变提交 SHA，旧 tag 作废）；

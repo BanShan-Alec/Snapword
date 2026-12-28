@@ -5,7 +5,6 @@ import type { SpanRecord } from '@app/shared/types/telemetry';
 import { app, shell } from 'electron';
 import type { LogMessage } from 'electron-log';
 import log from 'electron-log/main';
-import type { AppModule } from '../AppModule';
 import {
   LOG_ARCHIVE_MAX_DAYS,
   LOG_ARCHIVE_MAX_FILES,
@@ -13,8 +12,9 @@ import {
   RENDERER_LINE_MAX_LENGTH,
   TRACE_FILE_MAX_SIZE_BYTES,
 } from '../constants/logging';
-import { isDev } from '../env';
-import type { ModuleContext } from '../ModuleContext';
+import { isDev } from '../env/runtime-env';
+import type { AppModule } from '../runtime/app-module';
+import type { ModuleContext } from '../runtime/module-context';
 import { getTracer } from '../telemetry/tracer';
 import { cleanArchivedLogs, createCustomArchiveLogFn } from './log-archiver';
 

@@ -6,7 +6,7 @@ import {
   cardPinInputSchema,
 } from '@app/shared/schemas/card';
 import { clipboard } from 'electron';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { getLogManager } from '../modules/log.module';
 import { evaluateClipboardFallback } from '../modules/window/card-shortcut';
 import { getCardWindowModule } from '../modules/window/card-window.module';

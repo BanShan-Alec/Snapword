@@ -1,11 +1,11 @@
 import { EventEmitter } from 'node:events';
-import { appLifecycle } from '@app/main/lifecycle';
 import { ApplicationTerminatorOnLastWindowClose } from '@app/main/modules/auto-terminate.module';
 import * as configModule from '@app/main/modules/config.module';
 import * as logModule from '@app/main/modules/log.module';
 import { TrayManager } from '@app/main/modules/tray.module';
 import * as homeWindowModule from '@app/main/modules/window/home-window.module';
 import * as windowRegistry from '@app/main/modules/window/window-registry';
+import { appLifecycle } from '@app/main/runtime/app-lifecycle';
 import { WINDOW_IDS } from '@app/shared/constants/windows';
 import type { BrowserWindow } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,7 +33,7 @@ describe('Tray & Window Destroy Lifecycle', () => {
       const terminator = new ApplicationTerminatorOnLastWindowClose();
       terminator.enable({
         app: mockApp,
-      } as unknown as import('@app/main/ModuleContext').ModuleContext);
+      } as unknown as import('@app/main/runtime/module-context').ModuleContext);
 
       mockApp.emit('window-all-closed');
 
@@ -51,7 +51,7 @@ describe('Tray & Window Destroy Lifecycle', () => {
       const terminator = new ApplicationTerminatorOnLastWindowClose();
       terminator.enable({
         app: mockApp,
-      } as unknown as import('@app/main/ModuleContext').ModuleContext);
+      } as unknown as import('@app/main/runtime/module-context').ModuleContext);
 
       mockApp.emit('window-all-closed');
 
@@ -75,7 +75,7 @@ describe('Tray & Window Destroy Lifecycle', () => {
       const terminator = new ApplicationTerminatorOnLastWindowClose();
       terminator.enable({
         app: mockApp,
-      } as unknown as import('@app/main/ModuleContext').ModuleContext);
+      } as unknown as import('@app/main/runtime/module-context').ModuleContext);
 
       mockApp.emit('window-all-closed');
 

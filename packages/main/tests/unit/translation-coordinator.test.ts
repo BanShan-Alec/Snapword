@@ -10,7 +10,7 @@ import {
   type ResolvedTranslationTarget,
   TranslationCoordinator,
 } from '../../src/controllers/translation-coordinator';
-import { AppError } from '../../src/errors/AppError';
+import { AppError } from '../../src/errors/app-error';
 import type { StreamCallbacks } from '../../src/services/translation.service';
 
 function target(overrides: Partial<ResolvedTranslationTarget> = {}): ResolvedTranslationTarget {
