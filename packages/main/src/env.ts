@@ -154,6 +154,7 @@ export function getRuntimeEnvSnapshot(): AppRuntimeEnv {
     systemCode: process.env.EL_SYSTEM_CODE || undefined,
     sentryDsn: process.env.EL_SENTRY_DSN || undefined,
     releaseName: typeof __RELEASE_NAME__ !== 'undefined' ? __RELEASE_NAME__ : undefined,
+    appInfo: typeof __APP_DISPLAY__ !== 'undefined' ? __APP_DISPLAY__ : undefined,
   };
 }
 

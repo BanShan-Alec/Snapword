@@ -1,8 +1,8 @@
-import { APP_INFO } from '@app/shared/constants/app-info';
 import { t } from '@lingui/core/macro';
 import { App } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { useIpc } from '@/hooks/useIpc';
+import { resolveAppInfo } from '@/lib/app-info';
 import { callIpc } from '@/lib/ipc';
 import { formatDiagnosticsReportText } from '../lib/sections';
 
@@ -95,7 +95,9 @@ export function useDiagnostics() {
 
   const handleOpenIssues = async () => {
     try {
-      await callIpc('shell.openExternal', APP_INFO.issuesUrl);
+      const { issuesUrl } = resolveAppInfo(window.__APP_ENV__?.appInfo);
+      if (!issuesUrl) return;
+      await callIpc('shell.openExternal', issuesUrl);
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
       message.error(t`打开反馈页面失败：${detail}`);

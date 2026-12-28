@@ -89,7 +89,7 @@ test.describe
         });
       });
 
-      // 断言应用信息区渲染（单一真源 APP_INFO：应用名 + 版本行 + 资源链接导航）
+      // 断言应用信息区渲染（单一真源 window.__APP_ENV__.appInfo：应用名 + 版本行 + 资源链接导航）
       await expect(updaterPage.getByText('Snapword')).toBeVisible();
       // #85 起资源行收敛为「开发者 + 仓库 / 更新日志 / 问题反馈」，同一 URL 只登记一次
       await expect(updaterPage.getByRole('link', { name: '仓库', exact: true })).toBeVisible();

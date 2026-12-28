@@ -36,7 +36,7 @@ export const UpdaterFeature: React.FC = () => {
         onClose={handleClose}
       />
 
-      {/* 上半部应用信息头（bg-canvas）：64×64 完整飞燕圆标 + Snapword（22px/700）+ 版本/MIT 胶囊 + 定位语 + 单行外链 */}
+      {/* 上半部应用信息头（bg-canvas）：64×64 完整飞燕圆标 + 快照应用名 + 版本/许可证胶囊 + 定位语 + 单行外链（单一真源 window.__APP_ENV__.appInfo） */}
       <AppInfoHeader currentVersion={snapshot.currentVersion} onOpenExternal={handleOpenExternal} />
 
       {/* 下半部更新状态舞台（链上唯一 overflow-y-auto，DESIGN.md §6）：

@@ -66,7 +66,7 @@
         "noConfusingVoidType": "off",
         "noExplicitAny": "warn",
         "noImportCycles": "error",
-        "noThenProperty": "off",
+        "noThenProperty": "error",
         "noUnknownAtRules": "off"
       }
     }

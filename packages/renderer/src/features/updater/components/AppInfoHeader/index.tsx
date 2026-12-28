@@ -1,28 +1,24 @@
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { APP_INFO } from '@shared/constants/app-info';
 import type React from 'react';
 import { memo } from 'react';
 import appIcon from '@/assets/logo.svg?url';
 import { StatusTag } from '@/components/ui/StatusTag';
+import { resolveAppInfo } from '@/lib/app-info';
 import { appTagline } from '@/lib/brand';
 
 // 私有常量
 /**
- * 单行外链条目（顺序即展示顺序，来源统一为 APP_INFO 单一真源）
+ * 单行外链条目键（顺序即展示顺序，URL 统一由 window.__APP_ENV__.appInfo 快照派生）
  * 注意：文案在组件渲染期取词（见 resourceLinkLabel）——t 宏在模块顶层求值会先于
  * i18n.activate 执行，直接拖垮整个 updater 入口的挂载
  *
  * 同一 URL 只登记一次：早期实现把仓库 URL 同时放进「信息行内联链接」与「资源导航」，
  * 导致 700px 窗口里出现两条指向同一地址的入口（#85 验收项「无重复外链」）。
  */
-const RESOURCE_LINKS = [
-  { key: 'repository', url: APP_INFO.repositoryUrl },
-  { key: 'releases', url: APP_INFO.releasesUrl },
-  { key: 'issues', url: APP_INFO.issuesUrl },
-] as const;
+const RESOURCE_LINK_KEYS = ['repository', 'releases', 'issues'] as const;
 
-type ResourceLinkKey = (typeof RESOURCE_LINKS)[number]['key'];
+type ResourceLinkKey = (typeof RESOURCE_LINK_KEYS)[number];
 
 /** 外链统一样式（品牌栗棕文字链 + 主墨 2px 焦点环，符合 DESIGN.md §3.3 & §9）
  * 顶栏拖拽区邻近元素必须显式 `.no-drag`，否则真窗点不到
@@ -55,7 +51,14 @@ const _AppInfoHeader = (props: AppInfoHeaderProps) => {
   // ③ 网络IO / 异步操作
 
   // ④ 数据转换 / 派生
-  const { license } = APP_INFO;
+  const appInfo = resolveAppInfo(
+    typeof window === 'undefined' ? undefined : window.__APP_ENV__?.appInfo,
+  );
+  const { license } = appInfo;
+  const resourceLinks = RESOURCE_LINK_KEYS.map((key) => ({
+    key,
+    url: appInfo[`${key}Url`],
+  })).filter((link) => Boolean(link.url));
 
   // ⑤ 逻辑处理函数
   /** 外链统一走主进程白名单出口：拒绝 default 导航把渲染进程整页带走 */
@@ -81,14 +84,14 @@ const _AppInfoHeader = (props: AppInfoHeaderProps) => {
               id="updater-app-name"
               className="m-0 text-xl font-bold leading-tight tracking-tight text-foreground"
             >
-              {APP_INFO.name}
+              {appInfo.name}
             </h2>
             {currentVersion && (
               <StatusTag tone="neutral">
                 <span className="font-mono tabular-nums">{t`版本 v${currentVersion}`}</span>
               </StatusTag>
             )}
-            <StatusTag tone="neutral">{t`${license} 许可证`}</StatusTag>
+            {license && <StatusTag tone="neutral">{t`${license} 许可证`}</StatusTag>}
           </div>
           <p className="m-0 text-sm leading-relaxed text-foreground-secondary">{appTagline()}</p>
 
@@ -97,19 +100,25 @@ const _AppInfoHeader = (props: AppInfoHeaderProps) => {
             aria-label={t`相关资源`}
             className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-foreground-secondary"
           >
-            <span>
-              {t`开发者`}{' '}
-              <a
-                href={APP_INFO.authorUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(event) => handleOpen(event, APP_INFO.authorUrl)}
-                className={LINK_CLASS}
-              >
-                {APP_INFO.author}
-              </a>
-            </span>
-            {RESOURCE_LINKS.map((link) => (
+            {appInfo.author && (
+              <span>
+                {t`开发者`}{' '}
+                {appInfo.authorUrl ? (
+                  <a
+                    href={appInfo.authorUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(event) => handleOpen(event, appInfo.authorUrl)}
+                    className={LINK_CLASS}
+                  >
+                    {appInfo.author}
+                  </a>
+                ) : (
+                  appInfo.author
+                )}
+              </span>
+            )}
+            {resourceLinks.map((link) => (
               <a
                 key={link.key}
                 href={link.url}
