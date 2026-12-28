@@ -1,4 +1,5 @@
 import type { ElectronApplication, Page } from '@playwright/test';
+import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
 import { expect, test } from './helpers/fixture';
 import { openUpdaterWindow } from './helpers/navigation';
 
@@ -12,9 +13,9 @@ test.describe
 
     test.beforeAll(async ({ page }) => {
       // 确保界面处于简体中文环境以稳定匹配测试文案：等待 lang 真正切换完成
-      await page.evaluate(async () => {
-        await (window as any).api?.config?.update?.({ language: 'zh-CN' });
-      });
+      await page.evaluate(async (channel) => {
+        await (window as any).api?.[channel]?.({ language: 'zh-CN' });
+      }, IPC_CHANNELS.CONFIG_UPDATE);
       await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
     });
 
@@ -133,9 +134,9 @@ test.describe
       ).toBeVisible();
 
       // 验证外链白名单安全防御：非白名单域名被拦截
-      const disallowedResult = await updaterPage.evaluate(async () => {
-        return (window as any).api?.shell?.openExternal?.('https://malicious-site.com');
-      });
+      const disallowedResult = await updaterPage.evaluate(async (channel) => {
+        return (window as any).api?.[channel]?.('https://malicious-site.com');
+      }, IPC_CHANNELS.SHELL_OPEN_EXTERNAL);
       expect(disallowedResult?.success).toBe(false);
 
       // 断言主操作按钮显示为「下载更新」（available 态无次要按钮）
@@ -394,9 +395,9 @@ test.describe
     test('用例 8：更新窗口随语言切换为英文', async ({ page, electronApp }) => {
       try {
         // 切到 en-US：两个窗口经 config.onChanged 同步重渲染
-        await page.evaluate(async () => {
-          await (window as any).api?.config?.update?.({ language: 'en-US' });
-        });
+        await page.evaluate(async (channel) => {
+          await (window as any).api?.[channel]?.({ language: 'en-US' });
+        }, IPC_CHANNELS.CONFIG_UPDATE);
         await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
 
         updaterPage = await ensureUpdaterWindow(electronApp, page);
@@ -404,9 +405,9 @@ test.describe
         await expect(updaterPage.getByRole('button', { name: 'Close' }).first()).toBeVisible();
       } finally {
         // 恢复中文，避免影响同进程内的后续断言
-        await page.evaluate(async () => {
-          await (window as any).api?.config?.update?.({ language: 'zh-CN' });
-        });
+        await page.evaluate(async (channel) => {
+          await (window as any).api?.[channel]?.({ language: 'zh-CN' });
+        }, IPC_CHANNELS.CONFIG_UPDATE);
         await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
       }
     });

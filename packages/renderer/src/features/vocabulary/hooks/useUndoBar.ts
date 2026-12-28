@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { t } from '@lingui/core/macro';
 import { App } from 'antd';
 import { useEffect, useRef, useState } from 'react';
@@ -90,8 +91,8 @@ export function useUndoBar() {
     try {
       const res =
         current.domain === 'vocabulary'
-          ? await callIpc('vocabulary.undoDelete', { batchId: current.batchId })
-          : await callIpc('terms.undoDelete', { batchId: current.batchId });
+          ? await callIpc(IPC_CHANNELS.VOCABULARY_UNDO_DELETE, { batchId: current.batchId })
+          : await callIpc(IPC_CHANNELS.TERMS_UNDO_DELETE, { batchId: current.batchId });
 
       if (res.restoredCount > 0) {
         message.success(

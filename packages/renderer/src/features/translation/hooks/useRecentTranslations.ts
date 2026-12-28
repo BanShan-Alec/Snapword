@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { useEffect, useState } from 'react';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
@@ -12,7 +13,7 @@ export function useRecentTranslations() {
   useEffect(() => {
     let mounted = true;
 
-    void callIpc('history.get', { limit: RECENT_HISTORY_LIMIT })
+    void callIpc(IPC_CHANNELS.HISTORY_GET, { limit: RECENT_HISTORY_LIMIT })
       .then((items) => {
         if (mounted && Array.isArray(items)) {
           setRecentItems(items.slice(0, RECENT_HISTORY_LIMIT));
@@ -20,7 +21,7 @@ export function useRecentTranslations() {
       })
       .catch(() => {});
 
-    const unbind = subscribeIpc('history.onChanged', (newItems) => {
+    const unbind = subscribeIpc(IPC_CHANNELS.HISTORY_EVENT_CHANGED, (newItems) => {
       if (mounted && Array.isArray(newItems)) {
         setRecentItems(newItems.slice(0, RECENT_HISTORY_LIMIT));
       }

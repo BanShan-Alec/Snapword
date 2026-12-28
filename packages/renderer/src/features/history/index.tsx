@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
@@ -71,7 +72,7 @@ export const HistoryFeature: React.FC = () => {
       Promise.all(
         wordsToCheck.map(async (w) => {
           try {
-            const res = await window.api?.vocabulary?.getByWord(w);
+            const res = await window.api?.[IPC_CHANNELS.VOCABULARY_GET_BY_WORD]?.({ word: w });
             return { word: w, isSaved: Boolean(res?.success && res.data && !res.data.deletedAt) };
           } catch {
             return { word: w, isSaved: false };
@@ -88,7 +89,7 @@ export const HistoryFeature: React.FC = () => {
       });
 
     void check();
-    const unbind = subscribeIpc('vocabulary.onChanged', () => {
+    const unbind = subscribeIpc(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED, () => {
       void check();
     });
 
@@ -117,7 +118,7 @@ export const HistoryFeature: React.FC = () => {
     const wordData = item.result.data;
     const norm = item.text.trim().toLowerCase();
     if (favoriteWords.has(norm)) return;
-    const res = await window.api?.vocabulary?.save({
+    const res = await window.api?.[IPC_CHANNELS.VOCABULARY_SAVE]?.({
       word: wordData.word,
       phoneticUs: wordData.phonetic_us,
       phoneticUk: wordData.phonetic_uk,

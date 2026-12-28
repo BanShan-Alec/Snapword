@@ -42,7 +42,7 @@ logger.error(`Renderer process gone unexpectedly: reason=${details.reason}`);
 
 - **生命周期事件记 info**：窗口创建（`Window started`，主进程在创建窗口时写入 `renderer-<window>.log`，每窗口一次）、文档加载（`Document started`，两个 entry 各一行，每次 reload 各一行）、路由切换（`Route changed`，每次路径变化一行）、ErrorBoundary 崩溃（error 级，message 带崩溃组件名，附 `componentStack`）。
 - **用户动作只记操作结果**：成功/失败各一行，不记意图与参数；本地路径、URL、业务数据一律不入日志。
-- **走 IPC 的动作只补成功行**：失败已被 `packages/renderer/src/lib/ipc.ts` 的 `logIpc` 中心化记录（channel + 耗时 + 错误文案），feature 层再记即双写。
+- **走 IPC 的动作只补成功行**：失败已被 `packages/renderer/src/lib/ipc.ts` 的 `logIpc` 中心化记录（channel + 耗时 + 错误文案，其中 channel 就是 `IPC_CHANNELS.<KEY>` 对应的线协议通道字符串，与主进程 `handleTraced` span 同名），feature 层再记即双写。
 - **错误态呈现必须记行（铁律「UI 有错 ⇒ 渲染日志必有行」）**：错误经事件推送或初始快照到达（如 updater 的 `state === 'error'`），不存在调用失败行，消费方必须补一行呈现日志（error 态记 warn）；它与同一失败的调用失败行并存属预期语义，不算双写。
 - **主进程 service 层已叙事的事件不重复记**：config 变更、更新检查/可用/下载等主进程已有 info 日志，渲染层不碰。
 - **debug 级仅开发构建生效**：渲染 `logger.debug` 与主进程 `scoped().debug` 在生产构建均 no-op。
@@ -54,20 +54,20 @@ logger.error(`Renderer process gone unexpectedly: reason=${details.reason}`);
 - **事件推送路径无 trace**：不经 invoke 的错误（如 `updater:event:state` 推送）其呈现行不带 trace_id、不产生 span，真实原因按写入点文案到 `main.log` 检索（降级查法）。
 - **主进程背景异步无 trace 属预期**：electron-updater 事件回调、定时器等不在任何 invoke 上下文内，按写入点文案检索即可。
 - **唯一的定向豁免：窗口来源检查更新的 `X-Trace-Id` 请求头**：`updaterService.check(source)` 的判据是**显式声明的来源**，不是「有没有 active context」——托盘菜单同为用户动作但不在 invoke 链内，从上下文反推必然误判。`window-auto` / `window-manual` 两条来源把当前 trace_id 存一手（`pendingTraceId`），`update-available` 事件来时取走并带到 `CHANGELOG.md` 抓取的 `net.fetch` 请求头——上游看不到本机日志，这条头是把「用户点过的那次检查」与上游抓取关联起来的唯一线索。边界：只覆盖窗口来源那一次；`tray` 与静默检查（`checkSilently()`）恒不带该头，且静默检查会清掉上一次可能悬着的残留；electron-updater 自己发的元数据请求加不了头（不受本仓控制）。
-- **启动静默降级必须有行**：UI 静默回落默认值（如 `config.get` 失败不弹窗）时，落盘日志是唯一痕迹，不得空吞——这是「UI 有错必有行」铁律在无提示侧的对偶。
+- **启动静默降级必须有行**：UI 静默回落默认值（如 `IPC_CHANNELS.CONFIG_GET`（`config:get`）失败不弹窗）时，落盘日志是唯一痕迹，不得空吞——这是「UI 有错必有行」铁律在无提示侧的对偶。
 
 ## 7. 渲染层 IPC 调用合规基线（2026-10-24 全量审计）
 
-渲染层每个 `window.api.*` 消费点必须归入下表六类之一；新增请求调用一律经 `callIpc` / `useIpc` / `useManualRequest`，新增推送订阅一律经 `subscribeIpc`（`packages/renderer/src/lib/ipc.ts` 头注释纪律：禁止裸调 `window.api.*`），code review 按类别核对——各类条数随迭代漂移，本表不维护计数：
+渲染层每个 IPC 消费点（`callIpc` / hooks / 事件订阅）必须归入下表六类之一；新增请求调用一律经 `callIpc(IPC_CHANNELS.<KEY>, ...)` / `useIpc(IPC_CHANNELS.<KEY>)` / `useManualRequest`，新增推送订阅一律经 `subscribeIpc(IPC_CHANNELS.<KEY>, cb)`（通道即键纪律：禁止裸调嵌套 `window.api.<domain>` 或点分字符串），code review 按类别核对——各类条数随迭代漂移，本表不维护计数：
 
-| 类别                                 | 失败日志                                        | UI 反馈                         |
-| :----------------------------------- | :---------------------------------------------- | :------------------------------ |
-| callIpc 直用                         | `logIpc` 自动落盘                               | 调用方 onError 提供             |
-| useIpc hook                          | 同上                                            | 同上，附带 loading 状态机       |
-| useManualRequest 包裹（manual-only） | 同上（内层 callIpc 落盘）                       | 调用方承接 runAsync，附 loading |
-| fire-and-forget                      | `callIpc` + 空 catch（如 `shell.openExternal`） | 不打扰用户                      |
-| 事件订阅（`subscribeIpc`）           | 失败语义由快照承载，消费方记呈现行              | 随快照状态渲染                  |
-| 同步读取                             | 不适用（`usePlatform`，非 Result）              | 不适用                          |
+| 类别                                 | 失败日志                                                      | UI 反馈                         |
+| :----------------------------------- | :------------------------------------------------------------ | :------------------------------ |
+| callIpc 直用                         | `logIpc` 自动落盘                                             | 调用方 onError 提供             |
+| useIpc hook                          | 同上                                                          | 同上，附带 loading 状态机       |
+| useManualRequest 包裹（manual-only） | 同上（内层 callIpc 落盘）                                     | 调用方承接 runAsync，附 loading |
+| fire-and-forget                      | `callIpc` + 空 catch（如 `IPC_CHANNELS.SHELL_OPEN_EXTERNAL`） | 不打扰用户                      |
+| 事件订阅（`subscribeIpc`）           | 失败语义由快照承载，消费方记呈现行                            | 随快照状态渲染                  |
+| 同步读取                             | 不适用（`usePlatform`，非 Result）                            | 不适用                          |
 
 裸调违规于 2026-10-24 审计后清零（修复见 PR #54、#55）。
 

@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { t } from '@lingui/core/macro';
 import type { AppConfig, TestConnectionResult, UpdateConfigInput } from '@shared/schemas/config';
 import type {
@@ -49,7 +50,7 @@ export function useAppConfig(): UseAppConfigResult {
     refresh: fetchConfig,
     run: fetchConfigRun,
     mutate: setAppConfig,
-  } = useIpc('config.get', {
+  } = useIpc(IPC_CHANNELS.CONFIG_GET, {
     onSuccess: (data) => {
       setLanguage(data.language);
     },
@@ -61,7 +62,7 @@ export function useAppConfig(): UseAppConfigResult {
 
   // 网络IO（显式挂载触发）—— 查询开机自启状态（含平台能力与系统侧拦截标记）
   const { data: autoLaunchStatus, run: fetchAutoLaunchStatusRun } = useIpc(
-    'system.getAutoLaunchStatus',
+    IPC_CHANNELS.SYSTEM_GET_AUTO_LAUNCH_STATUS,
   );
 
   // 显式挂载触发：初次拉取（run 引用稳定，不会自触循环）
@@ -73,7 +74,7 @@ export function useAppConfig(): UseAppConfigResult {
   // 监听主进程广播（如导入备份或切换默认角色后即时刷新配置）：
   // 广播已携带完整 AppConfig，直接回填，不再发一次 config.get 往返
   useEffect(() => {
-    const unbind = subscribeIpc('config.onChanged', (updated) => {
+    const unbind = subscribeIpc(IPC_CHANNELS.CONFIG_EVENT_CHANGED, (updated) => {
       setAppConfig(updated);
       setLanguage(updated.language);
     });
@@ -83,7 +84,7 @@ export function useAppConfig(): UseAppConfigResult {
   }, [setAppConfig, setLanguage]);
 
   // 网络IO（显式触发）—— 局部更新后回填
-  const { runAsync: updateConfigAsync, loading: isUpdating } = useIpc('config.update', {
+  const { runAsync: updateConfigAsync, loading: isUpdating } = useIpc(IPC_CHANNELS.CONFIG_UPDATE, {
     onError: (err) => {
       const detail = err.message;
       message.error(t`更新偏好设置失败: ${detail}`);
@@ -91,7 +92,7 @@ export function useAppConfig(): UseAppConfigResult {
   });
 
   // 网络IO（显式触发）—— 恢复默认值后回填
-  const { runAsync: resetConfigAsync, loading: isResetting } = useIpc('config.reset', {
+  const { runAsync: resetConfigAsync, loading: isResetting } = useIpc(IPC_CHANNELS.CONFIG_RESET, {
     onSuccess: (data) => {
       setLanguage(data.language);
     },
@@ -103,7 +104,7 @@ export function useAppConfig(): UseAppConfigResult {
 
   // 网络IO（显式触发）—— 模型连通性测试
   const { runAsync: testConnectionAsync, loading: isTestingConnection } = useIpc(
-    'config.testConnection',
+    IPC_CHANNELS.CONFIG_TEST_CONNECTION,
     {
       onError: (err) => {
         const detail = err.message;
@@ -113,12 +114,12 @@ export function useAppConfig(): UseAppConfigResult {
   );
 
   // 网络IO（显式触发）—— 模型服务商管理（写操作经 CONFIG_EVENT_CHANGED 广播回写，展示层无需手动刷新）
-  const { runAsync: updateAssignmentsAsync } = useIpc('modelProvider.updateModelAssignments');
-  const { runAsync: createProviderAsync } = useIpc('modelProvider.create');
-  const { runAsync: updateProviderAsync } = useIpc('modelProvider.update');
-  const { runAsync: deleteProviderAsync } = useIpc('modelProvider.delete');
-  const { runAsync: setProviderApiKeyAsync } = useIpc('modelProvider.setApiKey');
-  const { runAsync: fetchProviderModelsAsync } = useIpc('modelProvider.fetchModels');
+  const { runAsync: updateAssignmentsAsync } = useIpc(IPC_CHANNELS.CONFIG_UPDATE_MODEL_ASSIGNMENTS);
+  const { runAsync: createProviderAsync } = useIpc(IPC_CHANNELS.CONFIG_PROVIDER_CREATE);
+  const { runAsync: updateProviderAsync } = useIpc(IPC_CHANNELS.CONFIG_PROVIDER_UPDATE);
+  const { runAsync: deleteProviderAsync } = useIpc(IPC_CHANNELS.CONFIG_PROVIDER_DELETE);
+  const { runAsync: setProviderApiKeyAsync } = useIpc(IPC_CHANNELS.CONFIG_PROVIDER_SET_API_KEY);
+  const { runAsync: fetchProviderModelsAsync } = useIpc(IPC_CHANNELS.CONFIG_FETCH_MODELS);
 
   // 逻辑处理函数
   const handleUpdateConfig = async (partial: UpdateConfigInput) => {

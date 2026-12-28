@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
 import { t } from '@lingui/core/macro';
 import { App, Button } from 'antd';
@@ -36,7 +37,7 @@ const _CloseBehaviorDialog = (_props: CloseBehaviorDialogProps) => {
       currentModal?.destroy();
       currentModal = null;
       try {
-        await callIpc('window.closeRespond', choice);
+        await callIpc(IPC_CHANNELS.WINDOW_CLOSE_RESPOND, choice);
       } catch (error) {
         logger.warn('Failed to submit close behavior choice:', error);
         message.error(t`提交关闭选择失败`);
@@ -93,8 +94,8 @@ const _CloseBehaviorDialog = (_props: CloseBehaviorDialogProps) => {
       requestAnimationFrame(() => trayActionRef.current?.focus());
     };
 
-    const unsubscribe = subscribeIpc('window.onCloseRequested', showPrompt);
-    void callIpc('window.closeReady').catch((error) => {
+    const unsubscribe = subscribeIpc(IPC_CHANNELS.WINDOW_CLOSE_REQUESTED, showPrompt);
+    void callIpc(IPC_CHANNELS.WINDOW_CLOSE_READY).catch((error) => {
       logger.warn('Failed to register close prompt handler:', error);
     });
 

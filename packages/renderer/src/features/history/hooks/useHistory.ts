@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { App } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -11,10 +12,10 @@ export function useHistory() {
   const [modeFilter, setModeFilter] = useState<'all' | 'word' | 'sentence'>('all');
 
   const loadHistory = useCallback(async () => {
-    if (!window.api?.history?.get) return;
+    if (!window.api?.[IPC_CHANNELS.HISTORY_GET]) return;
     setLoading(true);
     try {
-      const res = await window.api.history.get();
+      const res = await window.api[IPC_CHANNELS.HISTORY_GET]();
       if (res?.success && Array.isArray(res.data)) {
         setItems(res.data);
       }
@@ -27,8 +28,7 @@ export function useHistory() {
 
   useEffect(() => {
     let mounted = true;
-    window.api?.history
-      ?.get()
+    window.api?.[IPC_CHANNELS.HISTORY_GET]?.()
       .then((res) => {
         if (mounted && res?.success && Array.isArray(res.data)) {
           setItems(res.data);
@@ -46,7 +46,7 @@ export function useHistory() {
 
   // 监听历史记录跨窗口/主进程实时广播 (RM-04)
   useEffect(() => {
-    const unbind = subscribeIpc('history.onChanged', (newItems) => {
+    const unbind = subscribeIpc(IPC_CHANNELS.HISTORY_EVENT_CHANGED, (newItems) => {
       if (Array.isArray(newItems)) {
         setItems(newItems);
       }
@@ -58,9 +58,9 @@ export function useHistory() {
 
   const handleDeleteItem = useCallback(
     async (id: string) => {
-      if (!window.api?.history?.deleteItem) return;
+      if (!window.api?.[IPC_CHANNELS.HISTORY_DELETE]) return;
       try {
-        const res = await window.api.history.deleteItem({ id });
+        const res = await window.api[IPC_CHANNELS.HISTORY_DELETE]({ id });
         if (res.success) {
           setItems((prev) => prev.filter((item) => item.id !== id));
         }
@@ -72,9 +72,9 @@ export function useHistory() {
   );
 
   const handleClearHistory = useCallback(async () => {
-    if (!window.api?.history?.clear) return;
+    if (!window.api?.[IPC_CHANNELS.HISTORY_CLEAR]) return;
     try {
-      const res = await window.api.history.clear();
+      const res = await window.api[IPC_CHANNELS.HISTORY_CLEAR]();
       if (res.success) {
         setItems([]);
         message.success('已清空翻译历史');

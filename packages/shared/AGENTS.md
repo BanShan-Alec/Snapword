@@ -25,8 +25,9 @@
 5. **模型服务商池（ADR-0013）**：协议 / 能力枚举与模板收敛在 `constants/model-presets.ts`（`MODEL_PROTOCOLS` / `MODEL_CAPABILITIES` / `MODEL_PROTOCOL_CAPABILITIES` / `MODEL_PROVIDER_PRESETS` 仅保留 `typesafe-systemone` 决策模型 / `CUSTOM_PROVIDER_PRESET` 覆盖所有 OpenAI 兼容服务商）；服务商池与场景指派契约收敛在 `schemas/model-providers.ts`（`ModelRef` / `ModelProvider` / `ModelProviderDto` 与 CRUD、密钥单向写入、指派更新、连通性测试、拉取模型入参 schema）。`config` 契约中 `providers / primaryModel / judgeModel` 为新结构真源，旧平铺字段（`apiBaseUrl` / `apiModel` / `apiTemperature` 等）由 Zod 静默剥离，不写历史迁移分支；#63 已删除迁移期临时垫片（`LegacyFlatConfigView` 等），消费方一律直接消费新结构。密钥脱敏状态 `SecretKeyStatus` 真源在 `schemas/secret-key-status.ts`，消费方按需直达该文件。
 6. **浏览器扩展桥接契约（ADR-0014 / B-13）**：`schemas/extension-bridge.ts` 为主进程与 `@app/extension` 共用的唯一跨进程消息契约（`bridge.*` / `translate.*` / `history.record` 与协议版本/段长/护栏/在途上限常量），必须保持零 Node 依赖、浏览器安全；桥接层新增三个语义错误码（`BRIDGE_APP_NOT_RUNNING` / `BRIDGE_PROTOCOL_MISMATCH` / `BRIDGE_BUSY`）统一登记在 `constants/error-codes.ts`，`translateErrorSchema.code` 直接锚定 `ErrorCode`。B-13 §9 / B-04 §9.1 的扩展侧编排数值（并发上限 `EXTENSION_BRIDGE_MAX_CONCURRENT_SEGMENTS` = 3、`BRIDGE_BUSY` 退避 `EXTENSION_BRIDGE_BUSY_BACKOFF_MS` = 500 ms）同样收敛在该文件，扩展侧只引用不硬编码。
 7. **网页翻译持久化常量（B-03 v2.5）**：TTL / 容量 / 合并窗口统一收敛在 `constants/extension-persistence.ts`（`TRANSLATION_CACHE_TTL_MS` / `TRANSLATION_CACHE_MAX_ENTRIES` / `PAGE_TRANSLATION_HISTORY_MAX_ITEMS` / `PAGE_TRANSLATION_HISTORY_MERGE_WINDOW_MS`）；提示词契约版本 `PROMPT_CONTRACT_VERSION` 收敛在 `constants/prompt-contract.ts`，主进程缓存世代校验与扩展共享，禁止散写字面量。
-8. **扩展宿主与只读历史契约（spec #115）**：`constants/extension-bridge.ts` 固定宿主名 `com.snapword.bridge`、manifest 文件名、扩展 ID 与对应公钥（扩展 `manifest.json` 的 `key` 必须固定为同一公钥）；`schemas/page-translation-history.ts` 定义网页翻译记录只读列表入参与返回结构，通道 `IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST` 与 `ElectronApi.pageTranslationHistory.list` 供 Spec B 渲染层复用。桌面端既有历史视图（语境侧栏与 `Ctrl+P` 面板，工单 #125）只读消费该契约：只允许 `list`，以及打开来源页面的只读导航 `openSource`（通道 `IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_OPEN_SOURCE`，入参 `openPageTranslationSourceInputSchema` 复用 `schemas/shell.ts` 的 http/https 协议约束，不另立一套正则），**不得**在本层新增触发 / 停止 / 删除网页翻译的通道；状态与消耗文案真源在渲染层 `src/lib/page-translation-history.ts`，契约层只管数值与枚举。
-9. **首帧语言预置契约**：窗口查询键常量 `STARTUP_LANGUAGE_QUERY_KEY`（`'language'`）定义在 `constants/windows.ts`（与 `STARTUP_THEME_QUERY_KEY` 同文件）；`constants/preferences.ts` 的 `parseLanguageMode` 把 URL query / 外部字符串按 `LANGUAGE_MODES` 收窄并回退 `DEFAULT_LANGUAGE`，主进程写窗口 query 与渲染入口首帧读取共用同一枚举真源。
+8. **扩展宿主与只读历史契约（spec #115）**：`constants/extension-bridge.ts` 固定宿主名 `com.snapword.bridge`、manifest 文件名、扩展 ID 与对应公钥（扩展 `manifest.json` 的 `key` 必须固定为同一公钥）；`schemas/page-translation-history.ts` 定义网页翻译记录只读列表入参与返回结构，通道 `IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST` 与契约成员 `ElectronApi[IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST]` 供 Spec B 渲染层复用。桌面端既有历史视图（语境侧栏与 `Ctrl+P` 面板，工单 #125）只读消费该契约：只允许 `list`，以及打开来源页面的只读导航 `openSource`（通道 `IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_OPEN_SOURCE`，入参 `openPageTranslationSourceInputSchema` 复用 `schemas/shell.ts` 的 http/https 协议约束，不另立一套正则），**不得**在本层新增触发 / 停止 / 删除网页翻译的通道；状态与消耗文案真源在渲染层 `src/lib/page-translation-history.ts`，契约层只管数值与枚举。
+9. **通道即键 ElectronApi 契约（ADR-0018）**：`types/api.ts` 的 `ElectronApi` 一律使用计算属性键 `[IPC_CHANNELS.<KEY>]` 扁平声明，禁止嵌套 `domain: { ... }` 或「域.方法」命名；invoke 成员签名为 `(payload, options?: IpcCallOptions) => Promise<Result<T>>`（payload 类型与可选性直接对齐主进程 Zod schema，不在 preload 另做参数包裹），推送成员必须声明为 `StickyEventSubscriber<T>` 或 `EventChannelSubscriber<T>`（品牌类型编译期互斥）。请求与事件通道名严格区分（如 invoke `CARD_OPEN_IN_HOME` vs 事件 `CARD_EVENT_OPEN_IN_HOME`）；派生联合类型 `IpcInvokeChannel` / `IpcStickyChannel` / `IpcEventChannel` / `IpcPushChannel` 由 `ElectronApi` 自动映射。仅不经 IPC 的同步本地桥（`getPlatform` / `getPathForFile`）保留非通道名称键并集中列在接口开头。
+10. **首帧语言预置契约**：窗口查询键常量 `STARTUP_LANGUAGE_QUERY_KEY`（`'language'`）定义在 `constants/windows.ts`（与 `STARTUP_THEME_QUERY_KEY` 同文件）；`constants/preferences.ts` 的 `parseLanguageMode` 把 URL query / 外部字符串按 `LANGUAGE_MODES` 收窄并回退 `DEFAULT_LANGUAGE`，主进程写窗口 query 与渲染入口首帧读取共用同一枚举真源。
 
 ## 3. 命名规范
 
@@ -66,12 +67,13 @@ export const IPC_CHANNELS = {
   NOTES_LIST: 'notes:list',
 } as const;
 
-// 4. 全局 Bridge API 契约扩充 (src/types/api.ts):
+// 4. 全局 Bridge API 契约扩充 (src/types/api.ts，键即通道常量):
 export interface ElectronApi {
-  // ... 其他领域
-  notes: {
-    create: (input: CreateNoteInput) => Promise<Result<NoteItem>>;
-  };
+  // ... 其他通道成员
+  [IPC_CHANNELS.NOTES_CREATE]: (
+    input: CreateNoteInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<NoteItem>>;
 }
 ```
 
@@ -80,6 +82,7 @@ export interface ElectronApi {
 ```typescript
 // 主进程与 preload 为 CJS 打包、无 tree-shaking，按需直达具体文件可防止整包契约与 Zod 拖入运行时
 import { ErrorCode } from '@app/shared/constants/error-codes';
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { createNoteInputSchema } from '@app/shared/schemas/notes';
 import type { NoteItem } from '@app/shared/types/notes';
 ```

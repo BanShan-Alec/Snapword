@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { useEffect, useState } from 'react';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
 
@@ -12,7 +13,7 @@ export function useVocabCount(): number {
     let mounted = true;
 
     const refreshCount = () => {
-      callIpc('vocabulary.getCount')
+      callIpc(IPC_CHANNELS.VOCABULARY_COUNT)
         .then((res) => {
           if (mounted && typeof res?.count === 'number') {
             setVocabCount(res.count);
@@ -23,7 +24,7 @@ export function useVocabCount(): number {
 
     refreshCount();
 
-    const unbind = subscribeIpc('vocabulary.onChanged', (payload) => {
+    const unbind = subscribeIpc(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED, (payload) => {
       if (!mounted) return;
       if (
         payload &&

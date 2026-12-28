@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ConsoleMessage } from '@playwright/test';
 import { RENDERER_LINE_MAX_LENGTH } from '../packages/main/src/constants/logging';
+import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
+import type { ElectronApi } from '../packages/shared/src/types/api';
 import { expect, test } from './helpers/fixture';
 
 test.describe('本地遥测系统 (Mini-OTel) E2E 验证与日志捞取', () => {
@@ -28,38 +30,42 @@ test.describe('本地遥测系统 (Mini-OTel) E2E 验证与日志捞取', () => 
     try {
       // 2. 模拟渲染进程发起带追踪的 IPC 请求（system.ping / config.update + 全局 logger 业务日志）
       const truncationProbeLength = RENDERER_LINE_MAX_LENGTH + 1000;
-      const res = await page.evaluate(async (repeatCount) => {
-        const { api, logger } = window as unknown as {
-          api: {
-            system: {
-              ping: () => Promise<{ success: boolean; data: unknown; traceId?: string }>;
+      const res = await page.evaluate(
+        async ({ repeatCount, pingChannel, updateChannel }) => {
+          const { api, logger } = window as unknown as {
+            api?: ElectronApi;
+            logger: {
+              info: (message: string, ...args: unknown[]) => void;
+              withTrace: (
+                traceId: string,
+                spanId?: string,
+              ) => { info: (message: string, ...args: unknown[]) => void };
             };
-            config: { update: (input: unknown) => Promise<unknown> };
           };
-          logger: {
-            info: (message: string, ...args: unknown[]) => void;
-            withTrace: (
-              traceId: string,
-              spanId?: string,
-            ) => { info: (message: string, ...args: unknown[]) => void };
-          };
-        };
-        const pingRes = await api.system.ping();
-        // Handling 入口标记已降为 debug（test/生产不落盘）；用 config.update 内部的主进程
-        // info 日志继续校验 main.log 的跨进程 trace 注入
-        await api.config.update({ serverCounter: 1 });
-        // 经 withTrace 显式绑定业务 Trace 打业务日志（端到端贯通验证）
-        logger
-          .withTrace('4bf92f3577b34da6a3ce929d0e0e4736', '00f067aa0ba902b7')
-          .info('Business action executed in traced context');
-        // D2：超长渲染行经主进程静默截断（超过 RENDERER_LINE_MAX_LENGTH）
-        logger.info(`Truncation probe ${'x'.repeat(repeatCount)}`);
-        return { pingRes };
-      }, truncationProbeLength);
+          const pingRes = await api?.[pingChannel]?.();
+          // Handling 入口标记已降为 debug（test/生产不落盘）；用 config.update 内部的主进程
+          // info 日志继续校验 main.log 的跨进程 trace 注入
+          await api?.[updateChannel]?.({ serverCounter: 1 });
+          // 经 withTrace 显式绑定业务 Trace 打业务日志（端到端贯通验证）
+          logger
+            .withTrace('4bf92f3577b34da6a3ce929d0e0e4736', '00f067aa0ba902b7')
+            .info('Business action executed in traced context');
+          // D2：超长渲染行经主进程静默截断（超过 RENDERER_LINE_MAX_LENGTH）
+          logger.info(`Truncation probe ${'x'.repeat(repeatCount)}`);
+          return { pingRes };
+        },
+        {
+          repeatCount: truncationProbeLength,
+          pingChannel: IPC_CHANNELS.SYSTEM_PING,
+          updateChannel: IPC_CHANNELS.CONFIG_UPDATE,
+        } as const,
+      );
 
-      expect(res.pingRes.success).toBe(true);
-      expect(res.pingRes.traceId).toBeDefined();
-      expect(res.pingRes.traceId).toMatch(/^[0-9a-f]{32}$/);
+      expect(res.pingRes?.success).toBe(true);
+      if (res.pingRes?.success) {
+        expect(res.pingRes.traceId).toBeDefined();
+        expect(res.pingRes.traceId).toMatch(/^[0-9a-f]{32}$/);
+      }
 
       // 3. 轮询等待各 sink 真正落盘（替代固定 500ms 刷盘等待）
       await expect

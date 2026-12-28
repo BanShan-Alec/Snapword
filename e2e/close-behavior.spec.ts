@@ -1,17 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
+import type { ElectronApi } from '../packages/shared/src/types/api';
 import { launchElectronApp } from './helpers/electron';
 import { expect, test } from './helpers/fixture';
 
-declare global {
-  interface Window {
-    api: {
-      config: {
-        update: (input: { language: 'zh-CN' }) => Promise<unknown>;
-      };
-    };
-  }
-}
+type WindowWithElectronApi = Window & { api?: ElectronApi };
 
 async function closeHomeWindow(
   electronApp: Awaited<ReturnType<typeof launchElectronApp>>['electronApp'],
@@ -25,9 +19,10 @@ async function closeHomeWindow(
 }
 
 async function setChineseLanguage(page: import('@playwright/test').Page) {
-  await page.evaluate(async () => {
-    await window.api.config.update({ language: 'zh-CN' });
-  });
+  await page.evaluate(async (channel) => {
+    const api = (window as unknown as WindowWithElectronApi).api;
+    await api?.[channel]?.({ language: 'zh-CN' });
+  }, IPC_CHANNELS.CONFIG_UPDATE);
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
 }
 

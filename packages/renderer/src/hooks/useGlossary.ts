@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { SaveTermInput, TermDto } from '@app/shared/schemas/terms';
 import { t } from '@lingui/core/macro';
 import { useDebounceFn } from 'ahooks';
@@ -37,7 +38,7 @@ export function useGlossary(options: UseGlossaryOptions = {}) {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
-  const { loading, runAsync: fetchTermsAsync } = useIpc('terms.list', {
+  const { loading, runAsync: fetchTermsAsync } = useIpc(IPC_CHANNELS.TERMS_LIST, {
     onSuccess: (items) => {
       setTerms(items);
     },
@@ -67,7 +68,7 @@ export function useGlossary(options: UseGlossaryOptions = {}) {
   }, [fetchTermsAsync]);
 
   useEffect(() => {
-    const unbind = subscribeIpc('terms.onChanged', () => {
+    const unbind = subscribeIpc(IPC_CHANNELS.TERMS_EVENT_CHANGED, () => {
       void fetchTermsAsync().catch(() => {});
     });
     return () => {
@@ -97,7 +98,7 @@ export function useGlossary(options: UseGlossaryOptions = {}) {
   const handleSaveTerm = async (input: SaveTermInput): Promise<boolean> => {
     setIsSaving(true);
     try {
-      const saved = await callIpc('terms.save', input);
+      const saved = await callIpc(IPC_CHANNELS.TERMS_SAVE, input);
       setTerms((prev) => {
         const exists = prev.some((item) => item.id === saved.id);
         if (exists) {
@@ -118,7 +119,7 @@ export function useGlossary(options: UseGlossaryOptions = {}) {
 
   const handleToggleEnabled = async (record: TermDto, enabled: boolean) => {
     try {
-      const updated = await callIpc('terms.toggleEnabled', { id: record.id, enabled });
+      const updated = await callIpc(IPC_CHANNELS.TERMS_TOGGLE_ENABLED, { id: record.id, enabled });
       setTerms((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
@@ -131,7 +132,7 @@ export function useGlossary(options: UseGlossaryOptions = {}) {
     if (idList.length === 0) return;
 
     try {
-      const res = await callIpc('terms.deleteTerm', { id: ids });
+      const res = await callIpc(IPC_CHANNELS.TERMS_DELETE, { id: ids });
       setTerms((prev) => prev.filter((item) => !idList.includes(item.id)));
       setSelectedIds((prev) => prev.filter((id) => !idList.includes(id)));
       if (onUndoStarted) {

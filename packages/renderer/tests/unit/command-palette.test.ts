@@ -283,7 +283,7 @@ describe('命令面板切换主翻译模型（Issue #69 / ADR-0013）', () => {
 
   it('源码契约：走 modelProvider.updateModelAssignments 通道、渲染切换分组与空态文案', () => {
     // Hook 经 buildPrimaryModelUpdateInput 调用新指派通道，严禁退回 config.update 平铺旧通道
-    expect(hookSource).toContain('modelProvider.updateModelAssignments');
+    expect(hookSource).toContain('IPC_CHANNELS.CONFIG_UPDATE_MODEL_ASSIGNMENTS');
     expect(hookSource).toContain('buildPrimaryModelUpdateInput');
 
     // 面板侧动态生成分组并接入 setPrimaryModel 动作

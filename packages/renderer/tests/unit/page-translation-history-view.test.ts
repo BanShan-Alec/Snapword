@@ -310,8 +310,8 @@ describe('装配与只读纪律（源码契约）', () => {
   });
 
   it('数据一律经 callIpc 只读列表通道，组件与 hook 严禁裸 window.api', () => {
-    expect(sidebarHookSource).toContain("callIpc('pageTranslationHistory.list'");
-    expect(paletteHookSource).toContain("callIpc('pageTranslationHistory.list'");
+    expect(sidebarHookSource).toContain('callIpc(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST');
+    expect(paletteHookSource).toContain('callIpc(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST');
 
     for (const source of [sidebarSource, sidebarHookSource, paletteListSource, paletteHookSource]) {
       expect(source).not.toContain('window.api');
@@ -320,9 +320,9 @@ describe('装配与只读纪律（源码契约）', () => {
 
   it('来源页面外链走专用只读通道，失败对用户可见（不再静默吞掉）', () => {
     for (const source of [sidebarHookSource, paletteHookSource]) {
-      expect(source).toContain("callIpc('pageTranslationHistory.openSource'");
+      expect(source).toContain('callIpc(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_OPEN_SOURCE');
       // 不再借道受 origin 白名单约束的 shell 外链通道（会被主进程静默拦截）
-      expect(source).not.toContain("callIpc('shell.openExternal'");
+      expect(source).not.toContain('callIpc(IPC_CHANNELS.SHELL_OPEN_EXTERNAL');
       // 失败必须提示用户
       expect(source).toContain('message.error');
     }

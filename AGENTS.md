@@ -38,10 +38,10 @@ Playwright（E2E，真实 Electron 窗口）· pnpm 12 monorepo · Node >= 24
 
 新增跨端业务领域严格遵照「契约先行、单向穿透」流水线，代码骨架由各包自包含实现：
 
-1. **契约先行 (`@app/shared`)**：在 `schemas/` 定义 Zod 入参模型与推导类型，在 `constants/ipc-channels.ts` 声明通道，在 `types/api.ts` 扩充 `ElectronApi`。
-2. **安全桥接 (`@app/preload`)**：在 `index.ts` 经 `invokeTraced` 包装透明转发至对应 IPC 通道，挂载至 `window.api`（严禁泄露 Node 原生模块）。
-3. **主进程处理 (`@app/main`)**：编写纯业务 `services/<domain>.service.ts`（单例无状态），在 `controllers/<domain>.controller.ts` 中通过 `handleTraced(channel, { schema }, handler)` 声明式校验入参并委托 Service，由 `handleTraced` 统一包装返回 `Result<T>`，并在 `controllers/index.ts` 集中登记。
-4. **渲染层消费 (`@app/renderer`)**：在 `features/<domain>/hooks/` 统一通过 `useIpc` 或 `useManualRequest` 发起调用、经 `subscribeIpc` 消费推送事件，卡片组件遵循七段式语义模板纯展示渲染。
+1. **契约先行 (`@app/shared`)**：在 `schemas/` 定义 Zod 入参模型与推导类型，在 `constants/ipc-channels.ts` 声明 `IPC_CHANNELS.<KEY>` 通道常量，在 `types/api.ts` 以计算属性键 `[IPC_CHANNELS.<KEY>]` 扩充扁平 `ElectronApi`（invoke 带可选 `IpcCallOptions` 并返回 `Promise<Result<T>>`，事件用 `StickyEventSubscriber<T>` / `EventChannelSubscriber<T>` 品牌类型区分）。
+2. **安全桥接 (`@app/preload`)**：在 `src/index.ts` 的 `defineIpcBridge({ invoke, sticky, event })` 三组通道数组中登记 `IPC_CHANNELS.<KEY>`（invoke 自动走 `invokeTraced` 携带 traceparent 转发，sticky / event 分别走 `createStickyChannel` / `createEventChannel`），生成并挂载 `apiBridge: ElectronApi` 至 `window.api`（严禁泄露 Node 原生模块、严禁裸 `ipcRenderer.invoke` 或逐项手写方法映射）。
+3. **主进程处理 (`@app/main`)**：编写纯业务 `services/<domain>.service.ts`（单例无状态），在 `controllers/<domain>.controller.ts` 中通过 `handleTraced(IPC_CHANNELS.<KEY>, { schema }, handler)` 声明式校验入参并委托 Service，由 `handleTraced` 统一包装返回 `Result<T>`，并在 `controllers/index.ts` 集中登记。
+4. **渲染层消费 (`@app/renderer`)**：在 `features/<domain>/hooks/` 统一通过 `callIpc(IPC_CHANNELS.<KEY>, payload?)`、`useIpc(IPC_CHANNELS.<KEY>)` 或 `useManualRequest` 发起调用、经 `subscribeIpc(IPC_CHANNELS.<KEY>, cb)` 消费推送事件（禁止点分字符串与嵌套 `window.api.<domain>.<method>`），卡片组件遵循七段式语义模板纯展示渲染。
 
 ### 4.2 任务路由导航
 

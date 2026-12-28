@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
 import type { ElectronApi } from '../packages/shared/src/types/api';
 import { expect, test } from './helpers/fixture';
 
@@ -13,11 +14,11 @@ test.describe('生词本单条删除：无阻断确认 + 画布底部撤销条�
   test('删除不弹阻断确认、撤销条居中且只占底部窄带、撤销可恢复，术语表二级入口已移除', async ({
     page,
   }) => {
-    const ids = await page.evaluate(async () => {
+    const ids = await page.evaluate(async (channel) => {
       const api = (window as unknown as WindowWithElectronApi).api;
       const saved: number[] = [];
       for (const word of ['ephemeral', 'serendipity']) {
-        const res = await api?.vocabulary?.save({
+        const res = await api?.[channel]?.({
           word,
           contextSense: '瞬态的；短暂存在的',
           senses: [{ pos: 'adj.', def: '短暂的；朝生暮死的；瞬息的' }],
@@ -26,7 +27,7 @@ test.describe('生词本单条删除：无阻断确认 + 画布底部撤销条�
         if (res?.success) saved.push(res.data.record.id);
       }
       return saved;
-    });
+    }, IPC_CHANNELS.VOCABULARY_SAVE);
     expect(ids.length, '两条生词均须写入成功').toBe(2);
     const [deletedId, survivorId] = ids;
 
@@ -109,10 +110,10 @@ test.describe('生词本单条删除：无阻断确认 + 画布底部撤销条�
       await expect(page.locator('[data-testid="glossary-term-input"]')).toHaveCount(0);
       await expect(page.locator('[data-testid="glossary-settings-card"]')).toHaveCount(0);
     } finally {
-      await page.evaluate(async () => {
+      await page.evaluate(async (channel) => {
         const api = (window as unknown as WindowWithElectronApi).api;
-        await api?.vocabulary?.clearAll();
-      });
+        await api?.[channel]?.();
+      }, IPC_CHANNELS.VOCABULARY_CLEAR);
     }
   });
 });

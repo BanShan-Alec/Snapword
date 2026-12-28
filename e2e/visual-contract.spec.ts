@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
+import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
 import {
   CARD_WINDOW_HEIGHT,
   CARD_WINDOW_WIDTH,
@@ -487,10 +488,10 @@ async function auditSettingsSinglePageSkeleton(page: Page): Promise<void> {
 test.describe
   .serial('三窗口客观视觉契约审计（spec #74：令牌 / 几何 / 结构，无像素基线）', () => {
     test.beforeAll(async ({ page }) => {
-      await page.evaluate(async () => {
+      await page.evaluate(async (channel) => {
         const api = (window as unknown as WindowWithTestBridge).api;
-        await api?.config?.update({ language: 'zh-CN' });
-      });
+        await api?.[channel]?.({ language: 'zh-CN' });
+      }, IPC_CHANNELS.CONFIG_UPDATE);
       await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
     });
 
@@ -614,10 +615,10 @@ test.describe
       await settleLayout(page);
 
       // 清理测试注入的生词
-      await page.evaluate(async () => {
+      await page.evaluate(async (channel) => {
         const api = (window as unknown as WindowWithTestBridge).api;
-        await api?.vocabulary?.clearAll();
-      });
+        await api?.[channel]?.();
+      }, IPC_CHANNELS.VOCABULARY_CLEAR);
     });
 
     test('翻译卡片 440×320：固定视口、无整页滚动、.no-drag 覆盖与对比度', async ({
