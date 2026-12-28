@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { VocabularyRecordDto } from '@app/shared/schemas/vocabulary';
 import { t } from '@lingui/core/macro';
 import { useDebounceFn } from 'ahooks';
@@ -66,7 +67,7 @@ export function useVocabulary(options: UseVocabularyOptions) {
     }, 1100);
   };
 
-  const { loading, runAsync: fetchWordsAsync } = useIpc('vocabulary.list', {
+  const { loading, runAsync: fetchWordsAsync } = useIpc(IPC_CHANNELS.VOCABULARY_LIST, {
     onSuccess: (res) => {
       setWords(res.items);
       if (pendingFocusRef.current) {
@@ -107,7 +108,7 @@ export function useVocabulary(options: UseVocabularyOptions) {
   }, [fetchWordsAsync, sort]);
 
   useEffect(() => {
-    const unbind = subscribeIpc('vocabulary.onChanged', (payload) => {
+    const unbind = subscribeIpc(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED, (payload) => {
       if (
         payload &&
         typeof payload === 'object' &&
@@ -167,7 +168,7 @@ export function useVocabulary(options: UseVocabularyOptions) {
 
   const handleDeleteWord = async (record: VocabularyRecordDto) => {
     try {
-      const res = await callIpc('vocabulary.deleteWord', { id: record.id });
+      const res = await callIpc(IPC_CHANNELS.VOCABULARY_DELETE, { id: record.id });
       setWords((prev) => prev.filter((w) => w.id !== record.id));
       onUndoStarted({
         domain: 'vocabulary',
@@ -185,7 +186,7 @@ export function useVocabulary(options: UseVocabularyOptions) {
   const handleClearAll = async () => {
     try {
       const allNorms = words.map((w) => w.wordNorm);
-      const res = await callIpc('vocabulary.clearAll');
+      const res = await callIpc(IPC_CHANNELS.VOCABULARY_CLEAR);
       setWords([]);
       setSelectedId(null);
       onUndoStarted({
@@ -205,7 +206,7 @@ export function useVocabulary(options: UseVocabularyOptions) {
     tags: string[],
   ): Promise<boolean> => {
     try {
-      const updated = await callIpc('vocabulary.updateTags', { id: record.id, tags });
+      const updated = await callIpc(IPC_CHANNELS.VOCABULARY_UPDATE_TAGS, { id: record.id, tags });
       setWords((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
       return true;
     } catch (err) {

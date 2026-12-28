@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
 import type { ElectronApi } from '../packages/shared/src/types/api';
 import { expect, test } from './helpers/fixture';
 
@@ -230,30 +231,30 @@ test.describe('Ctrl+P 统一历史检索与命令面板（600×540）E2E 验证'
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
     } finally {
-      await page.evaluate(async () => {
+      await page.evaluate(async (channel) => {
         const api = (window as unknown as WindowWithElectronApi).api;
-        await api?.history?.clear();
-      });
+        await api?.[channel]?.();
+      }, IPC_CHANNELS.HISTORY_CLEAR);
     }
   });
 
   test('Ctrl+Shift+P 与 > 进入命令与设置作用域：实时开关保持面板打开、切换默认角色并直达设置分组', async ({
     page,
   }) => {
-    const initialDotShowLogo = await page.evaluate(async () => {
+    const initialDotShowLogo = await page.evaluate(async (channel) => {
       const api = (window as unknown as WindowWithElectronApi).api;
-      const res = await api?.config?.get();
+      const res = await api?.[channel]?.();
       return res?.success ? res.data.dotShowLogo : false;
-    });
+    }, IPC_CHANNELS.CONFIG_GET);
 
-    const customPersonaId = await page.evaluate(async () => {
+    const customPersonaId = await page.evaluate(async (channel) => {
       const api = (window as unknown as WindowWithElectronApi).api;
-      const res = await api?.personas?.save({
+      const res = await api?.[channel]?.({
         name: '学术审校',
         prompt: '专注学术论文润色与术语准确表达',
       });
       return res?.success ? res.data.id : null;
-    });
+    }, IPC_CHANNELS.PERSONAS_SAVE);
 
     try {
       // 隐藏别名 Ctrl+Shift+P 直接打开 `>` 命令与设置作用域
@@ -281,11 +282,11 @@ test.describe('Ctrl+P 统一历史检索与命令面板（600×540）E2E 验证'
         initialDotShowLogo ? 'false' : 'true',
       );
 
-      const persistedAfterFlip = await page.evaluate(async () => {
+      const persistedAfterFlip = await page.evaluate(async (channel) => {
         const api = (window as unknown as WindowWithElectronApi).api;
-        const res = await api?.config?.get();
+        const res = await api?.[channel]?.();
         return res?.success ? res.data.dotShowLogo : null;
-      });
+      }, IPC_CHANNELS.CONFIG_GET);
       expect(persistedAfterFlip).toBe(!initialDotShowLogo);
 
       // 切换默认翻译角色（在面板内生效并更新默认徽标）
@@ -347,33 +348,39 @@ test.describe('Ctrl+P 统一历史检索与命令面板（600×540）E2E 验证'
       expect(sectionHandoff.writtenStorageValue).toBe('models');
     } finally {
       await page.evaluate(
-        async ({ dotShowLogo, personaId }) => {
+        async ({ dotShowLogo, personaId, updateChannel, setDefaultChannel, deleteChannel }) => {
           const w = window as unknown as WindowWithElectronApi;
           w.__restoreSettingsStorageSpy?.();
           const api = w.api;
-          await api?.config?.update({ dotShowLogo });
-          await api?.personas?.setDefault({ id: 'sys-default' });
+          await api?.[updateChannel]?.({ dotShowLogo });
+          await api?.[setDefaultChannel]?.({ id: 'sys-default' });
           if (personaId) {
-            await api?.personas?.delete({ id: personaId });
+            await api?.[deleteChannel]?.({ id: personaId });
           }
           window.sessionStorage.removeItem('snapword:settings-section');
         },
-        { dotShowLogo: initialDotShowLogo, personaId: customPersonaId },
+        {
+          dotShowLogo: initialDotShowLogo,
+          personaId: customPersonaId,
+          updateChannel: IPC_CHANNELS.CONFIG_UPDATE,
+          setDefaultChannel: IPC_CHANNELS.PERSONAS_SET_DEFAULT,
+          deleteChannel: IPC_CHANNELS.PERSONAS_DELETE,
+        } as const,
       );
     }
   });
 
   test('# 进入生词本作用域，Tab 循环切换作用域，方向键选择并回车直达生词定位', async ({ page }) => {
-    const savedId = await page.evaluate(async () => {
+    const savedId = await page.evaluate(async (channel) => {
       const api = (window as unknown as WindowWithElectronApi).api;
-      const res = await api?.vocabulary?.save({
+      const res = await api?.[channel]?.({
         word: 'idempotent',
         contextSense: '幂等的；多次执行结果一致',
         senses: [{ pos: 'adj.', def: '幂等的' }],
         tags: ['api', 'distributed'],
       });
       return res?.success ? res.data.record.id : null;
-    });
+    }, IPC_CHANNELS.VOCABULARY_SAVE);
 
     try {
       await page.keyboard.press('Control+p');
@@ -449,15 +456,18 @@ test.describe('Ctrl+P 统一历史检索与命令面板（600×540）E2E 验证'
       expect(vocabHandoff.eventDetail?.word).toBe('idempotent');
       expect(vocabHandoff.writtenStorageRaw).toContain('idempotent');
     } finally {
-      await page.evaluate(async (wordId) => {
-        const w = window as unknown as WindowWithElectronApi;
-        w.__restoreVocabStorageSpy?.();
-        const api = w.api;
-        if (typeof wordId === 'number') {
-          await api?.vocabulary?.deleteWord({ id: wordId });
-        }
-        window.sessionStorage.removeItem('snapword:vocab-focus');
-      }, savedId);
+      await page.evaluate(
+        async ({ wordId, channel }) => {
+          const w = window as unknown as WindowWithElectronApi;
+          w.__restoreVocabStorageSpy?.();
+          const api = w.api;
+          if (typeof wordId === 'number') {
+            await api?.[channel]?.({ id: wordId });
+          }
+          window.sessionStorage.removeItem('snapword:vocab-focus');
+        },
+        { wordId: savedId, channel: IPC_CHANNELS.VOCABULARY_DELETE } as const,
+      );
     }
   });
 });

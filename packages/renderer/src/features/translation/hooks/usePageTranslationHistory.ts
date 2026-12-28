@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { PageTranslationHistoryItem } from '@app/shared/schemas/page-translation-history';
 import { t } from '@lingui/core/macro';
 import { App } from 'antd';
@@ -24,7 +25,7 @@ export function usePageTranslationHistory(): PageTranslationHistoryState {
   useEffect(() => {
     let mounted = true;
 
-    void callIpc('pageTranslationHistory.list', { limit: SIDEBAR_PAGE_HISTORY_LIMIT })
+    void callIpc(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST, { limit: SIDEBAR_PAGE_HISTORY_LIMIT })
       .then((res) => {
         if (mounted) {
           setItems(res.items.slice(0, SIDEBAR_PAGE_HISTORY_LIMIT));
@@ -39,7 +40,7 @@ export function usePageTranslationHistory(): PageTranslationHistoryState {
 
   const openSource = (item: PageTranslationHistoryItem) => {
     // 来源页面走专用只读通道（主进程只校验协议），失败必须让用户看见而不是静默吞掉
-    void callIpc('pageTranslationHistory.openSource', item.url).catch(() => {
+    void callIpc(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_OPEN_SOURCE, item.url).catch(() => {
       message.error(t`打开来源页面失败，请稍后重试`);
     });
   };

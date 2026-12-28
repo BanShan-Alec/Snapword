@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe('Card Copy & Feedback Logic (IA-18)', () => {
@@ -10,22 +11,18 @@ describe('Card Copy & Feedback Logic (IA-18)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('优先通过 window.api.card.copyText 写入剪贴板，并在未获焦时亦能成功', async () => {
+  it('优先通过 CARD_COPY_TEXT 通道写入剪贴板，并在未获焦时亦能成功', async () => {
     const copyTextMock = vi.fn().mockResolvedValue({ success: true, data: { success: true } });
     vi.stubGlobal('window', {
-      api: {
-        card: {
-          copyText: copyTextMock,
-        },
-      },
+      api: { [IPC_CHANNELS.CARD_COPY_TEXT]: copyTextMock },
     });
 
     let copied = false;
     const content = 'Test translated text';
 
     const handleCopy = async () => {
-      if (window.api?.card?.copyText) {
-        await window.api.card.copyText(content);
+      if (window.api?.[IPC_CHANNELS.CARD_COPY_TEXT]) {
+        await window.api[IPC_CHANNELS.CARD_COPY_TEXT]({ text: content });
       }
       copied = true;
       setTimeout(() => {
@@ -34,7 +31,7 @@ describe('Card Copy & Feedback Logic (IA-18)', () => {
     };
 
     await handleCopy();
-    expect(copyTextMock).toHaveBeenCalledWith('Test translated text');
+    expect(copyTextMock).toHaveBeenCalledWith({ text: 'Test translated text' });
     expect(copied).toBe(true);
 
     // 1000ms 后依然是已复制

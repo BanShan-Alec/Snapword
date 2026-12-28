@@ -10,6 +10,6 @@ import { useEffect } from 'react';
 // 可抽离的逻辑处理函数/组件
 export function usePlatform() {
   useEffect(() => {
-    document.documentElement.classList.add(`platform-${window.api.system.getPlatform()}`);
+    document.documentElement.classList.add(`platform-${window.api.getPlatform()}`);
   }, []);
 }

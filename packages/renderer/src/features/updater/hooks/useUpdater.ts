@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { UpdaterSnapshot } from '@shared/types/updater';
 import { useEffect, useRef, useState } from 'react';
 import { useIpc } from '@/hooks/useIpc';
@@ -22,7 +23,7 @@ export function useUpdater() {
 
   // 拉取运行形态（区分安装版与免安装副本，用于展示自启/更新边界）
   const { data: autoLaunchStatus, run: fetchAutoLaunchStatus } = useIpc(
-    'system.getAutoLaunchStatus',
+    IPC_CHANNELS.SYSTEM_GET_AUTO_LAUNCH_STATUS,
   );
 
   const commitSnapshot = (next: UpdaterSnapshot) => {
@@ -42,15 +43,16 @@ export function useUpdater() {
   };
 
   // 窗口内点击 = 用户的显式动作，与开窗即查区分开；来源随调用一起声明
-  const handleCheck = () => runAction(callIpc('updater.check', { source: 'window-manual' }));
+  const handleCheck = () =>
+    runAction(callIpc(IPC_CHANNELS.UPDATER_CHECK, { source: 'window-manual' }));
 
-  const handleDownload = () => runAction(callIpc('updater.download'));
+  const handleDownload = () => runAction(callIpc(IPC_CHANNELS.UPDATER_DOWNLOAD));
 
-  const handleCancel = () => runAction(callIpc('updater.cancel'));
+  const handleCancel = () => runAction(callIpc(IPC_CHANNELS.UPDATER_CANCEL));
 
   const handleInstall = async () => {
     try {
-      await callIpc('updater.install');
+      await callIpc(IPC_CHANNELS.UPDATER_INSTALL);
     } catch {
       // 同上
     }
@@ -58,7 +60,7 @@ export function useUpdater() {
 
   const handleClose = async () => {
     try {
-      await callIpc('updater.closeWindow');
+      await callIpc(IPC_CHANNELS.UPDATER_CLOSE_WINDOW);
     } catch {
       // 同上
     }
@@ -83,7 +85,7 @@ export function useUpdater() {
     const bootstrap = async () => {
       let current: UpdaterSnapshot;
       try {
-        current = await callIpc('updater.getState');
+        current = await callIpc(IPC_CHANNELS.UPDATER_GET_STATE);
       } catch {
         return;
       }
@@ -99,7 +101,7 @@ export function useUpdater() {
         try {
           const seqBeforeCheck = revisionRef.current;
           // 开窗即查属于背景动作（用户没点），与窗口内的手动检查区分开
-          const data = await callIpc('updater.check', { source: 'window-auto' });
+          const data = await callIpc(IPC_CHANNELS.UPDATER_CHECK, { source: 'window-auto' });
           // check 在主进程内先 emit 后返回：事件落地时 revision 已前迸，跳过重复回写
           if (requestId === requestIdRef.current && revisionRef.current === seqBeforeCheck) {
             setSnapshot(data);
@@ -112,10 +114,10 @@ export function useUpdater() {
     void bootstrap();
 
     // 状态流转订阅
-    const unsubState = subscribeIpc('updater.onStateChanged', commitSnapshot);
+    const unsubState = subscribeIpc(IPC_CHANNELS.UPDATER_EVENT_STATE, commitSnapshot);
 
     // 下载进度流式订阅：进度不是完整快照，仅前迸 revision 并叠加在前一状态上
-    const unsubProgress = subscribeIpc('updater.onProgressChanged', (progress) => {
+    const unsubProgress = subscribeIpc(IPC_CHANNELS.UPDATER_EVENT_PROGRESS, (progress) => {
       revisionRef.current += 1;
       // 只有正在下载时才叠加进度：取消/失败后迟到的进度事件不得把状态拨回 downloading
       setSnapshot((prev) => (prev.state === 'downloading' ? { ...prev, progress } : prev));

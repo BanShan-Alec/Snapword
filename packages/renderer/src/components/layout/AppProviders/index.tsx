@@ -1,4 +1,5 @@
 import { StyleProvider } from '@ant-design/cssinjs';
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { resolveLocale } from '@app/shared/constants/preferences';
 import { I18nProvider } from '@lingui/react';
 import { App as AntdApp, ConfigProvider } from 'antd';
@@ -41,13 +42,13 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
   // 初始配置拉取与跨窗口多语言变更同步
   useEffect(() => {
     // 拉取失败由 callIpc 统一落盘，语言静默回落默认值（启动兜底不打扰，日志是唯一痕迹）
-    callIpc('config.get')
+    callIpc(IPC_CHANNELS.CONFIG_GET)
       .then((data) => {
         if (data.language) setLanguage(data.language);
       })
       .catch(() => {});
 
-    const unsubscribe = subscribeIpc('config.onChanged', (config) => {
+    const unsubscribe = subscribeIpc(IPC_CHANNELS.CONFIG_EVENT_CHANGED, (config) => {
       if (config.language) setLanguage(config.language);
     });
 

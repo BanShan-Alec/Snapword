@@ -29,7 +29,7 @@ describe('useCardTranslation 请求生命周期与兜底承接（spec #93 §3 / 
   describe('关窗 / 切主窗口不再中止在途请求', () => {
     it('hideCard 只发 card.hide，不碰 requestId 与 translation.abort', () => {
       const body = arrowFunctionBody(hookSource, 'hideCard');
-      expect(body).toContain("callIpc('card.hide')");
+      expect(body).toContain('callIpc(IPC_CHANNELS.CARD_HIDE)');
       expect(body).not.toContain('abort');
       expect(body).not.toContain('stopTranslation');
       expect(body).not.toContain('activeRequestIdRef');
@@ -37,7 +37,7 @@ describe('useCardTranslation 请求生命周期与兜底承接（spec #93 §3 / 
 
     it('openInHome 只做交接，不中止请求、不清空 activeRequestIdRef', () => {
       const body = arrowFunctionBody(hookSource, 'openInHome');
-      expect(body).toContain("callIpc('card.openInHome'");
+      expect(body).toContain('callIpc(IPC_CHANNELS.CARD_OPEN_IN_HOME');
       expect(body).not.toContain('abort');
       expect(body).not.toContain('stopTranslation');
       expect(body).not.toContain('activeRequestIdRef.current = null');
@@ -60,7 +60,7 @@ describe('useCardTranslation 请求生命周期与兜底承接（spec #93 §3 / 
   describe('终止语义：只有显式「停止」与「取代」两条路径', () => {
     it('stopTranslation 以 user_stopped 一停全停', () => {
       const body = arrowFunctionBody(hookSource, 'stopTranslation');
-      expect(body).toContain("callIpc('translation.abort'");
+      expect(body).toContain('callIpc(IPC_CHANNELS.TRANSLATION_ABORT');
       expect(body).toContain("reason: 'user_stopped'");
     });
 
@@ -74,7 +74,7 @@ describe('useCardTranslation 请求生命周期与兜底承接（spec #93 §3 / 
     it('handleAction 收到 notice 时不中止在途请求（提示态不是新翻译，不得写 superseded 历史）', () => {
       const body = arrowFunctionBody(hookSource, 'handleAction');
       const noticeBranch = body.slice(0, body.indexOf("payload.action === 'translate'"));
-      expect(noticeBranch).not.toContain('translation.abort');
+      expect(noticeBranch).not.toContain('IPC_CHANNELS.TRANSLATION_ABORT');
       expect(noticeBranch).not.toContain("reason: 'superseded'");
       // 但必须把卡片从旧请求上摘下来，否则迟到事件会盖掉提示态
       expect(noticeBranch).toContain('releaseActiveRequest(activeRequestIdRef, inFlightRef)');
@@ -109,8 +109,8 @@ describe('useCardTranslation 请求生命周期与兜底承接（spec #93 §3 / 
 
   describe('一停全停订阅', () => {
     it('订阅 translation.onAborted，命中当前 requestId 即切已停止态并保留已输出片段', () => {
-      expect(hookSource).toContain("'translation.onAborted'");
-      expect(hookSource).toMatch(/subscribeIpc\(\s*'translation\.onAborted'/);
+      expect(hookSource).toContain('IPC_CHANNELS.TRANSLATION_EVENT_ABORTED');
+      expect(hookSource).toMatch(/subscribeIpc\(\s*IPC_CHANNELS\.TRANSLATION_EVENT_ABORTED/);
       expect(hookSource).toContain('setIsStopped(true)');
       // 订阅必须在 cleanup 成对释放
       expect(hookSource).toContain('unbindAborted()');
@@ -150,12 +150,12 @@ describe('useCardTranslation 请求生命周期与兜底承接（spec #93 §3 / 
 
     it('readClipboardAndTranslate 单次只读 card.readClipboard，并按评估结果开译或给内联提示', () => {
       const body = arrowFunctionBody(hookSource, 'readClipboardAndTranslate');
-      expect(body).toContain("callIpc('card.readClipboard')");
+      expect(body).toContain('callIpc(IPC_CHANNELS.CARD_READ_CLIPBOARD)');
       expect(body).toContain('decideClipboardFallback');
       expect(body).toContain('translateFromClipboard');
       expect(body).toContain('setInlineHint');
       // 只读一次：不得循环或轮询读取剪贴板
-      expect((body.match(/card\.readClipboard/g) ?? []).length).toBe(1);
+      expect((body.match(/IPC_CHANNELS\.CARD_READ_CLIPBOARD/g) ?? []).length).toBe(1);
     });
   });
 

@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { t } from '@lingui/core/macro';
 import type {
   ImportBackupInput,
@@ -41,12 +42,12 @@ async function fetchExportCounts(
 export function useBackup() {
   const { message } = App.useApp();
   // 导出摘要的三路条数：全部走既有只读通道，不新增 IPC 契约
-  const { runAsync: countVocabularyAsync } = useIpc('vocabulary.getCount');
-  const { runAsync: listTermsAsync } = useIpc('terms.list');
-  const { runAsync: listPersonasAsync } = useIpc('personas.list');
+  const { runAsync: countVocabularyAsync } = useIpc(IPC_CHANNELS.VOCABULARY_COUNT);
+  const { runAsync: listTermsAsync } = useIpc(IPC_CHANNELS.TERMS_LIST);
+  const { runAsync: listPersonasAsync } = useIpc(IPC_CHANNELS.PERSONAS_LIST);
   const [exportCounts, setExportCounts] = useState<BackupExportCounts | null>(null);
 
-  const { runAsync: exportAsync, loading: isExporting } = useIpc('backup.export', {
+  const { runAsync: exportAsync, loading: isExporting } = useIpc(IPC_CHANNELS.BACKUP_EXPORT, {
     onError: (err) => {
       const detail = err.message;
       message.error(t`导出备份失败: ${detail}`);
@@ -54,7 +55,7 @@ export function useBackup() {
   });
 
   const { runAsync: selectAndInspectAsync, loading: isSelecting } = useIpc(
-    'backup.selectAndInspect',
+    IPC_CHANNELS.BACKUP_SELECT_AND_INSPECT,
     {
       onError: (err) => {
         const detail = err.message;
@@ -63,7 +64,7 @@ export function useBackup() {
     },
   );
 
-  const { runAsync: importAsync, loading: isImporting } = useIpc('backup.import', {
+  const { runAsync: importAsync, loading: isImporting } = useIpc(IPC_CHANNELS.BACKUP_IMPORT, {
     onError: (err) => {
       const detail = err.message;
       message.error(t`导入备份失败: ${detail}`);

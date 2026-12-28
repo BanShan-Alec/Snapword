@@ -1,10 +1,11 @@
+import { IPC_CHANNELS } from '../constants/ipc-channels';
 import type {
   ExportBackupResult,
   ImportBackupInput,
   ImportBackupResult,
   SelectBackupResult,
 } from '../schemas/backup';
-import type { CardOpenInHomeInput } from '../schemas/card';
+import type { CardCopyInput, CardOpenInHomeInput, CardPinInput } from '../schemas/card';
 import type { CloseBehaviorChoice } from '../schemas/close-behavior';
 import type { AppConfig, TestConnectionResult, UpdateConfigInput } from '../schemas/config';
 import type { LogInput, PerformActionInput, RunSelfCheckInput } from '../schemas/diagnostics';
@@ -47,6 +48,7 @@ import type { AbortTranslationInput, TranslationInput } from '../schemas/transla
 import type { UpdaterCheckInput } from '../schemas/updater';
 import type {
   DeleteWordInput,
+  GetByWordInput,
   ListWordsInput,
   ListWordsResult,
   SaveWordInput,
@@ -99,236 +101,322 @@ export type EventChannelSubscriber<T = void> = ([T] extends [void]
 
 /**
  * Window.api 跨端统一契约接口 (ElectronApi)
+ *
+ * 键即 IPC 通道常量（`IPC_CHANNELS.*`）：渲染层调用点写的就是线协议通道名，
+ * preload 的 `defineIpcBridge` 直接按键生成转发器——「方法名 ↔ 通道」的手写配对在结构上不存在。
+ * 非通道成员（同步本地桥，不经 ipcRenderer、无 Result 包装）单独列在接口开头，
+ * 不参与 `IpcInvokeChannel` / `IpcStickyChannel` / `IpcEventChannel` 的判定。
  */
 export interface ElectronApi {
-  system: {
-    ping: (_payload?: void, options?: IpcCallOptions) => Promise<Result<PingResult>>;
-    getSystemInfo: (_payload?: void, options?: IpcCallOptions) => Promise<Result<SystemInfo>>;
-    getAutoLaunchStatus: (
-      _payload?: void,
-      options?: IpcCallOptions,
-    ) => Promise<Result<AutoLaunchStatus>>;
-    getPlatform: () => string;
-  };
-  window: {
-    onCloseRequested: EventChannelSubscriber;
-    closeReady: (
-      _payload?: void,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ success: boolean }>>;
-    closeRespond: (
-      choice: CloseBehaviorChoice,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ success: boolean }>>;
-  };
-  config: {
-    get: (_payload?: void, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
-    update: (input: UpdateConfigInput, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
-    reset: (_payload?: void, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
-    testConnection: (
-      input: ProviderConnectivityTestInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<TestConnectionResult>>;
-    onChanged: StickyEventSubscriber<AppConfig>;
-  };
-  /**
-   * 模型服务商池与场景指派（ADR-0013）：密钥单向写入（永无回读），
-   * CRUD / 指派变更后统一返回最新 AppConfig 并经 CONFIG_EVENT_CHANGED 广播。
-   */
-  modelProvider: {
-    create: (input: CreateProviderInput, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
-    update: (input: UpdateProviderInput, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
-    delete: (input: DeleteProviderInput, options?: IpcCallOptions) => Promise<Result<AppConfig>>;
-    setApiKey: (
-      input: SetProviderApiKeyInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<AppConfig>>;
-    updateModelAssignments: (
-      input: UpdateModelAssignmentsInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<AppConfig>>;
-    fetchModels: (
-      input: FetchProviderModelsInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<string[]>>;
-  };
-  personas: {
-    list: (_payload?: void, options?: IpcCallOptions) => Promise<Result<PersonaDto[]>>;
-    save: (input: SavePersonaInput, options?: IpcCallOptions) => Promise<Result<PersonaDto>>;
-    delete: (
-      input: DeletePersonaInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ deleted: boolean; fallbackDefaultId: string }>>;
-    setDefault: (
-      input: SetDefaultPersonaInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ defaultId: string }>>;
-    onChanged: EventChannelSubscriber<PersonaDto[]>;
-  };
-  backup: {
-    export: (_payload?: void, options?: IpcCallOptions) => Promise<Result<ExportBackupResult>>;
-    selectAndInspect: (
-      _payload?: void,
-      options?: IpcCallOptions,
-    ) => Promise<Result<SelectBackupResult>>;
-    import: (
-      input: ImportBackupInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<ImportBackupResult>>;
-  };
-  diagnostics: {
-    log: (input: LogInput, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
-    openLogFolder: (
-      _payload?: void,
-      options?: IpcCallOptions,
-    ) => Promise<Result<OpenLogFolderResult>>;
-    performAction: (
-      input: PerformActionInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<ActionResult>>;
-    runSelfCheck: (
-      input?: RunSelfCheckInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<SelfCheckReport>>;
-    clearLogs: (_payload?: void, options?: IpcCallOptions) => Promise<Result<ClearLogsResult>>;
-  };
-  shell: {
-    showItemInFolder: (
-      input: ShowItemInFolderInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ success: boolean }>>;
-    openExternal: (
-      url: OpenExternalInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ success: boolean }>>;
-  };
-  updater: {
-    getState: (_payload?: void, options?: IpcCallOptions) => Promise<Result<UpdaterSnapshot>>;
-    check: (input: UpdaterCheckInput, options?: IpcCallOptions) => Promise<Result<UpdaterSnapshot>>;
-    download: (_payload?: void, options?: IpcCallOptions) => Promise<Result<UpdaterSnapshot>>;
-    cancel: (_payload?: void, options?: IpcCallOptions) => Promise<Result<UpdaterSnapshot>>;
-    install: (_payload?: void, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
-    openWindow: (
-      _payload?: void,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ success: boolean }>>;
-    closeWindow: (
-      _payload?: void,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ success: boolean }>>;
-    onStateChanged: StickyEventSubscriber<UpdaterSnapshot>;
-    onProgressChanged: EventChannelSubscriber<UpdaterProgress>;
-  };
-  translation: {
-    translate: (
-      input: TranslationInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ requestId: string }>>;
-    abort: (
-      input: AbortTranslationInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ success: boolean }>>;
-    onChunk: EventChannelSubscriber<TranslationChunkEvent>;
-    onLocalReady: EventChannelSubscriber<TranslationLocalReadyEvent>;
-    onDecided: EventChannelSubscriber<TranslationDecidedEvent>;
-    onFinish: EventChannelSubscriber<TranslationFinishEvent>;
-    onError: EventChannelSubscriber<TranslationErrorEvent>;
-    /** 「一停全停」终止广播：命中当前在途 requestId 即切已停止态并保留已输出片段 */
-    onAborted: EventChannelSubscriber<TranslationAbortedEvent>;
-  };
-  card: {
-    hide: (_payload?: void, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
-    setPin: (pin: boolean, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
-    copyText: (text: string, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
-    openInHome: (
-      data?: CardOpenInHomeInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ success: boolean }>>;
-    /** 划词失效兜底：单次读取剪贴板并返回结构化评估结果（绝不后台监听、绝不模拟按键） */
-    readClipboard: (
-      _payload?: void,
-      options?: IpcCallOptions,
-    ) => Promise<Result<ClipboardFallbackSnapshot>>;
-    onAction: StickyEventSubscriber<CardActionPayload>;
-    onOpenInHome: EventChannelSubscriber<CardOpenInHomeInput>;
-  };
-  vocabulary: {
-    save: (input: SaveWordInput, options?: IpcCallOptions) => Promise<Result<SaveWordResult>>;
-    list: (input?: ListWordsInput, options?: IpcCallOptions) => Promise<Result<ListWordsResult>>;
-    getByWord: (
-      word: string,
-      options?: IpcCallOptions,
-    ) => Promise<Result<VocabularyRecordDto | null>>;
-    getCount: (_payload?: void, options?: IpcCallOptions) => Promise<Result<{ count: number }>>;
-    deleteWord: (
-      input: DeleteWordInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ batchId: string; affectedCount: number }>>;
-    undoDelete: (
-      input: UndoDeleteInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ restoredCount: number }>>;
-    clearAll: (
-      _payload?: void,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ batchId: string; affectedCount: number }>>;
-    exportCsv: (
-      _payload?: void,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ csv: string; count: number }>>;
-    updateTags: (
-      input: UpdateWordTagsInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<VocabularyRecordDto>>;
-    onChanged: EventChannelSubscriber<unknown>;
-  };
-  terms: {
-    list: (_payload?: void, options?: IpcCallOptions) => Promise<Result<TermDto[]>>;
-    save: (input: SaveTermInput, options?: IpcCallOptions) => Promise<Result<TermDto>>;
-    toggleEnabled: (
-      input: ToggleTermEnabledInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<TermDto>>;
-    deleteTerm: (
-      input: DeleteTermInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ batchId: string; affectedCount: number }>>;
-    undoDelete: (
-      input: UndoDeleteTermInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ restoredCount: number }>>;
-    onChanged: EventChannelSubscriber<TermChangedEvent>;
-  };
-  history: {
-    get: (
-      input?: ListHistoryInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<TranslationHistoryItem[]>>;
-    list: (
-      input?: ListHistoryInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<ListHistoryResult>>;
-    deleteItem: (
-      input: DeleteHistoryInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ success: boolean }>>;
-    clear: (_payload?: void, options?: IpcCallOptions) => Promise<Result<{ success: boolean }>>;
-    onChanged: EventChannelSubscriber<TranslationHistoryItem[]>;
-  };
-  pageTranslationHistory: {
-    list: (
-      input?: ListPageTranslationHistoryInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<ListPageTranslationHistoryResult>>;
-    /**
-     * 只读导航：用系统默认浏览器打开某条记录的来源页面。
-     * 主进程只校验协议为 http/https（来源站点不受 `shell.openExternal` 的 origin 白名单约束）。
-     */
-    openSource: (
-      url: OpenPageTranslationSourceInput,
-      options?: IpcCallOptions,
-    ) => Promise<Result<{ success: boolean }>>;
-  };
-  // 遵循 specs-electron-fullstack / renderer/ipc-consumption.md 安全规范
+  // ── 非通道成员：同步本地桥 ────────────────────────────────────────────────
+  /** 平台标识（process.platform），供 CSS 平台类名避让系统标题栏 */
+  getPlatform: () => string;
+  /** 拖拽/选中文件的真实系统路径（webUtils.getPathForFile） */
   getPathForFile: (file: File) => string;
+
+  // ── 请求-响应通道（返回 Promise<Result<T>>） ───────────────────────────────
+  [IPC_CHANNELS.SYSTEM_PING]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<PingResult>>;
+  [IPC_CHANNELS.SYSTEM_GET_INFO]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<SystemInfo>>;
+  [IPC_CHANNELS.SYSTEM_GET_AUTO_LAUNCH_STATUS]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<AutoLaunchStatus>>;
+  [IPC_CHANNELS.WINDOW_CLOSE_READY]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.WINDOW_CLOSE_RESPOND]: (
+    choice: CloseBehaviorChoice,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.CONFIG_GET]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<AppConfig>>;
+  [IPC_CHANNELS.CONFIG_UPDATE]: (
+    input: UpdateConfigInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<AppConfig>>;
+  [IPC_CHANNELS.CONFIG_RESET]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<AppConfig>>;
+  [IPC_CHANNELS.CONFIG_TEST_CONNECTION]: (
+    input: ProviderConnectivityTestInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<TestConnectionResult>>;
+  /** 模型服务商池与场景指派（ADR-0013）：密钥单向写入（永无回读），变更后广播 CONFIG_EVENT_CHANGED */
+  [IPC_CHANNELS.CONFIG_PROVIDER_CREATE]: (
+    input: CreateProviderInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<AppConfig>>;
+  [IPC_CHANNELS.CONFIG_PROVIDER_UPDATE]: (
+    input: UpdateProviderInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<AppConfig>>;
+  [IPC_CHANNELS.CONFIG_PROVIDER_DELETE]: (
+    input: DeleteProviderInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<AppConfig>>;
+  [IPC_CHANNELS.CONFIG_PROVIDER_SET_API_KEY]: (
+    input: SetProviderApiKeyInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<AppConfig>>;
+  [IPC_CHANNELS.CONFIG_UPDATE_MODEL_ASSIGNMENTS]: (
+    input: UpdateModelAssignmentsInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<AppConfig>>;
+  [IPC_CHANNELS.CONFIG_FETCH_MODELS]: (
+    input: FetchProviderModelsInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<string[]>>;
+  [IPC_CHANNELS.PERSONAS_LIST]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<PersonaDto[]>>;
+  [IPC_CHANNELS.PERSONAS_SAVE]: (
+    input: SavePersonaInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<PersonaDto>>;
+  [IPC_CHANNELS.PERSONAS_DELETE]: (
+    input: DeletePersonaInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ deleted: boolean; fallbackDefaultId: string }>>;
+  [IPC_CHANNELS.PERSONAS_SET_DEFAULT]: (
+    input: SetDefaultPersonaInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ defaultId: string }>>;
+  [IPC_CHANNELS.BACKUP_EXPORT]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<ExportBackupResult>>;
+  [IPC_CHANNELS.BACKUP_SELECT_AND_INSPECT]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<SelectBackupResult>>;
+  [IPC_CHANNELS.BACKUP_IMPORT]: (
+    input: ImportBackupInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<ImportBackupResult>>;
+  [IPC_CHANNELS.DIAGNOSTICS_LOG]: (
+    input: LogInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.DIAGNOSTICS_OPEN_LOG_FOLDER]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<OpenLogFolderResult>>;
+  [IPC_CHANNELS.DIAGNOSTICS_PERFORM_ACTION]: (
+    input: PerformActionInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<ActionResult>>;
+  [IPC_CHANNELS.DIAGNOSTICS_RUN_SELF_CHECK]: (
+    input?: RunSelfCheckInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<SelfCheckReport>>;
+  [IPC_CHANNELS.DIAGNOSTICS_CLEAR_LOGS]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<ClearLogsResult>>;
+  [IPC_CHANNELS.SHELL_SHOW_ITEM_IN_FOLDER]: (
+    input: ShowItemInFolderInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.SHELL_OPEN_EXTERNAL]: (
+    url: OpenExternalInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.UPDATER_GET_STATE]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<UpdaterSnapshot>>;
+  [IPC_CHANNELS.UPDATER_CHECK]: (
+    input: UpdaterCheckInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<UpdaterSnapshot>>;
+  [IPC_CHANNELS.UPDATER_DOWNLOAD]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<UpdaterSnapshot>>;
+  [IPC_CHANNELS.UPDATER_CANCEL]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<UpdaterSnapshot>>;
+  [IPC_CHANNELS.UPDATER_INSTALL]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.UPDATER_OPEN_WINDOW]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.UPDATER_CLOSE_WINDOW]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.TRANSLATION_TRANSLATE]: (
+    input: TranslationInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ requestId: string }>>;
+  [IPC_CHANNELS.TRANSLATION_ABORT]: (
+    input: AbortTranslationInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.CARD_HIDE]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.CARD_PIN_TOGGLE]: (
+    input: CardPinInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.CARD_COPY_TEXT]: (
+    input: CardCopyInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.CARD_OPEN_IN_HOME]: (
+    data?: CardOpenInHomeInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  /** 划词失效兜底：单次读取剪贴板并返回结构化评估结果（绝不后台监听） */
+  [IPC_CHANNELS.CARD_READ_CLIPBOARD]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<ClipboardFallbackSnapshot>>;
+  [IPC_CHANNELS.VOCABULARY_SAVE]: (
+    input: SaveWordInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<SaveWordResult>>;
+  [IPC_CHANNELS.VOCABULARY_LIST]: (
+    input?: ListWordsInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<ListWordsResult>>;
+  [IPC_CHANNELS.VOCABULARY_GET_BY_WORD]: (
+    input: GetByWordInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<VocabularyRecordDto | null>>;
+  [IPC_CHANNELS.VOCABULARY_COUNT]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ count: number }>>;
+  [IPC_CHANNELS.VOCABULARY_DELETE]: (
+    input: DeleteWordInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ batchId: string; affectedCount: number }>>;
+  [IPC_CHANNELS.VOCABULARY_UNDO_DELETE]: (
+    input: UndoDeleteInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ restoredCount: number }>>;
+  [IPC_CHANNELS.VOCABULARY_CLEAR]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ batchId: string; affectedCount: number }>>;
+  [IPC_CHANNELS.VOCABULARY_EXPORT_CSV]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ csv: string; count: number }>>;
+  [IPC_CHANNELS.VOCABULARY_UPDATE_TAGS]: (
+    input: UpdateWordTagsInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<VocabularyRecordDto>>;
+  [IPC_CHANNELS.TERMS_LIST]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<TermDto[]>>;
+  [IPC_CHANNELS.TERMS_SAVE]: (
+    input: SaveTermInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<TermDto>>;
+  [IPC_CHANNELS.TERMS_TOGGLE_ENABLED]: (
+    input: ToggleTermEnabledInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<TermDto>>;
+  [IPC_CHANNELS.TERMS_DELETE]: (
+    input: DeleteTermInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ batchId: string; affectedCount: number }>>;
+  [IPC_CHANNELS.TERMS_UNDO_DELETE]: (
+    input: UndoDeleteTermInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ restoredCount: number }>>;
+  [IPC_CHANNELS.HISTORY_GET]: (
+    input?: ListHistoryInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<TranslationHistoryItem[]>>;
+  [IPC_CHANNELS.HISTORY_LIST]: (
+    input?: ListHistoryInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<ListHistoryResult>>;
+  [IPC_CHANNELS.HISTORY_DELETE]: (
+    input: DeleteHistoryInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.HISTORY_CLEAR]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+  [IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST]: (
+    input?: ListPageTranslationHistoryInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<ListPageTranslationHistoryResult>>;
+  /** 只读导航：用系统默认浏览器打开来源页面（仅校验 http/https 协议闸门，不走 origin 白名单） */
+  [IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_OPEN_SOURCE]: (
+    url: OpenPageTranslationSourceInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<{ success: boolean }>>;
+
+  // ── 粘性推送通道（挂载即得最新快照） ──────────────────────────────────────
+  [IPC_CHANNELS.CONFIG_EVENT_CHANGED]: StickyEventSubscriber<AppConfig>;
+  [IPC_CHANNELS.UPDATER_EVENT_STATE]: StickyEventSubscriber<UpdaterSnapshot>;
+  [IPC_CHANNELS.CARD_EVENT_ACTION]: StickyEventSubscriber<CardActionPayload>;
+
+  // ── 普通事件推送通道（错过即错过，订阅成对释放） ──────────────────────────
+  [IPC_CHANNELS.WINDOW_CLOSE_REQUESTED]: EventChannelSubscriber;
+  [IPC_CHANNELS.PERSONAS_EVENT_CHANGED]: EventChannelSubscriber<PersonaDto[]>;
+  [IPC_CHANNELS.UPDATER_EVENT_PROGRESS]: EventChannelSubscriber<UpdaterProgress>;
+  [IPC_CHANNELS.TRANSLATION_EVENT_CHUNK]: EventChannelSubscriber<TranslationChunkEvent>;
+  [IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY]: EventChannelSubscriber<TranslationLocalReadyEvent>;
+  [IPC_CHANNELS.TRANSLATION_EVENT_DECIDED]: EventChannelSubscriber<TranslationDecidedEvent>;
+  [IPC_CHANNELS.TRANSLATION_EVENT_FINISH]: EventChannelSubscriber<TranslationFinishEvent>;
+  [IPC_CHANNELS.TRANSLATION_EVENT_ERROR]: EventChannelSubscriber<TranslationErrorEvent>;
+  /** 「一停全停」终止广播：命中当前在途 requestId 即切已停止态并保留已输出片段 */
+  [IPC_CHANNELS.TRANSLATION_EVENT_ABORTED]: EventChannelSubscriber<TranslationAbortedEvent>;
+  [IPC_CHANNELS.CARD_EVENT_OPEN_IN_HOME]: EventChannelSubscriber<CardOpenInHomeInput>;
+  [IPC_CHANNELS.VOCABULARY_EVENT_CHANGED]: EventChannelSubscriber<unknown>;
+  [IPC_CHANNELS.TERMS_EVENT_CHANGED]: EventChannelSubscriber<TermChangedEvent>;
+  [IPC_CHANNELS.HISTORY_EVENT_CHANGED]: EventChannelSubscriber<TranslationHistoryItem[]>;
 }
+
+/** 契约里「请求-响应」形态的通道键（preload 桥接表与渲染层 callIpc / useIpc 共用） */
+export type IpcInvokeChannel = {
+  [C in keyof ElectronApi & string]: ElectronApi[C] extends (
+    ...args: never[]
+  ) => Promise<Result<unknown>>
+    ? C
+    : never;
+}[keyof ElectronApi & string];
+
+/** 契约里「粘性推送」形态的通道键 */
+export type IpcStickyChannel = {
+  [C in keyof ElectronApi & string]: ElectronApi[C] extends StickyEventSubscriber<unknown>
+    ? C
+    : never;
+}[keyof ElectronApi & string];
+
+/** 契约里「普通事件推送」形态的通道键 */
+export type IpcEventChannel = {
+  [C in keyof ElectronApi & string]: ElectronApi[C] extends
+    | EventChannelSubscriber<unknown>
+    | EventChannelSubscriber<void>
+    ? C
+    : never;
+}[keyof ElectronApi & string];
+
+/** 全部推送通道键（粘性 + 普通事件），供渲染层 subscribeIpc 与 preload event 组使用 */
+export type IpcPushChannel = IpcStickyChannel | IpcEventChannel;

@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
 import { expect, test } from './helpers/fixture';
 import { openUpdaterWindow } from './helpers/navigation';
 
@@ -22,9 +23,9 @@ test('英文模式下打开更新窗口首帧即为英文，不闪中文', async
   await destroyUpdaterWindows(electronApp);
 
   try {
-    await page.evaluate(async () => {
-      await (window as any).api?.config?.update?.({ language: 'en-US' });
-    });
+    await page.evaluate(async (channel) => {
+      await (window as any).api?.[channel]?.({ language: 'en-US' });
+    }, IPC_CHANNELS.CONFIG_UPDATE);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
 
     // 主窗口同样由主进程在创建时写入首帧语言 query（与主题常量同源）
@@ -79,9 +80,9 @@ test('英文模式下打开更新窗口首帧即为英文，不闪中文', async
       (globalThis as any).__updaterMock?.emit({ type: 'idle' });
     });
     await destroyUpdaterWindows(electronApp);
-    await page.evaluate(async () => {
-      await (window as any).api?.config?.update?.({ language: 'zh-CN' });
-    });
+    await page.evaluate(async (channel) => {
+      await (window as any).api?.[channel]?.({ language: 'zh-CN' });
+    }, IPC_CHANNELS.CONFIG_UPDATE);
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
   }
 });

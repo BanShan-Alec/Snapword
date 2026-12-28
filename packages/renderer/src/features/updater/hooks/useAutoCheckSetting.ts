@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { AppConfig } from '@shared/schemas/config';
 import { useEffect, useState } from 'react';
 import { useIpc } from '@/hooks/useIpc';
@@ -21,7 +22,7 @@ export function useAutoCheckSetting(): UseAutoCheckSettingResult {
   const [ready, setReady] = useState(false);
 
   // ③ 网络IO（显式挂载触发）—— 拉取偏好配置
-  const { run: fetchConfig } = useIpc('config.get', {
+  const { run: fetchConfig } = useIpc(IPC_CHANNELS.CONFIG_GET, {
     onSuccess: (data: AppConfig) => {
       setChecked(data.autoCheckUpdate);
       setReady(true);
@@ -33,12 +34,12 @@ export function useAutoCheckSetting(): UseAutoCheckSettingResult {
   });
 
   // ③ 网络IO（显式触发）—— 局部更新
-  const { runAsync: updateConfig } = useIpc('config.update');
+  const { runAsync: updateConfig } = useIpc(IPC_CHANNELS.CONFIG_UPDATE);
 
   // ⑥ 组件 Effect：初次拉取 + 订阅配置变更（外部来源修改时同步开关）
   useEffect(() => {
     fetchConfig();
-    const unsub = subscribeIpc('config.onChanged', (config) => {
+    const unsub = subscribeIpc(IPC_CHANNELS.CONFIG_EVENT_CHANGED, (config) => {
       setChecked(config.autoCheckUpdate);
     });
     return () => {

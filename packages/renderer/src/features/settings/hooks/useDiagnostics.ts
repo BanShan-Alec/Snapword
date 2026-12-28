@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { t } from '@lingui/core/macro';
 import { App } from 'antd';
 import { useEffect, useRef, useState } from 'react';
@@ -11,28 +12,33 @@ export function useDiagnostics() {
   const [hasCopiedReport, setHasCopiedReport] = useState(false);
   const copyResetTimerRef = useRef<number | null>(null);
 
-  const { data: updaterSnapshot, run: fetchUpdaterStateRun } = useIpc('updater.getState');
+  const { data: updaterSnapshot, run: fetchUpdaterStateRun } = useIpc(
+    IPC_CHANNELS.UPDATER_GET_STATE,
+  );
 
   const {
     data: report,
     loading: isRunningSelfCheck,
     runAsync: runSelfCheckAsync,
-  } = useIpc('diagnostics.runSelfCheck', {
+  } = useIpc(IPC_CHANNELS.DIAGNOSTICS_RUN_SELF_CHECK, {
     onError: (err) => {
       const detail = err.message;
       message.error(t`执行自检诊断失败：${detail}。请稍后重试或打开日志目录查看详情`);
     },
   });
 
-  const { runAsync: clearLogsAsync, loading: isClearingLogs } = useIpc('diagnostics.clearLogs', {
-    onSuccess: (res) => {
-      message.success(t`已清空 ${res.clearedFiles} 个日志文件`);
+  const { runAsync: clearLogsAsync, loading: isClearingLogs } = useIpc(
+    IPC_CHANNELS.DIAGNOSTICS_CLEAR_LOGS,
+    {
+      onSuccess: (res) => {
+        message.success(t`已清空 ${res.clearedFiles} 个日志文件`);
+      },
+      onError: (err) => {
+        const detail = err.message;
+        message.error(t`清空日志失败：${detail}。请关闭占用日志文件的程序后重试`);
+      },
     },
-    onError: (err) => {
-      const detail = err.message;
-      message.error(t`清空日志失败：${detail}。请关闭占用日志文件的程序后重试`);
-    },
-  });
+  );
 
   useEffect(() => {
     fetchUpdaterStateRun();
@@ -78,7 +84,7 @@ export function useDiagnostics() {
 
   const handleOpenLogFolder = async () => {
     try {
-      await callIpc('diagnostics.openLogFolder');
+      await callIpc(IPC_CHANNELS.DIAGNOSTICS_OPEN_LOG_FOLDER);
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
       message.error(t`打开日志目录失败：${detail}`);
@@ -87,7 +93,7 @@ export function useDiagnostics() {
 
   const handleOpenUpdaterWindow = async () => {
     try {
-      await callIpc('updater.openWindow');
+      await callIpc(IPC_CHANNELS.UPDATER_OPEN_WINDOW);
     } catch {
       message.error(t`打开更新窗口失败，请稍后重试`);
     }
@@ -97,7 +103,7 @@ export function useDiagnostics() {
     try {
       const { issuesUrl } = resolveAppInfo(window.__APP_ENV__?.appInfo);
       if (!issuesUrl) return;
-      await callIpc('shell.openExternal', issuesUrl);
+      await callIpc(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, issuesUrl);
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
       message.error(t`打开反馈页面失败：${detail}`);
@@ -111,14 +117,14 @@ export function useDiagnostics() {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
       } else {
-        await callIpc('card.copyText', text);
+        await callIpc(IPC_CHANNELS.CARD_COPY_TEXT, { text });
       }
       setHasCopiedReport(true);
       message.success(t`已复制脱敏诊断信息到剪贴板`);
       scheduleCopyReset();
     } catch {
       try {
-        await callIpc('card.copyText', text);
+        await callIpc(IPC_CHANNELS.CARD_COPY_TEXT, { text });
         setHasCopiedReport(true);
         message.success(t`已复制脱敏诊断信息到剪贴板`);
         scheduleCopyReset();

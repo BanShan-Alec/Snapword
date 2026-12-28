@@ -272,8 +272,8 @@ describe('Card 重译气泡模型下拉与 modelOverride 临时重译 (#70 / ADR
     expect(cardSource).toContain('bubbleError');
     // hook 重译入口带 modelOverride 形参，且绝不调用指派写回通道
     expect(hookSource).toContain('targetModelOverride');
-    expect(hookSource).not.toContain('updateModelAssignments');
-    expect(hookSource).not.toContain('config.update');
+    expect(hookSource).not.toContain('CONFIG_UPDATE_MODEL_ASSIGNMENTS');
+    expect(hookSource).not.toContain('IPC_CHANNELS.CONFIG_UPDATE');
     // 重译必须保留当前语境句（否则单词重译退化为无语境基础义）
     expect(hookSource).not.toMatch(/triggerTranslate\(\s*targetText,\s*''/);
     expect(hookSource).toMatch(/targetContext/);

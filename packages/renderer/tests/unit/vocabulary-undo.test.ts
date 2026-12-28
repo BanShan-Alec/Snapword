@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe('Vocabulary 5-Second Undo State Machine (IA-37/38/39/40)', () => {
@@ -46,11 +47,7 @@ describe('Vocabulary 5-Second Undo State Machine (IA-37/38/39/40)', () => {
     });
 
     vi.stubGlobal('window', {
-      api: {
-        vocabulary: {
-          undoDelete: undoDeleteMock,
-        },
-      },
+      api: { [IPC_CHANNELS.VOCABULARY_UNDO_DELETE]: undoDeleteMock },
     });
 
     let undoState: { batchId: string; remainingSeconds: number } | null = {
@@ -61,7 +58,9 @@ describe('Vocabulary 5-Second Undo State Machine (IA-37/38/39/40)', () => {
     let restored = false;
     const handleUndo = async () => {
       if (!undoState) return;
-      const res = await window.api.vocabulary.undoDelete({ batchId: undoState.batchId });
+      const res = await window.api[IPC_CHANNELS.VOCABULARY_UNDO_DELETE]({
+        batchId: undoState.batchId,
+      });
       if (res.success) {
         restored = true;
         undoState = null;
@@ -111,11 +110,7 @@ describe('Card Star Button Favorite State Machine (IA-16/17)', () => {
     });
 
     vi.stubGlobal('window', {
-      api: {
-        vocabulary: {
-          save: saveMock,
-        },
-      },
+      api: { [IPC_CHANNELS.VOCABULARY_SAVE]: saveMock },
     });
 
     let isFavorite = false;
@@ -123,7 +118,7 @@ describe('Card Star Button Favorite State Machine (IA-16/17)', () => {
 
     const handleStarClick = async () => {
       if (!isFavorite) {
-        const res = await window.api.vocabulary.save({ word: 'test', senses: [] });
+        const res = await window.api[IPC_CHANNELS.VOCABULARY_SAVE]({ word: 'test', senses: [] });
         if (res.success) {
           isFavorite = true;
         }
@@ -145,11 +140,7 @@ describe('Card Star Button Favorite State Machine (IA-16/17)', () => {
     });
 
     vi.stubGlobal('window', {
-      api: {
-        vocabulary: {
-          save: saveMock,
-        },
-      },
+      api: { [IPC_CHANNELS.VOCABULARY_SAVE]: saveMock },
     });
 
     let isFavorite = true;
@@ -168,7 +159,7 @@ describe('Card Star Button Favorite State Machine (IA-16/17)', () => {
 
     // 点击「更新」执行更新并关闭弹层
     const handleConfirmUpdate = async () => {
-      await window.api.vocabulary.save({ word: 'test', senses: [] });
+      await window.api[IPC_CHANNELS.VOCABULARY_SAVE]({ word: 'test', senses: [] });
       duplicatePromptOpen = false;
     };
 

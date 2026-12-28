@@ -829,7 +829,7 @@ describe('检查来源显式声明：X-Trace-Id 只随窗口来源透传到 CHAN
   };
 
   /**
-   * 窗口来源的语境：渲染端 callIpc('updater.check') 经 handleTraced 建立的 span
+   * 窗口来源的语境：渲染端 callIpc(IPC_CHANNELS.UPDATER_CHECK) 经 handleTraced 建立的 span
    * 在本次 await 链内是 active context，check() 从这里取 traceId。
    */
   async function checkInsideSpan(

@@ -1,9 +1,11 @@
 import type { Page } from '@playwright/test';
+import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
+import type { ElectronApi } from '../packages/shared/src/types/api';
 import { openCardWindow } from './helpers/card';
 import { expect, test } from './helpers/fixture';
 
 type WindowWithTestBridge = Window & {
-  api?: { history?: { clear: () => Promise<unknown> } };
+  api?: ElectronApi;
 };
 
 /**
@@ -139,10 +141,10 @@ test.describe
         await cardPage.close();
         // 同一 worker 的 Electron 实例跨文件共享临时 userData：卡片翻译会写入历史表，
         // 不清就会把后续 command-palette 的「N / 500」基数顶偏
-        await page.evaluate(async () => {
+        await page.evaluate(async (channel) => {
           const api = (window as unknown as WindowWithTestBridge).api;
-          await api?.history?.clear();
-        });
+          await api?.[channel]?.();
+        }, IPC_CHANNELS.HISTORY_CLEAR);
       }
     });
   });

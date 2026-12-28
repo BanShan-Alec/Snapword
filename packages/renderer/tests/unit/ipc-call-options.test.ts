@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { useIpc } from '../../src/hooks/useIpc';
 import { callIpc, IpcError, subscribeIpc } from '../../src/lib/ipc';
@@ -34,11 +35,13 @@ describe('callIpc payload seam', () => {
       success: true as const,
       data: { success: true },
     }));
-    windowState.api = { shell: { openExternal: service } };
+    windowState.api = { [IPC_CHANNELS.SHELL_OPEN_EXTERNAL]: service };
 
-    await expect(callIpc('shell.openExternal', 'https://example.com')).resolves.toEqual({
-      success: true,
-    });
+    await expect(callIpc(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, 'https://example.com')).resolves.toEqual(
+      {
+        success: true,
+      },
+    );
     expect(service).toHaveBeenCalledWith('https://example.com');
   });
 
@@ -48,9 +51,12 @@ describe('callIpc payload seam', () => {
       success: true as const,
       data: { theme: 'system', language: 'system' },
     }));
-    windowState.api = { config: { reset: service } };
+    windowState.api = { [IPC_CHANNELS.CONFIG_RESET]: service };
 
-    await expect(callIpc('config.reset')).resolves.toEqual({ theme: 'system', language: 'system' });
+    await expect(callIpc(IPC_CHANNELS.CONFIG_RESET)).resolves.toEqual({
+      theme: 'system',
+      language: 'system',
+    });
     expect(service).toHaveBeenCalledWith(undefined);
   });
 
@@ -64,31 +70,35 @@ describe('callIpc payload seam', () => {
       success: true as const,
       data: { success: true },
     }));
-    windowState.api = { shell: { openExternal: service } };
+    windowState.api = { [IPC_CHANNELS.SHELL_OPEN_EXTERNAL]: service };
 
-    await expect(callIpc('shell.openExternal', 'https://example.com')).resolves.toEqual({
-      success: true,
-    });
+    await expect(callIpc(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, 'https://example.com')).resolves.toEqual(
+      {
+        success: true,
+      },
+    );
     expect(consoleInfo).toHaveBeenCalledWith(
-      expect.stringContaining('[ipc] shell.openExternal ok'),
+      expect.stringContaining('[ipc] shell:open-external ok'),
     );
   });
 
-  it('throws an error when IPC API path format is invalid', async () => {
-    await expect(callIpc('invalidPath' as never)).rejects.toThrow(
-      '[callIpc] Invalid IPC API path format: "invalidPath". Expected "domain.method"',
-    );
-    await expect(callIpc('a.b.c' as never)).rejects.toThrow(
-      '[callIpc] Invalid IPC API path format: "a.b.c". Expected "domain.method"',
-    );
-  });
-
-  it('throws an error when IPC API method is not found on window.api', async () => {
+  it('throws an error when channel is not a registered own member on window.api', async () => {
     const windowState = window as unknown as { api: Record<string, unknown> };
     windowState.api = {};
+    await expect(callIpc('config:unknown' as never)).rejects.toThrow(
+      '[callIpc] Unknown IPC API method for channel: "config:unknown"',
+    );
+    // Object.prototype 上的同名属性不得被当作桥接方法命中
+    await expect(callIpc('toString' as never)).rejects.toThrow(
+      '[callIpc] Unknown IPC API method for channel: "toString"',
+    );
+  });
 
-    await expect(callIpc('config.reset')).rejects.toThrow(
-      '[callIpc] Unknown IPC API method for path: "config.reset"',
+  it('throws an error when IPC channel member is missing on window.api', async () => {
+    const windowState = window as unknown as { api: Record<string, unknown> };
+    windowState.api = {};
+    await expect(callIpc(IPC_CHANNELS.CONFIG_RESET)).rejects.toThrow(
+      '[callIpc] Unknown IPC API method for channel: "config:reset"',
     );
   });
 });
@@ -105,10 +115,10 @@ describe('callIpc options seam', () => {
       expect(options).toEqual({ recordSuccess: false });
       return { success: true as const, data: result };
     });
-    windowState.api = { system: { getSystemInfo: service } };
+    windowState.api = { [IPC_CHANNELS.SYSTEM_GET_INFO]: service };
 
     await expect(
-      callIpc('system.getSystemInfo', undefined, { recordSuccess: false }),
+      callIpc(IPC_CHANNELS.SYSTEM_GET_INFO, undefined, { recordSuccess: false }),
     ).resolves.toBe(result);
     expect(service).toHaveBeenCalledTimes(1);
     expect(consoleInfo).not.toHaveBeenCalled();
@@ -124,9 +134,11 @@ describe('callIpc options seam', () => {
     // vi.fn 包装后 length 会变成 0，这里用真实函数才能覆盖 contextBridge 包装函数的行为
     expect(service.length).toBe(2);
 
-    windowState.api = { vocabulary: { list: service } };
+    windowState.api = { [IPC_CHANNELS.VOCABULARY_LIST]: service };
 
-    await expect(callIpc('vocabulary.list', undefined, { recordSuccess: false })).resolves.toEqual({
+    await expect(
+      callIpc(IPC_CHANNELS.VOCABULARY_LIST, undefined, { recordSuccess: false }),
+    ).resolves.toEqual({
       items: [],
       total: 0,
     });
@@ -143,10 +155,10 @@ describe('callIpc options seam', () => {
     });
     expect(service.length).toBe(0);
 
-    windowState.api = { shell: { openExternal: service } };
+    windowState.api = { [IPC_CHANNELS.SHELL_OPEN_EXTERNAL]: service };
 
     await expect(
-      callIpc('shell.openExternal', undefined, { recordSuccess: false }),
+      callIpc(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, undefined, { recordSuccess: false }),
     ).resolves.toEqual({ success: true });
     expect(received).toEqual([[undefined, { recordSuccess: false }]]);
   });
@@ -157,12 +169,12 @@ describe('callIpc options seam', () => {
       success: true as const,
       data: { theme: 'system', language: 'system' },
     }));
-    windowState.api = { config: { reset: service } };
+    windowState.api = { [IPC_CHANNELS.CONFIG_RESET]: service };
 
-    await callIpc('config.reset', undefined, { recordSuccess: undefined });
+    await callIpc(IPC_CHANNELS.CONFIG_RESET, undefined, { recordSuccess: undefined });
     expect(service).toHaveBeenLastCalledWith(undefined);
 
-    await callIpc('config.reset', undefined, {
+    await callIpc(IPC_CHANNELS.CONFIG_RESET, undefined, {
       recordSuccess: undefined,
       futureFlag: true,
     } as Record<string, unknown>);
@@ -179,11 +191,11 @@ describe('callIpc options seam', () => {
       error: 'not available',
       code: 'INTERNAL_ERROR',
     }));
-    windowState.api = { config: { reset: service } };
+    windowState.api = { [IPC_CHANNELS.CONFIG_RESET]: service };
 
-    await expect(callIpc('config.reset', undefined, { recordSuccess: false })).rejects.toThrow(
-      'not available',
-    );
+    await expect(
+      callIpc(IPC_CHANNELS.CONFIG_RESET, undefined, { recordSuccess: false }),
+    ).rejects.toThrow('not available');
   });
 });
 
@@ -198,9 +210,9 @@ describe('callIpc traceId seam', () => {
         return { success: true as const, data: { message: 'pong' }, traceId };
       },
     );
-    windowState.api = { system: { ping: service } };
+    windowState.api = { [IPC_CHANNELS.SYSTEM_PING]: service };
 
-    await expect(callIpc('system.ping', undefined, { traceId })).resolves.toEqual({
+    await expect(callIpc(IPC_CHANNELS.SYSTEM_PING, undefined, { traceId })).resolves.toEqual({
       message: 'pong',
     });
     expect(service).toHaveBeenCalledTimes(1);
@@ -213,9 +225,9 @@ describe('callIpc traceId seam', () => {
       data: { message: 'pong' },
       traceId,
     }));
-    windowState.api = { system: { ping: service } };
+    windowState.api = { [IPC_CHANNELS.SYSTEM_PING]: service };
 
-    await callIpc('system.ping', undefined, { traceId });
+    await callIpc(IPC_CHANNELS.SYSTEM_PING, undefined, { traceId });
 
     expect(loggerWarn).not.toHaveBeenCalled();
     expect(consoleError).not.toHaveBeenCalled();
@@ -228,9 +240,9 @@ describe('callIpc traceId seam', () => {
       data: { message: 'pong' },
       traceId,
     }));
-    windowState.api = { system: { ping: service } };
+    windowState.api = { [IPC_CHANNELS.SYSTEM_PING]: service };
 
-    await callIpc('system.ping', undefined, { traceId: traceId.toUpperCase() });
+    await callIpc(IPC_CHANNELS.SYSTEM_PING, undefined, { traceId: traceId.toUpperCase() });
 
     expect(loggerWarn).not.toHaveBeenCalled();
     expect(consoleError).not.toHaveBeenCalled();
@@ -244,13 +256,13 @@ describe('callIpc traceId seam', () => {
       data: { message: 'pong' },
       traceId: actual,
     }));
-    windowState.api = { system: { ping: service } };
+    windowState.api = { [IPC_CHANNELS.SYSTEM_PING]: service };
 
-    await callIpc('system.ping', undefined, { traceId });
+    await callIpc(IPC_CHANNELS.SYSTEM_PING, undefined, { traceId });
 
     expect(loggerWarn).toHaveBeenCalledTimes(1);
     expect(loggerWarn).toHaveBeenCalledWith(
-      `[ipc] system.ping trace_id broken: expected ${traceId}, got ${actual}`,
+      `[ipc] system:ping trace_id broken: expected ${traceId}, got ${actual}`,
       { __trace_id: actual },
     );
   });
@@ -263,9 +275,9 @@ describe('callIpc traceId seam', () => {
       code: 'INTERNAL_ERROR',
       traceId: 'c'.repeat(32),
     }));
-    windowState.api = { config: { reset: service } };
+    windowState.api = { [IPC_CHANNELS.CONFIG_RESET]: service };
 
-    const failure = await callIpc('config.reset', undefined, {
+    const failure = await callIpc(IPC_CHANNELS.CONFIG_RESET, undefined, {
       traceId,
     }).catch((error: unknown) => error);
 
@@ -292,13 +304,13 @@ describe('callIpc traceId seam', () => {
     const service = vi.fn(async () => {
       throw new Error('[preload] Invalid traceId in callOptions');
     });
-    windowState.api = { system: { ping: service } };
+    windowState.api = { [IPC_CHANNELS.SYSTEM_PING]: service };
 
-    await expect(callIpc('system.ping', undefined, { traceId })).rejects.toThrow(
+    await expect(callIpc(IPC_CHANNELS.SYSTEM_PING, undefined, { traceId })).rejects.toThrow(
       'Invalid traceId in callOptions',
     );
     expect(withTrace).toHaveBeenCalledWith(traceId);
-    expect(traceError).toHaveBeenCalledWith(expect.stringContaining('[ipc] system.ping failed'), {
+    expect(traceError).toHaveBeenCalledWith(expect.stringContaining('[ipc] system:ping failed'), {
       __trace_id: traceId,
     });
   });
@@ -319,13 +331,13 @@ describe('callIpc traceId seam', () => {
     const service = vi.fn(async () => {
       throw new Error('preload failure');
     });
-    windowState.api = { system: { ping: service } };
+    windowState.api = { [IPC_CHANNELS.SYSTEM_PING]: service };
 
     await expect(
-      callIpc('system.ping', undefined, { traceId: traceId.toUpperCase() }),
+      callIpc(IPC_CHANNELS.SYSTEM_PING, undefined, { traceId: traceId.toUpperCase() }),
     ).rejects.toThrow('preload failure');
     expect(withTrace).toHaveBeenCalledWith(traceId);
-    expect(traceError).toHaveBeenCalledWith(expect.stringContaining('[ipc] system.ping failed'), {
+    expect(traceError).toHaveBeenCalledWith(expect.stringContaining('[ipc] system:ping failed'), {
       __trace_id: traceId,
     });
   });
@@ -338,12 +350,12 @@ describe('callIpc traceId seam', () => {
       data: { message: 'pong' },
       traceId: 'd'.repeat(32),
     }));
-    windowState.api = { system: { ping: service } };
+    windowState.api = { [IPC_CHANNELS.SYSTEM_PING]: service };
 
-    await callIpc('system.ping', undefined, { traceId });
+    await callIpc(IPC_CHANNELS.SYSTEM_PING, undefined, { traceId });
 
     expect(consoleError).toHaveBeenCalledWith(
-      `[ipc] system.ping trace_id broken: expected ${traceId}, got ${'d'.repeat(32)}`,
+      `[ipc] system:ping trace_id broken: expected ${traceId}, got ${'d'.repeat(32)}`,
     );
   });
 
@@ -354,9 +366,9 @@ describe('callIpc traceId seam', () => {
       data: { message: 'pong' },
       traceId,
     }));
-    windowState.api = { system: { ping: service } };
+    windowState.api = { [IPC_CHANNELS.SYSTEM_PING]: service };
 
-    await callIpc('system.ping');
+    await callIpc(IPC_CHANNELS.SYSTEM_PING);
 
     expect(loggerWarn).not.toHaveBeenCalled();
     expect(consoleError).not.toHaveBeenCalled();
@@ -365,53 +377,53 @@ describe('callIpc traceId seam', () => {
   it('reports a broken chain when the main process answers without any trace id', async () => {
     const windowState = window as unknown as { api: Record<string, unknown> };
     const service = vi.fn(async () => ({ success: true as const, data: { message: 'pong' } }));
-    windowState.api = { system: { ping: service } };
+    windowState.api = { [IPC_CHANNELS.SYSTEM_PING]: service };
 
-    await callIpc('system.ping', undefined, { traceId });
+    await callIpc(IPC_CHANNELS.SYSTEM_PING, undefined, { traceId });
 
     expect(loggerWarn).toHaveBeenCalledWith(
-      `[ipc] system.ping trace_id broken: expected ${traceId}, got <none>`,
+      `[ipc] system:ping trace_id broken: expected ${traceId}, got <none>`,
       { __trace_id: traceId },
     );
   });
 
   it('preserves required vs optional payload constraints on useIpc at compile time', () => {
     const verifyTypes = () => {
-      const configGet = useIpc('config.get');
+      const configGet = useIpc(IPC_CHANNELS.CONFIG_GET);
       void configGet.run();
 
-      const configUpdate = useIpc('config.update', { recordSuccess: false });
+      const configUpdate = useIpc(IPC_CHANNELS.CONFIG_UPDATE, { recordSuccess: false });
       void configUpdate.run({ theme: 'dark' });
-      // @ts-expect-error config.update 入参为必填，漏传必须在编译期报错
+      // @ts-expect-error config:update 入参为必填，漏传必须在编译期报错
       void configUpdate.run();
 
-      const listWords = useIpc('vocabulary.list');
+      const listWords = useIpc(IPC_CHANNELS.VOCABULARY_LIST);
       void listWords.run();
       void listWords.run({ search: 'hello' });
 
       // @ts-expect-error hook options 严禁透传 traceId
-      useIpc('system.ping', { traceId });
+      useIpc(IPC_CHANNELS.SYSTEM_PING, { traceId });
+      // @ts-expect-error 事件通道不能作为 invoke 传给 useIpc
+      useIpc(IPC_CHANNELS.CONFIG_EVENT_CHANGED);
     };
     expect(typeof verifyTypes).toBe('function');
   });
 });
 
 describe('subscribeIpc event seam', () => {
-  it('subscribes through window.api dot path and returns its unsubscribe function', () => {
+  it('subscribes through channel key on window.api and returns its unsubscribe function', () => {
     const windowState = window as unknown as { api: Record<string, unknown> };
     const unsub = vi.fn();
     let capturedCb: ((config: { theme: string }) => void) | undefined;
     windowState.api = {
-      config: {
-        onChanged: vi.fn((cb: (config: { theme: string }) => void) => {
-          capturedCb = cb;
-          return unsub;
-        }),
-      },
+      [IPC_CHANNELS.CONFIG_EVENT_CHANGED]: vi.fn((cb: (config: { theme: string }) => void) => {
+        capturedCb = cb;
+        return unsub;
+      }),
     };
 
     const listener = vi.fn();
-    const dispose = subscribeIpc('config.onChanged', listener);
+    const dispose = subscribeIpc(IPC_CHANNELS.CONFIG_EVENT_CHANGED, listener);
     capturedCb?.({ theme: 'dark' });
 
     expect(listener).toHaveBeenCalledWith({ theme: 'dark' });
@@ -424,23 +436,20 @@ describe('subscribeIpc event seam', () => {
     windowState.api = undefined;
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const dispose = subscribeIpc('config.onChanged', vi.fn());
+    const dispose = subscribeIpc(IPC_CHANNELS.CONFIG_EVENT_CHANGED, vi.fn());
     expect(warnSpy).toHaveBeenCalledWith(
-      '[subscribeIpc] window.api not available, subscription for "config.onChanged" will be a no-op',
+      '[subscribeIpc] window.api not available, subscription for "config:event:changed" will be a no-op',
     );
     expect(() => dispose()).not.toThrow();
     warnSpy.mockRestore();
   });
 
-  it('throws when path format is invalid or subscriber is missing on window.api', () => {
+  it('throws when subscriber is missing on window.api for the channel key', () => {
     const windowState = window as unknown as { api: Record<string, unknown> };
-    windowState.api = { config: {} };
+    windowState.api = { [IPC_CHANNELS.CONFIG_GET]: vi.fn() };
 
-    expect(() => subscribeIpc('badPath' as never, vi.fn())).toThrow(
-      '[subscribeIpc] Invalid IPC event path format: "badPath". Expected "domain.method"',
-    );
-    expect(() => subscribeIpc('config.onChanged', vi.fn())).toThrow(
-      '[subscribeIpc] Unknown IPC event subscriber for path: "config.onChanged"',
+    expect(() => subscribeIpc(IPC_CHANNELS.CONFIG_EVENT_CHANGED, vi.fn())).toThrow(
+      '[subscribeIpc] Unknown IPC event subscriber for channel: "config:event:changed"',
     );
   });
 });
