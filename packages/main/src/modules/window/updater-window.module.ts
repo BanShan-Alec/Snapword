@@ -1,5 +1,6 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import { WINDOW_IDS } from '@app/shared/constants/windows';
+import { parseLanguageMode } from '@app/shared/constants/preferences';
+import { STARTUP_LANGUAGE_QUERY_KEY, WINDOW_IDS } from '@app/shared/constants/windows';
 import { app, BrowserWindow, screen } from 'electron';
 import type { AppInitConfig } from '../../env/app-init-config';
 import { getPackedEnvArgument } from '../../env/runtime-env';
@@ -128,10 +129,17 @@ export class UpdaterWindowModule implements AppModule {
       }
     });
 
+    // 首帧语言链：渲染入口挂载前据此加载语言包，避免首帧回退 Source-as-Key 中文
+    const startupLanguage = parseLanguageMode(getAppConfigStore().get('language'));
+
     if (this.renderer instanceof URL) {
-      await browserWindow.loadURL(this.renderer.href);
+      const url = new URL(this.renderer.href);
+      url.searchParams.set(STARTUP_LANGUAGE_QUERY_KEY, startupLanguage);
+      await browserWindow.loadURL(url.href);
     } else {
-      await browserWindow.loadFile(this.renderer.path);
+      await browserWindow.loadFile(this.renderer.path, {
+        query: { [STARTUP_LANGUAGE_QUERY_KEY]: startupLanguage },
+      });
     }
 
     await readyToShowPromise;

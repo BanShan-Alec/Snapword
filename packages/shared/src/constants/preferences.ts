@@ -85,6 +85,16 @@ export const SYNCABLE_SETTING_KEYS = {
 } as const;
 
 /**
+ * 把 URL query 等外部字符串收窄成合法的语言偏好；不合法值与缺省统一回落默认值。
+ * 首帧语言引导（主进程写 query → 渲染层读 query）与配置读取共用同一枚举真源。
+ */
+export function parseLanguageMode(raw: string | null | undefined): LanguageMode {
+  return (LANGUAGE_MODES as readonly string[]).includes(raw ?? '')
+    ? (raw as LanguageMode)
+    : DEFAULT_LANGUAGE;
+}
+
+/**
  * 把语言偏好解析成实际加载的 catalog 语种。
  * 只保留中英两套词条：中文系（zh-*）落到 zh-CN，其余系统语言落到 en-US；
  * 拿不到系统语言时回落默认值，避免设置页与主进程出现空态。

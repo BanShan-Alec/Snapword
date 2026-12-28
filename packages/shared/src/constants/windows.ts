@@ -14,3 +14,9 @@ export type WindowId = (typeof WINDOW_IDS)[keyof typeof WINDOW_IDS];
  * 入口内联脚本消费它预置 data-theme。见 window 模块的 resolveNativeTheme。
  */
 export const STARTUP_THEME_QUERY_KEY = 'theme';
+
+/**
+ * 首帧语言键：窗口创建链把持久化的语言偏好（LanguageMode）经 URL query 传给 renderer，
+ * 入口在 React 挂载前读它加载对应语言包，避免首帧回落 Source-as-Key（中文）造成闪烁。
+ */
+export const STARTUP_LANGUAGE_QUERY_KEY = 'language';
