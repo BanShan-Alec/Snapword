@@ -9,24 +9,25 @@ import path from 'node:path';
  */
 
 /**
- * 从任意子目录向上定位仓库根（同时存在 package.json 与 pnpm-workspace.yaml）。
- * 不依赖调用方的目录深度，新增 scripts/build/config 文件无需重新计算 `../..`。
+ * 仓库根目录：由本文件物理位置锚定（`build/lib/` 上溯两级）。
+ *
+ * 不依赖调用方目录深度，也不需要调用方传自己的目录；模块加载即校验锚点，
+ * 文件被挪到别的层级会立刻失败，而不是静默算错根目录。
+ *
+ * 仅支持提供 `import.meta.dirname` 的加载器（tsx / Vite / Vitest / jiti），
+ * 本仓全部构建期入口均属此类。转译后仍保留 `import.meta` 语法的 CJS 加载器
+ * （如未开 ESM 时的 Playwright 配置）会在解析期报错，那里的配置改用相对路径或
+ * `__dirname`，不要引入本模块。
  */
-export function findRepoRoot(fromDir: string): string {
-  let current = path.resolve(fromDir);
-  while (true) {
-    if (
-      fs.existsSync(path.join(current, 'package.json')) &&
-      fs.existsSync(path.join(current, 'pnpm-workspace.yaml'))
-    ) {
-      return current;
-    }
-    const parent = path.dirname(current);
-    if (parent === current) {
-      throw new Error(`[repo-paths] 无法从 ${fromDir} 向上定位仓库根目录`);
-    }
-    current = parent;
-  }
+export const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
+
+if (
+  !fs.existsSync(path.join(REPO_ROOT, 'package.json')) ||
+  !fs.existsSync(path.join(REPO_ROOT, 'pnpm-workspace.yaml'))
+) {
+  throw new Error(
+    `[repo-paths] ${REPO_ROOT} 不是仓库根（缺少 package.json 或 pnpm-workspace.yaml）`,
+  );
 }
 
 /** 打包产物目录：固定 <root>/dist（不支持环境变量覆盖） */

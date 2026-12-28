@@ -1,5 +1,5 @@
 import { app } from 'electron';
-import { getLogManager } from './modules/log.module';
+import { getLogManager } from '../modules/log.module';
 
 export const appLifecycle = {
   isQuitting: false,

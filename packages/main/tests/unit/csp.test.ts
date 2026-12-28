@@ -46,7 +46,7 @@ describe('ContentSecurityPolicyModule', () => {
     const cspModule = new ContentSecurityPolicyModule();
     cspModule.enable({
       app: mockApp as unknown as Electron.App,
-    } as unknown as import('@app/main/ModuleContext').ModuleContext);
+    } as unknown as import('@app/main/runtime/module-context').ModuleContext);
 
     expect(onHeadersReceivedSpy).not.toHaveBeenCalled();
 
@@ -64,7 +64,7 @@ describe('ContentSecurityPolicyModule', () => {
       const cspModule = new ContentSecurityPolicyModule();
       cspModule.enable({
         app: mockApp as unknown as Electron.App,
-      } as unknown as import('@app/main/ModuleContext').ModuleContext);
+      } as unknown as import('@app/main/runtime/module-context').ModuleContext);
 
       mockApp.emit('ready');
 
@@ -104,7 +104,7 @@ describe('ContentSecurityPolicyModule', () => {
     const cspModule = new ContentSecurityPolicyModule();
     cspModule.enable({
       app: mockApp as unknown as Electron.App,
-    } as unknown as import('@app/main/ModuleContext').ModuleContext);
+    } as unknown as import('@app/main/runtime/module-context').ModuleContext);
 
     mockApp.emit('ready');
 
@@ -132,7 +132,7 @@ describe('ContentSecurityPolicyModule', () => {
       const cspModule = new ContentSecurityPolicyModule();
       cspModule.enable({
         app: mockApp as unknown as Electron.App,
-      } as unknown as import('@app/main/ModuleContext').ModuleContext);
+      } as unknown as import('@app/main/runtime/module-context').ModuleContext);
 
       mockApp.emit('ready');
 
@@ -166,7 +166,7 @@ describe('ContentSecurityPolicyModule', () => {
       const cspModule = new ContentSecurityPolicyModule();
       cspModule.enable({
         app: mockApp as unknown as Electron.App,
-      } as unknown as import('@app/main/ModuleContext').ModuleContext);
+      } as unknown as import('@app/main/runtime/module-context').ModuleContext);
 
       mockApp.emit('ready');
 
@@ -199,7 +199,7 @@ describe('ContentSecurityPolicyModule', () => {
     const cspModule = new ContentSecurityPolicyModule();
     cspModule.enable({
       app: mockApp as unknown as Electron.App,
-    } as unknown as import('@app/main/ModuleContext').ModuleContext);
+    } as unknown as import('@app/main/runtime/module-context').ModuleContext);
 
     mockApp.emit('ready');
 

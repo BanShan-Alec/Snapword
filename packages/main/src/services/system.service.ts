@@ -1,7 +1,7 @@
 import os from 'node:os';
 import process from 'node:process';
 import type { PingResult, SystemInfo } from '@app/shared/types/system';
-import { currentAppEnv, isPackaged } from '../env';
+import { currentAppEnv, isPackaged } from '../env/runtime-env';
 
 export class SystemService {
   getPing(): PingResult {

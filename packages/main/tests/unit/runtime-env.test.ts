@@ -1,4 +1,4 @@
-import { getRuntimeEnvSnapshot, hydrateBundledRuntimeEnv } from '@app/main/env';
+import { getRuntimeEnvSnapshot, hydrateBundledRuntimeEnv } from '@app/main/env/runtime-env';
 import { RUNTIME_ENV_KEYS, type RuntimeEnvKey } from '@app/shared/constants/env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

@@ -2,9 +2,9 @@ import { URL } from 'node:url';
 import { ErrorCode } from '@app/shared/constants/error-codes';
 import { ALLOWED_EXTERNAL_URLS } from '@app/shared/constants/security';
 import { shell } from 'electron';
-import type { AppModule } from '../../AppModule';
-import { AppError } from '../../errors/AppError';
-import type { ModuleContext } from '../../ModuleContext';
+import { AppError } from '../../errors/app-error';
+import type { AppModule } from '../../runtime/app-module';
+import type { ModuleContext } from '../../runtime/module-context';
 import { getLogManager } from '../log.module';
 
 const DEFAULT_ALLOWED_EXTERNAL_ORIGINS: ReadonlySet<string> = new Set(ALLOWED_EXTERNAL_URLS);

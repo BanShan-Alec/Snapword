@@ -30,9 +30,9 @@ import {
   PROGRESS_EMIT_THROTTLE_MS,
   UPDATE_CHECK_TIMEOUT_MS,
 } from '../constants/updater';
-import { bundledRepository, isDev, isPackaged, isTest } from '../env';
-import { AppError } from '../errors/AppError';
-import { mainMessage } from '../i18n';
+import { mainMessage } from '../env/i18n';
+import { bundledRepository, isDev, isPackaged, isTest } from '../env/runtime-env';
+import { AppError } from '../errors/app-error';
 import { getAppConfigStore } from '../modules/config.module';
 import { getLogManager } from '../modules/log.module';
 import { getWindow, sendToWindow } from '../modules/window/window-registry';

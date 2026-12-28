@@ -2,7 +2,7 @@ import { ErrorCode } from '@app/shared/constants/error-codes';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { WINDOW_IDS } from '@app/shared/constants/windows';
 import { closeBehaviorChoiceSchema } from '@app/shared/schemas/close-behavior';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { getHomeWindowModule } from '../modules/window/home-window.module';
 import { getWindow } from '../modules/window/window-registry';
 import { handleTraced } from '../telemetry/ipc-tracer';

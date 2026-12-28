@@ -2,7 +2,7 @@ import { ErrorCode } from '@app/shared/constants/error-codes';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { SaveTermInput, TermChangedEvent, TermDto } from '@app/shared/schemas/terms';
 import { TermRepository } from '../db/repository';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { broadcast } from '../modules/window/window-registry';
 import { secretStorageService } from './secret-storage.service';
 

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import { findRepoRoot } from '../build/lib/repo-paths.ts';
+import { REPO_ROOT } from '../build/lib/repo-paths.ts';
 
 interface VerificationResult {
   valid: boolean;
@@ -218,7 +218,7 @@ function verifyNativeWorkspaceBoundary(rootDir: string): string[] {
  * 的 rolldownOptions.external）；新增运行时依赖需进 dependencies 自动外置，纯 JS 内联依赖进 devDependencies。
  */
 export async function verifyPrebuild(): Promise<VerificationResult> {
-  const rootDir = findRepoRoot(__dirname);
+  const rootDir = REPO_ROOT;
   const errors: string[] = [];
 
   console.log('🔍 [verify-prebuild] 开始执行打包前置静态门禁校验...');

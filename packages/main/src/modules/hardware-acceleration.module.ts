@@ -1,5 +1,5 @@
-import type { AppModule } from '../AppModule';
-import type { ModuleContext } from '../ModuleContext';
+import type { AppModule } from '../runtime/app-module';
+import type { ModuleContext } from '../runtime/module-context';
 
 export class HardwareAccelerationModule implements AppModule {
   private readonly shouldBeDisabled: boolean;

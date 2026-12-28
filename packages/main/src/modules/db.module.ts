@@ -1,6 +1,6 @@
-import type { AppModule } from '../AppModule';
 import { closeDatabase, initDatabase } from '../db/client';
-import type { ModuleContext } from '../ModuleContext';
+import type { AppModule } from '../runtime/app-module';
+import type { ModuleContext } from '../runtime/module-context';
 import { configService } from '../services/config.service';
 import { dictService } from '../services/dict.service';
 import { personasService } from '../services/personas.service';

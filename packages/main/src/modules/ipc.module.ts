@@ -1,6 +1,6 @@
-import type { AppModule } from '../AppModule';
 import { registerAllControllers } from '../controllers';
-import type { ModuleContext } from '../ModuleContext';
+import type { AppModule } from '../runtime/app-module';
+import type { ModuleContext } from '../runtime/module-context';
 import { getLogManager } from './log.module';
 
 export class IPCModule implements AppModule {

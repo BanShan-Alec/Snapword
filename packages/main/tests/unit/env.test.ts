@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { isInstalledCopy } from '@app/main/env';
+import { isInstalledCopy } from '@app/main/env/runtime-env';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({

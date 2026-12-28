@@ -1,6 +1,6 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { updaterCheckInputSchema, updaterMockActionSchema } from '@app/shared/schemas/updater';
-import { isTest } from '../env';
+import { isTest } from '../env/runtime-env';
 import { getUpdaterWindowModule } from '../modules/window/updater-window.module';
 import { updaterService } from '../services/updater.service';
 import { handleTraced } from '../telemetry/ipc-tracer';

@@ -1,6 +1,6 @@
 import { app } from 'electron';
-import type { AppModule } from './AppModule';
-import type { ModuleContext } from './ModuleContext';
+import type { AppModule } from './app-module';
+import type { ModuleContext } from './module-context';
 
 class ModuleRunner {
   private promise: Promise<void> = Promise.resolve();

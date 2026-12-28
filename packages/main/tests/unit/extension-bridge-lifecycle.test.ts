@@ -10,7 +10,7 @@ import {
   EXTENSION_BRIDGE_MANIFEST_PUBLIC_KEY,
 } from '@app/shared/constants/extension-bridge';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ModuleContext } from '../../src/ModuleContext';
+import type { ModuleContext } from '../../src/runtime/module-context';
 import type { ExtensionBridgeHandlerDeps } from '../../src/services/extension-bridge-handler';
 import {
   buildNativeHostManifest,

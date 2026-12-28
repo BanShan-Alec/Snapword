@@ -5,7 +5,7 @@ import { ErrorCode } from '@app/shared/constants/error-codes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDatabase, getDefaultMigrationsFolder, initDatabase } from '../../src/db/client';
 import { TermRepository, VocabularyRepository } from '../../src/db/repository';
-import { AppError } from '../../src/errors/AppError';
+import { AppError } from '../../src/errors/app-error';
 import { BackupService } from '../../src/services/backup.service';
 import { TermService } from '../../src/services/term.service';
 import { VocabularyService } from '../../src/services/vocabulary.service';

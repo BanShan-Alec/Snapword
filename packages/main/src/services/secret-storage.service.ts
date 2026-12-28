@@ -4,7 +4,7 @@ import path from 'node:path';
 import { ErrorCode } from '@app/shared/constants/error-codes';
 import { app, safeStorage } from 'electron';
 import Store from 'electron-store';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 
 export interface SafeStorageAdapter {
   isEncryptionAvailable: () => boolean;
