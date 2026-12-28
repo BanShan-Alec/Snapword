@@ -8,9 +8,9 @@ import {
   MAX_WORK_AREA_WIDTH_RATIO,
   MIN_WINDOW_HEIGHT,
   MIN_WINDOW_WIDTH,
-} from '../packages/shared/src/constants/window-geometry';
-import { launchElectronApp } from './helpers/electron';
-import { expect, test } from './helpers/fixture';
+} from '../../packages/shared/src/constants/window-geometry';
+import { launchElectronApp } from '../helpers/electron';
+import { expect, test } from '../helpers/fixture';
 
 test.describe('主窗口初始几何尺寸与工作区视觉居中 E2E 验证', () => {
   test('冷启动初始尺寸不溢出工作区且上下留白对称居中', async () => {

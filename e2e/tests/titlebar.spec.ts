@@ -1,8 +1,8 @@
 import {
   MIN_WINDOW_HEIGHT,
   MIN_WINDOW_WIDTH,
-} from '../packages/shared/src/constants/window-geometry';
-import { expect, test } from './helpers/fixture';
+} from '../../packages/shared/src/constants/window-geometry';
+import { expect, test } from '../helpers/fixture';
 
 type WindowControlsOverlayLike = {
   visible: boolean;

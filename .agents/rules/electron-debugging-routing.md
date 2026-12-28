@@ -38,4 +38,4 @@
 ### 通用禁区
 
 - 禁止将临时调试用 `--remote-debugging-port` 写入正式打包脚本或构建产物（`build/electron-builder.ts`）。
-- 禁止用 `connectOverCDP(:9222)` 编写正式 E2E 回归用例；正式用例统一落盘至 `e2e/*.spec.ts`。
+- 禁止用 `connectOverCDP(:9222)` 编写正式 E2E 回归用例；正式用例统一落盘至 `e2e/tests/*.spec.ts`。

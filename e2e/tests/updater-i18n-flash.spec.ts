@@ -1,6 +1,6 @@
-import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
-import { expect, test } from './helpers/fixture';
-import { openUpdaterWindow } from './helpers/navigation';
+import { IPC_CHANNELS } from '../../packages/shared/src/constants/ipc-channels';
+import { expect, test } from '../helpers/fixture';
+import { openUpdaterWindow } from '../helpers/navigation';
 
 async function destroyUpdaterWindows(electronApp: import('@playwright/test').ElectronApplication) {
   await electronApp.evaluate(({ BrowserWindow }) => {

@@ -1,9 +1,9 @@
 import {
   STARTUP_REACT_FALLBACK_MS,
   STARTUP_UNMOUNT_DELAY_MS,
-} from '../packages/shared/src/constants/startup';
-import { expect, test } from './helpers/fixture';
-import { openUpdaterWindow } from './helpers/navigation';
+} from '../../packages/shared/src/constants/startup';
+import { expect, test } from '../helpers/fixture';
+import { openUpdaterWindow } from '../helpers/navigation';
 
 type WindowWithCommitMark = Window & { __APP_REACT_COMMIT_AT__?: number };
 
