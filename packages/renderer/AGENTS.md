@@ -169,7 +169,7 @@ export const UserCard = memo(_UserCard);
 - **源码直书中文**：文案以 LinguiJS 的 `t` 宏包裹（`t`文案``），中文原文即 msgid（Source-as-Key），杜绝层级 JSON 键名。
 - **提取与完整性校验**：改动文案后必须在根目录执行 `pnpm i18n:extract` 抽词条，**补译 `en-US/messages.po` 前必须先读 [.agents/rules/i18n-copy.md](../../.agents/rules/i18n-copy.md)**（遵守 R1–R11、术语表、长度预算与自检清单），随后运行 `pnpm i18n:check`（缺译即失败）。
 - **动态按需加载**：`locales/i18n.ts` 经 `dynamicActivate` 动态加载语言包 Chunk（已加载 catalog 走 `loadedLocales` 去重），组件通过 `useLingui()` 响应式监听语言切换；已静态内联场景用 `activateLocaleSync` 同步装载并激活。
-- **首帧语言引导**：主进程 `HomeWindowModule` / `UpdaterWindowModule` 创建窗口时把语言偏好（`parseLanguageMode` 收窄）写进 URL query（`STARTUP_LANGUAGE_QUERY_KEY` = `'language'`），渲染入口挂载 React 前完成激活，保证首帧即为目标语言，不闪 Source-as-Key 中文：home 入口在 `bootstrap()` 中 `await activateStartupLocale()` 动态语言包 Chunk（启动壳遮罩期间预激活）；updater 入口静态内联两个语言包（`locales/preloaded-messages.ts`）并 `activateStartupLocaleSync()` 同步激活，首帧即带文案、无空白帧。运行时切换仍由 `AppProviders` 经 `IPC_CHANNELS.CONFIG_GET` 与 `IPC_CHANNELS.CONFIG_EVENT_CHANGED` 驱动。
+- **首帧语言引导**：主进程 `HomeWindowModule` / `UpdaterWindowModule` 创建窗口时把语言偏好（`parseLanguageMode` 收窄）写进 URL query（`STARTUP_LANGUAGE_QUERY_KEY` = `'language'`），渲染入口挂载 React 前完成激活，保证首帧即为目标语言，不闪 Source-as-Key 中文：home 入口在 `bootstrap()` 中 `await activateStartupLocaleSafely()` 动态语言包 Chunk（内部调 `activateStartupLocale()`，启动壳遮罩期间预激活，Chunk 加载失败记英文错误日志并降级挂载不卡启动壳）；updater 入口静态内联两个语言包（`locales/preloaded-messages.ts`）并 `activateStartupLocaleSync()` 同步激活，首帧即带文案、无空白帧。运行时切换仍由 `AppProviders` 经 `IPC_CHANNELS.CONFIG_GET` 与 `IPC_CHANNELS.CONFIG_EVENT_CHANGED` 驱动。
 
 ## 8. 提交前门禁
 

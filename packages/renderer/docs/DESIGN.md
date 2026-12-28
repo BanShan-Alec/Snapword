@@ -421,7 +421,7 @@ import { Icon } from '@/components/ui/Icon';
 
 - 依赖数据的视图必须提供明确空态（未配置 API、无历史、生词本为空、检索无结果），**空态时隐藏无意义的筛选/排序工具条**；
 - 首次加载用静态 `Skeleton`（禁 shimmer）；异步提交中用按钮 `loading`；
-- **全局加载图形唯一实现**：`src/components/ui/AppLoadingIcon`（双弧 + 发丝连线的 `1em` SVG，`currentColor` 继承宿主文字色），由 `AppProviders` 的 `ConfigProvider` 一处挂到 `button.loadingIcon` / `spin.indicator` / `select.loadingIcon`；业务侧只写 `loading` / `<Spin>`，不自行拼图标。只收 `className` / `style`，`aria-hidden="true"` 语义交给宿主。
+- **全局加载图形唯一实现**：`src/components/ui/AppLoadingIcon`（双弧 + 发丝连线的 `1em` SVG，`currentColor` 继承宿主文字色，外层 `.app-loading-icon` 为 `display: inline-block` 内联尺寸查询容器），由 `AppProviders` 的 `ConfigProvider` 一处挂到 `button.loadingIcon` / `spin.indicator` / `select.loadingIcon`；业务侧只写 `loading` / `<Spin>`，不自行拼图标。只收 `className` / `style`，`aria-hidden="true"` 语义交给宿主。
 - 描边与动画单一来源在 `src/styles/antd-behaviors.css`（入 `@layer components`）：`stroke-width: min(18cqw, 5px)`（图标边的 18%，12px 字号下 2.16px，约 ≥27.8px 封顶 5px）+ `vector-effect: non-scaling-stroke`（两者必须成对——svg 带 `viewBox="0 0 12 12"`，缺了 `non-scaling-stroke` 的 px 会被放大 `1em/12` 倍，5px 封顶失效）+ svg `container-type: inline-size`；旋转挂内层 `<g className="app-loading-spin">`（`transform-box: fill-box`），外层 `1em` 盒子不动，小尺寸描边不抖。
 - 报错态统一三段式（发生了什么 + 为什么 + 可恢复动作），翻译场景始终提供「复制原文」兜底。
 

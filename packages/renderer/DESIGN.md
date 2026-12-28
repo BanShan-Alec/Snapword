@@ -50,6 +50,8 @@ Concentric radii: `5px` chips/kbd, `6px` controls, `8px` buttons, `9px` row hove
 
 Canonical UI primitives live in [src/components/ui/](./src/components/ui/): `PaperCard`, `HairlineRow`, `StatusTag`, `StatusDot`, `EmptyState`, `ChoiceCard`, `Keycap`, `CardTitle`, `CodeHighlight`, `EllipsisText`.
 
+Application loading icon: `AppLoadingIcon` ([src/components/ui/AppLoadingIcon](./src/components/ui/AppLoadingIcon/index.tsx)) — dual-arc + hairline `1em` SVG in `currentColor`, mounted once globally via `AppProviders` `ConfigProvider` (`button.loadingIcon` / `spin.indicator` / `select.loadingIcon`). Functional ring rotation runs on the inner `<g className="app-loading-spin">` (`1s linear infinite`); the `.app-loading-icon` box is `display: inline-block` with `container-type: inline-size` so `min(18cqw, 5px)` stroke width scales with font size.
+
 ## Do's and Don'ts
 
 ### Do:
