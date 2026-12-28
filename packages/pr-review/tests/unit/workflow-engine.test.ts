@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { InMemoryVcsAdapter } from '../../src/adapters/in-memory-vcs.ts';
-import { PrWorkflowEngine } from '../../src/core/workflow-engine.ts';
+import {
+  BASELINE_CHECKS,
+  DEFAULT_MAIN_REQUIRED_CHECKS,
+  PrWorkflowEngine,
+} from '../../src/core/workflow-engine.ts';
 
 describe('PrWorkflowEngine', () => {
   const dummyClock = {
@@ -133,6 +137,36 @@ describe('PrWorkflowEngine', () => {
         '门禁失败: e2e (SKIPPING)',
       );
     });
+
+    it('treats EXPECTED and REQUESTED check states as pending instead of failing', async () => {
+      const clock = { sleep: vi.fn().mockResolvedValue(undefined) };
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/requested-check',
+        requiredChecks: ['typecheck', 'e2e'],
+        checksPollSequence: [
+          [
+            { name: 'typecheck', state: 'EXPECTED' },
+            { name: 'e2e', state: 'REQUESTED' },
+          ],
+          [
+            { name: 'typecheck', state: 'SUCCESS' },
+            { name: 'e2e', state: 'SUCCESS' },
+          ],
+        ],
+      });
+      const engine = new PrWorkflowEngine({ vcs, clock });
+
+      const res = await engine.waitForChecks('feat/requested-check');
+      expect(res.status).toBe('PASSED');
+      expect(clock.sleep).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps docs out of baseline and default main required checks', () => {
+      expect(BASELINE_CHECKS).toEqual(['typecheck', 'lint', 'test']);
+      expect(DEFAULT_MAIN_REQUIRED_CHECKS).toEqual(['typecheck', 'lint', 'test', 'e2e']);
+      expect(BASELINE_CHECKS).not.toContain('docs');
+      expect(DEFAULT_MAIN_REQUIRED_CHECKS).not.toContain('docs');
+    });
   });
 
   describe('mergePr', () => {
@@ -178,6 +212,26 @@ describe('PrWorkflowEngine', () => {
 
       await expect(engine.mergePr()).rejects.toThrow('存在代码冲突');
       expect(confirmMerge).not.toHaveBeenCalled();
+      expect(vcs.mergedPrs).toHaveLength(0);
+    });
+
+    it('fails fast on GitHub CONFLICTING mergeable without running local conflict check', async () => {
+      const vcs = new InMemoryVcsAdapter({
+        currentBranch: 'feat/gh-conflict',
+        existingPr: {
+          number: 9,
+          title: 'feat: conflict',
+          url: 'https://example.com/9',
+          baseRefName: 'spec/demo',
+          headRefName: 'feat/gh-conflict',
+          mergeable: 'CONFLICTING',
+        },
+      });
+      const checkConflictSpy = vi.spyOn(vcs, 'checkConflict');
+      const engine = new PrWorkflowEngine({ vcs, clock: dummyClock });
+
+      await expect(engine.mergePr({ yes: true })).rejects.toThrow('CONFLICTING');
+      expect(checkConflictSpy).not.toHaveBeenCalled();
       expect(vcs.mergedPrs).toHaveLength(0);
     });
 

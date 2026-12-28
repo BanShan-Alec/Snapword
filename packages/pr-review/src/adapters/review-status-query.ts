@@ -14,6 +14,8 @@ import { probe, safeParseJson } from '../utils/process.ts';
 
 const REVIEW_CHECK_NAME = 'AI Code Review';
 const REVIEW_WORKFLOW_NAME = 'OpenCodeReview';
+const ARTIFACTS_PER_PAGE = 100;
+const MAX_ARTIFACT_PAGES = 10;
 
 export interface RollupEntry {
   name?: string;
@@ -52,13 +54,13 @@ export function normalizeCheckState(entry: RollupEntry): ReviewCheckSnapshot['st
     return 'failure';
   }
   if (state === 'SUCCESS') return 'success';
-  if (state === 'PENDING' || state === 'EXPECTED') return 'pending';
+  if (state === 'PENDING' || state === 'EXPECTED' || state === 'REQUESTED') return 'pending';
   return 'failure';
 }
 
 /**
- * 解析 `gh api --paginate .../actions/artifacts` 的 TSV 行（`<name>\t<created_at>\t<run_id>`），
- * 为每个 PR 编号选出最新一份 `ocr-review-result-<prNumber>-*` 对应的 workflow run ID。
+ * 解析 `/actions/artifacts` 产物的 TSV 行（`<name>\t<created_at>\t<run_id>`），
+ * 为每个 PR 编号选出最新一份未过期 `ocr-review-result-<prNumber>-*` 对应的 workflow run ID。
  */
 export function buildLatestOcrRunIdMap(rawTsv: string | null): Map<number, string> {
   const latestByPr = new Map<number, { createdAt: string; runId: string }>();
@@ -78,15 +80,52 @@ export function buildLatestOcrRunIdMap(rawTsv: string | null): Map<number, strin
   return new Map([...latestByPr.entries()].map(([prNumber, entry]) => [prNumber, entry.runId]));
 }
 
-function fetchLatestOcrRunIdsByPr(ownerRepo: string): Map<number, string> {
-  const raw = probe('gh', [
-    'api',
-    '--paginate',
-    `repos/${ownerRepo}/actions/artifacts?per_page=100`,
-    '--jq',
-    `.artifacts[] | select((.name != null) and (.name | startswith("ocr-review-result-")) and .workflow_run != null) | [.name, .created_at, .workflow_run.id] | @tsv`,
-  ]);
-  return buildLatestOcrRunIdMap(raw);
+interface ArtifactPageSummary {
+  count: number;
+  hasActive: boolean;
+  lines: string[];
+}
+
+/**
+ * 按页拉取未过期的 OCR 产物索引并在以下任一条件满足时立即早停：
+ * - 所有目标 PR 均已命中最新未过期 run ID；
+ * - 当前页已无未过期产物（GitHub API 默认按 created_at 倒序返回，后续页均为过期记录）；
+ * - 已到达最后一页或页数上限。
+ */
+function fetchLatestOcrRunIdsByPr(
+  ownerRepo: string,
+  targetPrNumbers: ReadonlySet<number>,
+): Map<number, string> {
+  const collectedLines: string[] = [];
+  const matchedPrs = new Set<number>();
+
+  for (let page = 1; page <= MAX_ARTIFACT_PAGES; page++) {
+    const raw = probe('gh', [
+      'api',
+      `repos/${ownerRepo}/actions/artifacts?per_page=${ARTIFACTS_PER_PAGE}&page=${page}`,
+      '--jq',
+      `{count: (.artifacts | length), hasActive: ([.artifacts[] | select(.expired != true)] | length > 0), lines: [.artifacts[] | select((.expired != true) and (.name != null) and (.name | startswith("ocr-review-result-")) and .workflow_run != null) | "(.name)\t(.created_at)\t(.workflow_run.id)"]}`,
+    ]);
+    const summary = safeParseJson<ArtifactPageSummary>(raw);
+    if (!summary || summary.count === 0) break;
+
+    for (const line of summary.lines) {
+      collectedLines.push(line);
+      const match = line.match(/^ocr-review-result-(\d+)-/);
+      if (match?.[1]) {
+        const prNumber = Number(match[1]);
+        if (targetPrNumbers.has(prNumber)) {
+          matchedPrs.add(prNumber);
+        }
+      }
+    }
+
+    if (matchedPrs.size >= targetPrNumbers.size) break;
+    if (!summary.hasActive) break;
+    if (summary.count < ARTIFACTS_PER_PAGE) break;
+  }
+
+  return buildLatestOcrRunIdMap(collectedLines.join('\n'));
 }
 
 function readOcrMetricsForRun(
@@ -127,6 +166,40 @@ function listMergedPrsForSpecBranch(specBranch: string): MergedPrSummary[] {
   return prs;
 }
 
+function buildPrStatus(
+  pr: MergedPrSummary,
+  checkState: ReviewCheckSnapshot['state'] | null,
+  runMetrics?: RunMetrics,
+): MergedPrReviewStatus {
+  const state = classifyReviewStatus({
+    check:
+      checkState === null
+        ? { present: false, state: 'pending' }
+        : { present: true, state: checkState },
+    ...(runMetrics !== undefined ? { verdict: runMetrics.verdict } : {}),
+  });
+
+  return {
+    prNumber: pr.number,
+    title: pr.title,
+    url: pr.url,
+    headRefName: pr.headRefName,
+    state,
+    ...(runMetrics !== undefined
+      ? {
+          metrics: {
+            model: runMetrics.model,
+            elapsedMs: runMetrics.elapsedMs,
+            tokens: runMetrics.tokens,
+            coverage: runMetrics.coverage,
+            findingsTotal: runMetrics.findingsTotal,
+            findingsBySeverity: runMetrics.findingsBySeverity,
+          },
+        }
+      : {}),
+  };
+}
+
 function readMergedPrsReviewStatuses(
   prs: readonly MergedPrSummary[],
   tmpPrefix: string,
@@ -136,67 +209,31 @@ function readMergedPrsReviewStatuses(
   const snapshots = prs.map((pr) => {
     const check = findReviewCheck(pr.statusCheckRollup ?? []);
     const checkState = check ? normalizeCheckState(check) : null;
-    return { pr, check, checkState };
+    return { pr, checkState };
   });
 
-  // 只有在存在至少一个终态（非 pending）评审 Check 时，才解析 ownerRepo 并一次性拉取 artifacts 索引
-  const hasTerminalReviewCheck = snapshots.some(
-    (item) => item.checkState === 'success' || item.checkState === 'failure',
+  // 只有在存在至少一个终态（非 pending）评审 Check 时，才解析 ownerRepo 并按需拉取未过期 artifacts 索引
+  const terminalPrNumbers = new Set(
+    snapshots
+      .filter((item) => item.checkState === 'success' || item.checkState === 'failure')
+      .map((item) => item.pr.number),
   );
-  if (!hasTerminalReviewCheck) {
-    return snapshots.map(({ pr, checkState }) => ({
-      prNumber: pr.number,
-      title: pr.title,
-      url: pr.url,
-      headRefName: pr.headRefName,
-      state: classifyReviewStatus({
-        check: { present: checkState !== null, state: checkState ?? 'pending' },
-      }),
-    }));
+  if (terminalPrNumbers.size === 0) {
+    return snapshots.map(({ pr, checkState }) => buildPrStatus(pr, checkState));
   }
 
   const ownerRepo = resolveOwnerRepo();
-  const runIdsByPr = fetchLatestOcrRunIdsByPr(ownerRepo);
+  const runIdsByPr = fetchLatestOcrRunIdsByPr(ownerRepo, terminalPrNumbers);
 
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), tmpPrefix));
   try {
     return snapshots.map(({ pr, checkState }) => {
-      if (checkState === null) {
-        return {
-          prNumber: pr.number,
-          title: pr.title,
-          url: pr.url,
-          headRefName: pr.headRefName,
-          state: classifyReviewStatus({ check: { present: false, state: 'pending' } }),
-        };
-      }
-      // 终态都要读取 OCR 产物自证覆盖度：success 也可能是 partial（例如 verify 步骤被跳过）
+      // 终态都要读取未过期 OCR 产物自证覆盖度：success 也可能是 partial（例如 verify 步骤被跳过）
       const runMetrics =
-        checkState === 'pending'
-          ? undefined
-          : readOcrMetricsForRun(pr.number, runIdsByPr.get(pr.number), cacheDir);
-      return {
-        prNumber: pr.number,
-        title: pr.title,
-        url: pr.url,
-        headRefName: pr.headRefName,
-        state: classifyReviewStatus({
-          check: { present: true, state: checkState },
-          ...(runMetrics !== undefined ? { verdict: runMetrics.verdict } : {}),
-        }),
-        ...(runMetrics !== undefined
-          ? {
-              metrics: {
-                model: runMetrics.model,
-                elapsedMs: runMetrics.elapsedMs,
-                tokens: runMetrics.tokens,
-                coverage: runMetrics.coverage,
-                findingsTotal: runMetrics.findingsTotal,
-                findingsBySeverity: runMetrics.findingsBySeverity,
-              },
-            }
-          : {}),
-      };
+        checkState === 'success' || checkState === 'failure'
+          ? readOcrMetricsForRun(pr.number, runIdsByPr.get(pr.number), cacheDir)
+          : undefined;
+      return buildPrStatus(pr, checkState, runMetrics);
     });
   } finally {
     fs.rmSync(cacheDir, { recursive: true, force: true });

@@ -49,42 +49,16 @@ export function formatReviewStatusReport(report: ReviewStatusReport): string {
   const lines = [
     `🔍 规格分支 ${report.specBranch} 的已合入 Ticket PR 评审状态（共 ${report.ticketPrs.length} 个）`,
   ];
-  let totalElapsedMs = 0;
-  let hasElapsed = false;
-  let hasMetrics = false;
-  let totalFindings = 0;
-  const totalSeverity = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
-  const totalTokens = { total: 0, input: 0, output: 0, cacheRead: 0, uncachedInput: 0 };
-
   for (const pr of report.ticketPrs) {
     lines.push(formatPrStatusLine(pr));
-    if (pr.metrics) {
-      if (
-        pr.metrics.elapsedMs !== null &&
-        Number.isFinite(pr.metrics.elapsedMs) &&
-        pr.metrics.elapsedMs >= 0
-      ) {
-        totalElapsedMs += pr.metrics.elapsedMs;
-        hasElapsed = true;
-      }
-      totalTokens.total += pr.metrics.tokens.total;
-      totalTokens.input += pr.metrics.tokens.input;
-      totalTokens.output += pr.metrics.tokens.output;
-      totalTokens.cacheRead += pr.metrics.tokens.cacheRead;
-      totalTokens.uncachedInput += pr.metrics.tokens.uncachedInput;
-      totalFindings += pr.metrics.findingsTotal;
-      totalSeverity.critical += pr.metrics.findingsBySeverity.critical;
-      totalSeverity.high += pr.metrics.findingsBySeverity.high;
-      totalSeverity.medium += pr.metrics.findingsBySeverity.medium;
-      totalSeverity.low += pr.metrics.findingsBySeverity.low;
-      totalSeverity.unknown += pr.metrics.findingsBySeverity.unknown;
-      hasMetrics = true;
-    }
   }
-  if (hasElapsed || hasMetrics) {
-    const elapsedText = hasElapsed ? formatElapsedMs(totalElapsedMs) : '—';
-    const tokenText = hasMetrics ? formatTokensCompact(totalTokens) : '—';
-    const findingsText = hasMetrics ? formatFindingsBySeverity(totalFindings, totalSeverity) : '—';
+  if (report.ticketTotals) {
+    const elapsedText = formatElapsedMs(report.ticketTotals.elapsedMs);
+    const tokenText = formatTokensCompact(report.ticketTotals.tokens);
+    const findingsText = formatFindingsBySeverity(
+      report.ticketTotals.findingsTotal,
+      report.ticketTotals.findingsBySeverity,
+    );
     lines.push(`累计：耗时 ${elapsedText} · token ${tokenText} · 发现 ${findingsText}`);
   }
   if (report.closingPrs.length > 0) {
