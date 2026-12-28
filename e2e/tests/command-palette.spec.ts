@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
-import type { ElectronApi } from '../packages/shared/src/types/api';
-import { expect, test } from './helpers/fixture';
+import { IPC_CHANNELS } from '../../packages/shared/src/constants/ipc-channels';
+import type { ElectronApi } from '../../packages/shared/src/types/api';
+import { expect, test } from '../helpers/fixture';
 
 type WindowWithElectronApi = Window & {
   api?: ElectronApi;

@@ -29,7 +29,7 @@
 **配置文件**
 
 1. 工具要求固定位置或跨包编排工具配置 → 放根目录。根目录只允许这些固定项与跨包编排配置：`package.json`、`tsconfig.json`、`pnpm-workspace.yaml`、`pnpm-lock.yaml`、`biome.json`、`vitest.config.ts`、`commitlint.config.ts`、`changelog.config.ts`、`.npmrc`、`.nvmrc`、`.env` / `.env.example`、`.gitignore`、`.gitattributes`、`.editorconfig`、`.husky/`。其它配置不许放根；新增跨包编排配置须同步登记进本清单，工具依赖放根 `devDependencies`（Biome、Vitest、commitlint、changelogen）。
-2. 配置有明确归属包或目录 → 跟着代码进包/目录。例：只服务主进程的工具，配置进 `packages/main/`；Playwright 配置归入 `e2e/playwright.config.ts`，生成/校验命令收敛为该包或根 `scripts` 转发。
+2. 配置有明确归属包或目录 → 跟着代码进包/目录。例：只服务主进程的工具，配置进 `packages/main/`；Playwright 配置归入 `e2e/playwright.config.ts`（用例在 `e2e/tests/`、夹具在 `e2e/helpers/`、产物统一收进被忽略的 `e2e/artifacts/`），生成/校验命令收敛为该包或根 `scripts` 转发。
 
 **依赖**
 

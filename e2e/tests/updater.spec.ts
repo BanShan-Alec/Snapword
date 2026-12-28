@@ -1,7 +1,7 @@
 import type { ElectronApplication, Page } from '@playwright/test';
-import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
-import { expect, test } from './helpers/fixture';
-import { openUpdaterWindow } from './helpers/navigation';
+import { IPC_CHANNELS } from '../../packages/shared/src/constants/ipc-channels';
+import { expect, test } from '../helpers/fixture';
+import { openUpdaterWindow } from '../helpers/navigation';
 
 const isDemo = Boolean(process.env.DEMO_MODE);
 const stepDelay = (ms = 1500) =>

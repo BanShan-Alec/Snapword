@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
-import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
+import { IPC_CHANNELS } from '../../packages/shared/src/constants/ipc-channels';
 import {
   CARD_WINDOW_HEIGHT,
   CARD_WINDOW_WIDTH,
@@ -12,11 +12,11 @@ import {
   MIN_WINDOW_WIDTH,
   UPDATER_WINDOW_HEIGHT,
   UPDATER_WINDOW_WIDTH,
-} from '../packages/shared/src/constants/window-geometry';
-import type { ElectronApi } from '../packages/shared/src/types/api';
-import { openCardWindow } from './helpers/card';
-import { expect, test } from './helpers/fixture';
-import { gotoSettingsGroup, openUpdaterWindow, SETTINGS_GROUP_IDS } from './helpers/navigation';
+} from '../../packages/shared/src/constants/window-geometry';
+import type { ElectronApi } from '../../packages/shared/src/types/api';
+import { openCardWindow } from '../helpers/card';
+import { expect, test } from '../helpers/fixture';
+import { gotoSettingsGroup, openUpdaterWindow, SETTINGS_GROUP_IDS } from '../helpers/navigation';
 
 /**
  * 三窗口「客观视觉契约」审计（取代已撤除的 png 像素基线，spec #74 收口）。

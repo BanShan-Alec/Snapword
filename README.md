@@ -50,7 +50,7 @@ snapword/
 ├── biome.json / vitest.config.ts / commitlint.config.ts / changelog.config.ts  # 跨包编排配置（根级白名单见 CONTRIBUTING §三）
 ├── build/             # electron-builder + Sentry 构建配置
 ├── docs/              # PRD / 交互规格 / 功能规格 / 技术契约 / ADR / 研究
-├── e2e/               # Playwright 桌面端 E2E
+├── e2e/               # Playwright 桌面端 E2E（tests/ 用例 · helpers/ 夹具 · artifacts/ 生成物）
 ├── resources/         # 打包资源（应用图标等）
 └── scripts/           # dev / build / verify:prebuild / verify:postbuild / i18n-check
 ```

@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
-import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
-import type { ElectronApi } from '../packages/shared/src/types/api';
-import { openCardWindow } from './helpers/card';
-import { expect, test } from './helpers/fixture';
+import { IPC_CHANNELS } from '../../packages/shared/src/constants/ipc-channels';
+import type { ElectronApi } from '../../packages/shared/src/types/api';
+import { openCardWindow } from '../helpers/card';
+import { expect, test } from '../helpers/fixture';
 
 type WindowWithTestBridge = Window & {
   api?: ElectronApi;

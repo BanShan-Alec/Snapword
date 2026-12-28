@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ConsoleMessage } from '@playwright/test';
-import { RENDERER_LINE_MAX_LENGTH } from '../packages/main/src/constants/logging';
-import { IPC_CHANNELS } from '../packages/shared/src/constants/ipc-channels';
-import type { ElectronApi } from '../packages/shared/src/types/api';
-import { expect, test } from './helpers/fixture';
+import { RENDERER_LINE_MAX_LENGTH } from '../../packages/main/src/constants/logging';
+import { IPC_CHANNELS } from '../../packages/shared/src/constants/ipc-channels';
+import type { ElectronApi } from '../../packages/shared/src/types/api';
+import { expect, test } from '../helpers/fixture';
 
 test.describe('本地遥测系统 (Mini-OTel) E2E 验证与日志捞取', () => {
   test('端到端调用产生 trace 并成功落盘 main.log 和 traces.ndjson', async ({

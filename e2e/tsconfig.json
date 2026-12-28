@@ -3,7 +3,8 @@
   "compilerOptions": {
     "esModuleInterop": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["node"]
+    "types": ["node"],
+    "tsBuildInfoFile": "../node_modules/.tmp/e2e.tsconfig.tsbuildinfo"
   },
-  "include": ["**/*.ts"]
+  "include": ["tests/**/*.ts", "helpers/**/*.ts", "playwright.config.ts"]
 }
