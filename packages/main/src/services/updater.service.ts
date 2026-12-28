@@ -21,6 +21,7 @@ import {
   extractVersionSection,
   parseChangelogSections,
 } from '@app/shared/utils/changelog-parser';
+import * as Sentry from '@sentry/electron/main';
 import { app, Notification, net } from 'electron';
 import electronUpdater, { type AppUpdater, CancellationToken } from 'electron-updater';
 import {
@@ -155,13 +156,10 @@ export class UpdaterService {
     return fallback;
   }
 
-  private async withSentry(
-    action: (sentry: typeof import('@sentry/electron/main')) => Promise<unknown> | unknown,
-  ): Promise<void> {
+  private withSentry(action: (sentry: typeof Sentry) => unknown): void {
     if (!isOtaSentryEnabled()) return;
     try {
-      const Sentry = await import('@sentry/electron/main');
-      await action(Sentry);
+      action(Sentry);
     } catch (sentryErr) {
       this.logger.warn('Failed to execute Sentry operation:', sentryErr);
     }
@@ -181,8 +179,8 @@ export class UpdaterService {
     this.lastReportedErrorTime = now;
     this.lastReportedErrorKey = errorKey;
 
-    void this.withSentry((Sentry) => {
-      Sentry.captureException(errorObj, {
+    this.withSentry((sentry) => {
+      sentry.captureException(errorObj, {
         tags: buildSentryTags(APP_FEATURES.OTA, {
           [SENTRY_TAGS.LOGGER]: this.constructor.name,
           [SENTRY_TAGS.STAGE]: stage,
@@ -199,8 +197,8 @@ export class UpdaterService {
 
   private reportSentryOtaEvent(message: string, stage: OtaStage, targetVersion?: string): void {
     if (!isOtaSentryEnabled()) return;
-    void this.withSentry((Sentry) => {
-      Sentry.captureMessage(message, {
+    this.withSentry((sentry) => {
+      sentry.captureMessage(message, {
         level: 'info',
         tags: buildSentryTags(APP_FEATURES.OTA, {
           [SENTRY_TAGS.LOGGER]: this.constructor.name,

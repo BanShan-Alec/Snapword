@@ -68,6 +68,13 @@ function makeFakeHandlerDeps(): ExtensionBridgeHandlerDeps {
   };
 }
 
+// @sentry/electron 在 Vitest node 环境下不可用（其 ESM 入口从 electron 取具名导出）：按外部协作方 mock。
+vi.mock('@sentry/electron/main', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  init: vi.fn(),
+}));
+
 describe('扩展桥接宿主幂等落位与 Native Messaging 自注册', () => {
   let tmpDir: string;
 

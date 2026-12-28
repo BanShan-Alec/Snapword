@@ -7,11 +7,7 @@ import type { RunCoverage, RunTokens, RunVerdict, SeverityCounts } from './run-m
  * `partial coverage`。没有匹配的远端评审 Check Run 时按 `queued` 处理。
  */
 export type ReviewStatusState =
-  | 'queued'
-  | 'in progress'
-  | 'finished with full coverage'
-  | 'failed'
-  | 'partial coverage';
+  'queued' | 'in progress' | 'finished with full coverage' | 'failed' | 'partial coverage';
 
 export interface ReviewCheckSnapshot {
   present: boolean;

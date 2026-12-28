@@ -28,7 +28,7 @@ const LOGO_PLACEHOLDER = '<!-- __APP_STARTUP_LOGO__ -->';
 const COORDINATOR_PLACEHOLDER = '<!-- __APP_STARTUP_COORDINATOR__ -->';
 
 export interface StartupShellInlinePluginOptions {
-  /** renderer 包根目录（vite.config 里传 __dirname），用于定位壳源码资产 */
+  /** renderer 包根目录（vite.config 里传 import.meta.dirname），用于定位壳源码资产 */
   root: string;
 }
 

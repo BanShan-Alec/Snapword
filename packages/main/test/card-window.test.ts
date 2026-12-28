@@ -283,6 +283,13 @@ function emitCaptureEvent(event: string, ...args: unknown[]): void {
   }
 }
 
+// @sentry/electron 在 Vitest node 环境下不可用（其 ESM 入口从 electron 取具名导出）：按外部协作方 mock。
+vi.mock('@sentry/electron/main', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  init: vi.fn(),
+}));
+
 describe('Card Window Subsystem (Slice-04 / ADR-0006)', () => {
   const mockWorkArea: RectangleLike = {
     x: 0,

@@ -9,6 +9,7 @@
 Light-only **燕子编辑部 · 纸感版 v3**: warm paper surfaces (`#E7E5DF` / `#F7F7F4` / `#FCFCFA`) plus the innermost pure-white content sheet (`#FFFFFF`), `1px` hairlines, neutralised active fills, and scoped Chestnut (`#7D553B`) accents ([ADR-0010](../../docs/adr/0010-editorial-paper-shell-and-command-palette-ia.md)).
 
 **Key Characteristics:**
+
 - Light-only theme; zero SVG noise layers and zero Bento shadows on static blocks.
 - Bundled local `Plus Jakarta Sans` + `JetBrains Mono` `.woff2` with system CJK fallback.
 

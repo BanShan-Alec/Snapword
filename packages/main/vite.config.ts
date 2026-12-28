@@ -22,7 +22,7 @@ const bundledRuntimeEnv = RUNTIME_ENV_KEYS.reduce(
   {} as Record<RuntimeEnvKey, string>,
 );
 
-const pkgPath = path.resolve(__dirname, 'package.json');
+const pkgPath = path.resolve(import.meta.dirname, 'package.json');
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 const runtimeDependencies = Object.keys(pkg.dependencies ?? {});
 

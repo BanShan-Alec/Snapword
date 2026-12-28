@@ -158,6 +158,7 @@
 探索：retranslate-explore/ 下做 A（紧凑两行，chips 平铺）与 B（单行+角色链接）两版对比。用户指出角色是开放集合不止 3 个 → A 的平铺会撑爆气泡；纯 B 的循环点击在角色多时退化 → 升级为下拉菜单（向上弹、当前角色 ✓ 高亮、max-height 168px 内滚动、气泡本体恒 85px）。用户确认方案 B。
 
 合入正式原型（Snapword-Prototype.html）：
+
 - 重译气泡：单行（输入框+重译按钮同行）+「角色：X ▾」下拉菜单，砍标题行（placeholder 已表达）
 - footer「在主窗口展开」按钮及其 JS 绑定移除（header 已有）
 - header「在主窗口打开」icon：external-link → maximize-2（双对角箭头展开）
