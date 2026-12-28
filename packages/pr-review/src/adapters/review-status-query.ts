@@ -58,6 +58,15 @@ export function normalizeCheckState(entry: RollupEntry): ReviewCheckSnapshot['st
   return 'failure';
 }
 
+function parseOcrArtifactLine(
+  line: string,
+): { prNumber: number; createdAt: string; runId: string } | null {
+  const [name = '', createdAt = '', runId = ''] = line.split('\t');
+  const match = /^ocr-review-result-(\d+)-/.exec(name);
+  if (!match?.[1] || !/^\d+$/.test(runId)) return null;
+  return { prNumber: Number(match[1]), createdAt, runId };
+}
+
 /**
  * 解析 `/actions/artifacts` 产物的 TSV 行（`<name>\t<created_at>\t<run_id>`），
  * 为每个 PR 编号选出最新一份未过期 `ocr-review-result-<prNumber>-*` 对应的 workflow run ID。
@@ -67,10 +76,9 @@ export function buildLatestOcrRunIdMap(rawTsv: string | null): Map<number, strin
   if (!rawTsv) return new Map();
 
   for (const line of rawTsv.split('\n')) {
-    const [name = '', createdAt = '', runId = ''] = line.split('\t');
-    const match = name.match(/^ocr-review-result-(\d+)-/);
-    if (!match?.[1] || !/^\d+$/.test(runId)) continue;
-    const prNumber = Number(match[1]);
+    const parsed = parseOcrArtifactLine(line);
+    if (!parsed) continue;
+    const { prNumber, createdAt, runId } = parsed;
     const prev = latestByPr.get(prNumber);
     if (!prev || prev.createdAt.localeCompare(createdAt) <= 0) {
       latestByPr.set(prNumber, { createdAt, runId });
@@ -104,19 +112,17 @@ function fetchLatestOcrRunIdsByPr(
       'api',
       `repos/${ownerRepo}/actions/artifacts?per_page=${ARTIFACTS_PER_PAGE}&page=${page}`,
       '--jq',
-      `{count: (.artifacts | length), hasActive: ([.artifacts[] | select(.expired != true)] | length > 0), lines: [.artifacts[] | select((.expired != true) and (.name != null) and (.name | startswith("ocr-review-result-")) and .workflow_run != null) | "(.name)\t(.created_at)\t(.workflow_run.id)"]}`,
+      `{count: (.artifacts | length), hasActive: ([.artifacts[] | select(.expired != true)] | length > 0), lines: [.artifacts[] | select((.expired != true) and (.name != null) and (.name | startswith("ocr-review-result-")) and .workflow_run != null) | [.name, .created_at, (.workflow_run.id | tostring)] | @tsv]}`,
     ]);
     const summary = safeParseJson<ArtifactPageSummary>(raw);
     if (!summary || summary.count === 0) break;
 
     for (const line of summary.lines) {
+      const parsed = parseOcrArtifactLine(line);
+      if (!parsed) continue;
       collectedLines.push(line);
-      const match = line.match(/^ocr-review-result-(\d+)-/);
-      if (match?.[1]) {
-        const prNumber = Number(match[1]);
-        if (targetPrNumbers.has(prNumber)) {
-          matchedPrs.add(prNumber);
-        }
+      if (targetPrNumbers.has(parsed.prNumber)) {
+        matchedPrs.add(parsed.prNumber);
       }
     }
 
