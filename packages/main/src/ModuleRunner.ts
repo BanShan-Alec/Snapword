@@ -2,29 +2,20 @@ import { app } from 'electron';
 import type { AppModule } from './AppModule';
 import type { ModuleContext } from './ModuleContext';
 
-class ModuleRunner implements PromiseLike<void> {
-  private promise: Promise<void>;
+class ModuleRunner {
+  private promise: Promise<void> = Promise.resolve();
 
-  constructor() {
-    this.promise = Promise.resolve();
-  }
-
-  then<TResult1 = void, TResult2 = never>(
-    onfulfilled?: ((value: void) => TResult1 | PromiseLike<TResult1>) | null | undefined,
-    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null | undefined,
-  ): PromiseLike<TResult1 | TResult2> {
-    // biome-ignore lint/suspicious/noExplicitAny: Delegate error handler to Promise#then
-    return this.promise.then(onfulfilled, onrejected as any);
-  }
-
-  init(module: AppModule) {
+  init(module: AppModule): this {
     const p = module.enable(this.createModuleContext());
-
-    if (p instanceof Promise) {
-      this.promise = this.promise.then(() => p);
-    }
-
+    // enable() 返回 void 或 Promise：一律接到链尾收敛，不用 instanceof 判断，
+    // 以免漏掉跨 realm Promise 与第三方 thenable。
+    this.promise = this.promise.then(() => p);
     return this;
+  }
+
+  /** 等待整条模块装配链落定。入口显式调用，替代 `await moduleRunner` 的隐式 thenable。 */
+  whenReady(): Promise<void> {
+    return this.promise;
   }
 
   private createModuleContext(): ModuleContext {

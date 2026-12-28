@@ -297,10 +297,6 @@ export class UpdaterService {
   }
 
   /**
-   * 后台补发：update-available 已先带着 changelog: null 弹窗，抓取完成后再推一次状态。
-   * 版本已变（用户又点了检查）则丢弃过期结果，避免串版本。
-   */
-  /**
    * 后台补发：仅当 update-available 未同步命中内嵌 changelog（存量 release）时触发，
    * 先以 changelog: null 弹窗，抓取完成后再推一次状态；版本已变则丢弃过期结果。
    */

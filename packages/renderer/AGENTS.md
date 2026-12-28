@@ -8,6 +8,7 @@
 - **单向流动**：`entries ➔ features ➔ 跨域层 (components/hooks/lib/stores)`。Feature 间严格互相独立、禁止互相 import；跨域组合仅限 `dashboard` 编排域。
 - **所有权原则**：业务代码就近收敛在 `features/<domain>/`，仅当真实出现第 2 个独立消费者时才上提到全局跨域层。
 - **副作用隔离**：`features/<domain>/hooks/` 统一持有状态与 IPC（输出 ViewModel）；`features/<domain>/components/` 保持纯展示，不碰 IPC、不持有跨卡片状态。
+- **应用身份信息**：名称、作者、许可证与仓库链接统一从 `window.__APP_ENV__.appInfo` 读取（经 `@/lib/app-info.ts` 的 `resolveAppInfo` 派生 releases / issues 子路径），严禁引入 `__APP_INFO__` 编译期全局常量。
 
 ## 2. Feature 规范
 

@@ -4,7 +4,7 @@ import { sentryVitePlugin } from '@sentry/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-import { APP_DISPLAY, APP_IDENTITY } from '../../build/lib/app-identity.ts';
+import { APP_IDENTITY } from '../../build/lib/app-identity.ts';
 import { ensureRepoEnv } from '../../build/lib/env.ts';
 import { getSentryBuildOptions } from '../../build/lib/sentry-options.ts';
 import { appTitlePlugin } from './plugins/app-title.ts';
@@ -19,11 +19,8 @@ export default defineConfig({
   // 环境变量单一事实源：Monorepo 全局统一定义在根目录 .env，子包不设独立 .env
   envDir: rootDir,
   base: './',
-  // 展示身份单一事实源：根 package.json → APP_DISPLAY → 编译期常量（消费方见 shared/constants/app-info.ts）
-  define: {
-    __APP_INFO__: JSON.stringify(APP_DISPLAY),
-  },
-  // 运行时环境单一事实源：由 Preload 通过 additionalArguments 注入至 window.__APP_ENV__，前端不走编译期 define
+  // 运行时环境与展示元数据单一事实源：均由 Preload 通过 additionalArguments 注入
+  // window.__APP_ENV__，渲染层不走编译期 define（展示元数据经主进程 __APP_DISPLAY__ 定型后随快照透传）
   plugins: [
     tailwindcss(),
     // React Compiler 走 OXC 移植版（oxc-transform-react），不引 Babel——符合 CONTRIBUTING §一.5 构建工具链时代规则

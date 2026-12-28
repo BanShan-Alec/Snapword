@@ -1,4 +1,3 @@
-import { APP_INFO } from '@app/shared/constants/app-info';
 import type { DiagnosticCheckItem, SelfCheckReport } from '@app/shared/types/diagnostics';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
@@ -9,6 +8,7 @@ import { HairlineRow } from '@/components/ui/HairlineRow';
 import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
+import { resolveAppInfo } from '@/lib/app-info';
 import {
   diagnosticCheckTitle,
   diagnosticStatusLabel,
@@ -52,6 +52,9 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
   // ④ 数据转换 / 派生
   const items: DiagnosticCheckItem[] = report?.items ?? [];
   const errorCount = report?.recentErrors.length ?? 0;
+  const { license } = resolveAppInfo(
+    typeof window === 'undefined' ? undefined : window.__APP_ENV__?.appInfo,
+  );
 
   // ⑤ 逻辑处理函数
 
@@ -66,7 +69,7 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
           <div className={SETTINGS_ROW_LABEL_CLASS}>
             <span className={SETTINGS_ROW_TITLE_CLASS}>{t`当前版本`}</span>
             <span className={SETTINGS_ROW_DESC_CLASS}>
-              {t`${APP_INFO.license} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装`}
+              {t`${license} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装`}
             </span>
           </div>
           <span className="rounded-chip border border-split px-1.5 py-0.5 font-mono text-xs text-foreground-secondary tabular-nums">
