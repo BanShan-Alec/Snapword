@@ -10,6 +10,8 @@
   }
 
   .app-loading-icon {
+    /* 显式非原子 inline 盒，保证 svg 作为查询容器时对齐稳定 */
+    display: inline-block;
     vertical-align: -0.125em;
     /* svg 自身做查询容器：cqw 即 1em 盒宽的 1%，描边由此按字号缩放 */
     container-type: inline-size;

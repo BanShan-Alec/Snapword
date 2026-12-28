@@ -69,7 +69,9 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
           <div className={SETTINGS_ROW_LABEL_CLASS}>
             <span className={SETTINGS_ROW_TITLE_CLASS}>{t`当前版本`}</span>
             <span className={SETTINGS_ROW_DESC_CLASS}>
-              {t`${license} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装`}
+              {license
+                ? t`${license} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装`
+                : t`本地优先无账号体系 · 检查最新版本与下载安装`}
             </span>
           </div>
           <span className="rounded-chip border border-split px-1.5 py-0.5 font-mono text-xs text-foreground-secondary tabular-nums">

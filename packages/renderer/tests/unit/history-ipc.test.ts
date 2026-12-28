@@ -1,0 +1,470 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { TranslationHistoryItem } from '@app/shared/schemas/history';
+import { App } from 'antd';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const hookRuntime = vi.hoisted(() => ({
+  runner: null as null | {
+    useState: (initial: unknown) => unknown[];
+    useRef: (initial: unknown) => { current: unknown };
+    useMemo: (factory: () => unknown, deps: readonly unknown[]) => unknown;
+    useCallback: (fn: unknown, deps: readonly unknown[]) => unknown;
+    useEffect: (effect: () => unknown, deps?: readonly unknown[]) => void;
+  },
+}));
+
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react')>();
+  return {
+    ...actual,
+    useState: (initial: unknown) => hookRuntime.runner!.useState(initial),
+    useRef: (initial: unknown) => hookRuntime.runner!.useRef(initial),
+    useMemo: (factory: () => unknown, deps: readonly unknown[]) =>
+      hookRuntime.runner!.useMemo(factory, deps),
+    useCallback: (fn: unknown, deps: readonly unknown[]) =>
+      hookRuntime.runner!.useCallback(fn, deps),
+    useEffect: (effect: () => unknown, deps?: readonly unknown[]) =>
+      hookRuntime.runner!.useEffect(effect, deps),
+  };
+});
+
+vi.mock('@lingui/core/macro', () => {
+  const t = (strings: TemplateStringsArray, ...values: unknown[]) =>
+    strings.reduce(
+      (acc, chunk, index) => acc + chunk + (index < values.length ? String(values[index]) : ''),
+      '',
+    );
+  return { t };
+});
+
+vi.mock('@lingui/react', () => ({
+  useLingui: () => ({}),
+}));
+
+vi.mock('wouter', () => ({
+  useLocation: () => ['/history', vi.fn()],
+}));
+
+vi.mock('@/stores/useAppStore', () => ({
+  useAppStore: (selector: (state: { setPendingReplay: () => void }) => unknown) =>
+    selector({ setPendingReplay: () => {} }),
+}));
+
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
+import { HistoryFeature } from '@/features/history';
+import { useHistory } from '@/features/history/hooks/useHistory';
+
+interface EffectSlot {
+  deps?: readonly unknown[];
+  cleanup?: () => void;
+}
+
+function createHookRunner<T>(renderFn: () => T) {
+  const slots: Array<Record<string, unknown> | undefined> = [];
+  let hookIndex = 0;
+  let pendingEffects: Array<() => void> = [];
+  let isFlushing = false;
+  let rerenderNeeded = false;
+  let unmounted = false;
+  let output!: T;
+  let renderCount = 0;
+
+  const depsEqual = (a?: readonly unknown[], b?: readonly unknown[]) =>
+    Array.isArray(a) &&
+    Array.isArray(b) &&
+    a.length === b.length &&
+    a.every((value, index) => Object.is(value, b[index]));
+
+  const api = {
+    useState(initial: unknown): unknown[] {
+      const idx = hookIndex++;
+      if (!slots[idx]) {
+        slots[idx] = {
+          value: typeof initial === 'function' ? (initial as () => unknown)() : initial,
+        };
+      }
+      const cell = slots[idx] as { value: unknown };
+      const setState = (next: unknown) => {
+        if (unmounted) return;
+        const value =
+          typeof next === 'function' ? (next as (prev: unknown) => unknown)(cell.value) : next;
+        if (!Object.is(value, cell.value)) {
+          cell.value = value;
+          scheduleFlush();
+        }
+      };
+      return [cell.value, setState];
+    },
+    useRef(initial: unknown) {
+      const idx = hookIndex++;
+      if (!slots[idx]) slots[idx] = { current: initial };
+      return slots[idx] as { current: unknown };
+    },
+    useMemo(factory: () => unknown, deps: readonly unknown[]) {
+      const idx = hookIndex++;
+      const prev = slots[idx] as { deps?: readonly unknown[]; value?: unknown } | undefined;
+      if (prev && depsEqual(prev.deps, deps)) return prev.value;
+      const value = factory();
+      slots[idx] = { deps, value };
+      return value;
+    },
+    useCallback(fn: unknown, deps: readonly unknown[]) {
+      return api.useMemo(() => fn, deps);
+    },
+    useEffect(effect: () => unknown, deps?: readonly unknown[]) {
+      const idx = hookIndex++;
+      const prev = slots[idx] as EffectSlot | undefined;
+      if (!prev || !depsEqual(prev.deps, deps)) {
+        pendingEffects.push(() => {
+          prev?.cleanup?.();
+          const cleanup = effect();
+          slots[idx] = {
+            deps,
+            cleanup: typeof cleanup === 'function' ? (cleanup as () => void) : undefined,
+          };
+        });
+      }
+    },
+  };
+
+  function renderPass() {
+    hookIndex = 0;
+    pendingEffects = [];
+    output = renderFn();
+    renderCount += 1;
+    const effects = pendingEffects;
+    pendingEffects = [];
+    for (const runEffects of effects) runEffects();
+  }
+
+  function flush() {
+    if (isFlushing || unmounted) return;
+    isFlushing = true;
+    try {
+      let guard = 0;
+      do {
+        rerenderNeeded = false;
+        renderPass();
+        guard += 1;
+      } while (rerenderNeeded && guard < 50);
+    } finally {
+      isFlushing = false;
+    }
+  }
+
+  function scheduleFlush() {
+    rerenderNeeded = true;
+    if (!isFlushing) flush();
+  }
+
+  return {
+    api,
+    mount() {
+      flush();
+    },
+    get output() {
+      return output;
+    },
+    get renderCount() {
+      return renderCount;
+    },
+    async settle() {
+      for (let i = 0; i < 8; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        flush();
+      }
+    },
+    unmount() {
+      unmounted = true;
+      for (const slot of slots) {
+        const cleanup = (slot as EffectSlot | undefined)?.cleanup;
+        if (typeof cleanup === 'function') cleanup();
+      }
+    },
+  };
+}
+
+type HookRunner = ReturnType<typeof createHookRunner>;
+
+function makeSentenceItem(id: string, text: string): TranslationHistoryItem {
+  return {
+    id,
+    timestamp: 1767225600000,
+    source: 'home',
+    mode: 'sentence',
+    text,
+    result: { mode: 'sentence', data: { text: `译：${text}` } },
+  } as TranslationHistoryItem;
+}
+
+function makeWordItem(id: string, word: string): TranslationHistoryItem {
+  return {
+    id,
+    timestamp: 1767225600000,
+    source: 'home',
+    mode: 'word',
+    text: word,
+    result: {
+      mode: 'word',
+      data: {
+        word,
+        phonetic_us: '/test/',
+        phonetic_uk: null,
+        context_sense: `${word}-sense`,
+        senses: [{ pos: 'n.', def: `${word} 释义`, example: 'example' }],
+      },
+    },
+  } as unknown as TranslationHistoryItem;
+}
+
+interface ElementLike {
+  type?: unknown;
+  props?: Record<string, unknown>;
+}
+
+function findElementByAriaLabel(node: unknown, label: string): ElementLike | undefined {
+  if (!node || typeof node !== 'object') return undefined;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findElementByAriaLabel(child, label);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  const el = node as ElementLike;
+  if (el.props?.['aria-label'] === label) return el;
+  return findElementByAriaLabel(el.props?.children, label);
+}
+
+const readFeatureSource = (relativePath: string) =>
+  readFileSync(fileURLToPath(new URL(`../../src/${relativePath}`, import.meta.url)), 'utf8');
+
+describe('历史域 IPC 调用纪律（callIpc 通道即键，无 window.api[...] 散装解构）', () => {
+  const messageMock = {
+    error: vi.fn(),
+    success: vi.fn(),
+    info: vi.fn(),
+  };
+  let activeRunners: HookRunner[];
+  let historyListeners: Array<(items: TranslationHistoryItem[]) => void>;
+  let unbindHistoryEvent: ReturnType<typeof vi.fn>;
+  let unbindVocabEvent: ReturnType<typeof vi.fn>;
+  let apiBridge: Record<string, unknown>;
+
+  function createRunner<T>(hook: () => T): HookRunner {
+    const bound: HookRunner = createHookRunner(() => {
+      hookRuntime.runner = bound.api as never;
+      return hook();
+    });
+    activeRunners.push(bound);
+    return bound;
+  }
+
+  beforeEach(() => {
+    activeRunners = [];
+    historyListeners = [];
+    unbindHistoryEvent = vi.fn();
+    unbindVocabEvent = vi.fn();
+    messageMock.error.mockReset();
+    messageMock.success.mockReset();
+    vi.spyOn(App, 'useApp').mockReturnValue({ message: messageMock } as never);
+
+    apiBridge = {
+      [IPC_CHANNELS.HISTORY_GET]: vi.fn(async () => ({ success: true, data: [] })),
+      [IPC_CHANNELS.HISTORY_DELETE]: vi.fn(async () => ({
+        success: true,
+        data: { success: true },
+      })),
+      [IPC_CHANNELS.HISTORY_CLEAR]: vi.fn(async () => ({
+        success: true,
+        data: { success: true },
+      })),
+      [IPC_CHANNELS.HISTORY_EVENT_CHANGED]: vi.fn(
+        (cb: (items: TranslationHistoryItem[]) => void) => {
+          historyListeners.push(cb);
+          return unbindHistoryEvent;
+        },
+      ),
+      [IPC_CHANNELS.VOCABULARY_GET_BY_WORD]: vi.fn(async () => ({ success: true, data: null })),
+      [IPC_CHANNELS.VOCABULARY_SAVE]: vi.fn(async () => ({ success: true, data: {} })),
+      [IPC_CHANNELS.VOCABULARY_EVENT_CHANGED]: vi.fn(() => unbindVocabEvent),
+    };
+
+    vi.stubGlobal('window', {
+      api: apiBridge,
+      __APP_ENV__: { mode: 'production' },
+    });
+    vi.stubGlobal('logger', {
+      error: vi.fn(),
+      warn: vi.fn(),
+      info: vi.fn(),
+      debug: vi.fn(),
+      withTrace: vi.fn(),
+    });
+  });
+
+  afterEach(() => {
+    for (const runner of activeRunners) runner.unmount();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('useHistory.ts 与 history/index.tsx 源码不再出现 window.api[...] 散装调用', () => {
+    const hookSource = readFeatureSource('features/history/hooks/useHistory.ts');
+    const featureSource = readFeatureSource('features/history/index.tsx');
+    for (const source of [hookSource, featureSource]) {
+      expect(source).not.toContain('window.api[');
+      expect(source).not.toContain('window.api?.[');
+      expect(source).toContain('callIpc(');
+    }
+  });
+
+  it('挂载与 refresh 经 HISTORY_GET 解包填充列表，删除与清空成功更新列表', async () => {
+    const initialItems = [makeSentenceItem('h1', 'hello'), makeSentenceItem('h2', 'world')];
+    apiBridge[IPC_CHANNELS.HISTORY_GET] = vi.fn(async () => ({
+      success: true,
+      data: initialItems,
+    }));
+    (window as unknown as { api: Record<string, unknown> }).api = apiBridge;
+
+    const runner = createRunner(() => useHistory());
+    runner.mount();
+    await runner.settle();
+
+    expect(apiBridge[IPC_CHANNELS.HISTORY_GET]).toHaveBeenCalledTimes(1);
+    expect(runner.output.items.map((item) => item.id)).toEqual(['h1', 'h2']);
+    expect(runner.output.rawCount).toBe(2);
+    expect(runner.output.loading).toBe(false);
+
+    await runner.output.handleDeleteItem('h1');
+    await runner.settle();
+    expect(apiBridge[IPC_CHANNELS.HISTORY_DELETE]).toHaveBeenCalledWith({ id: 'h1' });
+    expect(runner.output.items.map((item) => item.id)).toEqual(['h2']);
+
+    await runner.output.handleClearHistory();
+    await runner.settle();
+    expect(apiBridge[IPC_CHANNELS.HISTORY_CLEAR]).toHaveBeenCalledTimes(1);
+    expect(runner.output.items).toEqual([]);
+    expect(messageMock.success).toHaveBeenCalledWith('已清空翻译历史');
+  });
+
+  it('Result success:false 经 callIpc 转为错误并走 message.error，删除/清空失败不改列表', async () => {
+    const initialItems = [makeSentenceItem('h1', 'hello')];
+    apiBridge[IPC_CHANNELS.HISTORY_GET] = vi
+      .fn()
+      .mockResolvedValueOnce({ success: false, error: 'history load denied', code: 'INTERNAL' })
+      .mockResolvedValue({ success: true, data: initialItems });
+
+    const runner = createRunner(() => useHistory());
+    runner.mount();
+    await runner.settle();
+    expect(messageMock.error).toHaveBeenCalledWith('history load denied');
+    expect(runner.output.items).toEqual([]);
+    expect(runner.output.loading).toBe(false);
+
+    await runner.output.refresh();
+    await runner.settle();
+    expect(runner.output.items.map((item) => item.id)).toEqual(['h1']);
+
+    apiBridge[IPC_CHANNELS.HISTORY_DELETE] = vi.fn(async () => ({
+      success: false,
+      error: 'delete denied',
+      code: 'INTERNAL',
+    }));
+    await runner.output.handleDeleteItem('h1');
+    await runner.settle();
+    expect(messageMock.error).toHaveBeenCalledWith('delete denied');
+    expect(runner.output.items.map((item) => item.id)).toEqual(['h1']);
+
+    apiBridge[IPC_CHANNELS.HISTORY_CLEAR] = vi.fn(async () => ({
+      success: false,
+      error: 'clear denied',
+      code: 'INTERNAL',
+    }));
+    await runner.output.handleClearHistory();
+    await runner.settle();
+    expect(messageMock.error).toHaveBeenCalledWith('clear denied');
+    expect(runner.output.items.map((item) => item.id)).toEqual(['h1']);
+  });
+
+  it('卸载后迟到的 HISTORY_GET resolve 不触发 setState，且事件订阅被清理', async () => {
+    let resolveDeferred: ((value: unknown) => void) | undefined;
+    const deferred = new Promise((resolve) => {
+      resolveDeferred = resolve;
+    });
+    apiBridge[IPC_CHANNELS.HISTORY_GET] = vi.fn(() => deferred);
+
+    const runner = createRunner(() => useHistory());
+    runner.mount();
+    await runner.settle();
+    const rendersBeforeLateResolve = runner.renderCount;
+
+    runner.unmount();
+    expect(unbindHistoryEvent).toHaveBeenCalledTimes(1);
+    resolveDeferred?.({
+      success: true,
+      data: [makeSentenceItem('late', 'late item')],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(runner.renderCount).toBe(rendersBeforeLateResolve);
+  });
+
+  it('HistoryFeature 收藏检查用 VOCABULARY_GET_BY_WORD 解包数据判定收藏态', async () => {
+    apiBridge[IPC_CHANNELS.HISTORY_GET] = vi.fn(async () => ({
+      success: true,
+      data: [makeWordItem('w-apple', 'apple'), makeWordItem('w-banana', 'banana')],
+    }));
+    apiBridge[IPC_CHANNELS.VOCABULARY_GET_BY_WORD] = vi.fn(async (input: { word: string }) => ({
+      success: true,
+      data:
+        input.word === 'apple'
+          ? { word: 'apple', deletedAt: null }
+          : { word: input.word, deletedAt: '2026-01-01T00:00:00Z' },
+    }));
+
+    const runner = createRunner(() => HistoryFeature({}));
+    runner.mount();
+    await runner.settle();
+
+    expect(apiBridge[IPC_CHANNELS.VOCABULARY_GET_BY_WORD]).toHaveBeenCalledWith({ word: 'apple' });
+    expect(apiBridge[IPC_CHANNELS.VOCABULARY_GET_BY_WORD]).toHaveBeenCalledWith({ word: 'banana' });
+    // 默认选中首条 apple，已收藏 → 星标 aria-label 为「已在生词本」
+    expect(findElementByAriaLabel(runner.output, '已在生词本')).toBeDefined();
+    expect(findElementByAriaLabel(runner.output, '加入生词本')).toBeUndefined();
+  });
+
+  it('HistoryFeature 加入生词本走 VOCABULARY_SAVE：成功更新收藏态，失败提示且不更新', async () => {
+    apiBridge[IPC_CHANNELS.HISTORY_GET] = vi.fn(async () => ({
+      success: true,
+      data: [makeWordItem('w-banana', 'banana')],
+    }));
+    const saveMock = vi
+      .fn()
+      .mockResolvedValueOnce({ success: false, error: 'vocab save denied', code: 'INTERNAL' })
+      .mockResolvedValueOnce({ success: true, data: { word: 'banana' } });
+    apiBridge[IPC_CHANNELS.VOCABULARY_SAVE] = saveMock;
+
+    const runner = createRunner(() => HistoryFeature({}));
+    runner.mount();
+    await runner.settle();
+
+    const starButton = findElementByAriaLabel(runner.output, '加入生词本');
+    expect(starButton).toBeDefined();
+    (starButton!.props!.onClick as () => void)();
+    await runner.settle();
+
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    expect(saveMock.mock.calls[0]?.[0]).toMatchObject({ word: 'banana' });
+    expect(messageMock.error).toHaveBeenCalledWith('vocab save denied');
+    // 失败不进入已收藏态
+    expect(findElementByAriaLabel(runner.output, '加入生词本')).toBeDefined();
+
+    (findElementByAriaLabel(runner.output, '加入生词本')!.props!.onClick as () => void)();
+    await runner.settle();
+    expect(saveMock).toHaveBeenCalledTimes(2);
+    expect(messageMock.error).toHaveBeenCalledTimes(1);
+    expect(findElementByAriaLabel(runner.output, '已在生词本')).toBeDefined();
+  });
+});

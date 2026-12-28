@@ -7,7 +7,7 @@ import { CloseBehaviorDialog } from '@/components/close-behavior/CloseBehaviorDi
 import { AppProviders } from '@/components/layout/AppProviders';
 import { StartupReadyNotifier } from '@/components/startup/StartupReadyNotifier';
 import { initSentry } from '@/lib/sentry';
-import { activateStartupLocale } from '@/lib/startup-locale';
+import { activateStartupLocaleSafely } from '@/lib/startup-locale';
 import { applyLightTheme } from '@/styles/design-tokens';
 import { App } from './App.tsx';
 
@@ -19,8 +19,8 @@ logger.info('Document started', { entry: 'home' });
 applyLightTheme();
 
 async function bootstrap(): Promise<void> {
-  // 语言包先于 React 挂载激活：启动壳遮罩期间完成预激活，首帧即为目标语言，不闪 Source-as-Key 中文
-  await activateStartupLocale();
+  // 语言包先于 React 挂载激活：启动壳遮罩期间完成预激活；加载失败记日志兜底挂载，不卡在启动壳
+  await activateStartupLocaleSafely();
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

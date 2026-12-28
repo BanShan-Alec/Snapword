@@ -32,6 +32,18 @@ export async function activateStartupLocale(): Promise<void> {
 }
 
 /**
+ * 带兜底的首帧语言激活：语言包 Chunk 加载失败时落一条英文错误日志并正常 resolve，
+ * 让 home 入口照常挂载 React（Lingui 回退 Source-as-Key 源文案），不卡在启动壳。
+ */
+export async function activateStartupLocaleSafely(): Promise<void> {
+  try {
+    await activateStartupLocale();
+  } catch (error) {
+    logger.error('Failed to activate startup locale', error);
+  }
+}
+
+/**
  * 首帧语言引导（同步内联，updater 入口）：
  * 语言包已静态打包进入口，调用返回即完成激活，React 挂载即可渲染目标语言文案。
  *

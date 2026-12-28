@@ -1941,6 +1941,10 @@ msgstr "本句含义"
 msgid "本句含义："
 msgstr "本句含义："
 
+#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+msgid "本地优先无账号体系 · 检查最新版本与下载安装"
+msgstr "本地优先无账号体系 · 检查最新版本与下载安装"
+
 #: src/features/card/components/CardWordResult/index.tsx
 #: src/features/translation/components/TranslationResult/index.tsx
 msgid "本地词典"
