@@ -13,16 +13,15 @@ msgstr "{0} 个"
 msgid "{0} 个已接入 · 密钥经系统加密，只在本机保存"
 msgstr "{0} 个已接入 · 密钥经系统加密，只在本机保存"
 
-#. placeholder {0}: APP_INFO.license
-#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
-msgid "{0} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装"
-msgstr "{0} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装"
-
 #. placeholder {0}: preview.termCount
 #. placeholder {0}: preview.vocabularyCount
 #: src/features/settings/lib/backup-summary.ts
 msgid "{0} 条"
 msgstr "{0} 条"
+
+#: src/features/settings/components/UpdatesDiagnosticsCard/index.tsx
+msgid "{license} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装"
+msgstr "{license} 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装"
 
 #: src/features/updater/components/AppInfoHeader/index.tsx
 msgid "{license} 许可证"

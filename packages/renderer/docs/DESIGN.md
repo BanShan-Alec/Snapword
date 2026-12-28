@@ -293,7 +293,7 @@ borderRadius: 6; // 控件默认 6px；卡片/弹窗按组件 token 覆写 10/12
 | **重译气泡 / Toast / 撤销条** | `140–180ms`  | `ease`                                        | `opacity` + 轻位移 `translateY(+6~14px→0)`                                     |
 | **常规控件**                  | `140–160ms`  | `ease`                                        | 仅过渡具体属性（`background-color` / `border-color` / `color` / `box-shadow`） |
 
-豁免项：主窗口启动壳 Swallow Logo 入场（实现位于 `entries/home/index.html` 内联 HTML）。
+豁免项：主窗口启动壳 Swallow Logo 入场（实现位于 `entries/home/index.html` 内联 HTML）；全局加载图标 `AppLoadingIcon` 的功能性持续旋转（内层 `<g>` 的 `1s linear infinite`，非装饰性呼吸或位移）。
 
 ---
 
@@ -421,6 +421,8 @@ import { Icon } from '@/components/ui/Icon';
 
 - 依赖数据的视图必须提供明确空态（未配置 API、无历史、生词本为空、检索无结果），**空态时隐藏无意义的筛选/排序工具条**；
 - 首次加载用静态 `Skeleton`（禁 shimmer）；异步提交中用按钮 `loading`；
+- **全局加载图形唯一实现**：`src/components/ui/AppLoadingIcon`（双弧 + 发丝连线的 `1em` SVG，`currentColor` 继承宿主文字色），由 `AppProviders` 的 `ConfigProvider` 一处挂到 `button.loadingIcon` / `spin.indicator` / `select.loadingIcon`；业务侧只写 `loading` / `<Spin>`，不自行拼图标。只收 `className` / `style`，`aria-hidden="true"` 语义交给宿主。
+- 描边与动画单一来源在 `src/styles/antd-behaviors.css`（入 `@layer components`）：`stroke-width: min(18cqw, 5px)`（图标边的 18%，12px 字号下 2.16px，约 ≥27.8px 封顶 5px）+ `vector-effect: non-scaling-stroke`（两者必须成对——svg 带 `viewBox="0 0 12 12"`，缺了 `non-scaling-stroke` 的 px 会被放大 `1em/12` 倍，5px 封顶失效）+ svg `container-type: inline-size`；旋转挂内层 `<g className="app-loading-spin">`（`transform-box: fill-box`），外层 `1em` 盒子不动，小尺寸描边不抖。
 - 报错态统一三段式（发生了什么 + 为什么 + 可恢复动作），翻译场景始终提供「复制原文」兜底。
 
 ---

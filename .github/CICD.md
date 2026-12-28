@@ -14,6 +14,7 @@
 2. **合并命令的唯一触发前提**：
    - 只有当用户在对话中发出**显式、单独的合并指令**（例如：“确认合并”、“帮我把 PR 合并了”）时，AI 才可以协助执行 `pnpm pr-review merge`。
    - `@app/pr-review` 已内置非交互终端防护、冲突预演、所需门禁等待与多 worktree 同步机制。
+   - **`implement-spec` PR 模式流程内授权**：用户授权启动该编排后，编排者 / merger 将 Ticket PR 与 Closing PR 合入目标规格分支 `spec/<slug>` 属流程内授权，无需逐张再请示；**Spec PR 合入 `main`（以及任何合入 `main` 的合并）与发版不受此豁免**，始终必须用户显式指令（规格分支与 Spec PR 最终合并决定权归用户，见 [docs/contracts/pr-workflow.md](../docs/contracts/pr-workflow.md) §1）。
 3. **严禁擅自发版**：
    - 严禁自主执行 `pnpm release:*` 或向远端推送 release tag。发版必须由人类明确下达指令。
 4. **禁止直推主干**：

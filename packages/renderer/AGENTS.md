@@ -61,6 +61,7 @@
 2. **呈现形态不继承组件库皮肤**：卡片、列表行、状态标签、空态、步骤条等“只负责长什么样”的位置，**不再被要求套用 `Card` / `Tag` / `Empty` / `Steps` / `Descriptions`**，改用上表微件；这些微件内不带 `--color-*` 以外的颜色，也不暴露 className 让业务侧覆写颜色。
 3. **禁止覆写 `.ant-*`**：业务组件内不得覆写 antd 类名；组件库皮肤差异只能在 `src/styles/antd-theme.ts` 的 `ConfigProvider` token 层修正。
 4. **全部颜色走令牌**：只允许 `var(--color-*)` 与 Tailwind 语义类（`bg-paper` / `text-foreground-secondary` / `border-split` …）；hex 只允许出现在 `src/styles/design-tokens.ts`（`scripts/verify-prebuild.ts` 白名单），禁止 `text-[Npx]`。
+5. **全局加载图标统一走 `AppLoadingIcon`**：加载图形唯一实现为 `src/components/ui/AppLoadingIcon`（双弧 + 发丝连线 `1em` SVG，颜色继承 `currentColor`），由 `AppProviders` 的 `ConfigProvider` 一处挂到 `button.loadingIcon` / `spin.indicator` / `select.loadingIcon`；业务侧只写 `<Button loading>` / `<Spin>` / `<Select loading>`，不手搓 Spinner SVG、不单独覆写 `loadingIcon` / `indicator`。旋转挂内层 `<g className="app-loading-spin">`，描边与关键帧单一来源在 `src/styles/antd-behaviors.css`（`min(18cqw, 5px)` + `vector-effect: non-scaling-stroke` 成对生效，设备像素下约 ≥27.8px 封顶 5px）。
 
 包装组件的具体用法与 recipes 另见 [docs/DESIGN.md](./docs/DESIGN.md) §7。
 
@@ -166,8 +167,9 @@ export const UserCard = memo(_UserCard);
 ## 7. 国际化 (i18n)
 
 - **源码直书中文**：文案以 LinguiJS 的 `t` 宏包裹（`t`文案``），中文原文即 msgid（Source-as-Key），杜绝层级 JSON 键名。
-- **提取与完整性校验**：改动文案后必须在根目录执行 `pnpm i18n:extract` 抽词条并补充 `en-US/messages.po` 翻译，随后运行 `pnpm i18n:check`（缺译即失败）。
-- **动态按需加载**：`locales/i18n.ts` 经 `dynamicActivate` 动态加载语言包 Chunk，组件通过 `useLingui()` 响应式监听语言切换。
+- **提取与完整性校验**：改动文案后必须在根目录执行 `pnpm i18n:extract` 抽词条，**补译 `en-US/messages.po` 前必须先读 [.agents/rules/i18n-copy.md](../../.agents/rules/i18n-copy.md)**（遵守 R1–R11、术语表、长度预算与自检清单），随后运行 `pnpm i18n:check`（缺译即失败）。
+- **动态按需加载**：`locales/i18n.ts` 经 `dynamicActivate` 动态加载语言包 Chunk（已加载 catalog 走 `loadedLocales` 去重），组件通过 `useLingui()` 响应式监听语言切换；已静态内联场景用 `activateLocaleSync` 同步装载并激活。
+- **首帧语言引导**：主进程 `HomeWindowModule` / `UpdaterWindowModule` 创建窗口时把语言偏好（`parseLanguageMode` 收窄）写进 URL query（`STARTUP_LANGUAGE_QUERY_KEY` = `'language'`），渲染入口挂载 React 前完成激活，保证首帧即为目标语言，不闪 Source-as-Key 中文：home 入口在 `bootstrap()` 中 `await activateStartupLocale()` 动态语言包 Chunk（启动壳遮罩期间预激活）；updater 入口静态内联两个语言包（`locales/preloaded-messages.ts`）并 `activateStartupLocaleSync()` 同步激活，首帧即带文案、无空白帧。运行时切换仍由 `AppProviders` 经 `config.get` 与 `config.onChanged` 驱动。
 
 ## 8. 提交前门禁
 

@@ -36,6 +36,7 @@
 - **反向依赖 Renderer 源码** — 主进程代码仅消费 `@app/shared`，严禁 import 渲染层源码（唯一例外：`index.ts` 装配时经 `require.resolve` 动态定位编译产物 HTML 物理路径）。
 - **为单测生硬抽离微型纯函数** — 严禁为了所谓的“测试方便”破坏面向对象/深模块封装，将类的私有分类、状态映射或策略逻辑生硬剥离成外部微型文件（如原 `updater-classify.ts`、`csp-policy.ts`）；应当通过构造函数可选注入底层依赖测试接缝（Dependency Injection），由公开 API（如 `service.check()`）驱动端到端单元测试。
 - **窗口模块间越权操纵** — 窗口模块（如 `HomeWindowModule`、`UpdaterWindowModule`）自治管理自身生命周期，严禁在一个窗口关闭时跨模块显式销毁其他窗口；所有原生窗口的创建与销毁收敛至 `window-registry` 集中感知与清理。
+- **主窗口 / 更新窗口首帧语言 query**：`HomeWindowModule` 与 `UpdaterWindowModule` 在 `loadURL` / `loadFile` 时把 `getAppConfigStore().get('language')` 经 `parseLanguageMode` 收窄后写入 `STARTUP_LANGUAGE_QUERY_KEY`（`'language'`）查询参数；渲染入口挂载前读它激活语言包，不另造 IPC 预取链路。
 - **漏配 external 导致打包污染** — 主进程生产依赖必须 100% 排除在 bundle 之外：`packages/main/vite.config.ts` 从 `package.json` 的 `dependencies` 自动生成 `rolldownOptions.external`（外加固有 `electron`；门禁：CI `pnpm verify:prebuild`；`@sentry/electron`/`electron-log`/`zod` 经 `ssr.noExternal` 主动内联除外）。新增运行时依赖进 `dependencies`，纯 JS 内联依赖进 `devDependencies`。`@app/capture-service` 必须在 `dependencies` 里，才能被 external 掉并由 `require.resolve` 在运行时定位。
 - **把取词服务并回主进程** — 取词子进程是独立包 `@app/capture-service` 的唯一产物，主进程只按包名 fork、**不 import 它的任何值**，主进程构建里也只允许一个入口（`src/index.ts` → `dist/index.cjs`）。历史上它曾是主进程的第二个构建入口（`vite.capture.config.ts` + `vite.shared.config.ts`）：一旦两次构建共享 chunk，打包器会把 `zod`/`@app/shared` 折进 `index` chunk，令子进程产物反向 `require('./index.cjs')`，把整段主进程 bootstrap（`app.whenReady`、`UpdaterService` 等）拖进 utilityProcess 而崩溃。根因已由 [ADR-0012](../../docs/adr/0012-capture-service-package.md) 从结构上消除，别再把它改回同一构建。
 

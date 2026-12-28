@@ -1,4 +1,8 @@
-import { resolveLocale } from '@app/shared/constants/preferences';
+import {
+  LANGUAGE_MODES,
+  parseLanguageMode,
+  resolveLocale,
+} from '@app/shared/constants/preferences';
 import { describe, expect, it } from 'vitest';
 
 describe('resolveLocale', () => {
@@ -20,5 +24,20 @@ describe('resolveLocale', () => {
 
   it('falls back to zh-CN when the system locale is unavailable', () => {
     expect(resolveLocale('system', '')).toBe('zh-CN');
+  });
+});
+
+describe('parseLanguageMode', () => {
+  it('accepts every declared language mode', () => {
+    for (const mode of LANGUAGE_MODES) {
+      expect(parseLanguageMode(mode)).toBe(mode);
+    }
+  });
+
+  it('falls back to the default for missing or unknown values', () => {
+    expect(parseLanguageMode(null)).toBe('zh-CN');
+    expect(parseLanguageMode(undefined)).toBe('zh-CN');
+    expect(parseLanguageMode('')).toBe('zh-CN');
+    expect(parseLanguageMode('fr-FR')).toBe('zh-CN');
   });
 });
