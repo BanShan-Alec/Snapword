@@ -81,6 +81,47 @@ describe('CliVcsAdapter.checkConflict', () => {
     });
   });
 
+  it('resolves PR baseRefName before fetching and fetches the resolved target branch', async () => {
+    const runSpy = vi.spyOn(processUtils, 'runOrThrow').mockImplementation(() => {});
+    vi.spyOn(processUtils, 'probe').mockReturnValue(
+      JSON.stringify({ baseRefName: 'spec/demo', mergeable: 'MERGEABLE' }),
+    );
+    const rawSpy = vi.spyOn(processUtils, 'probeRaw').mockReturnValue({
+      status: 0,
+      stdout: 'tree-sha',
+      stderr: '',
+    });
+
+    const vcs = new CliVcsAdapter();
+    const result = await vcs.checkConflict('feat/clean', 'main');
+
+    expect(result).toEqual({ hasConflict: false, targetBranch: 'spec/demo' });
+    expect(runSpy).toHaveBeenCalledTimes(1);
+    expect(runSpy).toHaveBeenCalledWith('git', ['fetch', 'origin', 'spec/demo']);
+    expect(rawSpy).toHaveBeenCalledWith('git', [
+      'merge-tree',
+      '--write-tree',
+      'feat/clean',
+      'origin/spec/demo',
+    ]);
+  });
+
+  it('returns hasConflict=true without fetching when GitHub already reports CONFLICTING', async () => {
+    const runSpy = vi.spyOn(processUtils, 'runOrThrow').mockImplementation(() => {});
+    vi.spyOn(processUtils, 'probe').mockReturnValue(
+      JSON.stringify({ baseRefName: 'spec/demo', mergeable: 'CONFLICTING' }),
+    );
+    const rawSpy = vi.spyOn(processUtils, 'probeRaw');
+
+    const vcs = new CliVcsAdapter();
+    const result = await vcs.checkConflict('feat/gh-conflict', 'main');
+
+    expect(result.hasConflict).toBe(true);
+    expect(result.targetBranch).toBe('spec/demo');
+    expect(runSpy).not.toHaveBeenCalled();
+    expect(rawSpy).not.toHaveBeenCalled();
+  });
+
   it('returns hasConflict=true when git merge-tree exits with 1', async () => {
     vi.spyOn(processUtils, 'runOrThrow').mockImplementation(() => {});
     vi.spyOn(processUtils, 'probe').mockReturnValue(
@@ -165,6 +206,28 @@ describe('CliVcsAdapter.syncLocalBranch', () => {
       'merge',
       '--ff-only',
       'origin/spec/demo',
+    ]);
+  });
+
+  it('updates non-checked-out target branch via local remote-tracking ref without a second remote fetch', async () => {
+    vi.spyOn(processUtils, 'probe').mockImplementation((cmd, args) => {
+      if (cmd === 'git' && args[0] === 'rev-parse') return 'feat/current';
+      if (cmd === 'git' && args[0] === 'worktree') {
+        return 'worktree H:/repo\nHEAD abc\nbranch refs/heads/feat/current\n';
+      }
+      return null;
+    });
+    const runSpy = vi.spyOn(processUtils, 'runOrThrow').mockImplementation(() => {});
+
+    const vcs = new CliVcsAdapter();
+    await vcs.syncLocalBranch('main');
+
+    expect(runSpy).toHaveBeenCalledTimes(2);
+    expect(runSpy).toHaveBeenNthCalledWith(1, 'git', ['fetch', 'origin', 'main']);
+    expect(runSpy).toHaveBeenNthCalledWith(2, 'git', [
+      'fetch',
+      '.',
+      'refs/remotes/origin/main:refs/heads/main',
     ]);
   });
 });

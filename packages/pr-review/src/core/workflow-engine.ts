@@ -119,11 +119,14 @@ export class PrWorkflowEngine {
   }
 
   /** 解析本次合并需要等待的检查集合：显式 > 默认分支保护 > 基础门禁 */
-  private async resolveRequiredChecks(baseBranch: string, explicit?: string[]): Promise<string[]> {
+  private async resolveRequiredChecks(
+    baseBranch: string,
+    defaultBranch: string,
+    explicit?: string[],
+  ): Promise<string[]> {
     if (explicit && explicit.length > 0) return explicit;
 
-    const ctx = await this.vcs.getBranchContext();
-    if (baseBranch === ctx.defaultBranch) {
+    if (baseBranch === defaultBranch) {
       const protectedChecks = await this.vcs.getRequiredCheckNames(baseBranch);
       if (protectedChecks && protectedChecks.length > 0) return protectedChecks;
       this.logger.log(
@@ -140,13 +143,20 @@ export class PrWorkflowEngine {
       maxPolls?: number;
       pollIntervalMs?: number;
       baseBranch?: string;
+      defaultBranch?: string;
       requiredChecks?: string[];
     },
   ): Promise<CheckGateResult> {
     const maxPolls = options?.maxPolls ?? DEFAULT_MAX_POLLS;
     const interval = options?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
-    const baseBranch = options?.baseBranch ?? (await this.vcs.getBranchContext()).defaultBranch;
-    const required = await this.resolveRequiredChecks(baseBranch, options?.requiredChecks);
+    const defaultBranch =
+      options?.defaultBranch ?? (await this.vcs.getBranchContext()).defaultBranch;
+    const baseBranch = options?.baseBranch ?? defaultBranch;
+    const required = await this.resolveRequiredChecks(
+      baseBranch,
+      defaultBranch,
+      options?.requiredChecks,
+    );
     const isRequired = (name: string): boolean => required.includes(name);
 
     for (let poll = 1; poll <= maxPolls; poll++) {
@@ -207,6 +217,12 @@ export class PrWorkflowEngine {
     const pr = await this.vcs.getPrForBranch(branch);
     const targetBranch = pr?.baseRefName ?? defaultBranch;
 
+    if (pr?.mergeable === 'CONFLICTING') {
+      throw new Error(
+        `检测到分支 "${branch}" 与目标分支 "${targetBranch}" 存在代码冲突: GitHub 标记该 PR 处于 CONFLICTING 状态，请在本地解决冲突并推送后再合并`,
+      );
+    }
+
     const conflict = await this.vcs.checkConflict(branch, targetBranch);
     if (conflict.hasConflict) {
       const details = conflict.details ? `: ${conflict.details}` : '';
@@ -242,6 +258,7 @@ export class PrWorkflowEngine {
       maxPolls: options?.maxPolls,
       pollIntervalMs: options?.pollIntervalMs,
       baseBranch: targetBranch,
+      defaultBranch,
       requiredChecks: options?.requiredChecks,
     });
 

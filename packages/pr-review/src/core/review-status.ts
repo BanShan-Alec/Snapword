@@ -56,11 +56,20 @@ export interface MergedPrReviewStatus {
   metrics?: PrOcrMetrics;
 }
 
+export interface TicketPrTotals {
+  elapsedMs: number | null;
+  tokens: RunTokens;
+  findingsTotal: number;
+  findingsBySeverity: SeverityCounts;
+}
+
 export interface ReviewStatusReport {
   specBranch: string;
   ticketPrs: MergedPrReviewStatus[];
   /** 已合入规格分支的 Closing PR（`closing/*`），不计入 Ready gate，供合并 Spec PR 前检查 */
   closingPrs: MergedPrReviewStatus[];
+  /** 已合入 Ticket PR 的累计耗时 / token / 发现数（无有效指标产物时省略；全部耗时缺失或非法时为 null） */
+  ticketTotals?: TicketPrTotals;
   allFinishedWithFullCoverage: boolean;
 }
 
@@ -98,6 +107,61 @@ export function formatFindingsBySeverity(total: number, counts: SeverityCounts):
   return `${total}（${parts.join(' / ')}）`;
 }
 
+export function summarizeTicketMetrics(
+  ticketPrs: readonly MergedPrReviewStatus[],
+): TicketPrTotals | undefined {
+  let totalElapsedMs = 0;
+  let hasElapsed = false;
+  let hasMetrics = false;
+  let findingsTotal = 0;
+  const findingsBySeverity: SeverityCounts = {
+    critical: 0,
+    high: 0,
+    medium: 0,
+    low: 0,
+    unknown: 0,
+  };
+  const tokens: RunTokens = {
+    total: 0,
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    uncachedInput: 0,
+  };
+
+  for (const pr of ticketPrs) {
+    if (!pr.metrics) continue;
+    if (
+      pr.metrics.elapsedMs !== null &&
+      Number.isFinite(pr.metrics.elapsedMs) &&
+      pr.metrics.elapsedMs >= 0
+    ) {
+      totalElapsedMs += pr.metrics.elapsedMs;
+      hasElapsed = true;
+    }
+    tokens.total += pr.metrics.tokens.total;
+    tokens.input += pr.metrics.tokens.input;
+    tokens.output += pr.metrics.tokens.output;
+    tokens.cacheRead += pr.metrics.tokens.cacheRead;
+    tokens.uncachedInput += pr.metrics.tokens.uncachedInput;
+    findingsTotal += pr.metrics.findingsTotal;
+    findingsBySeverity.critical += pr.metrics.findingsBySeverity.critical;
+    findingsBySeverity.high += pr.metrics.findingsBySeverity.high;
+    findingsBySeverity.medium += pr.metrics.findingsBySeverity.medium;
+    findingsBySeverity.low += pr.metrics.findingsBySeverity.low;
+    findingsBySeverity.unknown += pr.metrics.findingsBySeverity.unknown;
+    hasMetrics = true;
+  }
+
+  if (!hasMetrics) return undefined;
+  return {
+    elapsedMs: hasElapsed ? totalElapsedMs : null,
+    tokens,
+    findingsTotal,
+    findingsBySeverity,
+  };
+}
+
 export function summarizeReviewStatus(
   specBranch: string,
   mergedPrs: MergedPrReviewStatus[],
@@ -111,10 +175,12 @@ export function summarizeReviewStatus(
       ticketPrs.push(pr);
     }
   }
+  const ticketTotals = summarizeTicketMetrics(ticketPrs);
   return {
     specBranch,
     ticketPrs,
     closingPrs,
+    ...(ticketTotals ? { ticketTotals } : {}),
     allFinishedWithFullCoverage: ticketPrs.every(
       (pr) => pr.state === 'finished with full coverage',
     ),

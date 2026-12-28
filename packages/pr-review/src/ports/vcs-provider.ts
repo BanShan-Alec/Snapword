@@ -29,7 +29,14 @@ export const CI_CHECK_FAILURE_STATES = [
   'STALE',
 ] as const;
 
-export const CI_CHECK_PENDING_STATES = ['PENDING', 'IN_PROGRESS', 'QUEUED', 'WAITING'] as const;
+export const CI_CHECK_PENDING_STATES = [
+  'PENDING',
+  'IN_PROGRESS',
+  'QUEUED',
+  'WAITING',
+  'EXPECTED',
+  'REQUESTED',
+] as const;
 
 export type CiCheckFailureState = (typeof CI_CHECK_FAILURE_STATES)[number];
 export type CiCheckPendingState = (typeof CI_CHECK_PENDING_STATES)[number];

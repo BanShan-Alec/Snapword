@@ -1,11 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildLatestOcrRunIdMap,
+  normalizeCheckState,
   queryClosingPrsReviewStatus,
   querySpecBranchReviewStatus,
 } from '../../src/adapters/review-status-query.ts';
 import * as ocrModule from '../../src/core/ocr.ts';
 import * as processUtils from '../../src/utils/process.ts';
+
+describe('normalizeCheckState', () => {
+  it('maps REQUESTED check state to pending for both status and state fields', () => {
+    expect(normalizeCheckState({ name: 'AI Code Review', state: 'REQUESTED' })).toBe('pending');
+    expect(normalizeCheckState({ name: 'AI Code Review', status: 'REQUESTED' })).toBe('pending');
+  });
+});
 
 describe('buildLatestOcrRunIdMap', () => {
   it('picks the latest created_at run id per PR and ignores malformed rows', () => {
@@ -102,64 +110,176 @@ describe('queryClosingPrsReviewStatus', () => {
   });
 });
 
-describe('querySpecBranchReviewStatus batching', () => {
+describe('querySpecBranchReviewStatus batching and pagination', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('fetches artifacts list only once across multiple completed PRs without calling gh pr view', () => {
-    let artifactApiCalls = 0;
-    let prViewCalls = 0;
+  it('fetches active artifacts page by page, filters expired and stops early once all target PRs match', () => {
+    const probeSpy = vi.spyOn(processUtils, 'probe');
+    const apiEndpoints: string[] = [];
+    let lastJq = '';
 
-    vi.spyOn(processUtils, 'probe').mockImplementation((cmd, args) => {
+    probeSpy.mockImplementation((cmd, args) => {
       if (cmd === 'gh' && args[0] === '--version') return 'gh version 2.80.0';
       if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') {
-        return JSON.stringify([
-          {
-            number: 10,
-            title: 't1',
-            url: 'https://example.com/10',
-            headRefName: 'feat/t1',
+        return JSON.stringify(
+          [
+            [10, 'feat/t1'],
+            [11, 'closing/demo'],
+          ].map(([number, headRefName]) => ({
+            number,
+            title: `t${number}`,
+            url: `https://example.com/${number}`,
+            headRefName,
             statusCheckRollup: [
               { name: 'AI Code Review', status: 'COMPLETED', conclusion: 'SUCCESS' },
             ],
-          },
-          {
-            number: 11,
-            title: 'closing',
-            url: 'https://example.com/11',
-            headRefName: 'closing/demo',
-            statusCheckRollup: [
-              { name: 'AI Code Review', status: 'COMPLETED', conclusion: 'SUCCESS' },
-            ],
-          },
-        ]);
+          })),
+        );
       }
-      if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') {
-        prViewCalls += 1;
-        return null;
-      }
-      if (cmd === 'gh' && args[0] === 'repo' && args[1] === 'view') {
-        return 'owner/repo';
-      }
+      if (cmd === 'gh' && args[0] === 'repo' && args[1] === 'view') return 'owner/repo';
       if (cmd === 'gh' && args[0] === 'api') {
-        artifactApiCalls += 1;
-        return [
-          'ocr-review-result-10-5001\t2026-12-22T06:00:00Z\t5001',
-          'ocr-review-result-11-5002\t2026-12-22T06:30:00Z\t5002',
-        ].join('\n');
+        apiEndpoints.push(args[1] ?? '');
+        expect(args).not.toContain('--paginate');
+        lastJq = args[args.indexOf('--jq') + 1] ?? '';
+        return JSON.stringify({
+          count: 100,
+          hasActive: true,
+          lines: [
+            'ocr-review-result-10-5001\t2026-12-22T06:00:00Z\t5001',
+            'ocr-review-result-11-5002\t2026-12-22T06:30:00Z\t5002',
+          ],
+        });
       }
       return null;
     });
-
-    vi.spyOn(ocrModule, 'fetchOcrResult').mockReturnValue({
+    const fetchSpy = vi.spyOn(ocrModule, 'fetchOcrResult').mockReturnValue({
       summary: { files_reviewed: 1, comments: 0 },
       comments: [],
     });
 
     const statuses = querySpecBranchReviewStatus('spec/demo');
     expect(statuses).toHaveLength(2);
-    expect(prViewCalls).toBe(0);
+    expect(apiEndpoints).toEqual(['repos/owner/repo/actions/artifacts?per_page=100&page=1']);
+    expect(lastJq).toContain('.expired != true');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops paginating immediately when current page has no active (non-expired) artifacts', () => {
+    let artifactApiCalls = 0;
+    const probeSpy = vi.spyOn(processUtils, 'probe');
+    probeSpy.mockImplementation((cmd, args) => {
+      if (cmd === 'gh' && args[0] === '--version') return 'gh version 2.80.0';
+      if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') {
+        return JSON.stringify([
+          {
+            number: 10,
+            title: 'expired pr',
+            url: 'https://example.com/10',
+            headRefName: 'feat/t1',
+            statusCheckRollup: [
+              { name: 'AI Code Review', status: 'COMPLETED', conclusion: 'SUCCESS' },
+            ],
+          },
+        ]);
+      }
+      if (cmd === 'gh' && args[0] === 'repo' && args[1] === 'view') return 'owner/repo';
+      if (cmd === 'gh' && args[0] === 'api') {
+        artifactApiCalls += 1;
+        return JSON.stringify({ count: 100, hasActive: false, lines: [] });
+      }
+      return null;
+    });
+    const fetchSpy = vi.spyOn(ocrModule, 'fetchOcrResult');
+
+    const statuses = querySpecBranchReviewStatus('spec/demo');
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]?.state).toBe('finished with full coverage');
+    expect(statuses[0]?.metrics).toBeUndefined();
     expect(artifactApiCalls).toBe(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('continues to later pages when targets are missing, and stops on the last page', () => {
+    const requestedPages: string[] = [];
+    vi.spyOn(processUtils, 'probe').mockImplementation((cmd, args) => {
+      if (cmd === 'gh' && args[0] === '--version') return 'gh version 2.80.0';
+      if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') {
+        return JSON.stringify([
+          {
+            number: 12,
+            title: 'p12',
+            url: 'https://example.com/12',
+            headRefName: 'feat/t12',
+            statusCheckRollup: [
+              { name: 'AI Code Review', status: 'COMPLETED', conclusion: 'SUCCESS' },
+            ],
+          },
+        ]);
+      }
+      if (cmd === 'gh' && args[0] === 'repo' && args[1] === 'view') return 'owner/repo';
+      if (cmd === 'gh' && args[0] === 'api') {
+        const endpoint = args[1] ?? '';
+        requestedPages.push(endpoint);
+        if (endpoint.endsWith('page=1')) {
+          return JSON.stringify({
+            count: 100,
+            hasActive: true,
+            lines: ['ocr-review-result-99-900\t2026-12-22T06:00:00Z\t900'],
+          });
+        }
+        return JSON.stringify({
+          count: 3,
+          hasActive: true,
+          lines: ['ocr-review-result-12-1200\t2026-12-22T05:00:00Z\t1200'],
+        });
+      }
+      return null;
+    });
+    vi.spyOn(ocrModule, 'fetchOcrResult').mockReturnValue({
+      summary: { files_reviewed: 1, comments: 0 },
+      comments: [],
+    });
+
+    const statuses = querySpecBranchReviewStatus('spec/demo');
+    expect(statuses).toHaveLength(1);
+    expect(requestedPages).toEqual([
+      'repos/owner/repo/actions/artifacts?per_page=100&page=1',
+      'repos/owner/repo/actions/artifacts?per_page=100&page=2',
+    ]);
+  });
+
+  it('caps pagination at the maximum page limit when targets never match', () => {
+    let artifactApiCalls = 0;
+    vi.spyOn(processUtils, 'probe').mockImplementation((cmd, args) => {
+      if (cmd === 'gh' && args[0] === '--version') return 'gh version 2.80.0';
+      if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') {
+        return JSON.stringify([
+          {
+            number: 10,
+            title: 'p10',
+            url: 'https://example.com/10',
+            headRefName: 'feat/t10',
+            statusCheckRollup: [
+              { name: 'AI Code Review', status: 'COMPLETED', conclusion: 'SUCCESS' },
+            ],
+          },
+        ]);
+      }
+      if (cmd === 'gh' && args[0] === 'repo' && args[1] === 'view') return 'owner/repo';
+      if (cmd === 'gh' && args[0] === 'api') {
+        artifactApiCalls += 1;
+        return JSON.stringify({
+          count: 100,
+          hasActive: true,
+          lines: ['ocr-review-result-99-900\t2026-12-22T06:00:00Z\t900'],
+        });
+      }
+      return null;
+    });
+
+    querySpecBranchReviewStatus('spec/demo');
+    expect(artifactApiCalls).toBe(10);
   });
 });

@@ -12,6 +12,7 @@ import {
   isClosingBranch,
   isSpecPr,
   summarizeReviewStatus,
+  summarizeTicketMetrics,
 } from '../../src/core/review-status.ts';
 
 describe('classifyReviewStatus', () => {
@@ -285,6 +286,91 @@ describe('review-status metrics formatting', () => {
     expect(output).toContain('#160 t2 — finished with full coverage — 指标 —');
     expect(output).toContain('累计：耗时 2m 04s · token 153,163');
     expect(output).toContain('· 发现 1（C 0 / H 0 / M 0 / L 1）');
+    expect(report.ticketTotals).toEqual({
+      elapsedMs: 124_389,
+      tokens: {
+        total: 153163,
+        input: 144589,
+        output: 8574,
+        cacheRead: 114432,
+        uncachedInput: 30157,
+      },
+      findingsTotal: 1,
+      findingsBySeverity: { critical: 0, high: 0, medium: 0, low: 1, unknown: 0 },
+    });
+    expect(JSON.parse(JSON.stringify(report)).ticketTotals).toEqual(report.ticketTotals);
+  });
+
+  it('omits ticketTotals when no ticket PR has metrics or metrics are invalid-only', () => {
+    expect(summarizeTicketMetrics([])).toBeUndefined();
+
+    const report = summarizeReviewStatus('spec/demo', [
+      {
+        prNumber: 10,
+        title: 't1',
+        url: 'https://example.com/10',
+        headRefName: 'feat/t1',
+        state: 'finished with full coverage',
+      },
+      {
+        prNumber: 11,
+        title: 'closing',
+        url: 'https://example.com/11',
+        headRefName: 'closing/demo',
+        state: 'finished with full coverage',
+        metrics: {
+          model: 'qwen',
+          elapsedMs: 30_000,
+          tokens: { total: 500, input: 400, output: 100, cacheRead: 0, uncachedInput: 400 },
+          coverage: { selected: 1, completed: 1, reused: 0, failed: 0 },
+          findingsTotal: 2,
+          findingsBySeverity: { critical: 0, high: 1, medium: 1, low: 0, unknown: 0 },
+        },
+      },
+    ]);
+
+    expect(report.ticketTotals).toBeUndefined();
+    expect(formatReviewStatusReport(report)).not.toContain('累计：');
+  });
+
+  it('sets ticketTotals.elapsedMs to null when all metrics have missing/negative elapsedMs and renders —', () => {
+    const report = summarizeReviewStatus('spec/demo', [
+      {
+        prNumber: 10,
+        title: 't1',
+        url: 'https://example.com/10',
+        headRefName: 'feat/t1',
+        state: 'finished with full coverage',
+        metrics: {
+          model: null,
+          elapsedMs: null,
+          tokens: { total: 200, input: 150, output: 50, cacheRead: 0, uncachedInput: 150 },
+          coverage: { selected: 1, completed: 1, reused: 0, failed: 0 },
+          findingsTotal: 0,
+          findingsBySeverity: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
+        },
+      },
+      {
+        prNumber: 11,
+        title: 't2',
+        url: 'https://example.com/11',
+        headRefName: 'feat/t2',
+        state: 'finished with full coverage',
+        metrics: {
+          model: null,
+          elapsedMs: -5,
+          tokens: { total: 300, input: 250, output: 50, cacheRead: 0, uncachedInput: 250 },
+          coverage: { selected: 1, completed: 1, reused: 0, failed: 0 },
+          findingsTotal: 1,
+          findingsBySeverity: { critical: 1, high: 0, medium: 0, low: 0, unknown: 0 },
+        },
+      },
+    ]);
+
+    expect(report.ticketTotals?.elapsedMs).toBeNull();
+    expect(report.ticketTotals?.tokens.total).toBe(500);
+    expect(report.ticketTotals?.findingsTotal).toBe(1);
+    expect(formatReviewStatusReport(report)).toContain('累计：耗时 — · token 500');
   });
 
   it('renders closing PRs in a separate section without affecting ticket totals or Ready gate', () => {
