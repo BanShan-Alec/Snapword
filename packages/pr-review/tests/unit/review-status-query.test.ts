@@ -166,6 +166,66 @@ describe('querySpecBranchReviewStatus batching and pagination', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
+  it('passes a @tsv jq projection that parses real tab-separated run ids and stops after one page', () => {
+    const artifacts = [
+      {
+        name: 'ocr-review-result-10-5001',
+        created_at: '2026-12-28T11:16:33Z',
+        expired: false,
+        workflow_run: { id: 5001 },
+      },
+      {
+        name: 'ocr-review-result-11-5002',
+        created_at: '2026-12-28T11:15:00Z',
+        expired: false,
+        workflow_run: { id: 5002 },
+      },
+    ];
+    const jqInputs: string[] = [];
+    let artifactApiCalls = 0;
+    vi.spyOn(processUtils, 'probe').mockImplementation((cmd, args) => {
+      if (cmd === 'gh' && args[0] === '--version') return 'gh version 2.80.0';
+      if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') {
+        return JSON.stringify(
+          [10, 11].map((number) => ({
+            number,
+            title: `p${number}`,
+            url: `https://example.com/${number}`,
+            headRefName: `ticket/${number}`,
+            statusCheckRollup: [
+              { name: 'AI Code Review', status: 'COMPLETED', conclusion: 'SUCCESS' },
+            ],
+          })),
+        );
+      }
+      if (cmd === 'gh' && args[0] === 'repo' && args[1] === 'view') return 'owner/repo';
+      if (cmd === 'gh' && args[0] === 'api') {
+        artifactApiCalls += 1;
+        const jq = args[args.indexOf('--jq') + 1] ?? '';
+        jqInputs.push(jq);
+        // 按 jq 模板真实语义模拟：双引号内无反斜杠的 `(.name)` 会原样输出字面占位文本
+        const projection = jq.includes('"(.name)')
+          ? artifacts.map(() => '(.name)\t(.created_at)\t(.workflow_run.id)')
+          : artifacts.map((a) => `${a.name}\t${a.created_at}\t${String(a.workflow_run.id)}`);
+        return JSON.stringify({ count: 100, hasActive: true, lines: projection });
+      }
+      return null;
+    });
+    const fetchSpy = vi.spyOn(ocrModule, 'fetchOcrResult').mockReturnValue({
+      summary: { files_reviewed: 1, comments: 0 },
+      comments: [],
+    });
+
+    querySpecBranchReviewStatus('spec/demo');
+
+    expect(jqInputs).toHaveLength(1);
+    expect(jqInputs[0]).toContain('@tsv');
+    expect(jqInputs[0]).not.toMatch(/"\(\.name\)/);
+    expect(artifactApiCalls).toBe(1);
+    expect(fetchSpy).toHaveBeenCalledWith('5001', expect.any(String), expect.any(Object));
+    expect(fetchSpy).toHaveBeenCalledWith('5002', expect.any(String), expect.any(Object));
+  });
+
   it('stops paginating immediately when current page has no active (non-expired) artifacts', () => {
     let artifactApiCalls = 0;
     const probeSpy = vi.spyOn(processUtils, 'probe');

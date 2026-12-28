@@ -3,6 +3,7 @@ import { i18n } from '@lingui/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   activateStartupLocale,
+  activateStartupLocaleSafely,
   activateStartupLocaleSync,
   resolveStartupLocale,
 } from '@/lib/startup-locale';
@@ -94,5 +95,32 @@ describe('activateStartupLocale (home entry dynamic chunk)', () => {
     expect(dynamicSpy).toHaveBeenCalledWith('en-US');
     expect(i18n.locale).toBe('en-US');
     expect(useAppStore.getState().language).toBe('en-US');
+  });
+});
+
+describe('activateStartupLocaleSafely (首帧语言包加载失败兜底)', () => {
+  it('语言包 chunk 加载 reject 时记录英文错误日志并正常 resolve 不抛出', async () => {
+    stubBrowserGlobals('?language=en-US', 'zh-CN');
+    const loadError = new Error('chunk network offline');
+    vi.spyOn(i18nModule, 'dynamicActivate').mockRejectedValue(loadError);
+    const errorLog = vi.fn();
+    vi.stubGlobal('logger', { error: errorLog, warn: vi.fn(), info: vi.fn(), debug: vi.fn() });
+
+    await expect(activateStartupLocaleSafely()).resolves.toBeUndefined();
+
+    expect(errorLog).toHaveBeenCalledTimes(1);
+    expect(errorLog.mock.calls[0]?.[0]).toBe('Failed to activate startup locale');
+    expect(errorLog.mock.calls[0]?.[1]).toBe(loadError);
+    expect(useAppStore.getState().language).toBe('en-US');
+  });
+
+  it('语言包正常激活时不记录错误日志并 resolve', async () => {
+    stubBrowserGlobals('?language=en-US', 'zh-CN');
+    vi.spyOn(i18nModule, 'dynamicActivate').mockResolvedValue(undefined);
+    const errorLog = vi.fn();
+    vi.stubGlobal('logger', { error: errorLog, warn: vi.fn(), info: vi.fn(), debug: vi.fn() });
+
+    await expect(activateStartupLocaleSafely()).resolves.toBeUndefined();
+    expect(errorLog).not.toHaveBeenCalled();
   });
 });

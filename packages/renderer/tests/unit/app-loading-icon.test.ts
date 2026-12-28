@@ -41,6 +41,7 @@ describe('AppLoadingIcon 视觉与样式契约 (#139 / #143)', () => {
 
     expect(entryCss).toContain('antd-behaviors.css');
     expect(css).toContain('.app-loading-icon');
+    expect(css).toMatch(/\.app-loading-icon\s*\{[^}]*display:\s*inline-block;/u);
     expect(css).toContain('container-type: inline-size');
     expect(css).toContain('vector-effect: non-scaling-stroke');
     expect(css).toContain('stroke-width: min(18cqw, 5px)');

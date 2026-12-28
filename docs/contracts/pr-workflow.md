@@ -124,7 +124,7 @@ Spec PR 的 Ready gate：所有已合入 Ticket PR 均为 `finished with full co
 
 ## 6. 已废除
 
-- `verify-provenance` 与“来源校验”概念：收口修复必须走 Closing PR，提交来源由流程约定与分支保护保证，不再做机器校验。
+- `verify-provenance` 与“来源校验”概念（禁用叫法：provenance、溯源、来源审计）：收口修复必须走 Closing PR，提交来源由流程约定与分支保护保证，不再做机器校验。
 - `spec-integration`、`force-ai-review` 标签。
 - 文件数 >40 自动跳过 OCR。
 - 批量等待、退避、硬截止与二元 `Review coverage` 结算。

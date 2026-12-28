@@ -114,7 +114,7 @@ GitHub Actions 流水线（`.github/workflows/ci.yml`）：
 - **`lint`**（**Required**）：Biome 格式与规则扫描。
 - **`test`**（**Required**）：Vitest 快速单元测试。
 - **`e2e`**（**Required**）：Playwright + Electron 完整回归测试（仅非 Draft 且目标为 `main` 的 PR，以及 `main` push）。
-- _OpenCodeReview_（信息性）：Ticket PR 与非 `spec/*` 分支自动运行；Spec PR（`spec/*` → 默认分支）按分支名跳过。不阻塞合入。
+- _OpenCodeReview_（信息性）：非 Draft 的 Ticket PR 与非 `spec/*` 分支 PR 自动运行；Draft PR 跳过自动触发并在转 Ready（`ready_for_review`）时补跑；Spec PR 身份跳过只看分支名（`spec/*` → 默认分支）；手动评论 `/review` 可用。不阻塞合入（唯一真源见 [docs/contracts/pr-workflow.md](../docs/contracts/pr-workflow.md) §2）。
 - **CI 分层**：Draft PR 跳过全部重型 CI；Ticket PR（目标为规格分支）只跑 `typecheck / lint / test`；Spec PR 与单 PR 非 Draft 时跑四项；`main` push 全量。
 
 分支保护要求所有变更经 PR、squash 合并、以上四个 check 全绿才可合入——`main` 上每个提交都对应一个完整 PR，回滚与 changelog 都以 PR 为单位。

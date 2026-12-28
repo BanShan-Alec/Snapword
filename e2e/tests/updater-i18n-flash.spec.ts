@@ -35,6 +35,8 @@ test('英文模式下打开更新窗口首帧即为英文，不闪中文', async
     expect(['zh-CN', 'en-US', 'system']).toContain(homeQueryLanguage);
 
     await electronApp.context().addInitScript(() => {
+      // context.addInitScript 为 worker 级共享 context 注入：只在更新窗口文档启用，避免污染后续用例页面
+      if (!location.href.includes('entries/updater')) return;
       const CJK = /[\u4e00-\u9fff]/;
       const log: { lang: string; text: string }[] = [];
       (window as any).__i18nFlashLog = log;
@@ -42,7 +44,7 @@ test('英文模式下打开更新窗口首帧即为英文，不闪中文', async
         const body = document.body;
         if (!body) return;
         const text = body.innerText || '';
-        if (CJK.test(text)) {
+        if (CJK.test(text) && log.length < 100) {
           log.push({
             lang: document.documentElement.lang,
             text: text.replace(/\s+/g, ' ').slice(0, 120),
@@ -50,14 +52,21 @@ test('英文模式下打开更新窗口首帧即为英文，不闪中文', async
         }
       };
       const start = () => {
-        new MutationObserver(scan).observe(document.documentElement, {
+        const observer = new MutationObserver(scan);
+        observer.observe(document.documentElement, {
           childList: true,
           subtree: true,
           characterData: true,
         });
         scan();
         const timer = setInterval(scan, 5);
-        window.addEventListener('beforeunload', () => clearInterval(timer));
+        const stop = () => {
+          observer.disconnect();
+          clearInterval(timer);
+        };
+        // 首帧观测窗口足够（测试 1～2 秒内读取 log），5 秒后自动收尾定时器与 observer
+        setTimeout(stop, 5000);
+        window.addEventListener('beforeunload', stop);
       };
       if (document.documentElement) start();
       else document.addEventListener('DOMContentLoaded', start);

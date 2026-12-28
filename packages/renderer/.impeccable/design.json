@@ -114,13 +114,30 @@
         "name": "control-hover",
         "value": "140ms ease",
         "purpose": "Specific color/border transitions (no transition-all)."
+      },
+      {
+        "name": "app-loading-rotate",
+        "value": "1s linear infinite",
+        "purpose": "Functional AppLoadingIcon loading ring rotation (inner <g>); exempt from decorative motion limits."
       }
     ],
     "breakpoints": [
-      { "name": "card-viewport", "value": "440px" },
-      { "name": "updater-viewport", "value": "700px" },
-      { "name": "home-min", "value": "960px" },
-      { "name": "home-default", "value": "1280px" }
+      {
+        "name": "card-viewport",
+        "value": "440px"
+      },
+      {
+        "name": "updater-viewport",
+        "value": "700px"
+      },
+      {
+        "name": "home-min",
+        "value": "960px"
+      },
+      {
+        "name": "home-default",
+        "value": "1280px"
+      }
     ]
   },
   "components": [
@@ -147,6 +164,14 @@
       "description": "Protected code/identifier monospace pill inside translated sentences.",
       "html": "<code class=\"ds-code-token\">AbortController</code>",
       "css": ".ds-code-token { display: inline-block; padding: 0 5px; border: 1px solid #E6E4DF; border-radius: 5px; background: #F3F2EE; color: #141413; font-family: \"JetBrains Mono\", monospace; font-size: 12px; line-height: 1.5; }"
+    },
+    {
+      "name": "AppLoadingIcon",
+      "kind": "icon",
+      "refersTo": "app-loading-icon",
+      "description": "Functional dual-arc loading icon in currentColor, wired globally via ConfigProvider loadingIcon/indicator slots; inline-block inline-size query container.",
+      "html": "<svg class=\"app-loading-icon\" width=\"1em\" height=\"1em\" viewBox=\"0 0 12 12\" fill=\"none\" color=\"currentColor\" data-icon=\"loading\" aria-hidden=\"true\"><g class=\"app-loading-spin\"><path d=\"M1.35561 5.96553C1.36473 4.7336 1.86287 3.55573 2.74043 2.69107C3.618 1.82642 4.80311 1.34578 6.03505 1.35491\" stroke=\"currentColor\" stroke-opacity=\"0.66\"/><path d=\"M10.6452 6C10.6452 7.23197 10.1558 8.41349 9.28465 9.28463C8.41351 10.1558 7.23199 10.6452 6.00002 10.6452\" stroke=\"currentColor\" stroke-opacity=\"0.6\"/></g></svg>",
+      "css": ".app-loading-icon { display: inline-block; vertical-align: -0.125em; container-type: inline-size; } .app-loading-spin { stroke-width: min(18cqw, 5px); animation: app-loading-rotate 1s linear infinite; transform-box: fill-box; transform-origin: center; }"
     }
   ],
   "narrative": {

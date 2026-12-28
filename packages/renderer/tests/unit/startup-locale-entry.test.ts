@@ -27,8 +27,8 @@ describe('首帧语言入口挂载前激活契约', () => {
     expect(renderIndex).toBeGreaterThan(activateIndex);
   });
 
-  it('home 入口在 React createRoot 挂载前 await 动态语言包预激活', () => {
-    const activateIndex = homeEntrySource.indexOf('await activateStartupLocale()');
+  it('home 入口在 React createRoot 挂载前 await 动态语言包预激活（失败安全兜底后仍挂载）', () => {
+    const activateIndex = homeEntrySource.indexOf('await activateStartupLocaleSafely()');
     const renderIndex = homeEntrySource.indexOf('createRoot(');
     expect(activateIndex).toBeGreaterThan(0);
     expect(renderIndex).toBeGreaterThan(activateIndex);

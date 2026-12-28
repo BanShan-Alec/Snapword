@@ -2,7 +2,7 @@ import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { App } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { subscribeIpc } from '@/lib/ipc';
+import { callIpc, subscribeIpc } from '@/lib/ipc';
 
 export function useHistory() {
   const { message } = App.useApp();
@@ -12,12 +12,11 @@ export function useHistory() {
   const [modeFilter, setModeFilter] = useState<'all' | 'word' | 'sentence'>('all');
 
   const loadHistory = useCallback(async () => {
-    if (!window.api?.[IPC_CHANNELS.HISTORY_GET]) return;
     setLoading(true);
     try {
-      const res = await window.api[IPC_CHANNELS.HISTORY_GET]();
-      if (res?.success && Array.isArray(res.data)) {
-        setItems(res.data);
+      const data = await callIpc(IPC_CHANNELS.HISTORY_GET);
+      if (Array.isArray(data)) {
+        setItems(data);
       }
     } catch (err) {
       message.error(err instanceof Error ? err.message : '加载历史记录失败');
@@ -28,21 +27,27 @@ export function useHistory() {
 
   useEffect(() => {
     let mounted = true;
-    window.api?.[IPC_CHANNELS.HISTORY_GET]?.()
-      .then((res) => {
-        if (mounted && res?.success && Array.isArray(res.data)) {
-          setItems(res.data);
+    callIpc(IPC_CHANNELS.HISTORY_GET)
+      .then((data) => {
+        if (mounted && Array.isArray(data)) {
+          setItems(data);
         }
       })
-      .catch(() => {})
+      .catch((err: unknown) => {
+        if (mounted) {
+          message.error(err instanceof Error ? err.message : '加载历史记录失败');
+        }
+      })
       .finally(() => {
-        if (mounted) setLoading(false);
+        if (mounted) {
+          setLoading(false);
+        }
       });
 
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [message]);
 
   // 监听历史记录跨窗口/主进程实时广播 (RM-04)
   useEffect(() => {
@@ -58,12 +63,9 @@ export function useHistory() {
 
   const handleDeleteItem = useCallback(
     async (id: string) => {
-      if (!window.api?.[IPC_CHANNELS.HISTORY_DELETE]) return;
       try {
-        const res = await window.api[IPC_CHANNELS.HISTORY_DELETE]({ id });
-        if (res.success) {
-          setItems((prev) => prev.filter((item) => item.id !== id));
-        }
+        await callIpc(IPC_CHANNELS.HISTORY_DELETE, { id });
+        setItems((prev) => prev.filter((item) => item.id !== id));
       } catch (err) {
         message.error(err instanceof Error ? err.message : '删除历史记录失败');
       }
@@ -72,13 +74,10 @@ export function useHistory() {
   );
 
   const handleClearHistory = useCallback(async () => {
-    if (!window.api?.[IPC_CHANNELS.HISTORY_CLEAR]) return;
     try {
-      const res = await window.api[IPC_CHANNELS.HISTORY_CLEAR]();
-      if (res.success) {
-        setItems([]);
-        message.success('已清空翻译历史');
-      }
+      await callIpc(IPC_CHANNELS.HISTORY_CLEAR);
+      setItems([]);
+      message.success('已清空翻译历史');
     } catch (err) {
       message.error(err instanceof Error ? err.message : '清空失败');
     }

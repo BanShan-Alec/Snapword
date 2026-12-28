@@ -2,7 +2,7 @@ import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Button, Empty, Input, Popconfirm, Radio, Tooltip } from 'antd';
+import { App, Button, Empty, Input, Popconfirm, Radio, Tooltip } from 'antd';
 import {
   Book,
   Check,
@@ -22,7 +22,7 @@ import { useLocation } from 'wouter';
 import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
-import { subscribeIpc } from '@/lib/ipc';
+import { callIpc, subscribeIpc } from '@/lib/ipc';
 import { useAppStore } from '@/stores/useAppStore';
 import { useHistory } from './hooks/useHistory';
 
@@ -41,6 +41,7 @@ function resultTextOf(item: TranslationHistoryItem): string {
 
 export const HistoryFeature: React.FC = () => {
   useLingui();
+  const { message } = App.useApp();
   const [, navigate] = useLocation();
   const setPendingReplay = useAppStore((s) => s.setPendingReplay);
   const {
@@ -72,8 +73,8 @@ export const HistoryFeature: React.FC = () => {
       Promise.all(
         wordsToCheck.map(async (w) => {
           try {
-            const res = await window.api?.[IPC_CHANNELS.VOCABULARY_GET_BY_WORD]?.({ word: w });
-            return { word: w, isSaved: Boolean(res?.success && res.data && !res.data.deletedAt) };
+            const record = await callIpc(IPC_CHANNELS.VOCABULARY_GET_BY_WORD, { word: w });
+            return { word: w, isSaved: Boolean(record && !record.deletedAt) };
           } catch {
             return { word: w, isSaved: false };
           }
@@ -118,16 +119,18 @@ export const HistoryFeature: React.FC = () => {
     const wordData = item.result.data;
     const norm = item.text.trim().toLowerCase();
     if (favoriteWords.has(norm)) return;
-    const res = await window.api?.[IPC_CHANNELS.VOCABULARY_SAVE]?.({
-      word: wordData.word,
-      phoneticUs: wordData.phonetic_us,
-      phoneticUk: wordData.phonetic_uk,
-      contextSense: wordData.context_sense,
-      contextSnippet: item.context,
-      senses: wordData.senses,
-    });
-    if (res?.success) {
+    try {
+      await callIpc(IPC_CHANNELS.VOCABULARY_SAVE, {
+        word: wordData.word,
+        phoneticUs: wordData.phonetic_us,
+        phoneticUk: wordData.phonetic_uk,
+        contextSense: wordData.context_sense,
+        contextSnippet: item.context,
+        senses: wordData.senses,
+      });
       setFavoriteWords((prev) => new Set([...prev, norm]));
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '加入生词本失败');
     }
   };
 
