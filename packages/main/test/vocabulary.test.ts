@@ -7,7 +7,7 @@ import { TranslationHistoryService } from '@app/main/services/history.service';
 import { VocabularyService } from '@app/main/services/vocabulary.service';
 import { formatVocabularyCsv } from '@app/main/services/vocabulary-csv';
 import type { TranslationResult } from '@app/shared/types/translate';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe('Vocabulary & History End-to-End Core (Slice-07)', () => {
   let tmpDbPath: string;
@@ -28,6 +28,7 @@ describe('Vocabulary & History End-to-End Core (Slice-07)', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     closeDatabase();
     if (fs.existsSync(tmpDbPath)) {
       try {
@@ -90,6 +91,27 @@ describe('Vocabulary & History End-to-End Core (Slice-07)', () => {
       expect(res2.record.contextSense).toBe('机缘巧合');
       expect(res2.record.contextSnippet).toBe('Finding this book was a moment of serendipity.');
       // Total count remains 1, no duplicate entries created
+      expect(service.getCount().count).toBe(1);
+    });
+
+    it('should still report isNew=false on duplicate save within the same millisecond (IA-17)', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+
+      const res1 = service.saveWord({
+        word: 'serendipity',
+        senses: [{ pos: 'n.', def: '意外惊喜', example: 'pure serendipity' }],
+      });
+      const res2 = service.saveWord({
+        word: 'serendipity',
+        contextSense: '机缘巧合',
+        senses: [{ pos: 'n.', def: '机缘巧合', example: 'a moment of serendipity' }],
+      });
+
+      expect(res1.isNew).toBe(true);
+      expect(res1.record.createdAt).toBe(res2.record.createdAt);
+      expect(res2.isNew).toBe(false);
+      expect(res2.record.rev).toBe(res1.record.rev + 1);
       expect(service.getCount().count).toBe(1);
     });
 
