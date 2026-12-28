@@ -99,3 +99,14 @@ OCR 的发现是**调查线索**，不是变更要求。它不构成合并门禁
 必须满足 `内部预算 < job 的 timeout-minutes`，否则会撞 job 上限被 cancel——**被 cancel 与 partial 后果相同：都不写检查点，下一轮又是全量**。当前取值：`30 × 1(low) = 30min`，job 90min。
 
 **为什么不用 medium**：实测 medium（2 轮复核）在 11 个文件上耗 18.4M token / 84 分钟，仍只覆盖 10/11；同规模 low 档是 1.58M / 23 分钟。要更严的复核，正解是让 PR 更小（≤15 文件），不是加轮数。
+
+## 九、分支、工作树与归档
+
+本仓库是**全量 squash 合并**，这一条决定了所有清理判据：
+
+- **合并即删**（本地与远端）：squash 之后原提交不再位于 `main` 的祖先链上，因此 `git branch --no-merged main` 会把已合并分支列出来，不能作为判据；`gh pr list --head <本地分支名>` 同样不可靠（PR 的 head 分支名可能与本地分支名不同，例如 `fix/ocr-review-hardening` 的 PR head 是 `chore/ocr-hardening-pr`）。可靠判据只有两条：`git diff origin/main <branch>` 为空，或「merge-base→分支」的 `--shortstat` 与 `main` 上对应 squash 提交的 `--shortstat` 逐位一致。
+- **`main` 工作区必须干净**：未完成的工作一律进分支，不要以未提交状态挂在 `main` 上——它会挡住 `git pull --ff-only`，也会让「哪些改动还在飞」无法从引用里看出。
+- **归档统一 `attic/` 前缀，且只在本地**：标签指向的提交可以随时 `git branch <名> attic/<名>` 复活。不要推远端——推上去会让每个 `git fetch --tags` 的人（含 CI）都看到一堆非版本标签，「正式发布了哪些版本」随之模糊。
+- **工作树只用于并行长任务**，合并后立即清理；`git worktree list` 里长期挂着条目等同于孤儿分支。
+- **Windows 删工作树的坑**：`git worktree remove` 遇到 `node_modules` 长路径会以 `failed to delete: Filename too long` 失败，而它此时**已经注销了元数据**，只留下一个无主目录。可靠做法是先 `node -e "fs.rmSync(path,{recursive:true,force:true})"`（Node 会加 `\\?\` 前缀绕开 MAX_PATH）再 `git worktree prune`。
+- **清理后用 `git gc`，不要加 `--prune=now`**：默认行为保留 reflog，它是唯一「不需要任何操作就自动存在」的回滚网；换来的体积收益不值得。

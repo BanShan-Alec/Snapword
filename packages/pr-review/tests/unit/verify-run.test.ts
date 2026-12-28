@@ -1,13 +1,16 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   evaluateRun,
   formatStepSummary,
   parseVerifyRunArgs,
+  runVerifyRun,
   saveRunMetrics,
 } from '../../src/commands/verify-run.ts';
+import * as ocrModule from '../../src/core/ocr.ts';
+import * as processUtils from '../../src/utils/process.ts';
 
 function artifact(terminalState: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -110,5 +113,59 @@ describe('parseVerifyRunArgs', () => {
     expect(() => parseVerifyRunArgs(['--unknown'])).toThrow('未知参数: --unknown');
     expect(() => parseVerifyRunArgs(['extra'])).toThrow('不支持的位置参数: extra');
     expect(() => parseVerifyRunArgs(['--artifact'])).toThrow('--artifact 需要提供值');
+  });
+});
+
+describe('runVerifyRun offline mode with explicit --run', () => {
+  let tmpDir: string;
+  const origExitCode = process.exitCode;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-run-offline-'));
+  });
+
+  afterEach(() => {
+    process.exitCode = origExitCode;
+    vi.restoreAllMocks();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('runs with --artifact and --run without resolving branch or gh remote (detached HEAD offline)', () => {
+    const artifactFile = path.join(tmpDir, 'ocr-result.json');
+    fs.writeFileSync(artifactFile, JSON.stringify(artifact('complete')), 'utf-8');
+    const probeSpy = vi.spyOn(processUtils, 'probe').mockImplementation(() => {
+      throw new Error('should not invoke git or gh when --run is explicit');
+    });
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    runVerifyRun(['--artifact', artifactFile, '--run', '12345'], tmpDir);
+
+    expect(probeSpy).not.toHaveBeenCalled();
+    expect(process.exitCode).toBe(0);
+    expect(fs.existsSync(path.join(tmpDir, 'metrics', 'run-12345.json'))).toBe(true);
+  });
+
+  it('downloads run artifact by explicit --run without branch or remote resolution', () => {
+    vi.spyOn(processUtils, 'probe').mockImplementation((cmd, args) => {
+      if (cmd === 'git' && args[0] === 'rev-parse' && args[1] === '--abbrev-ref') return 'HEAD';
+      throw new Error(`unexpected probe: ${cmd} ${args.join(' ')}`);
+    });
+    vi.spyOn(ocrModule, 'fetchOcrResult').mockReturnValue(artifact('complete'));
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    runVerifyRun(['--run', '67890'], tmpDir);
+
+    expect(ocrModule.fetchOcrResult).toHaveBeenCalledWith('67890', expect.any(String));
+    expect(process.exitCode).toBe(0);
+    expect(fs.existsSync(path.join(tmpDir, 'metrics', 'run-67890.json'))).toBe(true);
+  });
+
+  it('throws an Error when --run is omitted and HEAD is detached', () => {
+    vi.spyOn(processUtils, 'probe').mockImplementation((cmd, args) => {
+      if (cmd === 'git' && args[0] === 'rev-parse' && args[1] === '--abbrev-ref') return 'HEAD';
+      return 'owner/repo';
+    });
+
+    expect(() => runVerifyRun([], tmpDir)).toThrow('无法获取当前 Git 分支名');
   });
 });

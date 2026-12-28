@@ -71,7 +71,6 @@ export class CliVcsAdapter implements VcsProvider {
   }
 
   checkConflict(branch: string, targetBranch: string): Promise<ConflictCheckResult> {
-    runOrThrow('git', ['fetch', 'origin', targetBranch]);
     const prJson = probe('gh', ['pr', 'view', branch, '--json', 'baseRefName,mergeable']);
     const prData = safeParseJson<{ baseRefName?: string; mergeable?: string }>(prJson);
     const resolvedTarget = prData?.baseRefName ?? targetBranch;
@@ -83,6 +82,8 @@ export class CliVcsAdapter implements VcsProvider {
         details: 'GitHub 标记该 PR 处于 CONFLICTING 状态',
       });
     }
+
+    runOrThrow('git', ['fetch', 'origin', resolvedTarget]);
 
     const mergeTreeResult = probeRaw('git', [
       'merge-tree',
@@ -215,7 +216,8 @@ export class CliVcsAdapter implements VcsProvider {
     if (worktreePath) {
       runOrThrow('git', ['-C', worktreePath, 'merge', '--ff-only', `origin/${branch}`]);
     } else {
-      runOrThrow('git', ['fetch', 'origin', `${branch}:${branch}`]);
+      // 复用上面已 fetch 的本地远端跟踪引用做快进，避免第二次远端 fetch
+      runOrThrow('git', ['fetch', '.', `refs/remotes/origin/${branch}:refs/heads/${branch}`]);
     }
     return Promise.resolve();
   }

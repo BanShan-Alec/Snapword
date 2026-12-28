@@ -26,9 +26,10 @@ jobs:
     # 实测（PR #104，17 文件 / 9 组 / 并发 3）：23 分钟烧 1.58M token 仍只完成 5/9 组，
     # 4 组报 `caller deadline exceeded`（撞 review_task_timeout）。故按 ~40min 量级给足。
     timeout-minutes: 90
-    # 触发条件过滤：同源 PR 直接运行（跳过 Fork PR 避免缺 Secrets 必败）；issue_comment 须为 open 状态的 PR、协作者及以上身份，且以 /review 或 /ocr 开头
+    # 触发条件过滤：非 Draft 的同源 PR 自动运行（跳过 Fork PR 避免缺 Secrets 必败，跳过 Draft 避免 WIP 重复消耗，转 Ready 时补跑）；issue_comment 须为 open 状态的 PR、协作者及以上身份，且以 /review 或 /ocr 开头
     if: >
       (github.event_name == 'pull_request' &&
+       github.event.pull_request.draft == false &&
        github.event.pull_request.head.repo.full_name == github.repository) ||
       (github.event.issue.pull_request &&
        github.event.issue.state == 'open' &&
