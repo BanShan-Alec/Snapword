@@ -14,6 +14,8 @@
       "@app/main/*": ["../main/src/*"],
       "@app/capture-service": ["../capture-service/src/index.ts"],
       "@app/capture-service/*": ["../capture-service/src/*"],
+      "@app/local-llm-service": ["../local-llm-service/src/index.ts"],
+      "@app/local-llm-service/*": ["../local-llm-service/src/*"],
       "@app/preload/*": ["../preload/src/*"],
       "@app/renderer/*": ["../renderer/src/*"],
       "@app/shared/*": ["../shared/src/*"],

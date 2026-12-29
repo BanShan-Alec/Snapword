@@ -39,6 +39,7 @@ export const CardFeature = () => {
     lookupPhase,
     isLoading,
     isSlow,
+    isWakingLocalModel,
     streamingText,
     wordResult,
     sentenceResult,
@@ -174,7 +175,7 @@ export const CardFeature = () => {
                 onReadClipboard={readClipboardAndTranslate}
               />
             ) : showSkeleton ? (
-              <CardSkeleton mode={mode} isSlow={isSlow} />
+              <CardSkeleton mode={mode} isSlow={isSlow} isWakingLocalModel={isWakingLocalModel} />
             ) : mode === 'word' && wordResult ? (
               <div key="word-content" className="card-content-fade">
                 <CardWordResult data={wordResult} phase={lookupPhase} />

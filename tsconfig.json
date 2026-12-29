@@ -5,6 +5,7 @@
   "references": [
     { "path": "./packages/main" },
     { "path": "./packages/capture-service" },
+    { "path": "./packages/local-llm-service" },
     { "path": "./packages/preload" },
     { "path": "./packages/renderer" },
     { "path": "./packages/shared" },

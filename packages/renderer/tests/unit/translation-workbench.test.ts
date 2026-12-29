@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ErrorCode } from '@app/shared/constants/error-codes';
+import { LOCAL_LLM_PROTOCOL, LOCAL_LLM_PROVIDER_ID } from '@app/shared/constants/model-presets';
 import {
   DEFAULT_PERSONA_ID,
   DEFAULT_PERSONA_NAME,
@@ -17,6 +18,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { splitHighlightSegments } from '@/lib/highlight';
 import { formatHistoryPreview } from '@/lib/history-preview';
+import { isProviderCredentialReady } from '@/lib/model-capability';
 
 vi.mock('@lingui/core/macro', () => {
   const t = (strings: TemplateStringsArray, ...values: unknown[]) =>
@@ -339,11 +341,31 @@ describe('主窗口翻译工作台组件渲染与规范门禁（Issue #53）', (
     expect(useTranslationSource).not.toContain('window.api');
   });
 
-  it('useTranslation 的「已配置」判定含本地免鉴权口径（与诊断自检一致，不误报未配置）', () => {
-    // 本机回环端点（如 Ollama）无 Key 也可直接调用；仅看 apiKeyStatus.configured
-    // 会把这类已可用配置误判为「尚未配置翻译接口」。
-    expect(useTranslationSource).toContain('isLocalEndpointUrl');
+  it('useTranslation 的「已配置」判定复用全局免鉴权口径（覆盖内置端侧引擎与本机回环端点）', () => {
+    // 内置端侧引擎（local-llama）与本机回环端点（如 Ollama）均无 Key 即可调用；
+    // 统一经 isProviderCredentialReady 判定，避免误报「尚未配置翻译接口」。
+    expect(useTranslationSource).toContain('isProviderCredentialReady');
     expect(useTranslationSource).not.toMatch(/primaryProvider\?\.apiKeyStatus\.configured/);
+    expect(
+      isProviderCredentialReady({
+        id: LOCAL_LLM_PROVIDER_ID,
+        name: 'Snapword 本地引擎',
+        protocol: LOCAL_LLM_PROTOCOL,
+        baseUrl: '',
+        models: ['qwen3.5-2b'],
+        apiKeyStatus: { configured: false, source: 'none', maskedPreview: '' },
+      }),
+    ).toBe(true);
+    expect(
+      isProviderCredentialReady({
+        id: 'ollama',
+        name: 'Ollama',
+        protocol: 'openai-compatible',
+        baseUrl: 'http://127.0.0.1:11434/v1',
+        models: ['qwen2.5:7b'],
+        apiKeyStatus: { configured: false, source: 'none', maskedPreview: '' },
+      }),
+    ).toBe(true);
   });
 
   it('TranslationResult 单词态：3px 栗棕左刻线中性语境块、仅划词来源展示只读原句、无音标/朗读/浮卡预览', () => {

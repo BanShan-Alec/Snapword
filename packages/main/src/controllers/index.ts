@@ -3,6 +3,7 @@ import { registerCardControllers } from './card.controller';
 import { registerConfigControllers } from './config.controller';
 import { registerDiagnosticsControllers } from './diagnostics.controller';
 import { registerHistoryControllers } from './history.controller';
+import { registerLocalModelControllers } from './local-model.controller';
 import { registerPageTranslationHistoryControllers } from './page-translation-history.controller';
 import { registerPersonasControllers } from './personas.controller';
 import { registerShellControllers } from './shell.controller';
@@ -32,4 +33,5 @@ export function registerAllControllers(): void {
   registerHistoryControllers();
   registerPageTranslationHistoryControllers();
   registerTermControllers();
+  registerLocalModelControllers();
 }

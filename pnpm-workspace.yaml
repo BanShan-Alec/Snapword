@@ -28,4 +28,6 @@ allowBuilds:
   "electron-winstaller": true
   esbuild: true
   es5-ext: true
+  # 端侧推理仅使用 @node-llama-cpp/* 预编译二进制，安装期禁止触发源码下载或 cmake 本地编译（ADR-0014）
+  "node-llama-cpp": false
   vue-demi: true

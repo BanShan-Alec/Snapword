@@ -44,6 +44,7 @@ async function runBuild() {
     const requiredArtifacts = [
       'packages/main/dist/index.cjs',
       'packages/capture-service/dist/index.cjs',
+      'packages/local-llm-service/dist/index.cjs',
       'packages/preload/dist/index.cjs',
       'packages/renderer/dist/src/entries/home/index.html',
       'packages/renderer/dist/src/entries/updater/index.html',

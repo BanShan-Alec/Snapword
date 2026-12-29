@@ -198,11 +198,15 @@ async function startDevServer(): Promise<void> {
   const preloadReloaderPlugin = createPreloadReloaderPlugin(rendererWatchServer);
   const electronLauncherPlugin = createElectronLauncherPlugin();
 
-  // 4. 先构建 @app/capture-service（取词子进程入口 + 原生插件，主进程运行时按包名解析它），
-  //    再 watch 构建 preload/main；顺序是硬约束，main 启动时就要 fork 该包产物
+  // 4. 先构建 @app/capture-service 与 @app/local-llm-service（独立 utilityProcess 子进程包，
+  //    主进程运行时按包名解析它们），再 watch 构建 preload/main；顺序是硬约束
   await build({
     mode: config.mode,
     root: path.join(ROOT_DIR, 'packages', 'capture-service'),
+  });
+  await build({
+    mode: config.mode,
+    root: path.join(ROOT_DIR, 'packages', 'local-llm-service'),
   });
   await build({
     mode: config.mode,
@@ -249,16 +253,25 @@ async function runPreview(): Promise<void> {
   await ensureNoAppInstanceRunning(ROOT_DIR);
 
   if (!skipBuild) {
-    console.log(`${LOG_PREFIX} 📦 Building workspace packages (main / preload / renderer)...`);
-    // 只构建应用运行所需的四包:pnpm build 会遍历全部工作区包,预览用不到
+    console.log(
+      `${LOG_PREFIX} 📦 Building workspace packages (capture-service / local-llm-service / main / preload / renderer)...`,
+    );
+    // 只构建应用运行所需的五包:pnpm build 会遍历全部工作区包,预览用不到
     execSync(
-      'pnpm -r --filter @app/capture-service --filter @app/main --filter @app/preload --filter @app/renderer run build',
+      'pnpm -r --filter @app/capture-service --filter @app/local-llm-service --filter @app/main --filter @app/preload --filter @app/renderer run build',
       { stdio: 'inherit', cwd: ROOT_DIR },
     );
   } else {
     // 检查核心产物完整性，缺失直接退出并输出清晰指引，杜绝启动僵尸进程
     const mainArtifact = path.join(ROOT_DIR, 'packages', 'main', 'dist', 'index.cjs');
     const captureArtifact = path.join(ROOT_DIR, 'packages', 'capture-service', 'dist', 'index.cjs');
+    const localLlmArtifact = path.join(
+      ROOT_DIR,
+      'packages',
+      'local-llm-service',
+      'dist',
+      'index.cjs',
+    );
     const rendererArtifact = path.join(
       ROOT_DIR,
       'packages',
@@ -272,12 +285,14 @@ async function runPreview(): Promise<void> {
     if (
       !fs.existsSync(mainArtifact) ||
       !fs.existsSync(captureArtifact) ||
+      !fs.existsSync(localLlmArtifact) ||
       !fs.existsSync(rendererArtifact)
     ) {
       console.error(
         `${LOG_PREFIX} ❌ --skip-build 失败: 运行所需构建产物缺失。\n` +
           `  - 主进程产物: ${fs.existsSync(mainArtifact) ? '✅ 存在' : `❌ 缺失 (${mainArtifact})`}\n` +
           `  - 取词子进程产物: ${fs.existsSync(captureArtifact) ? '✅ 存在' : `❌ 缺失 (${captureArtifact})`}\n` +
+          `  - 端侧推理子进程产物: ${fs.existsSync(localLlmArtifact) ? '✅ 存在' : `❌ 缺失 (${localLlmArtifact})`}\n` +
           `  - 渲染层产物: ${fs.existsSync(rendererArtifact) ? '✅ 存在' : `❌ 缺失 (${rendererArtifact})`}\n` +
           `  请先执行 \`pnpm preview\` (自动触发构建) 或 \`pnpm build\` 生成产物。`,
       );
