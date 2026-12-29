@@ -2,7 +2,18 @@ import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { App, Button, Empty, Input, Popconfirm, Radio, Tooltip } from 'antd';
+import type { ThemeConfig } from 'antd';
+import {
+  App,
+  Button,
+  ConfigProvider,
+  Empty,
+  Input,
+  Popconfirm,
+  Radio,
+  Skeleton,
+  Tooltip,
+} from 'antd';
 import {
   Book,
   Check,
@@ -28,6 +39,25 @@ import { useHistory } from './hooks/useHistory';
 
 // 私有常量
 
+// 历史列表静态骨架局部 token：4 行 44px 高、8px 行距、6px 圆角、下沉面背景色（禁 shimmer）
+const HISTORY_SKELETON_THEME: ThemeConfig = {
+  token: { controlHeightXS: 8 },
+  components: {
+    Skeleton: {
+      paragraphLiHeight: 44,
+      blockRadius: 6,
+      gradientFromColor: 'var(--color-bg-sunken)',
+    },
+  },
+};
+
+const HISTORY_SKELETON_PARAGRAPH = {
+  rows: 4,
+  width: ['100%', '100%', '100%', '100%'],
+};
+
+const HISTORY_SKELETON_STYLES = { root: { paddingBlock: 8 } };
+
 // 可抽离的逻辑处理函数/组件
 function resultTextOf(item: TranslationHistoryItem): string {
   if (item.mode === 'sentence' && 'text' in item.result.data) {
@@ -47,7 +77,7 @@ export const HistoryFeature: React.FC = () => {
   const {
     items,
     rawCount,
-    loading,
+    loaded,
     search,
     setSearch,
     modeFilter,
@@ -207,64 +237,68 @@ export const HistoryFeature: React.FC = () => {
             </Popconfirm>
           </div>
 
-          {/* 列表 */}
-          {loading && items.length === 0 ? (
-            <div className="flex flex-col gap-2 py-2">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="h-11 rounded-control bg-background-sunken" />
-              ))}
-            </div>
-          ) : items.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center py-6 text-center">
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={
-                  <div className="flex flex-col gap-1 text-sm text-foreground-secondary">
-                    <span className="font-semibold text-foreground">{t`还没有翻译记录`}</span>
-                    <span>{t`在划词浮窗或主窗口发起的翻译将自动记录于此`}</span>
-                  </div>
-                }
-              >
-                <Button type="primary" size="small" onClick={() => navigate('/')}>
-                  {t`去翻译`}
-                </Button>
-              </Empty>
-            </div>
-          ) : (
-            <div className="flex flex-1 min-h-0 flex-col gap-1 overflow-y-auto pr-1">
-              {items.map((item) => {
-                const isWord = item.mode === 'word';
-                const active = item.id === selectedItem?.id;
-                const timeStr = new Date(item.timestamp).toLocaleTimeString(undefined, {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                });
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={active ? 'true' : undefined}
-                    onClick={() => setSelectedId(item.id)}
-                    className={`flex items-center gap-2 rounded-control border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                      active
-                        ? 'bg-primary/10 border-primary/30'
-                        : 'border-transparent hover:bg-background-sunken'
-                    }`}
+          {/* 列表：首拉未就绪时展示静态骨架，就绪后按数据渲染空态或列表，刷新与事件推送不闪骨架 */}
+          <ConfigProvider theme={HISTORY_SKELETON_THEME}>
+            <Skeleton
+              loading={!loaded}
+              active={false}
+              title={false}
+              paragraph={HISTORY_SKELETON_PARAGRAPH}
+              styles={HISTORY_SKELETON_STYLES}
+            >
+              {items.length === 0 ? (
+                <div className="flex-1 flex items-center justify-center py-6 text-center">
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={
+                      <div className="flex flex-col gap-1 text-sm text-foreground-secondary">
+                        <span className="font-semibold text-foreground">{t`还没有翻译记录`}</span>
+                        <span>{t`在划词浮窗或主窗口发起的翻译将自动记录于此`}</span>
+                      </div>
+                    }
                   >
-                    {isWord ? (
-                      <Icon glyph={Book} size="sm" className="shrink-0 text-primary" />
-                    ) : (
-                      <Icon glyph={Languages} size="sm" className="shrink-0 text-success" />
-                    )}
-                    <span className="flex-1 truncate text-sm text-foreground">{item.text}</span>
-                    <span className="shrink-0 font-mono text-xs tabular-nums text-foreground-muted">
-                      {timeStr}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+                    <Button type="primary" size="small" onClick={() => navigate('/')}>
+                      {t`去翻译`}
+                    </Button>
+                  </Empty>
+                </div>
+              ) : (
+                <div className="flex flex-1 min-h-0 flex-col gap-1 overflow-y-auto pr-1">
+                  {items.map((item) => {
+                    const isWord = item.mode === 'word';
+                    const active = item.id === selectedItem?.id;
+                    const timeStr = new Date(item.timestamp).toLocaleTimeString(undefined, {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    });
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-current={active ? 'true' : undefined}
+                        onClick={() => setSelectedId(item.id)}
+                        className={`flex items-center gap-2 rounded-control border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                          active
+                            ? 'bg-primary/10 border-primary/30'
+                            : 'border-transparent hover:bg-background-sunken'
+                        }`}
+                      >
+                        {isWord ? (
+                          <Icon glyph={Book} size="sm" className="shrink-0 text-primary" />
+                        ) : (
+                          <Icon glyph={Languages} size="sm" className="shrink-0 text-success" />
+                        )}
+                        <span className="flex-1 truncate text-sm text-foreground">{item.text}</span>
+                        <span className="shrink-0 font-mono text-xs tabular-nums text-foreground-muted">
+                          {timeStr}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </Skeleton>
+          </ConfigProvider>
         </div>
       </PaperCard>
 
