@@ -10,6 +10,12 @@ const ROOT_DIR = REPO_ROOT;
 const config: Configuration = {
   appId: APP_IDENTITY.appId,
   productName: APP_IDENTITY.productName,
+  protocols: [
+    {
+      name: APP_IDENTITY.productName,
+      schemes: ['snapword'],
+    },
+  ],
   directories: {
     output: 'dist',
     buildResources: 'build/resources',

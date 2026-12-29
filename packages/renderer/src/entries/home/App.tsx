@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { CommandPalette } from '@/components/layout/CommandPalette';
@@ -17,6 +18,9 @@ import { SidebarSlotProvider } from '@/components/layout/Sidebar/SidebarSlotCont
 import { SettingsFeature } from '@/features/settings';
 import { TranslationFeature } from '@/features/translation';
 import { VocabularyFeature } from '@/features/vocabulary';
+import { applyDeepLinkAction } from '@/lib/deep-link';
+import { subscribeIpc } from '@/lib/ipc';
+import { useAppStore } from '@/stores/useAppStore';
 
 // 1. 私有常量
 
@@ -41,6 +45,7 @@ function NavigationLogger() {
 const _App = () => {
   // ① 变量声明、解构
   const [location, navigate] = useLocation();
+  const setPendingDeepLinkTranslate = useAppStore((s) => s.setPendingDeepLinkTranslate);
 
   // ② 组件状态
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -82,6 +87,16 @@ const _App = () => {
       navigate(PRIMARY_NAV_ROUTES.translation, { replace: true });
     }
   }, [location, navigate]);
+
+  // 订阅自定义协议深链粘性通道（ADR-0018 / ADR-0005）：冷启动晚挂载零丢失，translate 只填不译；聚焦置尾由 TranslationFeature 在填充后完成
+  useEffect(() => {
+    return subscribeIpc(IPC_CHANNELS.DEEP_LINK_EVENT_ACTION, (action) => {
+      applyDeepLinkAction(action, {
+        navigate,
+        setPendingTranslate: setPendingDeepLinkTranslate,
+      });
+    });
+  }, [navigate, setPendingDeepLinkTranslate]);
 
   // 主窗口全局壳层快捷键（Ctrl+P / Ctrl+B / Ctrl+N / Ctrl+1~3；彻底移除 Ctrl+K 与 Ctrl+H）
   useEffect(() => {

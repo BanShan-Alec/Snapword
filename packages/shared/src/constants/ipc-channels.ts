@@ -121,6 +121,9 @@ export const IPC_CHANNELS = {
   TERMS_DELETE: 'terms:delete',
   TERMS_UNDO_DELETE: 'terms:undo-delete',
   TERMS_EVENT_CHANGED: 'terms:event:changed',
+
+  // 自定义协议深链动作推送通道（ADR-0018 / spec #153）：粘性推送，消灭冷启动挂载竞态
+  DEEP_LINK_EVENT_ACTION: 'deep-link:action',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

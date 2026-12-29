@@ -80,15 +80,17 @@ function emitPush(channel: string, data: unknown) {
 }
 
 describe('apiBridge 扁平通道键形状', () => {
-  it('键集合恰为 79 个通道常量 + 2 个同步本地桥，无嵌套域对象', () => {
+  it('键集合恰为 80 个通道常量 + 2 个同步本地桥，无嵌套域对象', () => {
     const keys = Object.keys(api);
-    expect(keys).toHaveLength(81);
+    expect(keys).toHaveLength(82);
     expect(keys).toContain('getPlatform');
     expect(keys).toContain('getPathForFile');
     expect('system' in api).toBe(false);
     expect('config' in api).toBe(false);
     expect('modelProvider' in api).toBe(false);
     expect('pageTranslationHistory' in api).toBe(false);
+    expect('deepLink' in api).toBe(false);
+    expect(typeof api['deep-link:action']).toBe('function');
     expect(api.getPlatform()).toBe(process.platform);
   });
 
@@ -262,5 +264,38 @@ describe('apiBridge 事件通道订阅（保留 invoke 与事件通道拆分）'
     await Promise.resolve();
     expect(received).toEqual(['en-US-sticky-test']);
     unsubscribe();
+  });
+});
+
+describe('apiBridge[deep-link:action]（自定义协议深链粘性通道，#155 / ADR-0005）', () => {
+  it('以扁平通道键暴露粘性订阅器，支持迟到订阅微任务重放与解绑', async () => {
+    const subscribe = api['deep-link:action'] as unknown as (
+      cb: (payload: { type: string; text?: string; section?: string }) => void,
+    ) => () => void;
+    expect(typeof subscribe).toBe('function');
+
+    const action = { type: 'translate', text: 'hello snapword' };
+    // 模拟主进程在渲染层挂载前提前发出深链事件
+    emitPush('deep-link:action', action);
+
+    const received: unknown[] = [];
+    const unsubscribe = subscribe((payload) => {
+      received.push(payload);
+    });
+
+    // 尚未经历微任务周期时未投递
+    expect(received).toEqual([]);
+    await new Promise<void>((resolve) => queueMicrotask(() => resolve()));
+    expect(received).toEqual([action]);
+
+    // 实时推送同样可达
+    const nextAction = { type: 'settings', section: 'models' };
+    emitPush('deep-link:action', nextAction);
+    expect(received).toEqual([action, nextAction]);
+
+    // 解绑后不再接收新事件
+    unsubscribe();
+    emitPush('deep-link:action', { type: 'vocabulary' });
+    expect(received).toEqual([action, nextAction]);
   });
 });

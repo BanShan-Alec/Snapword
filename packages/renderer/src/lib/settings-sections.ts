@@ -1,26 +1,18 @@
+import { SETTINGS_SECTION_IDS, type SettingsSectionId } from '@app/shared/constants/settings';
+
 /**
  * 设置分组深链协议（跨域层单一来源）。
  *
  * 为什么在 `src/lib/`：设置锚点同时被**设置页自身**（消费锚点）与**命令面板**
  * （`components/layout/CommandPalette` 写入锚点并派发事件）使用。命令面板属跨域层，
- * 不允许 import feature，所以「7 个分组 ID + 存储键 + 事件名 + 别名归一化」只能落在
- * 跨域层；`features/settings/lib/sections.ts` 只保留设置页自己的视觉/文案辅助函数。
+ * 不允许 import feature，所以「存储键 + 事件名 + 别名归一化」落在跨域层，
+ * 而 7 个分组 ID 白名单单一事实源已提升至 `@app/shared/constants/settings`（工单 155）。
  *
- * 改动约定：新增分组先改 `SETTINGS_SECTION_IDS` 与 `SECTION_ALIASES`，
- * 再同步 `features/settings/lib/settings-groups.ts` 的目录文案与注册表顺序。
+ * 改动约定：新增分组先改 `@app/shared/constants/settings` 的 `SETTINGS_SECTION_IDS`
+ * 与本文件 `SECTION_ALIASES`，再同步 `features/settings/lib/settings-groups.ts`。
  */
 
-export const SETTINGS_SECTION_IDS = [
-  'general',
-  'capture',
-  'models',
-  'personas',
-  'glossary',
-  'backup',
-  'diagnostics',
-] as const;
-
-export type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
+export { SETTINGS_SECTION_IDS, type SettingsSectionId };
 
 export const SETTINGS_SECTION_STORAGE_KEY = 'snapword:settings-section';
 export const SETTINGS_SECTION_NAVIGATE_EVENT = 'snapword:navigate-settings-section';
