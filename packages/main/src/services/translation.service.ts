@@ -97,9 +97,11 @@ function matchesGlossaryTerm(
 }
 
 function sanitizeGlossaryPromptText(value: string): string {
-  // 转义单引号并折叠控制字符，避免用户输入（如 `don't` 或换行）破坏 `'term': 'translation'` 提示词结构
+  // 转义单引号并折叠控制字符，避免用户输入（如 `don't` 或换行）破坏 `'term': 'translation'` 提示词结构；
+  // 连续 `<` 收敛为两个，确保术语内容绝不引入 `<<<END>>>` / `<<<GLOSSARY>>>` 提前闭合固定 Glossary 区块
   return value
     .replace(/[\r\n\t]+/g, ' ')
+    .replace(/<{3,}/g, '<<')
     .replace(/\\/g, '\\\\')
     .replace(/'/g, "\\'")
     .trim();

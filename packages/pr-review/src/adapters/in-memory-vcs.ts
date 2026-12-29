@@ -12,6 +12,7 @@ export interface InMemoryVcsOptions {
   defaultBranch?: string;
   isClean?: boolean;
   uncommittedFiles?: string[];
+  unpushedCommits?: number;
   hasConflict?: boolean;
   existingPr?: PrDetails | null;
   requiredChecks?: string[] | null;
@@ -23,6 +24,7 @@ export class InMemoryVcsAdapter implements VcsProvider {
   defaultBranch: string;
   isClean: boolean;
   uncommittedFiles: string[];
+  unpushedCommits: number;
   hasConflict: boolean;
   existingPr: PrDetails | null;
   requiredChecks: string[] | null;
@@ -37,6 +39,7 @@ export class InMemoryVcsAdapter implements VcsProvider {
     this.defaultBranch = options.defaultBranch ?? 'main';
     this.isClean = options.isClean ?? true;
     this.uncommittedFiles = options.uncommittedFiles ?? [];
+    this.unpushedCommits = options.unpushedCommits ?? 0;
     this.hasConflict = options.hasConflict ?? false;
     this.existingPr = options.existingPr ?? null;
     this.requiredChecks = options.requiredChecks ?? null;
@@ -57,6 +60,7 @@ export class InMemoryVcsAdapter implements VcsProvider {
       defaultBranch: this.defaultBranch,
       isClean: this.isClean,
       uncommittedFiles: this.uncommittedFiles,
+      unpushedCommits: this.unpushedCommits,
     });
   }
 

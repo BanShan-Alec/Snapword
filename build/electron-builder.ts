@@ -9,6 +9,12 @@ const ROOT_DIR = join(__dirname, '..');
 const config: Configuration = {
   appId: APP_IDENTITY.appId,
   productName: APP_IDENTITY.productName,
+  protocols: [
+    {
+      name: APP_IDENTITY.productName,
+      schemes: ['snapword'],
+    },
+  ],
   directories: {
     output: 'dist',
     buildResources: 'build/resources',
@@ -99,7 +105,7 @@ const config: Configuration = {
   },
   /**
    * Electron Fuses（构建期写入二进制熔丝开关）
-   * - runAsNode: true — 仅放开此项以兼容 node-llama-cpp 在 utilityProcess 内执行预编译二进制自检时回落 child_process.fork（安全取舍与回撤条件见 ADR-0017）
+   * - runAsNode: true — 仅放开此项以兼容 node-llama-cpp 在 utilityProcess 内执行预编译二进制自检时回落 child_process.fork（安全取舍与回撤条件见 ADR-0019）
    * - enableNodeOptionsEnvironmentVariable: false — 禁止外部经 NODE_OPTIONS 注入参数
    * - onlyLoadAppFromAsar + enableEmbeddedAsarIntegrityValidation：锁死仅从 app.asar 加载并校验完整性（Win/Mac 生效；防篡改需配合 OS 代码签名）
    * - resetAdHocDarwinSignature：无正式 Apple 签名时保证 macOS arm64 修改 Fuse 后仍可正常启动
@@ -123,8 +129,8 @@ const config: Configuration = {
       'local-llm-service',
     ]),
     '!**/*.map', // 严禁将 SourceMap 源码映射文件打包进 asar，彻底防止源码泄露
-    '!**/node_modules/@node-llama-cpp/*-cuda-ext/**', // 排除百 MB 级 CUDA 扩展运行时，Windows 统一走 Vulkan / CPU（ADR-0017）
-    '!**/node_modules/@node-llama-cpp/*-cuda/**', // 排除独立 CUDA 运行时，Windows 统一走 Vulkan / CPU（ADR-0017）
+    '!**/node_modules/@node-llama-cpp/*-cuda-ext/**', // 排除百 MB 级 CUDA 扩展运行时，Windows 统一走 Vulkan / CPU（ADR-0019）
+    '!**/node_modules/@node-llama-cpp/*-cuda/**', // 排除独立 CUDA 运行时，Windows 统一走 Vulkan / CPU（ADR-0019）
     '!**/node_modules/node-llama-cpp/llama/gitRelease.bundle', // 排除仅用于本地 CMake 源码编译的 36MB llama.cpp git bundle（运行时恒定 build: 'never'）
     '!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,changelog.md}',
     '!**/node_modules/*/{test,__tests__,tests,docs,example,examples}/**',

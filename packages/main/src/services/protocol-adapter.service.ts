@@ -137,7 +137,8 @@ function rememberQuirk(quirks: EndpointQuirks, key: string, quirk: EndpointQuirk
 }
 
 function isLoopbackBaseUrl(baseUrl: string): boolean {
-  return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/i.test(baseUrl.trim());
+  // 结尾必须限定端口后紧跟路径/查询/fragment/结束，避免 http://localhost.evil.com 误判为回环
+  return /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/i.test(baseUrl.trim());
 }
 
 function buildHeaders(apiKey: string): Record<string, string> {
@@ -783,7 +784,7 @@ const typeSafeSystemOneAdapter: ModelProtocolAdapter = {
   },
 };
 
-// ---------- local-llama 协议（内置端侧引擎，ADR-0017 / 工单 #107）----------
+// ---------- local-llama 协议（内置端侧引擎，ADR-0019 / 工单 #107）----------
 
 function splitChatMessagesForLocalLlm(messages: ChatMessage[]): {
   systemPrompt?: string;

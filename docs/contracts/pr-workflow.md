@@ -23,25 +23,21 @@
 
 - **Ticket PR**：打开、更新（`synchronize`）时自动运行 OCR；采用 `low` effort，不因文件数跳过。
 - **Spec PR**：**永不做逐行评审**，不等待其异步评审，也不作为评审门禁。OCR 与 CI 的跳过判据只看分支名：`head.ref` 匹配 `spec/*` 且 `base.ref` 等于默认分支。
-- **Closing PR**（`closing/*` → `spec/*`）：只等待基础门禁，不等待其自身异步评审；其未完覆盖或合入后产出的发现按下方「异步评审遗留 Issue」落盘，**不再**「留给下一次 `/implement-spec`」。
-- **单 PR**（非 `spec/*` → 默认分支）：本地 `code-review` 与 `main` 四个必需门禁是准入门槛；OCR 自动运行但仅作信息性评审，不强制等待或阻断；合入后按下方「异步评审遗留 Issue」落盘。
-- **异步评审遗留 Issue**（决策见 [ADR-0016](../adr/0016-async-review-followup-issue.md)）：
-  - **不变式**：已合入的 Closing PR 或单 PR 出现未完整覆盖（`partial` / `failed` / 无产物）或 `>= 1` 条 `medium+` 发现时，必须落入耐久 GitHub Issue，不口头延期。
-  - **触发时机**：仅在 OCR workflow 结束时检查目标 PR 是否已 `MERGED`（不新增 `pull_request: [closed]` 补检事件；若在合并前已跑出 `partial` / `failed` 后再合并，不自动触发）。
-  - **门槛与粒度**：每 PR 至多 1 个 Issue，触发门槛 = 未完整覆盖 **或** 存在 `>= 1` 条 `medium` / `high` / `critical` 发现（与 CI `route_severity_below: "medium"` 对齐）；命中时顺带附 `low` 摘要，全覆盖且纯 `low` 不建单。
-  - **幂等与标签**：正文携带隐藏标记 `<!-- ocr-followup:pr-<n> -->`（重跑时原地更新，不重复建单），默认贴 `needs-triage`（不新增标签），由人工或 `/triage` 对照默认分支代码复核后经**单 PR** 修复或留证关单，与下一次 `/implement-spec` 无关。
-  - **过渡期（工具落地 #150 完成前）**：CI 自动落盘尚未实现；在此期间，遇到上述命中条件时由收口人或代理按同一模板（`needs-triage` + `<!-- ocr-followup:pr-<n> -->` + 来源 PR / 覆盖裁决与未审文件 / `medium+` 发现与 `low` 摘要）手工建 Issue 兜底。
+- **Closing PR**（`closing/*` → `spec/*`）：只等待基础门禁，不等待其自身异步评审。利用 Closing PR 合入与最终合并 Spec PR 之间的人工验收窗口，在**合并 Spec PR 前**做一次检查（决策见 [ADR-0017](../adr/0017-drop-async-review-followup-issue.md)）：
+  - 若此时 Closing PR 的 OCR 已跑完，经代码二次核实其 PR 评论发现；确认有真实问题则提示修复（沿用新的 Closing PR，如新开 `closing/<slug>-2` 或复用 `closing/<slug>` 合入 `spec/<slug>`，修完后再合并 Spec PR，不递归等待新 Closing PR 的 OCR）；
+  - 若此时 OCR 仍未跑完或已失败（`queued` / `in progress` / `failed` / `partial coverage`），直接抛弃，不等待、不阻塞合并 Spec PR，也不创建遗留 Issue。
+- **单 PR**（非 `spec/*` → 默认分支）：本地 `code-review` 与 `main` 四个必需门禁是准入门槛；OCR 自动运行但仅作信息性评审，不强制等待或阻断。与 Closing PR 采用同一口径：合并前若 OCR 已跑完就核实其发现（有真问题先修），未跑完或失败直接抛弃，不创建遗留 Issue。
 - 不使用 `spec-integration` / `force-ai-review` 标签；文件数不再改变 PR 角色或跳过 OCR。单张 PR 建议拆分阈值 `SIZE_OK_MAX_FILES` = `15`（仅作拆分提示，不作硬门禁）。
 
 ## 3. 远端评审状态（单次检查）
 
-收口时不对异步远端评审做轮询、重试或等待。使用一次命令获取所有已合入 Ticket PR 的状态（目标态按 `closing/*` 排除 Closing PR；代码实现见 #150，落地前人工注意核对列表是否混入 `closing/*` PR）：
+收口与合并 Spec PR 前不对异步远端评审做轮询、重试或等待。使用一次命令按分支名分组获取已合入 **Ticket PR**（决定 Ready gate）与 **Closing PR**（`closing/*`，不计入 Ready gate，供合并 Spec PR 前核对）的状态：
 
 ```bash
 pnpm pr-review review-status --spec-branch spec/<slug> [--json]
 ```
 
-每个 Ticket PR 归入五种状态之一：
+每个已合入 PR（Ticket PR 与 Closing PR 分组展示）均归入五种状态之一：
 
 - `queued`：尚无匹配的远端评审 Check Run；
 - `in progress`：Check Run 仍处于排队或运行中；
@@ -49,7 +45,22 @@ pnpm pr-review review-status --spec-branch spec/<slug> [--json]
 - `failed`：评审任务失败、取消或超时且无可判定覆盖产物；
 - `partial coverage`：OCR 产物存在但覆盖不完整（`budget` / `timeout` / `provider` / `unknown`）。
 
-Spec PR 的 Ready gate：所有已合入 Ticket PR 均为 `finished with full coverage`，或仓库没有声明异步远端评审。否则保持 Draft，并在 Spec PR 正文逐条披露未完成 Ticket PR 与其当前状态。
+Spec PR 的 Ready gate：所有已合入 Ticket PR 均为 `finished with full coverage`，或仓库没有声明异步远端评审（Closing PR 不计入 Ready gate）。否则保持 Draft，并在 Spec PR 正文逐条披露未完成 Ticket PR 与其当前状态。
+
+`review-status` 在 OCR 产物（保留 1 天）未过期时，会复用单次拉取的 `extractRunMetrics` 结果一并输出每张已合入 PR（含 Ticket PR 与 Closing PR）的 `metrics`（`model`、`elapsedMs`、`tokens`、`coverage`、`findingsTotal`、`findingsBySeverity`）以及 Ticket PR 累计耗时 / token / 发现数（文本模式与 `--json` 均包含；产物缺失或已过期时降级为 `—` / 省略 `metrics`，不报错）。
+
+### Spec PR 上的 `<!-- ocr-spec-rollup -->` 核实汇总评论
+
+因原始 OCR 发现未经人工/代码核实不可直接信任，**不由 CI 自动向 Spec PR 转发原始 `<!-- ocr-summary -->`**。由收口人/代理在以下时机向 Spec PR 独立维护一条带隐藏标记 `<!-- ocr-spec-rollup -->` 的评论（原地更新，与本地 `code-review` 报告并存）：
+
+- **触发时机**：
+  - **主触发（有 Closing PR）**：核实并合入 Closing PR 后、执行当次 `review-status` 之后写入；
+  - **主触发（无 Closing PR）**：没有已核实问题可修时，在完成单次 `review-status` 与已有 OCR 发现核实后直接写入；
+  - **补更新（收口后才跑完）**：若收口时某张 Ticket PR 仍为 `queued` / `in progress`，先仅注明状态与链接（不贴未核实发现），待其完成并经二次核验后，按 `<!-- ocr-spec-rollup -->` 原地更新同一条评论。
+- **范围**：主统计表仅包含 **Ticket PR**（保持与 Ready gate 及信噪比口径一致）；若合并 Spec PR 前已核实 Closing PR，可在评论末尾附一句简短结论。
+- **发现与采纳统计**：逐 PR 与汇总行同时列出 **OCR 发现总数（按等级 `C / H / M / L` 拆分）** 与 **最终采纳数（`X / Y`，含 `已修改` / `已缓解` / `未采纳`）**，便于评估 OCR 信噪比。
+- **准入**：明细仅展示经代码与规格核实为「已修改」或「核实成立/已缓解（附一句理由）」的发现，过滤误报噪音；若某张 Ticket PR 在收口时尚未完成评审，仅注明状态与链接，不贴未核实发现。
+- **成本指标**：从当次 `review-status` 输出记录各 Ticket PR 的模型、耗时、token（未命中 / 缓存读 / 输出）、覆盖文件数与累计合计（趁 1 天产物未过期永久留档）。
 
 `verify-run` 保留在 CI 中裁决单次 OCR 运行是否完整覆盖（未完整覆盖时失败），它是 `review-status` 判定 `partial coverage` 的产物来源；它不影响工程流程是否等待。
 
@@ -84,11 +95,11 @@ Spec PR 的 Ready gate：所有已合入 Ticket PR 均为 `finished with full co
 
 所有子命令与顶层入口均支持 `--help` / `-h`（零副作用、退出码 `0`），并严格拒绝未知标志位、多余位置参数、重复赋值与缺值/空值。
 
-| 命令                                                            | 用途                                                                        |
-| :-------------------------------------------------------------- | :-------------------------------------------------------------------------- |
-| `pnpm pr-review merge [--required <name,...>] [--yes]`          | 冲突预演、等待所需检查后 squash 合并，并同步本地目标分支（支持多 worktree） |
-| `pnpm pr-review review-status --spec-branch <branch> [--json]`  | 单次列出已合入 Ticket PR 的异步评审状态                                     |
-| `pnpm pr-review verify-run [--run <RunID>] [--artifact <path>]` | CI 侧裁决单次 OCR 运行是否完整覆盖                                          |
+| 命令                                                            | 用途                                                                                          |
+| :-------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
+| `pnpm pr-review merge [--required <name,...>] [--yes]`          | 冲突预演、合并 Spec PR 前非阻塞提醒 Closing PR OCR 状态、等待所需检查后 squash 合并并同步分支 |
+| `pnpm pr-review review-status --spec-branch <branch> [--json]`  | 单次分组列出已合入 Ticket PR（Ready gate）与 Closing PR 的异步评审状态                        |
+| `pnpm pr-review verify-run [--run <RunID>] [--artifact <path>]` | CI 侧裁决单次 OCR 运行是否完整覆盖                                                            |
 
 `merge` 的所需检查解析顺序：显式 `--required` > 目标分支为默认分支时读取保护（不可读则回退四项）> 目标为规格分支时的基础门禁三项。
 
@@ -100,4 +111,5 @@ Spec PR 的 Ready gate：所有已合入 Ticket PR 均为 `finished with full co
 - 批量等待、退避、硬截止与二元 `Review coverage` 结算。
 - 旧本地多轮看板治理层：`pull`、`trigger`、`dashboard`、`decisions`、`finding-verification`、`diff`、`review-storage` 及 `packages/pr-review/reviews/` 看板 / 决策账本。
 - `@app/pr-review` 对通用 PR CRUD 的薄封装：`create`、`edit`、`comment`、`ready`、`status`（全面回归原生 `gh` CLI）。
-- 「Closing PR 评审发现留给下一次 `/implement-spec`」约定（由 [ADR-0016](../adr/0016-async-review-followup-issue.md) 的耐久 `needs-triage` Issue 取代）。
+- 「Closing PR 评审发现留给下一次 `/implement-spec`」约定。
+- 异步评审遗留 `needs-triage` Issue（`<!-- ocr-followup:pr-<n> -->`）自动/手工落盘机制（已被 [ADR-0017](../adr/0017-drop-async-review-followup-issue.md) 取代，改为合并前一次性核实，未完或失败即抛弃）。

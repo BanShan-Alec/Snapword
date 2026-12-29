@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -125,7 +126,55 @@ describe('LocalModelDownloadService（#108 端侧模型按需下载与管理）'
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('非背压写入窗口内异步触发 WriteStream error（如 ENOSPC）时按下载失败收敛，不抛出未捕获异常', async () => {
+    class FailingWriteStream extends EventEmitter {
+      closed = false;
+      write(): boolean {
+        // write 返回 true（不进入背压分支），随后在异步微任务中发出磁盘写错误
+        queueMicrotask(() => {
+          this.emit('error', new Error('ENOSPC: no space left on device'));
+        });
+        return true;
+      }
+      end(): void {
+        this.closed = true;
+        queueMicrotask(() => this.emit('close'));
+      }
+      destroy(): void {
+        this.closed = true;
+        queueMicrotask(() => this.emit('close'));
+      }
+    }
+
+    const spy = vi
+      .spyOn(fs, 'createWriteStream')
+      .mockImplementation(() => new FailingWriteStream() as unknown as fs.WriteStream);
+
+    const fetchFn = vi.fn(async () =>
+      makeStreamResponse([payload2b], {
+        status: 200,
+        headers: { 'content-length': String(payload2b.length) },
+      }),
+    );
+
+    const service = new LocalModelDownloadService({
+      modelsDir,
+      catalog: testCatalog,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      diskSpaceChecker: async () => payload2b.length * 10,
+      progressThrottleMs: 0,
+    });
+
+    await expect(service.downloadModel('qwen3.5-2b')).rejects.toMatchObject({
+      code: ErrorCode.LOCAL_MODEL_DOWNLOAD_FAILED,
+      message: expect.stringContaining('ENOSPC'),
+    });
+    expect(spy).toHaveBeenCalled();
+    expect(fs.existsSync(path.join(modelsDir, testCatalog[0].fileName))).toBe(false);
   });
 
   it('磁盘剩余空间不足模型体积 1.2 倍时拦截下载并返回明确中文错误码', async () => {

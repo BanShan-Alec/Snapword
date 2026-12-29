@@ -55,6 +55,7 @@ const releaseRuntimeMock = vi.hoisted(() =>
   })),
 );
 const prewarmMock = vi.hoisted(() => vi.fn(async (_modelId?: string) => true));
+const logWarnMock = vi.hoisted(() => vi.fn());
 const unloadModelMock = vi.hoisted(() => vi.fn(async () => null));
 const runtimeStatusListeners = vi.hoisted(() => new Set<(status: LocalLlmRuntimeStatus) => void>());
 const dotShownListeners = vi.hoisted(() => new Set<(msg: unknown) => void>());
@@ -104,6 +105,17 @@ vi.mock('../../src/telemetry/ipc-tracer', () => ({
 
 vi.mock('../../src/modules/window/window-registry', () => ({
   broadcast: broadcastMock,
+}));
+
+vi.mock('../../src/modules/log.module', () => ({
+  getLogManager: () => ({
+    scoped: () => ({
+      info: vi.fn(),
+      warn: logWarnMock,
+      error: vi.fn(),
+      debug: vi.fn(),
+    }),
+  }),
 }));
 
 vi.mock('../../src/services/config.service', () => ({
@@ -380,5 +392,36 @@ describe('LocalModelController（#108 通道注册、广播与接线）', () => 
     await Promise.resolve();
     expect(prewarmMock).toHaveBeenCalledTimes(1);
     expect(prewarmMock).toHaveBeenCalledWith('qwen3.5-2b');
+  });
+
+  it('设置页后台预热在 microtask 内同步抛错或异步 reject 时记录告警且不影响配置更新返回', async () => {
+    logWarnMock.mockClear();
+    registerConfigControllers();
+    const updateAssignmentsHandler = handlers.get(IPC_CHANNELS.CONFIG_UPDATE_MODEL_ASSIGNMENTS);
+    expect(updateAssignmentsHandler).toBeDefined();
+
+    try {
+      prewarmMock.mockImplementationOnce(() => {
+        throw new Error('sync prewarm factory error');
+      });
+      expect(
+        updateAssignmentsHandler?.({
+          primaryModel: { providerId: LOCAL_LLM_PROVIDER_ID, modelId: 'qwen3.5-2b' },
+          judgeModel: null,
+        }),
+      ).toBeDefined();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(logWarnMock).toHaveBeenCalledTimes(1);
+
+      prewarmMock.mockRejectedValueOnce(new Error('async prewarm reject'));
+      await updateAssignmentsHandler?.({
+        primaryModel: { providerId: LOCAL_LLM_PROVIDER_ID, modelId: 'qwen3.5-2b' },
+        judgeModel: null,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(logWarnMock).toHaveBeenCalledTimes(2);
+    } finally {
+      prewarmMock.mockImplementation(async (_modelId?: string) => true);
+    }
   });
 });

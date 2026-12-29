@@ -3,6 +3,8 @@ export interface BranchContext {
   defaultBranch: string;
   isClean: boolean;
   uncommittedFiles: string[];
+  /** 本地分支领先于 `origin/<currentBranch>` 的未推送提交数（不存在远端跟踪引用时为 0） */
+  unpushedCommits?: number;
 }
 
 export interface PrDetails {
@@ -14,7 +16,18 @@ export interface PrDetails {
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
 }
 
-export const CI_CHECK_FAILURE_STATES = ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT'] as const;
+export const CI_CHECK_SUCCESS_STATE = 'SUCCESS' as const;
+
+export const CI_CHECK_FAILURE_STATES = [
+  'FAILURE',
+  'ERROR',
+  'CANCELLED',
+  'TIMED_OUT',
+  'STARTUP_FAILURE',
+  'ACTION_REQUIRED',
+  'SKIPPING',
+  'STALE',
+] as const;
 
 export const CI_CHECK_PENDING_STATES = ['PENDING', 'IN_PROGRESS', 'QUEUED', 'WAITING'] as const;
 
@@ -23,7 +36,7 @@ export type CiCheckPendingState = (typeof CI_CHECK_PENDING_STATES)[number];
 
 export interface CiCheck {
   name: string;
-  state: 'SUCCESS' | CiCheckFailureState | CiCheckPendingState;
+  state: typeof CI_CHECK_SUCCESS_STATE | CiCheckFailureState | CiCheckPendingState | (string & {});
 }
 
 export interface CheckGateResult {

@@ -1,6 +1,7 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { WINDOW_IDS } from '@app/shared/constants/windows';
 import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
+import type { DeepLinkAction } from '@app/shared/schemas/deep-link';
 import { app, BrowserWindow, screen } from 'electron';
 import type { AppInitConfig } from '../../AppInitConfig';
 import type { AppModule } from '../../AppModule';
@@ -9,6 +10,7 @@ import { appLifecycle } from '../../lifecycle';
 import type { ModuleContext } from '../../ModuleContext';
 import { updaterService } from '../../services/updater.service';
 import { getAppConfigStore } from '../config.module';
+import { hasCustomProtocolArg } from '../custom-protocol.module';
 import { getLogManager } from '../log.module';
 import { getTitleBarOverlayOptions, getWindowBackgroundColor } from './titlebar-overlay';
 import {
@@ -37,6 +39,7 @@ export class HomeWindowModule implements AppModule {
   private closeGuardBypass = false;
   private closeRequestPending = false;
   private quitAfterCancelPending = false;
+  private pendingDeepLinkAction: DeepLinkAction | null = null;
 
   constructor({ initConfig, openDevTools = false, keepState = true }: HomeWindowModuleOptions) {
     this.preload = initConfig.preload;
@@ -75,8 +78,14 @@ export class HomeWindowModule implements AppModule {
     const handleReactivation = async () => {
       await this.restoreOrCreateWindow(true);
     };
-    electronApp.on('second-instance', () => handleReactivation());
-    electronApp.on('activate', () => handleReactivation());
+    electronApp.on('second-instance', (_event, commandLine) => {
+      // 带 snapword: 协议参数的 second-instance 由 CustomProtocolModule 独占聚焦/分发，避免重复唤起
+      if (hasCustomProtocolArg(commandLine)) {
+        return;
+      }
+      void handleReactivation();
+    });
+    electronApp.on('activate', () => void handleReactivation());
   }
 
   async createWindow(): Promise<BrowserWindow> {
@@ -142,6 +151,7 @@ export class HomeWindowModule implements AppModule {
       this.closeRequestPending = false;
       this.closeGuardBypass = false;
       this.quitAfterCancelPending = false;
+      this.pendingDeepLinkAction = null;
       forgetWindow(WINDOW_IDS.HOME, browserWindow);
     });
 
@@ -166,6 +176,14 @@ export class HomeWindowModule implements AppModule {
 
     browserWindow.webContents.on('preload-error', (_event, preloadPath, error) => {
       logger.error(`Preload script failed to load at "${preloadPath}":`, error);
+    });
+
+    browserWindow.webContents.on('did-finish-load', () => {
+      if (this.pendingDeepLinkAction && !browserWindow.isDestroyed()) {
+        const action = this.pendingDeepLinkAction;
+        this.pendingDeepLinkAction = null;
+        sendToWindow(WINDOW_IDS.HOME, IPC_CHANNELS.DEEP_LINK_EVENT_ACTION, action);
+      }
     });
 
     // 支持点击关闭按钮销毁主窗口并退守系统托盘及防僵尸退出闭环
@@ -221,6 +239,20 @@ export class HomeWindowModule implements AppModule {
     if (this.closeRequestPending) {
       sendToWindow(WINDOW_IDS.HOME, IPC_CHANNELS.WINDOW_CLOSE_REQUESTED);
     }
+  }
+
+  /**
+   * 向主窗口派发深链动作：冷启动加载期先暂存，待 did-finish-load（preload 已挂载）后冲刷，
+   * 避免主进程早于 preload 发送导致粘性通道漏接。
+   */
+  sendDeepLinkAction(action: DeepLinkAction): void {
+    const window = getWindow(WINDOW_IDS.HOME);
+    if (!window || window.isDestroyed() || window.webContents.isLoading()) {
+      this.pendingDeepLinkAction = action;
+      return;
+    }
+    this.pendingDeepLinkAction = null;
+    sendToWindow(WINDOW_IDS.HOME, IPC_CHANNELS.DEEP_LINK_EVENT_ACTION, action);
   }
 
   async respondCloseRequest(choice: CloseBehaviorChoice): Promise<void> {

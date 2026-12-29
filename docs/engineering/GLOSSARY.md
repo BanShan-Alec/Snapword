@@ -19,7 +19,7 @@ _Avoid_: 普通 PR、子 PR
 _Avoid_: 集成 PR、spec-integration PR
 
 **收口 PR** (Closing PR):
-收口修复进入**规格分支**的唯一非工单 PR，分支命名为 `closing/<slug>`。
+收口修复进入**规格分支**的唯一非工单 PR，分支命名为 `closing/<slug>`（再次收口修复时可新开 `closing/<slug>-2` 或复用 `closing/<slug>`）。
 _Avoid_: fallback PR、收口豁免提交
 
 **单 PR** (single PR):
@@ -41,7 +41,7 @@ _Avoid_: Code Review（裸用）
 _Avoid_: AI 评审（不分本地与远端）
 
 **评审状态**:
-单个**工单 PR** 的异步远端评审状态：queued、in progress、finished with full coverage、failed 或 partial coverage。
+单个**工单 PR** 或**收口 PR** 的异步远端评审状态：queued、in progress、finished with full coverage、failed 或 partial coverage（仅**工单 PR** 计入**规格 PR** Ready gate）。
 _Avoid_: 覆盖率、verdict、Review coverage
 
 **来源校验**:
@@ -73,3 +73,4 @@ _Avoid_: ready list、待办队列
 - 触发复查 (`trigger`)
 - `spec-integration` / `force-ai-review` 标签（改由**规格分支**的 `spec/` 命名识别）
 - 二元 Review coverage（complete / incomplete gaps）与批量等待、退避、硬截止
+- 异步评审遗留 `needs-triage` Issue（`<!-- ocr-followup:pr-<n> -->`）自动/手工落盘机制（已被 ADR-0017 取代）

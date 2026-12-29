@@ -663,6 +663,12 @@ export class LocalModelDownloadService {
       flags: resumed ? 'a' : 'w',
       highWaterMark: IO_HIGH_WATER_MARK,
     });
+    // 持久挂载 error 记录器，覆盖非背压窗口内异步发出的写错误（如 ENOSPC），防止未监听 error 导致主进程崩溃
+    let writeError: Error | null = null;
+    const recordWriteError = (err: Error) => {
+      writeError ??= err;
+    };
+    writeStream.on('error', recordWriteError);
     const reader = response.body.getReader();
 
     let lastEmitAt = 0;
@@ -704,15 +710,18 @@ export class LocalModelDownloadService {
 
     try {
       while (true) {
+        if (writeError) throw writeError;
         const { done, value } = await reader.read();
         if (done) break;
         if (value && value.byteLength > 0) {
           inlineHash?.update(value);
           await writeChunkWithBackpressure(writeStream, value);
+          if (writeError) throw writeError;
           transferredBytes += value.byteLength;
           pushProgress(false);
         }
       }
+      if (writeError) throw writeError;
       await closeWriteStream(writeStream);
       pushProgress(true);
       return {
@@ -728,6 +737,8 @@ export class LocalModelDownloadService {
       }
       await abortWriteStream(writeStream);
       throw err;
+    } finally {
+      writeStream.off('error', recordWriteError);
     }
   }
 

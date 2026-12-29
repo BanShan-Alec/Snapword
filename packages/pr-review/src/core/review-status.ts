@@ -1,4 +1,4 @@
-import type { RunVerdict } from './run-metrics.ts';
+import type { RunCoverage, RunTokens, RunVerdict, SeverityCounts } from './run-metrics.ts';
 
 /**
  * 单个已合入 Ticket PR 的异步远端评审状态（对齐 implement-spec PR-MODE 的五种状态）。
@@ -37,29 +37,122 @@ export function classifyReviewStatus(input: ReviewStatusInput): ReviewStatusStat
   return 'failed';
 }
 
-export interface TicketPrReviewStatus {
+export interface PrOcrMetrics {
+  model: string | null;
+  elapsedMs: number | null;
+  tokens: RunTokens;
+  coverage: RunCoverage;
+  findingsTotal: number;
+  findingsBySeverity: SeverityCounts;
+}
+
+export interface MergedPrReviewStatus {
   prNumber: number;
   title: string;
   url: string;
   headRefName?: string;
   state: ReviewStatusState;
+  /** OCR 产物未过期且可解析时附带的耗时 / token / 覆盖指标 */
+  metrics?: PrOcrMetrics;
 }
 
 export interface ReviewStatusReport {
   specBranch: string;
-  ticketPrs: TicketPrReviewStatus[];
+  ticketPrs: MergedPrReviewStatus[];
+  /** 已合入规格分支的 Closing PR（`closing/*`），不计入 Ready gate，供合并 Spec PR 前检查 */
+  closingPrs: MergedPrReviewStatus[];
   allFinishedWithFullCoverage: boolean;
+}
+
+export function isClosingBranch(headRefName: string | undefined): boolean {
+  return typeof headRefName === 'string' && headRefName.startsWith('closing/');
+}
+
+/** 判据与 `.github/workflows/open-code-review.yml` 的 `isSpecPr` 保持一致 */
+export function isSpecPr(headRefName: string, baseRefName: string, defaultBranch: string): boolean {
+  return headRefName.startsWith('spec/') && baseRefName === defaultBranch;
+}
+
+export function formatElapsedMs(elapsedMs: number | null): string {
+  if (elapsedMs === null || !Number.isFinite(elapsedMs) || elapsedMs < 0) return '—';
+  const totalSeconds = Math.round(elapsedMs / 1000);
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
+}
+
+export function formatTokensCompact(tokens: RunTokens): string {
+  const fmt = (n: number) => n.toLocaleString('en-US');
+  return `${fmt(tokens.total)}（未命中 ${fmt(tokens.uncachedInput)} / 缓存读 ${fmt(tokens.cacheRead)} / 输出 ${fmt(tokens.output)}）`;
+}
+
+export function formatFindingsBySeverity(total: number, counts: SeverityCounts): string {
+  const parts = [
+    `C ${counts.critical}`,
+    `H ${counts.high}`,
+    `M ${counts.medium}`,
+    `L ${counts.low}`,
+  ];
+  if (counts.unknown > 0) parts.push(`U ${counts.unknown}`);
+  return `${total}（${parts.join(' / ')}）`;
 }
 
 export function summarizeReviewStatus(
   specBranch: string,
-  ticketPrs: TicketPrReviewStatus[],
+  mergedPrs: MergedPrReviewStatus[],
 ): ReviewStatusReport {
+  const ticketPrs: MergedPrReviewStatus[] = [];
+  const closingPrs: MergedPrReviewStatus[] = [];
+  for (const pr of mergedPrs) {
+    if (isClosingBranch(pr.headRefName)) {
+      closingPrs.push(pr);
+    } else {
+      ticketPrs.push(pr);
+    }
+  }
   return {
     specBranch,
     ticketPrs,
+    closingPrs,
     allFinishedWithFullCoverage: ticketPrs.every(
       (pr) => pr.state === 'finished with full coverage',
     ),
   };
+}
+
+/**
+ * 合并 Spec PR 前对已合入 Closing PR 的非阻塞提醒（ADR-0017）：
+ * - 未跑完或失败：按约定直接抛弃，不阻塞合并；
+ * - 已完成评审：提醒先核实 PR 评论发现，有真问题则先修复后再合并 Spec PR。
+ */
+export function formatClosingPrMergeAdvice(closingPrs: readonly MergedPrReviewStatus[]): string[] {
+  if (closingPrs.length === 0) return [];
+
+  const lines = [`📌 合并 Spec PR 前检查：规格分支存在 ${closingPrs.length} 个已合入 Closing PR：`];
+  for (const pr of closingPrs) {
+    const urlPart = pr.url ? ` — ${pr.url}` : '';
+    if (pr.state === 'finished with full coverage') {
+      if (pr.metrics && pr.metrics.findingsTotal > 0) {
+        const findings = formatFindingsBySeverity(
+          pr.metrics.findingsTotal,
+          pr.metrics.findingsBySeverity,
+        );
+        lines.push(
+          `  #${pr.prNumber} ${pr.title} — 已完成评审（发现 ${findings}）：请核实 PR 评论，若有真实问题请先修复后再合并 Spec PR${urlPart}`,
+        );
+      } else if (pr.metrics) {
+        lines.push(`  #${pr.prNumber} ${pr.title} — 已完成评审（0 条发现）${urlPart}`);
+      } else {
+        lines.push(
+          `  #${pr.prNumber} ${pr.title} — 已完成评审（OCR 产物已过期，请查看 PR 评论确认无未核实问题后再合并 Spec PR）${urlPart}`,
+        );
+      }
+    } else {
+      lines.push(
+        `  #${pr.prNumber} ${pr.title} — ${pr.state}（按约定直接抛弃，不阻塞合并 Spec PR）${urlPart}`,
+      );
+    }
+  }
+  return lines;
 }

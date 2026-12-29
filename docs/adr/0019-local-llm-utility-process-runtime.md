@@ -1,4 +1,4 @@
-# ADR-0017：端侧推理服务独立包 `@app/local-llm-service`、`node-llama-cpp` 打包裁剪与 `runAsNode` 熔丝取舍
+# ADR-0019：端侧推理服务独立包 `@app/local-llm-service`、`node-llama-cpp` 打包裁剪与 `runAsNode` 熔丝取舍
 
 - 状态：已接受
 - 日期：2026-12-14

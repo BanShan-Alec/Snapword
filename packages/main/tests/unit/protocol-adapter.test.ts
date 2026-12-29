@@ -1064,5 +1064,40 @@ describe('协议适配器与零调参请求路由（ADR-0013 / #64）', () => {
       });
       expect(models).toEqual(['llama3.1']);
     });
+
+    it('伪回环域名（如 localhost.evil.com）无 Key 不得免鉴权放行，真回环端口/根路径仍可放行', async () => {
+      const mockFetch = vi.fn().mockImplementation(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ data: [{ id: 'llama3.1' }] }),
+        }),
+      );
+      const service = new TranslationService({ fetchFn: mockFetch });
+
+      for (const baseUrl of [
+        'http://localhost.evil.com/v1',
+        'http://127.0.0.1.attacker.net/v1',
+        'http://127.0.0.1:8080.evil.com/v1',
+      ]) {
+        await expect(
+          service.fetchProviderModels({ protocol: 'openai-compatible', baseUrl }),
+        ).rejects.toThrow('还没有配置 API Key');
+      }
+      expect(mockFetch).not.toHaveBeenCalled();
+
+      for (const baseUrl of [
+        'http://localhost:11434/v1',
+        'http://localhost/v1',
+        'http://[::1]:8080/v1',
+      ]) {
+        const models = await service.fetchProviderModels({
+          protocol: 'openai-compatible',
+          baseUrl,
+        });
+        expect(models).toEqual(['llama3.1']);
+      }
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+    });
   });
 });

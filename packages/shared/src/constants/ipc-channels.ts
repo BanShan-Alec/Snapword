@@ -131,6 +131,8 @@ export const IPC_CHANNELS = {
   LOCAL_MODEL_GET_RUNTIME_STATUS: 'local-model:get-runtime-status',
   LOCAL_MODEL_RELEASE_RUNTIME: 'local-model:release-runtime',
   LOCAL_MODEL_EVENT_RUNTIME_STATUS: 'local-model:event:runtime-status',
+  // 自定义协议深链动作推送通道（ADR-0018 / spec #153）：粘性推送，消灭冷启动挂载竞态
+  DEEP_LINK_EVENT_ACTION: 'deep-link:action',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

@@ -1,7 +1,7 @@
 # Snapword 技术架构契约 v1.3（B-01，utilityProcess + Native Addon + 端侧推理服务）
 
 > 文档状态：**已定稿，可直接据此搭工程骨架**
-> 变更：v1.3（2026-12-14）纳入独立端侧推理子进程 `@app/local-llm-service`（Electron `utilityProcess` + `node-llama-cpp`）、`%APPDATA%/Snapword/local-models/` 按需权重目录、打包期排除 `*-cuda-ext` / `*-cuda` 裁剪策略与 `electronFuses.runAsNode: true` 熔丝取舍。详见 `docs/adr/0017-local-llm-utility-process-runtime.md`。
+> 变更：v1.3（2026-12-14）纳入独立端侧推理子进程 `@app/local-llm-service`（Electron `utilityProcess` + `node-llama-cpp`）、`%APPDATA%/Snapword/local-models/` 按需权重目录、打包期排除 `*-cuda-ext` / `*-cuda` 裁剪策略与 `electronFuses.runAsNode: true` 熔丝取舍。详见 `docs/adr/0019-local-llm-utility-process-runtime.md`。
 > 变更：v1.2（2026-11-04）数据库访问改为 **Drizzle ORM + Node 内置 `node:sqlite`**；删除改为软删除 + 墓碑；同步（v1.1）预留每设备快照。详见 `docs/adr/0003-use-drizzle-orm.md`。
 > 变更：v1.1 按 2026-11-03 决策，从「独立 Rust exe + 命名管道」改为 **Electron `utilityProcess` + Node 原生插件**。
 > 适用范围：Windows 10 1809+ / Windows 11 x64；Chrome / Edge 138+
@@ -26,7 +26,7 @@
 **为什么选 B（utilityProcess + addon）而不是 A（主进程内 addon）或 C（独立 exe）**：
 
 - 相对 A：UIA/COM 或 Vulkan/Metal/GGUF 推理崩溃只杀对应 `utilityProcess`，主进程可自动重启或降级（如 GPU→CPU）；主窗口、托盘、历史与取词/翻译页继续可用。
-- 相对 C：不需要单独 exe、命名管道、独立签名；复用 Electron 的 `utilityProcess` 生命周期与 MessagePort，打包/调试更简单（端侧推理独立包、打包裁剪与 `runAsNode` 熔丝取舍见 [ADR-0017](../adr/0017-local-llm-utility-process-runtime.md)）。
+- 相对 C：不需要单独 exe、命名管道、独立签名；复用 Electron 的 `utilityProcess` 生命周期与 MessagePort，打包/调试更简单（端侧推理独立包、打包裁剪与 `runAsNode` 熔丝取舍见 [ADR-0019](../adr/0019-local-llm-utility-process-runtime.md)）。
 - 代价：Native Addon 与 `node-llama-cpp` 绑定原生 ABI；utilityProcess 是 Node，Key/网络隔离需靠代码边界与构建门禁约束；需要自己实现 utility 守护与消息协议。
 
 > **关键边界**：API Key 只在主进程；取词服务与端侧推理服务均不接收云端 API Key，也不发起外网请求（端侧模型权重下载与 SHA-256 校验全部归主进程完成）。取词服务只加载 addon 和 `parentPort`，端侧推理服务只通过动态 ESM 加载外置 `node-llama-cpp` 并只读消费已校验的本地 GGUF 权重。
@@ -67,7 +67,7 @@ flowchart LR
 
 ```
 安装目录/
-├── snapword.exe                 # Electron 主程序（Fuses：仅 runAsNode=true，其余三项锁死，见 ADR-0017）
+├── snapword.exe                 # Electron 主程序（Fuses：仅 runAsNode=true，其余三项锁死，见 ADR-0019）
 ├── resources/
 │   ├── app.asar                 # 主进程 / preload / 渲染资源 / @app/capture-service / @app/local-llm-service
 │   ├── app.asar.unpacked/
@@ -99,7 +99,7 @@ flowchart LR
 
 `uia-probe.node` 必须放在 `asar.unpacked`（作为运行时依赖 `@app/capture-service` 随包收入，经 `**/*.node` 规则解包到 `app.asar.unpacked/node_modules/@app/capture-service/dist/uia-probe.node`）；取词 utilityProcess 通过 `@app/capture-service` 导出入口加载，**禁止**从用户可写目录或 PATH 加载同名插件。
 
-`@app/local-llm-service` 遵循同一「一包一产物、一条依赖方向」约束（详见 [ADR-0017](../adr/0017-local-llm-utility-process-runtime.md)）：主进程运行时只按包名 `createRequire(__filename).resolve('@app/local-llm-service')` 定位 `app.asar/node_modules/@app/local-llm-service/dist/index.cjs` 并按需经 `utilityProcess.fork` 启动；`node-llama-cpp` 与 `@node-llama-cpp/**` 保持 external 并解包至 `app.asar.unpacked`，打包规则显式排除百 MB 级的 `@node-llama-cpp/*-cuda-ext/**` 与 `@node-llama-cpp/*-cuda/**`（Windows 统一走 Vulkan / CPU、macOS 走 Metal / CPU），GGUF 权重始终排除在安装包之外。Electron Fuses 为兼容 `node-llama-cpp` 在 `utilityProcess` 内二进制自检回落 `child_process.fork` 的现状，仅放开 `runAsNode: true`，同时保持 `enableNodeOptionsEnvironmentVariable: false`、`onlyLoadAppFromAsar: true`、`enableEmbeddedAsarIntegrityValidation: true` 三项安全基线锁死（安全取舍、门禁守卫与回撤条件详见 [ADR-0017](../adr/0017-local-llm-utility-process-runtime.md)）。
+`@app/local-llm-service` 遵循同一「一包一产物、一条依赖方向」约束（详见 [ADR-0019](../adr/0019-local-llm-utility-process-runtime.md)）：主进程运行时只按包名 `createRequire(__filename).resolve('@app/local-llm-service')` 定位 `app.asar/node_modules/@app/local-llm-service/dist/index.cjs` 并按需经 `utilityProcess.fork` 启动；`node-llama-cpp` 与 `@node-llama-cpp/**` 保持 external 并解包至 `app.asar.unpacked`，打包规则显式排除百 MB 级的 `@node-llama-cpp/*-cuda-ext/**` 与 `@node-llama-cpp/*-cuda/**`（Windows 统一走 Vulkan / CPU、macOS 走 Metal / CPU），GGUF 权重始终排除在安装包之外。Electron Fuses 为兼容 `node-llama-cpp` 在 `utilityProcess` 内二进制自检回落 `child_process.fork` 的现状，仅放开 `runAsNode: true`，同时保持 `enableNodeOptionsEnvironmentVariable: false`、`onlyLoadAppFromAsar: true`、`enableEmbeddedAsarIntegrityValidation: true` 三项安全基线锁死（安全取舍、门禁守卫与回撤条件详见 [ADR-0019](../adr/0019-local-llm-utility-process-runtime.md)）。
 
 `drizzle/` 随包分发（建议 `extraResources`）；开发期用 `app.getAppPath()` 定位，打包后用 `process.resourcesPath`。`migrate()` 用 `fs` 读盘，不读 snapshot，但 journal 在 v1 RC 中已取消，整个目录都要在。
 
@@ -450,7 +450,7 @@ sequenceDiagram
 7. **Addon 路径**：只从 `app.asar.unpacked/node_modules/@app/capture-service/dist/uia-probe.node` 加载（经 `@app/capture-service` 的 `loadNativeAddon`）；校验文件存在与版本。
 8. **Sentry**：仅生产构建（`app.isPackaged`）且构建期显式配置 DSN 时初始化并上报；开发/测试构建不初始化、不上报；初始化位置在单实例锁之后。开启时抓包可见 Sentry 上报域名，这是「仅 Base URL」验收的唯一例外（ADR-0004）。
 9. **telemetry**：仅进程内/IPC trace context，不远程导出、不落盘。
-10. **Electron Fuses 与端侧推理安全边界**：`build/electron-builder.ts` 为兼容 `node-llama-cpp` 在 `utilityProcess` 内二进制自检回落 `child_process.fork`，仅放开 `runAsNode: true`，其余三项安全熔丝（`enableNodeOptionsEnvironmentVariable: false`、`onlyLoadAppFromAsar: true`、`enableEmbeddedAsarIntegrityValidation: true`）保持锁死；端侧模型仅允许从内置目录清单下载并通过 64 位 SHA-256 校验后落盘，打包规则显式排除 `*-cuda-ext` / `*-cuda` 并由 `pnpm verify:prebuild` 机械守卫（详见 [ADR-0017](../adr/0017-local-llm-utility-process-runtime.md)）。
+10. **Electron Fuses 与端侧推理安全边界**：`build/electron-builder.ts` 为兼容 `node-llama-cpp` 在 `utilityProcess` 内二进制自检回落 `child_process.fork`，仅放开 `runAsNode: true`，其余三项安全熔丝（`enableNodeOptionsEnvironmentVariable: false`、`onlyLoadAppFromAsar: true`、`enableEmbeddedAsarIntegrityValidation: true`）保持锁死；端侧模型仅允许从内置目录清单下载并通过 64 位 SHA-256 校验后落盘，打包规则显式排除 `*-cuda-ext` / `*-cuda` 并由 `pnpm verify:prebuild` 机械守卫（详见 [ADR-0019](../adr/0019-local-llm-utility-process-runtime.md)）。
 
 ---
 

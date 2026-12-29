@@ -168,3 +168,30 @@ describe('CliVcsAdapter.syncLocalBranch', () => {
     ]);
   });
 });
+
+describe('CliVcsAdapter.getBranchContext', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('counts unpushed commits when origin/<branch> exists', async () => {
+    vi.spyOn(processUtils, 'probe').mockImplementation((cmd, args) => {
+      if (cmd === 'git' && args[0] === 'rev-parse' && args[1] === '--abbrev-ref') {
+        return 'feat/local-commits';
+      }
+      if (cmd === 'git' && args[0] === 'symbolic-ref') return 'origin/main';
+      if (cmd === 'git' && args[0] === 'status') return '';
+      if (cmd === 'git' && args[0] === 'rev-parse' && args[1] === '--verify') {
+        return 'abc123';
+      }
+      if (cmd === 'git' && args[0] === 'rev-list') return '3';
+      return null;
+    });
+
+    const vcs = new CliVcsAdapter();
+    const ctx = await vcs.getBranchContext();
+    expect(ctx.currentBranch).toBe('feat/local-commits');
+    expect(ctx.isClean).toBe(true);
+    expect(ctx.unpushedCommits).toBe(3);
+  });
+});

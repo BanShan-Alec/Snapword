@@ -10,6 +10,7 @@ import {
   updateProviderInputSchema,
 } from '@app/shared/schemas/model-providers';
 import { getLocalLlmSupervisorModule } from '../modules/local-llm-supervisor.module';
+import { getLogManager } from '../modules/log.module';
 import { getCardWindowModule } from '../modules/window/card-window.module';
 import { broadcast } from '../modules/window/window-registry';
 import { configService } from '../services/config.service';
@@ -98,7 +99,15 @@ export function registerConfigControllers(): void {
       const assignedLocalModelId = resolveLocalPrewarmTarget(data);
       if (assignedLocalModelId) {
         queueMicrotask(() => {
-          void getLocalLlmSupervisorModule().prewarm(assignedLocalModelId);
+          try {
+            void getLocalLlmSupervisorModule()
+              .prewarm(assignedLocalModelId)
+              .catch((err: unknown) => {
+                getLogManager().scoped('ConfigController').warn('local model prewarm failed:', err);
+              });
+          } catch (err) {
+            getLogManager().scoped('ConfigController').warn('local model prewarm failed:', err);
+          }
         });
       }
       return updated;

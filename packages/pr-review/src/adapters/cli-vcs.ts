@@ -49,11 +49,24 @@ export class CliVcsAdapter implements VcsProvider {
       .filter(Boolean)
       .map((line) => line.slice(3).trim());
 
+    let unpushedCommits = 0;
+    if (currentBranch && currentBranch !== 'HEAD') {
+      const remoteRef = `refs/remotes/origin/${currentBranch}`;
+      if (probe('git', ['rev-parse', '--verify', remoteRef]) !== null) {
+        const aheadRaw = probe('git', ['rev-list', '--count', `${remoteRef}..HEAD`]);
+        const ahead = aheadRaw ? Number.parseInt(aheadRaw, 10) : 0;
+        if (Number.isFinite(ahead) && ahead > 0) {
+          unpushedCommits = ahead;
+        }
+      }
+    }
+
     return Promise.resolve({
       currentBranch,
       defaultBranch,
       isClean: uncommittedFiles.length === 0,
       uncommittedFiles,
+      unpushedCommits,
     });
   }
 
