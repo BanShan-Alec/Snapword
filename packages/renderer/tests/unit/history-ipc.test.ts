@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
-import { App } from 'antd';
+import { App, ConfigProvider, Empty, Skeleton } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hookRuntime = vi.hoisted(() => ({
@@ -224,17 +224,30 @@ interface ElementLike {
 }
 
 function findElementByAriaLabel(node: unknown, label: string): ElementLike | undefined {
+  return findElement(node, (el) => el.props?.['aria-label'] === label);
+}
+
+function findElement(
+  node: unknown,
+  predicate: (el: ElementLike) => boolean,
+): ElementLike | undefined {
   if (!node || typeof node !== 'object') return undefined;
   if (Array.isArray(node)) {
     for (const child of node) {
-      const found = findElementByAriaLabel(child, label);
+      const found = findElement(child, predicate);
       if (found) return found;
     }
     return undefined;
   }
   const el = node as ElementLike;
-  if (el.props?.['aria-label'] === label) return el;
-  return findElementByAriaLabel(el.props?.children, label);
+  if (predicate(el)) return el;
+  return findElement(el.props?.children, predicate);
+}
+
+function findHistorySkeleton(node: unknown): ElementLike {
+  const found = findElement(node, (el) => el.type === Skeleton);
+  if (!found) throw new Error('HistoryFeature 未渲染 <Skeleton>');
+  return found;
 }
 
 const readFeatureSource = (relativePath: string) =>
@@ -409,6 +422,151 @@ describe('历史域 IPC 调用纪律（callIpc 通道即键，无 window.api[...
     await new Promise((resolve) => setTimeout(resolve, 10));
 
     expect(runner.renderCount).toBe(rendersBeforeLateResolve);
+  });
+
+  it('首屏 loaded 初始为 false，首拉 resolve 后变 true 并写入数据', async () => {
+    const initialItems = [makeSentenceItem('h1', 'hello')];
+    let resolveGet: ((value: unknown) => void) | undefined;
+    apiBridge[IPC_CHANNELS.HISTORY_GET] = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveGet = resolve;
+        }),
+    );
+
+    const runner = createRunner(() => useHistory());
+    runner.mount();
+    await runner.settle();
+
+    expect(runner.output.loaded).toBe(false);
+    expect(runner.output.items).toEqual([]);
+
+    resolveGet?.({ success: true, data: initialItems });
+    await runner.settle();
+
+    expect(runner.output.loaded).toBe(true);
+    expect(runner.output.items.map((item) => item.id)).toEqual(['h1']);
+    expect(runner.output.loading).toBe(false);
+
+    // 手动 refresh 与事件推送均不把 loaded 重置回 false
+    let resolveRefresh: ((value: unknown) => void) | undefined;
+    apiBridge[IPC_CHANNELS.HISTORY_GET] = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveRefresh = resolve;
+        }),
+    );
+    (window as unknown as { api: Record<string, unknown> }).api = apiBridge;
+    const refreshPromise = runner.output.refresh();
+    await runner.settle();
+    expect(runner.output.loaded).toBe(true);
+
+    for (const cb of historyListeners) cb(initialItems);
+    await runner.settle();
+    expect(runner.output.loaded).toBe(true);
+
+    resolveRefresh?.({ success: true, data: initialItems });
+    await refreshPromise;
+    await runner.settle();
+    expect(runner.output.loaded).toBe(true);
+  });
+
+  it('首拉 reject 后 loaded 也置为 true 并提示错误；卸载后 reject/resolve 均不再 setState', async () => {
+    let rejectFirst: ((reason?: unknown) => void) | undefined;
+    apiBridge[IPC_CHANNELS.HISTORY_GET] = vi.fn(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectFirst = reject;
+        }),
+    );
+
+    const firstRunner = createRunner(() => useHistory());
+    firstRunner.mount();
+    await firstRunner.settle();
+    expect(firstRunner.output.loaded).toBe(false);
+
+    rejectFirst?.(new Error('network down'));
+    await firstRunner.settle();
+    expect(firstRunner.output.loaded).toBe(true);
+    expect(firstRunner.output.items).toEqual([]);
+    expect(messageMock.error).toHaveBeenCalledWith('network down');
+
+    // 卸载后首拉才 reject：不触发 setState（renderCount 不变）也不弹 message.error
+    let rejectAfterUnmount: ((reason?: unknown) => void) | undefined;
+    apiBridge[IPC_CHANNELS.HISTORY_GET] = vi.fn(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectAfterUnmount = reject;
+        }),
+    );
+    (window as unknown as { api: Record<string, unknown> }).api = apiBridge;
+    messageMock.error.mockClear();
+
+    const secondRunner = createRunner(() => useHistory());
+    secondRunner.mount();
+    await secondRunner.settle();
+    const rendersBeforeUnmountReject = secondRunner.renderCount;
+    secondRunner.unmount();
+
+    rejectAfterUnmount?.(new Error('late network error'));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(secondRunner.renderCount).toBe(rendersBeforeUnmountReject);
+    expect(secondRunner.output.loaded).toBe(false);
+    expect(messageMock.error).not.toHaveBeenCalled();
+  });
+
+  it('HistoryFeature 首拉未就绪时 Skeleton loading=true 不渲染空态，返回空后才展示空态', async () => {
+    let resolveGet: ((value: unknown) => void) | undefined;
+    apiBridge[IPC_CHANNELS.HISTORY_GET] = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveGet = resolve;
+        }),
+    );
+
+    const runner = createRunner(() => HistoryFeature({}));
+    runner.mount();
+    await runner.settle();
+
+    // 首帧未就绪：Skeleton loading=true，子树 Empty 仅在 children 中、由 Skeleton loading 拦截不挂载
+    const pendingSkeleton = findHistorySkeleton(runner.output);
+    expect(pendingSkeleton.props?.loading).toBe(true);
+    expect(pendingSkeleton.props?.active).toBe(false);
+    expect(pendingSkeleton.props?.title).toBe(false);
+    expect(pendingSkeleton.props?.paragraph).toEqual({
+      rows: 4,
+      width: ['100%', '100%', '100%', '100%'],
+    });
+    expect(pendingSkeleton.props?.styles).toEqual({ root: { paddingBlock: 8 } });
+
+    // 局部 ConfigProvider 仅包住 Skeleton，token 对齐 44px 行高与纸感下沉色
+    const provider = findElement(runner.output, (el) => el.type === ConfigProvider);
+    expect(provider?.props?.theme).toEqual({
+      token: { controlHeightXS: 8 },
+      components: {
+        Skeleton: {
+          paragraphLiHeight: 44,
+          blockRadius: 6,
+          gradientFromColor: 'var(--color-bg-sunken)',
+        },
+      },
+    });
+
+    // 空数据返回后：Skeleton loading=false，children 为 Empty 分支
+    resolveGet?.({ success: true, data: [] });
+    await runner.settle();
+
+    const loadedSkeleton = findHistorySkeleton(runner.output);
+    expect(loadedSkeleton.props?.loading).toBe(false);
+    const emptyEl = findElement(loadedSkeleton.props?.children, (el) => el.type === Empty);
+    expect(emptyEl).toBeDefined();
+
+    // 后续事件推送/refresh 不闪骨架
+    for (const cb of historyListeners) cb([makeSentenceItem('h9', 'world')]);
+    await runner.settle();
+    expect(findHistorySkeleton(runner.output).props?.loading).toBe(false);
+    expect(findElement(runner.output, (el) => el.props?.children === 'world')).toBeDefined();
   });
 
   it('HistoryFeature 收藏检查用 VOCABULARY_GET_BY_WORD 解包数据判定收藏态', async () => {
