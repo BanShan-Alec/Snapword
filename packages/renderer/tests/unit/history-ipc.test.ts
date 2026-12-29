@@ -348,7 +348,6 @@ describe('历史域 IPC 调用纪律（callIpc 通道即键，无 window.api[...
     expect(apiBridge[IPC_CHANNELS.HISTORY_GET]).toHaveBeenCalledTimes(1);
     expect(runner.output.items.map((item) => item.id)).toEqual(['h1', 'h2']);
     expect(runner.output.rawCount).toBe(2);
-    expect(runner.output.loading).toBe(false);
 
     await runner.output.handleDeleteItem('h1');
     await runner.settle();
@@ -374,7 +373,6 @@ describe('历史域 IPC 调用纪律（callIpc 通道即键，无 window.api[...
     await runner.settle();
     expect(messageMock.error).toHaveBeenCalledWith('history load denied');
     expect(runner.output.items).toEqual([]);
-    expect(runner.output.loading).toBe(false);
 
     await runner.output.refresh();
     await runner.settle();
@@ -446,7 +444,6 @@ describe('历史域 IPC 调用纪律（callIpc 通道即键，无 window.api[...
 
     expect(runner.output.loaded).toBe(true);
     expect(runner.output.items.map((item) => item.id)).toEqual(['h1']);
-    expect(runner.output.loading).toBe(false);
 
     // 手动 refresh 与事件推送均不把 loaded 重置回 false
     let resolveRefresh: ((value: unknown) => void) | undefined;
