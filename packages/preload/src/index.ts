@@ -6,6 +6,7 @@ import type { ImportBackupInput } from '@app/shared/schemas/backup';
 import type { CardOpenInHomeInput } from '@app/shared/schemas/card';
 import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
 import type { AppConfig, UpdateConfigInput } from '@app/shared/schemas/config';
+import type { DeepLinkAction } from '@app/shared/schemas/deep-link';
 import type {
   LogInput,
   PerformActionInput,
@@ -248,6 +249,9 @@ export const apiBridge: ElectronApi = {
       invokeTraced(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST, input, options),
     openSource: (url: OpenPageTranslationSourceInput, options?: IpcCallOptions) =>
       invokeTraced(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_OPEN_SOURCE, url, options),
+  },
+  deepLink: {
+    onAction: createStickyChannel<DeepLinkAction>(IPC_CHANNELS.DEEP_LINK_EVENT_ACTION),
   },
   // 遵循 specs-electron-fullstack / renderer/ipc-consumption.md 安全规范
   getPathForFile: (file: File) => webUtils.getPathForFile(file),

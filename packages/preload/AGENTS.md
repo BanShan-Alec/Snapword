@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld('api', apiBridge);
 
 **网页翻译记录只读桥接要点（工单 #125 / spec #116）**：`pageTranslationHistory` 域**恰只暴露 `list`（只读列表）与 `openSource`（只读导航）两个方法**，纯 `invokeTraced` 透明转发到 `page-translation-history:list` / `page-translation-history:open-source`（入参引用原样、缺省不补值、Result 原样透传）；桌面端只读展示网页翻译消耗与打开来源页面，**严禁**在此域新增触发 / 停止 / 删除 / 清空方法。桥接形状由 `tests/unit/api-bridge.test.ts` 的 `apiBridge.pageTranslationHistory` 契约测试守护（期望通道用手写字面量，勿改用 `IPC_CHANNELS` 同源常量）。
 
+**自定义协议深链粘性桥接要点（工单 #155 / ADR-0018 / ADR-0005）**：`deepLink.onAction` 使用 `createStickyChannel<DeepLinkAction>(IPC_CHANNELS.DEEP_LINK_EVENT_ACTION)` 暴露粘性重放订阅器（通道 `'deep-link:action'`），保证冷启动主窗口渲染层晚于主进程派发挂载时仍可经微任务零丢失消费；`tests/unit/api-bridge.test.ts` 以手写字面量 `'deep-link:action'` 守护注册、重放与解绑契约。
+
 ## 4. 提交前门禁
 
 - 根目录执行：`pnpm typecheck`（重点校验 `apiBridge` 与 `@app/shared` 契约是否 100% 对齐）。

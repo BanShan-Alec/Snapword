@@ -272,3 +272,40 @@ describe('apiBridge.pageTranslationHistory（网页翻译记录只读列表桥�
     expect(Object.keys(api.pageTranslationHistory).sort()).toEqual(['list', 'openSource']);
   });
 });
+
+describe('apiBridge.deepLink（自定义协议深链粘性通道，#155 / ADR-0005）', () => {
+  it('使用 deep-link:action 通道注册粘性监听器，支持迟到订阅微任务重放与解绑', async () => {
+    const { apiBridge: freshApi } = await import('../../src/index');
+    expect(Object.keys(freshApi.deepLink)).toEqual(['onAction']);
+
+    const action = { type: 'translate' as const, text: 'hello snapword' };
+    // 注意：createStickyChannel 在模块加载时即已通过 ipcRenderer.on('deep-link:action', ...) 注册，
+    // 但在 beforeEach 中我们清除了 listeners，因此本用例改用独立模块重载验证真实注册行为。
+    vi.resetModules();
+    const { apiBridge: reloadedApi } = await import('../../src/index');
+    expect(listeners.get('deep-link:action')?.size).toBe(1);
+
+    // 模拟主进程在渲染层挂载前提前发出深链事件
+    emitPush('deep-link:action', action);
+
+    const received: unknown[] = [];
+    const unsubscribe = reloadedApi.deepLink.onAction((payload) => {
+      received.push(payload);
+    });
+
+    // 尚未经历微任务周期时未投递
+    expect(received).toEqual([]);
+    await new Promise<void>((resolve) => queueMicrotask(() => resolve()));
+    expect(received).toEqual([action]);
+
+    // 实时推送同样可达
+    const nextAction = { type: 'settings' as const, section: 'models' as const };
+    emitPush('deep-link:action', nextAction);
+    expect(received).toEqual([action, nextAction]);
+
+    // 解绑后不再接收新事件
+    unsubscribe();
+    emitPush('deep-link:action', { type: 'vocabulary' as const });
+    expect(received).toEqual([action, nextAction]);
+  });
+});
