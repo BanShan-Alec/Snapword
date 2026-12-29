@@ -60,6 +60,7 @@
 - **握手由扩展侧计时**（B-13 §8 边界澄清）：默认 10 秒（`BRIDGE_HANDSHAKE_TIMEOUT_MS`），超时按 `BRIDGE_APP_NOT_RUNNING` 给出引导文案并关闭连接；**单段翻译仍不得由扩展侧计时**。
 - **连接断开等价于全部 abort**：service worker 被回收时请求不得继续在桌面端跑。
 - 取消必须触发 `translate.abort`（桌面端用 `AbortController` 真中断），不得只清本地队列。
+- **手动唤起与 `launching` 冷启动等待（[ADR-0018](../../docs/adr/0018-custom-protocol-and-deep-link-security.md)）**：`BridgeStatus` 新增独立 `'launching'` 态（与既有 8 态并列，不改 `B-13` 错误码体系）。仅在 popup 中面对 `app-not-running` / `host-not-registered` 时渲染「启动 Snapword」按钮；用户点击后先通知后台 `popup:launch-app` 进入幂等 `launching` 等待（30 秒总窗口 / 1.5 秒间隔探测，单次握手仍为 10 秒超时保护，期间屏蔽中间态失败报错），再在 popup 用户手势上下文中发起 `snapword://open`（不新增 manifest 权限、不留空白标签页）。连上后转为 `connected` 且**绝不自动下发** `sw:start`；超时后退出 `launching` 并展示失败引导允许重试。快捷键（如 `Alt+T`）遇到未运行/未注册时严禁自动弹协议，仅通过 `sw:notice` 引导用户点击扩展图标中的「启动 Snapword」或手动启动桌面端。
 
 ## 6. 目录规划（落地时生效）
 
@@ -134,7 +135,7 @@ packages/extension/
 - **局部 DOM 测试环境**：包内 DOM 单测用文件头 `// @vitest-environment jsdom` 单独切到 jsdom（依赖 `jsdom` 写在本包 `devDependencies`），**不修改根 Vitest 默认 `node` 环境**；根 `pnpm test` 仍会跑到这些用例。
 - 扩展包独立构建：`pnpm -C packages/extension run build`。
 - 手动验证（每次发布前）：加载 `packages/extension/dist` 已解压扩展 → 桌面端未启动时触发翻译应看到「请先启动 Snapword」类明确引导文案 → 启动后翻译一篇文章 → 触顶提示可再次触发 → 历史中出现一条合并记录 → 停止/关闭验证 DOM 完整还原。
-- **每次发布前的完整人工走查见 [docs/manual-acceptance-checklist.md](./docs/manual-acceptance-checklist.md)**（真实 Chrome，含固定扩展 ID、握手不兼容、截断容器撑开/还原与桌面端历史只读展示核对）；**不引入**真实 Chrome 的 CI E2E。
+- **每次发布前的完整人工走查见 [docs/manual-acceptance-checklist.md](./docs/manual-acceptance-checklist.md)**（真实 Chrome，含固定扩展 ID、`snapword://` 注册与冷/热唤起、popup 手动启动 30 秒重连与取消超时、握手不兼容、截断容器撑开/还原与桌面端历史只读展示核对）；**不引入**真实 Chrome 的 CI E2E。
 - **不得**在 CI 中跑真实模型请求。
 
 ## 8. 待落地清单

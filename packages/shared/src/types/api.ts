@@ -8,6 +8,7 @@ import type {
 import type { CardCopyInput, CardOpenInHomeInput, CardPinInput } from '../schemas/card';
 import type { CloseBehaviorChoice } from '../schemas/close-behavior';
 import type { AppConfig, TestConnectionResult, UpdateConfigInput } from '../schemas/config';
+import type { DeepLinkAction } from '../schemas/deep-link';
 import type { LogInput, PerformActionInput, RunSelfCheckInput } from '../schemas/diagnostics';
 import type {
   DeleteHistoryInput,
@@ -375,6 +376,8 @@ export interface ElectronApi {
   [IPC_CHANNELS.CONFIG_EVENT_CHANGED]: StickyEventSubscriber<AppConfig>;
   [IPC_CHANNELS.UPDATER_EVENT_STATE]: StickyEventSubscriber<UpdaterSnapshot>;
   [IPC_CHANNELS.CARD_EVENT_ACTION]: StickyEventSubscriber<CardActionPayload>;
+  /** 自定义协议深链动作（ADR-0018 / ADR-0005）：粘性通道确保冷启动晚挂载零丢失 */
+  [IPC_CHANNELS.DEEP_LINK_EVENT_ACTION]: StickyEventSubscriber<DeepLinkAction>;
 
   // ── 普通事件推送通道（错过即错过，订阅成对释放） ──────────────────────────
   [IPC_CHANNELS.WINDOW_CLOSE_REQUESTED]: EventChannelSubscriber;
