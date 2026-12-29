@@ -8,6 +8,7 @@ export function useHistory() {
   const { message } = App.useApp();
   const [items, setItems] = useState<TranslationHistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [search, setSearch] = useState('');
   const [modeFilter, setModeFilter] = useState<'all' | 'word' | 'sentence'>('all');
 
@@ -41,6 +42,7 @@ export function useHistory() {
       .finally(() => {
         if (mounted) {
           setLoading(false);
+          setLoaded(true);
         }
       });
 
@@ -114,6 +116,7 @@ export function useHistory() {
     items: filteredItems,
     rawCount: items.length,
     loading,
+    loaded,
     search,
     setSearch,
     modeFilter,
