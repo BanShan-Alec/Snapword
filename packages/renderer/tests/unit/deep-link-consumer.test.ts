@@ -24,9 +24,6 @@ function createDeps() {
     setItem: vi.fn((key: string, value: string) => {
       storageMap.set(key, value);
     }),
-    removeItem: vi.fn((key: string) => {
-      storageMap.delete(key);
-    }),
   };
   const dispatchedEvents: Array<{ type: string; detail?: unknown }> = [];
   const targetWindow = {

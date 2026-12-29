@@ -10,7 +10,7 @@ export interface DeepLinkConsumerDeps {
   navigate: (to: string) => void;
   setPendingTranslate: (payload: PendingDeepLinkTranslate) => void;
   focusTranslateInput?: () => void;
-  storage?: Pick<Storage, 'setItem' | 'removeItem'> | null;
+  storage?: Pick<Storage, 'setItem'> | null;
   targetWindow?: Pick<Window, 'dispatchEvent'> | null;
 }
 

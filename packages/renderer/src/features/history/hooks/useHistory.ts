@@ -7,13 +7,11 @@ import { callIpc, subscribeIpc } from '@/lib/ipc';
 export function useHistory() {
   const { message } = App.useApp();
   const [items, setItems] = useState<TranslationHistoryItem[]>([]);
-  const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [search, setSearch] = useState('');
   const [modeFilter, setModeFilter] = useState<'all' | 'word' | 'sentence'>('all');
 
   const loadHistory = useCallback(async () => {
-    setLoading(true);
     try {
       const data = await callIpc(IPC_CHANNELS.HISTORY_GET);
       if (Array.isArray(data)) {
@@ -21,8 +19,6 @@ export function useHistory() {
       }
     } catch (err) {
       message.error(err instanceof Error ? err.message : '加载历史记录失败');
-    } finally {
-      setLoading(false);
     }
   }, [message]);
 
@@ -41,7 +37,6 @@ export function useHistory() {
       })
       .finally(() => {
         if (mounted) {
-          setLoading(false);
           setLoaded(true);
         }
       });
@@ -115,7 +110,6 @@ export function useHistory() {
   return {
     items: filteredItems,
     rawCount: items.length,
-    loading,
     loaded,
     search,
     setSearch,
