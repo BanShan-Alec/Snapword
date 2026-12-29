@@ -166,7 +166,8 @@ docs/
 │   ├── 0015-pr-review-attribution-and-closeout.md # 按规格分支命名决定评审归属，收口只走 Closing PR
 │   ├── 0016-async-review-followup-issue.md # [已取代] 异步评审未完与合入后发现落入耐久 GitHub Issue（见 0017）
 │   ├── 0017-drop-async-review-followup-issue.md # 废除异步评审遗留 Issue，改为合并前一次性核实（未完或失败即抛弃）
-│   └── 0018-channel-keyed-electron-api.md # ElectronApi 采用通道即键扁平契约与 defineIpcBridge 桥接工厂
+│   ├── 0018-channel-keyed-electron-api.md # ElectronApi 采用通道即键扁平契约与 defineIpcBridge 桥接工厂
+│   └── 0019-custom-protocol-and-deep-link-security.md # snapword:// 自定义协议注册、路由与深链安全边界
 │
 ├── tasks/                             # [交接任务卡] 原型 → 代码的六道门与完成判据
 │   └── 0010-visual-ia-handoff.md # 视觉与 IA 交接任务卡（门 0–5）

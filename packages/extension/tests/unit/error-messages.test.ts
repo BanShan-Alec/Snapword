@@ -1,11 +1,16 @@
 import { ErrorCode } from '@app/shared/constants/error-codes';
 import { describe, expect, it } from 'vitest';
-import { describeBridgeError, HOST_NOT_REGISTERED_MESSAGE } from '../../src/bridge/error-messages';
+import {
+  describeBridgeError,
+  HOST_NOT_REGISTERED_MESSAGE,
+  LAUNCH_TIMEOUT_MESSAGE,
+  LAUNCHING_APP_MESSAGE,
+} from '../../src/bridge/error-messages';
 
 describe('B-13 错误码到中文用户提示', () => {
-  it('桌面端未运行时给出「先启动 Snapword」的引导文案', () => {
+  it('桌面端未运行时引导点击「启动 Snapword」或手动启动后重试', () => {
     expect(describeBridgeError(ErrorCode.BRIDGE_APP_NOT_RUNNING)).toBe(
-      '未检测到 Snapword 桌面端正在运行，请先启动 Snapword 后重试。',
+      '未检测到 Snapword 桌面端正在运行，请在扩展弹窗中点击「启动 Snapword」，或手动启动桌面端后重试。',
     );
   });
 
@@ -15,9 +20,16 @@ describe('B-13 错误码到中文用户提示', () => {
     );
   });
 
-  it('宿主未注册（connectNative 失败）给出安装并启动的引导文案', () => {
+  it('宿主未注册（connectNative 失败）引导点击「启动 Snapword」或手动安装启动', () => {
     expect(HOST_NOT_REGISTERED_MESSAGE).toBe(
-      '未检测到 Snapword 桥接宿主，请先安装并启动 Snapword 桌面端完成注册。',
+      '未检测到 Snapword 桥接宿主，请在扩展弹窗中点击「启动 Snapword」，或手动安装并启动桌面端完成注册后重试。',
+    );
+  });
+
+  it('冷启动等待与超时引导文案清晰可读', () => {
+    expect(LAUNCHING_APP_MESSAGE).toBe('正在启动 Snapword，请稍候…');
+    expect(LAUNCH_TIMEOUT_MESSAGE).toBe(
+      '启动等待超时，未能连接 Snapword 桌面端。请确认已安装 Snapword 并在系统弹窗中允许打开，也可以手动启动后重试。',
     );
   });
 

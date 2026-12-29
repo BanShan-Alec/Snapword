@@ -32,7 +32,8 @@ body {
   font-weight: 500;
 }
 
-.popup__status[data-state="connected"] {
+.popup__status[data-state="connected"],
+.popup__status[data-state="launching"] {
   color: var(--popup-accent);
 }
 
@@ -67,6 +68,17 @@ body {
 
 .popup__actions button:hover:not(:disabled) {
   border-color: var(--popup-accent);
+}
+
+.popup__actions .popup__action--primary {
+  border-color: var(--popup-accent);
+  background: var(--popup-accent);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.popup__actions .popup__action--primary:hover:not(:disabled) {
+  opacity: 0.92;
 }
 
 .popup__actions button:disabled {

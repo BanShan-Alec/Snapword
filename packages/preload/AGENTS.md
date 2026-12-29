@@ -73,6 +73,8 @@ contextBridge.exposeInMainWorld('api', apiBridge);
 
 **网页翻译记录只读桥接要点（工单 #125 / spec #116）**：网页翻译历史只暴露 `PAGE_TRANSLATION_HISTORY_LIST` 与 `PAGE_TRANSLATION_HISTORY_OPEN_SOURCE` 两个 invoke 通道键，桥对象中**不得**出现任何触发 / 停止 / 删除 / 清空网页翻译的通道键；`tests/unit/api-bridge.test.ts` 以字面量通道键与返回键集合守护该边界。`tests/unit/ipc-bridge.test.ts` 覆盖工厂三组的 invoke 追踪转发、无参转发、sticky 重放与 event 取消释放行为。
 
+**自定义协议深链粘性桥接要点（工单 #155 / ADR-0019 / ADR-0005）**：通道 `IPC_CHANNELS.DEEP_LINK_EVENT_ACTION`（`'deep-link:action'`）登记在 `defineIpcBridge` 的 `sticky` 组，经 `createStickyChannel` 生成键为 `IPC_CHANNELS.DEEP_LINK_EVENT_ACTION` 的粘性重放订阅器，保证冷启动主窗口渲染层晚于主进程派发挂载时仍可经微任务零丢失消费；`tests/unit/api-bridge.test.ts` 以手写字面量 `'deep-link:action'` 守护扁平键、注册、重放与解绑契约。
+
 ## 4. 提交前门禁
 
 - 根目录执行：`pnpm typecheck`（重点校验 `apiBridge` 与 `@app/shared` 契约是否 100% 对齐）。
