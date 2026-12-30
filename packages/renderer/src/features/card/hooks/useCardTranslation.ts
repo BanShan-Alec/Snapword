@@ -18,6 +18,7 @@ import type {
   CardInputSource,
   ClipboardFallbackSnapshot,
 } from '@app/shared/types/card';
+import type { LocalLlmRuntimeStatus } from '@app/shared/types/local-model';
 import type {
   TranslationAbortedEvent,
   TranslationChunkEvent,
@@ -33,6 +34,7 @@ import { callIpc, IpcError, subscribeIpc } from '@/lib/ipc';
 import { releaseActiveRequest } from '@/lib/request-release';
 import { shouldHandleTranslationEvent } from '@/lib/translation-event';
 import { clipboardReadFailedHint, decideClipboardFallback } from '../lib/clipboard-fallback';
+import { doesRequestUseLocalModel, shouldShowLocalModelWakeupHint } from '../lib/local-wakeup';
 import { shouldSupersedeActiveRequest } from '../lib/request-lifecycle';
 import { buildTranslationPayload, isRetranslateInlineErrorCode } from '../lib/retranslate';
 
@@ -129,6 +131,9 @@ export function useCardTranslation() {
   );
   // 「读取剪贴板」点击后的卡内联提示（不关窗、不打断引导态）
   const [inlineHint, setInlineHint] = useState<string | null>(null);
+  // 端侧引擎实时运行态与当前请求归属（工单 110）：唤醒阶段展示轻提示，首包到达无缝切走
+  const [localRuntimeStatus, setLocalRuntimeStatus] = useState<LocalLlmRuntimeStatus | null>(null);
+  const [currentRequestUsesLocalModel, setCurrentRequestUsesLocalModel] = useState(false);
 
   const activeRequestIdRef = useRef<string | null>(null);
   // 在途镜像：主进程可能返回既有在途 id 或缓存命中的新 id，据此判定「写回 requestId 时是否已终结」
@@ -143,9 +148,19 @@ export function useCardTranslation() {
   const activePersonaIdRef = useRef<string>(DEFAULT_PERSONA_ID);
   const modelProvidersRef = useRef<ModelProviderDto[]>([]);
   const primaryModelRefRef = useRef<ModelRef | null>(null);
+  const judgeModelRefRef = useRef<ModelRef | null>(null);
   const retranslateFromBubbleRef = useRef(false);
 
   const activePersona = resolvePersona(personas, activePersonaId);
+  const isWakingLocalModel = shouldShowLocalModelWakeupHint({
+    isLoading,
+    usesLocalModel: currentRequestUsesLocalModel,
+    runtimeState: localRuntimeStatus?.state ?? null,
+    hasStreamingText: Boolean(streamingText),
+    hasWordResult: Boolean(wordResult),
+    hasError: Boolean(error),
+    isStopped,
+  });
 
   const clearSlowTimer = () => {
     if (slowTimerRef.current) {
@@ -246,6 +261,14 @@ export function useCardTranslation() {
     setIsStopped(false);
     setIsLoading(true);
     setIsSlow(false);
+    setCurrentRequestUsesLocalModel(
+      doesRequestUseLocalModel({
+        mode: inferredMode,
+        primaryModel: primaryModelRef ?? primaryModelRefRef.current,
+        judgeModel: judgeModelRefRef.current,
+        modelOverride: targetModelOverride,
+      }),
+    );
 
     // 3 秒无首包提示 (RC-09/RC-10)
     slowTimerRef.current = setTimeout(() => {
@@ -538,6 +561,7 @@ export function useCardTranslation() {
       modelProvidersRef.current = config.providers;
       setModelProviders(config.providers);
       primaryModelRefRef.current = config.primaryModel;
+      judgeModelRefRef.current = config.judgeModel;
       setPrimaryModelRef(config.primaryModel);
     };
 
@@ -558,6 +582,36 @@ export function useCardTranslation() {
     return () => {
       mounted = false;
       unbindConfig();
+    };
+  }, []);
+
+  // 拉取端侧推理引擎实时运行态并订阅粘性状态广播（工单 110）
+  useEffect(() => {
+    let mounted = true;
+    if (typeof window.api?.[IPC_CHANNELS.LOCAL_MODEL_GET_RUNTIME_STATUS] === 'function') {
+      callIpc(IPC_CHANNELS.LOCAL_MODEL_GET_RUNTIME_STATUS)
+        .then((status) => {
+          if (mounted && status) {
+            setLocalRuntimeStatus(status);
+          }
+        })
+        .catch(() => {
+          // 端侧状态查询失败时静默降级，不阻断翻译卡片主路径
+        });
+    }
+
+    const unbindLocalRuntime =
+      typeof window.api?.[IPC_CHANNELS.LOCAL_MODEL_EVENT_RUNTIME_STATUS] === 'function'
+        ? subscribeIpc(IPC_CHANNELS.LOCAL_MODEL_EVENT_RUNTIME_STATUS, (status) => {
+            if (mounted) {
+              setLocalRuntimeStatus(status);
+            }
+          })
+        : () => {};
+
+    return () => {
+      mounted = false;
+      unbindLocalRuntime();
     };
   }, []);
 
@@ -768,6 +822,7 @@ export function useCardTranslation() {
     lookupPhase,
     isLoading,
     isSlow,
+    isWakingLocalModel,
     streamingText,
     wordResult,
     sentenceResult,

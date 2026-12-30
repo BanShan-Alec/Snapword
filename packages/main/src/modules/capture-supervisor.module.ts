@@ -11,6 +11,7 @@ import {
   DEFAULT_CAPTURE_CONFIG,
   type DiagnoseResultMessage,
   type DotHiddenMessage,
+  type DotShownMessage,
   type ForegroundChangedMessage,
   type SelectionPayload,
   type ServiceStatusMessage,
@@ -424,6 +425,7 @@ export class CaptureSupervisorModule implements AppModule {
   }
 
   // 事件监听封装
+  public on(event: 'dot_shown', listener: (msg: DotShownMessage) => void): this;
   public on(event: 'dot_clicked', listener: (payload: SelectionPayload) => void): this;
   public on(event: 'dot_hidden', listener: (msg: DotHiddenMessage) => void): this;
   public on(event: 'foreground_changed', listener: (msg: ForegroundChangedMessage) => void): this;
@@ -597,6 +599,11 @@ export class CaptureSupervisorModule implements AppModule {
           this.pendingDiagnoseRequests.delete(msg.requestId);
           pending.resolve(msg);
         }
+        break;
+      }
+
+      case 'dot_shown': {
+        this.emitter.emit('dot_shown', msg);
         break;
       }
 

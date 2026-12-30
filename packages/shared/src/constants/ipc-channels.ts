@@ -122,6 +122,15 @@ export const IPC_CHANNELS = {
   TERMS_UNDO_DELETE: 'terms:undo-delete',
   TERMS_EVENT_CHANGED: 'terms:event:changed',
 
+  // 端侧模型下载、管理与运行状态通道 (Local Model IPC Channels, #108 / #110)
+  LOCAL_MODEL_LIST: 'local-model:list',
+  LOCAL_MODEL_DOWNLOAD: 'local-model:download',
+  LOCAL_MODEL_CANCEL: 'local-model:cancel',
+  LOCAL_MODEL_DELETE: 'local-model:delete',
+  LOCAL_MODEL_EVENT_PROGRESS: 'local-model:event:progress',
+  LOCAL_MODEL_GET_RUNTIME_STATUS: 'local-model:get-runtime-status',
+  LOCAL_MODEL_RELEASE_RUNTIME: 'local-model:release-runtime',
+  LOCAL_MODEL_EVENT_RUNTIME_STATUS: 'local-model:event:runtime-status',
   // 自定义协议深链动作推送通道（ADR-0018 / spec #153）：粘性推送，消灭冷启动挂载竞态
   DEEP_LINK_EVENT_ACTION: 'deep-link:action',
 } as const;

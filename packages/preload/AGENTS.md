@@ -19,7 +19,7 @@ Preload 运行在拥有部分 Node 能力但启用了沙箱与上下文隔离的
 
 ## 2. 核心架构铁律
 
-1. **类型强绑定与通道即键（ADR-0019）**：`apiBridge` 必须显式标注为 `@app/shared/types/api` 的 `ElectronApi`，由 `defineIpcBridge` 按 `invoke` / `sticky` / `event` 三组通道常量数组生成（漏登任一契约成员编译报错）。成员键就是 `IPC_CHANNELS.*` 通道字符串本身，严禁回到嵌套 `domain.method` 或手写「方法名 ↔ 通道」映射。
+1. **类型强绑定与通道即键（ADR-0020）**：`apiBridge` 必须显式标注为 `@app/shared/types/api` 的 `ElectronApi`，由 `defineIpcBridge` 按 `invoke` / `sticky` / `event` 三组通道常量数组生成（漏登任一契约成员编译报错）。成员键就是 `IPC_CHANNELS.*` 通道字符串本身，严禁回到嵌套 `domain.method` 或手写「方法名 ↔ 通道」映射。
 2. **强制全链路追踪 (`invokeTraced`) 与 Result 契约**：所有 IPC 通信必须通过 `telemetry/ipc-tracer.ts` 的 `invokeTraced` 包装以携带 traceparent，严禁直接调用原生的 `ipcRenderer.invoke`；业务调用统一返回 `Promise<Result<T>>`，严禁向渲染端透传未封装的裸响应。
 3. **通道常量单一真源**：调用 channel 必须从 `@app/shared/constants/ipc-channels` 引入，严禁手写硬编码字符串。
 4. **零业务逻辑与禁止求值期缓存**：Preload 仅作“透明请求转发器”，严禁在 Preload 内部做数据持久化、复杂运算或状态缓存；严禁在模块顶层求值期通过单次 Promise 缓存主进程状态（如已废弃的 `startupSnapshotPromise`），状态查询一律动态经由 IPC 请求主进程拉取最新快照。
@@ -69,9 +69,11 @@ contextBridge.exposeInMainWorld('api', apiBridge);
 
 **ADR-0013 服务商池域桥接要点**：`CONFIG_PROVIDER_CREATE` / `CONFIG_PROVIDER_UPDATE` / `CONFIG_PROVIDER_DELETE` / `CONFIG_PROVIDER_SET_API_KEY` / `CONFIG_UPDATE_MODEL_ASSIGNMENTS` / `CONFIG_FETCH_MODELS`、`CONFIG_TEST_CONNECTION` 与 `TRANSLATION_TRANSLATE`（含可选 `modelOverride`）都在 `invoke` 组纯透明转发——入参零解析、零剥离、零业务逻辑（草稿 `apiKey` 原样进 IPC 载体，加密/校验全部归主进程）。桥接映射与「零加工透传」由 `tests/unit/api-bridge.test.ts` 契约测试守护：期望键与期望通道均用手写线协议字符串字面量（独立真源，勿改用 `IPC_CHANNELS` 同源常量造成恒真），入参以引用相等断言未被克隆改写。
 
-**卡片兜底 / 置顶 / 终止事件桥接要点（spec #93 / ADR-0019）**：`CARD_READ_CLIPBOARD`（`card:read-clipboard`）是**用户显式触发的一次性只读** invoke 通道，preload 侧零参数解析、零加工透传；`CARD_PIN_TOGGLE` 是窗口置顶 invoke 通道（入参 `{ pin: boolean }`），不是旧「防误关」；`TRANSLATION_EVENT_ABORTED` 在 `event` 组声明为**普通事件通道**（错过即错过，不缓存重放），与请求侧 `TRANSLATION_ABORT` 严格分开，消费侧必须成对释放订阅并按请求归属判据过滤。
+**卡片兜底 / 置顶 / 终止事件桥接要点（spec #93 / ADR-0020）**：`CARD_READ_CLIPBOARD`（`card:read-clipboard`）是**用户显式触发的一次性只读** invoke 通道，preload 侧零参数解析、零加工透传；`CARD_PIN_TOGGLE` 是窗口置顶 invoke 通道（入参 `{ pin: boolean }`），不是旧「防误关」；`TRANSLATION_EVENT_ABORTED` 在 `event` 组声明为**普通事件通道**（错过即错过，不缓存重放），与请求侧 `TRANSLATION_ABORT` 严格分开，消费侧必须成对释放订阅并按请求归属判据过滤。
 
-**网页翻译记录只读桥接要点（工单 #125 / spec #116）**：网页翻译历史只暴露 `PAGE_TRANSLATION_HISTORY_LIST` 与 `PAGE_TRANSLATION_HISTORY_OPEN_SOURCE` 两个 invoke 通道键，桥对象中**不得**出现任何触发 / 停止 / 删除 / 清空网页翻译的通道键；`tests/unit/api-bridge.test.ts` 以字面量通道键与返回键集合守护该边界。`tests/unit/ipc-bridge.test.ts` 覆盖工厂三组的 invoke 追踪转发、无参转发、sticky 重放与 event 取消释放行为。
+**端侧模型按需下载与运行状态域桥接要点（#108 / #110 / ADR-0020）**：`LOCAL_MODEL_LIST` / `LOCAL_MODEL_DOWNLOAD` / `LOCAL_MODEL_CANCEL` / `LOCAL_MODEL_DELETE` / `LOCAL_MODEL_GET_RUNTIME_STATUS` / `LOCAL_MODEL_RELEASE_RUNTIME` 登记在 `invoke` 组经 `invokeTraced` 透明转发，严禁泄露 Node 文件系统模块；`LOCAL_MODEL_EVENT_PROGRESS` 登记在 `event` 组（普通事件通道，订阅成对释放，消费侧以 `LOCAL_MODEL_LIST` 为状态真源），`LOCAL_MODEL_EVENT_RUNTIME_STATUS` 登记在 `sticky` 组（粘性状态通道，挂载即得最新运行态快照并支持 `LOCAL_MODEL_GET_RUNTIME_STATUS` 回拉真源），由 `tests/unit/api-bridge.test.ts` 契约测试守护。
+
+**网页翻译记录只读桥接要点（工单 #125 / spec #116 / ADR-0020）**：网页翻译历史只暴露 `PAGE_TRANSLATION_HISTORY_LIST`（只读列表）与 `PAGE_TRANSLATION_HISTORY_OPEN_SOURCE`（只读导航）两个 invoke 通道键，纯 `invokeTraced` 透明转发到 `page-translation-history:list` / `page-translation-history:open-source`（入参引用原样、缺省不补值、Result 原样透传）；桌面端只读展示网页翻译消耗与打开来源页面，桥对象中**不得**出现任何触发 / 停止 / 删除 / 清空网页翻译的通道键。`tests/unit/api-bridge.test.ts` 以字面量通道键与返回键集合守护该边界；`tests/unit/ipc-bridge.test.ts` 覆盖工厂三组的 invoke 追踪转发、无参转发、sticky 重放与 event 取消释放行为。
 
 **自定义协议深链粘性桥接要点（工单 #155 / ADR-0018 / ADR-0005）**：深链动作在 `defineIpcBridge` 的 `sticky` 组登记 `IPC_CHANNELS.DEEP_LINK_EVENT_ACTION`，契约在 `ElectronApi[IPC_CHANNELS.DEEP_LINK_EVENT_ACTION]` 声明为 `StickyEventSubscriber<DeepLinkAction>`（通道 `'deep-link:action'`），由工厂走 `createStickyChannel` 暴露粘性重放订阅器，保证冷启动主窗口渲染层晚于主进程派发挂载时仍可经微任务零丢失消费；`tests/unit/api-bridge.test.ts` 以手写字面量 `'deep-link:action'` 键守护注册、重放与解绑契约。
 

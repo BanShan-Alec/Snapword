@@ -3,6 +3,7 @@
   "compilerOptions": {
     "esModuleInterop": true,
     "types": ["node"],
+    "allowImportingTsExtensions": true,
     "moduleDetection": "force",
     "noEmit": true
   },

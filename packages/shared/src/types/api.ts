@@ -17,6 +17,12 @@ import type {
   TranslationHistoryItem,
 } from '../schemas/history';
 import type {
+  CancelLocalModelDownloadInput,
+  DeleteLocalModelInput,
+  DownloadLocalModelInput,
+  LocalModelProgressEvent,
+} from '../schemas/local-model';
+import type {
   CreateProviderInput,
   DeleteProviderInput,
   FetchProviderModelsInput,
@@ -65,6 +71,14 @@ import type {
   OpenLogFolderResult,
   SelfCheckReport,
 } from './diagnostics';
+import type {
+  LocalLlmReleaseRuntimeResult,
+  LocalLlmRuntimeStatus,
+  LocalModelCancelResult,
+  LocalModelCatalogSnapshot,
+  LocalModelDeleteResult,
+  LocalModelDownloadResult,
+} from './local-model';
 import type { Result } from './result';
 import type { AutoLaunchStatus, PingResult, SystemInfo } from './system';
 import type { IpcCallOptions } from './telemetry';
@@ -371,6 +385,31 @@ export interface ElectronApi {
     url: OpenPageTranslationSourceInput,
     options?: IpcCallOptions,
   ) => Promise<Result<{ success: boolean }>>;
+  /** 端侧模型按需下载、管理与运行时生命周期域（#108 / #110 / ADR-0019） */
+  [IPC_CHANNELS.LOCAL_MODEL_LIST]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<LocalModelCatalogSnapshot>>;
+  [IPC_CHANNELS.LOCAL_MODEL_DOWNLOAD]: (
+    input: DownloadLocalModelInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<LocalModelDownloadResult>>;
+  [IPC_CHANNELS.LOCAL_MODEL_CANCEL]: (
+    input: CancelLocalModelDownloadInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<LocalModelCancelResult>>;
+  [IPC_CHANNELS.LOCAL_MODEL_DELETE]: (
+    input: DeleteLocalModelInput,
+    options?: IpcCallOptions,
+  ) => Promise<Result<LocalModelDeleteResult>>;
+  [IPC_CHANNELS.LOCAL_MODEL_GET_RUNTIME_STATUS]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<LocalLlmRuntimeStatus>>;
+  [IPC_CHANNELS.LOCAL_MODEL_RELEASE_RUNTIME]: (
+    _payload?: void,
+    options?: IpcCallOptions,
+  ) => Promise<Result<LocalLlmReleaseRuntimeResult>>;
 
   // ── 粘性推送通道（挂载即得最新快照） ──────────────────────────────────────
   [IPC_CHANNELS.CONFIG_EVENT_CHANGED]: StickyEventSubscriber<AppConfig>;
@@ -378,6 +417,7 @@ export interface ElectronApi {
   [IPC_CHANNELS.CARD_EVENT_ACTION]: StickyEventSubscriber<CardActionPayload>;
   /** 自定义协议深链动作（ADR-0018 / ADR-0005）：粘性通道确保冷启动晚挂载零丢失 */
   [IPC_CHANNELS.DEEP_LINK_EVENT_ACTION]: StickyEventSubscriber<DeepLinkAction>;
+  [IPC_CHANNELS.LOCAL_MODEL_EVENT_RUNTIME_STATUS]: StickyEventSubscriber<LocalLlmRuntimeStatus>;
 
   // ── 普通事件推送通道（错过即错过，订阅成对释放） ──────────────────────────
   [IPC_CHANNELS.WINDOW_CLOSE_REQUESTED]: EventChannelSubscriber;
@@ -394,6 +434,7 @@ export interface ElectronApi {
   [IPC_CHANNELS.VOCABULARY_EVENT_CHANGED]: EventChannelSubscriber<unknown>;
   [IPC_CHANNELS.TERMS_EVENT_CHANGED]: EventChannelSubscriber<TermChangedEvent>;
   [IPC_CHANNELS.HISTORY_EVENT_CHANGED]: EventChannelSubscriber<TranslationHistoryItem[]>;
+  [IPC_CHANNELS.LOCAL_MODEL_EVENT_PROGRESS]: EventChannelSubscriber<LocalModelProgressEvent>;
 }
 
 /** 契约里「请求-响应」形态的通道键（preload 桥接表与渲染层 callIpc / useIpc 共用） */

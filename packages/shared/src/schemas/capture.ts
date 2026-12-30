@@ -192,6 +192,13 @@ export const dotClickedMessageSchema = captureEnvelopeBaseSchema.extend({
 });
 export type DotClickedMessage = z.infer<typeof dotClickedMessageSchema>;
 
+// 10.1 dot_shown (服务 -> 主，划词圆点浮现，供端侧模型后台投机预热)
+export const dotShownMessageSchema = captureEnvelopeBaseSchema.extend({
+  type: z.literal('dot_shown'),
+  seq: z.number().int().nonnegative(),
+});
+export type DotShownMessage = z.infer<typeof dotShownMessageSchema>;
+
 // 11. dot_hidden (服务 -> 主)
 export const dotHiddenReasonSchema = z.enum([
   'outside_click',
@@ -295,6 +302,7 @@ export const captureServiceToMainMessageSchema = z.discriminatedUnion('type', [
   captureResultMessageSchema,
   captureErrorMessageSchema,
   dotClickedMessageSchema,
+  dotShownMessageSchema,
   dotHiddenMessageSchema,
   foregroundChangedMessageSchema,
   shutdownAckMessageSchema,

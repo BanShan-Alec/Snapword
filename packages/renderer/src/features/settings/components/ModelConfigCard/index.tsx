@@ -1,3 +1,4 @@
+import { LOCAL_LLM_PROVIDER_ID } from '@shared/constants/model-presets';
 import type { AppConfig, TestConnectionResult } from '@shared/schemas/config';
 import type {
   CreateProviderInput,
@@ -9,7 +10,7 @@ import type {
   UpdateModelAssignmentsInput,
   UpdateProviderInput,
 } from '@shared/schemas/model-providers';
-import { memo, useState } from 'react';
+import { memo, type ReactNode, useState } from 'react';
 import { ModelAssignmentCard } from '../ModelAssignmentCard';
 import { ProviderPoolCard } from '../ProviderPoolCard';
 import { ProviderWizardModal } from '../ProviderWizardModal';
@@ -40,6 +41,7 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
     onSetProviderApiKey,
     onFetchModels,
     onTestConnection,
+    localEngineSlot,
   } = props;
 
   // ② 组件状态
@@ -62,6 +64,7 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
   };
 
   const handleOpenEditProvider = (providerId: string, initialStep = 0) => {
+    if (providerId === LOCAL_LLM_PROVIDER_ID) return;
     const nextKey = sessionSeq + 1;
     setSessionSeq(nextKey);
     setWizard({ mode: 'edit', providerId, initialStep, key: nextKey });
@@ -103,6 +106,8 @@ const _ModelConfigCard = (props: ModelConfigCardProps) => {
         onOpenCreateModal={handleOpenCreateModal}
         onOpenEditProvider={handleOpenEditProvider}
       />
+
+      {localEngineSlot ?? null}
 
       <ProviderPoolCard
         appConfig={appConfig}
@@ -156,6 +161,7 @@ export interface ModelConfigCardProps {
   onSetProviderApiKey: (input: SetProviderApiKeyInput) => Promise<AppConfig>;
   onFetchModels: (input: FetchProviderModelsInput) => Promise<string[]>;
   onTestConnection: (input: ProviderConnectivityTestInput) => Promise<TestConnectionResult | null>;
+  localEngineSlot?: ReactNode;
 }
 
 // 5. 导出与 Memo

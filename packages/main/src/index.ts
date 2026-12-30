@@ -11,6 +11,7 @@ import { createCustomProtocolModule } from './modules/custom-protocol.module';
 import { createDatabaseModule } from './modules/db.module';
 import { createExtensionBridgeModule } from './modules/extension-bridge.module';
 import { createIPCModule } from './modules/ipc.module';
+import { createLocalLlmSupervisorModule } from './modules/local-llm-supervisor.module';
 import { createLogModule } from './modules/log.module';
 import { allowInternalOrigins } from './modules/security/block-origins';
 import { createContentSecurityPolicyModule } from './modules/security/csp';
@@ -51,6 +52,7 @@ export async function initApp(initConfig: AppInitConfig) {
     .init(createCardWindowModule({ initConfig }))
     .init(createTrayModule())
     .init(createCaptureSupervisorModule())
+    .init(createLocalLlmSupervisorModule())
     .init(disallowMultipleAppInstance())
     .init(
       createCustomProtocolModule({

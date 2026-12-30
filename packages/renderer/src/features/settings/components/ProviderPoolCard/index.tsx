@@ -1,5 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
+import { LOCAL_LLM_PROTOCOL, LOCAL_LLM_PROVIDER_ID } from '@shared/constants/model-presets';
 import type { AppConfig, TestConnectionResult } from '@shared/schemas/config';
 import type { ModelProviderDto } from '@shared/schemas/model-providers';
 import { Button } from 'antd';
@@ -37,7 +38,14 @@ function resolveRoleLabel(role: ProviderServiceRole): string {
   }
 }
 
+function isBuiltinLocalProvider(provider: ModelProviderDto): boolean {
+  return provider.id === LOCAL_LLM_PROVIDER_ID || provider.protocol === LOCAL_LLM_PROTOCOL;
+}
+
 function renderKeyStatusTag(provider: ModelProviderDto) {
+  if (isBuiltinLocalProvider(provider)) {
+    return <StatusTag tone="success">{t`内置端侧 · 免密钥`}</StatusTag>;
+  }
   const { source, masked, configured } = provider.apiKeyStatus;
   if (isLocalEndpointUrl(provider.baseUrl) && !configured) {
     return <StatusTag tone="success">{t`免密钥 · 本机`}</StatusTag>;
@@ -129,6 +137,7 @@ const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
           const testResult = testResults[provider.id];
           const isTesting = testingProviderId === provider.id;
           const modelCount = provider.models.length;
+          const isBuiltinLocal = isBuiltinLocalProvider(provider);
 
           return (
             <HairlineRow
@@ -150,6 +159,7 @@ const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm font-semibold text-foreground">{provider.name}</span>
+                    {isBuiltinLocal ? <StatusTag tone="neutral">{t`系统内置`}</StatusTag> : null}
                     <StatusTag tone={role === 'unassigned' ? 'neutral' : 'info'}>
                       {resolveRoleLabel(role)}
                     </StatusTag>
@@ -157,7 +167,7 @@ const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
                   </div>
                   <div className="flex items-center gap-2 text-13 text-foreground-muted">
                     <EllipsisText className="font-mono text-xs text-foreground-muted">
-                      {provider.baseUrl}
+                      {isBuiltinLocal ? t`本机端侧推理 · 离线可用` : provider.baseUrl}
                     </EllipsisText>
                     <span aria-hidden="true">·</span>
                     <span className="shrink-0 font-mono text-xs tabular-nums">
@@ -181,16 +191,18 @@ const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
                 >
                   {t`测试连接`}
                 </Button>
-                <Button
-                  type="text"
-                  size="small"
-                  icon={<Icon glyph={Settings} size="sm" />}
-                  className={TEXT_ACTION_CLASS}
-                  data-edit-provider={provider.id}
-                  onClick={() => onOpenEditProvider(provider.id, 0)}
-                >
-                  {t`配置`}
-                </Button>
+                {!isBuiltinLocal ? (
+                  <Button
+                    type="text"
+                    size="small"
+                    icon={<Icon glyph={Settings} size="sm" />}
+                    className={TEXT_ACTION_CLASS}
+                    data-edit-provider={provider.id}
+                    onClick={() => onOpenEditProvider(provider.id, 0)}
+                  >
+                    {t`配置`}
+                  </Button>
+                ) : null}
               </div>
             </HairlineRow>
           );

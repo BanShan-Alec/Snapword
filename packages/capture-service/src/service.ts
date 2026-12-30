@@ -228,6 +228,7 @@ export class CaptureService {
       unknown
     >;
     const eventType = (raw.eventType || raw.event_type) as
+      | 'shown'
       | 'clicked'
       | 'hidden'
       | 'foreground_changed'
@@ -240,6 +241,16 @@ export class CaptureService {
     if (!eventType) return;
 
     switch (eventType) {
+      case 'shown': {
+        this.postMessage({
+          type: 'dot_shown',
+          protocolVersion: CAPTURE_PROTOCOL_VERSION,
+          sentAt: new Date().toISOString(),
+          seq,
+        });
+        break;
+      }
+
       case 'clicked': {
         if (!payload) return;
         const formatted = this.formatSelectionPayload(payload, 'dot');
