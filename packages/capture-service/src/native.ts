@@ -124,7 +124,7 @@ export interface NativeDiagnoseResult {
 }
 
 export interface NativeDotEvent {
-  eventType: 'clicked' | 'hidden' | 'foreground_changed';
+  eventType: 'shown' | 'clicked' | 'hidden' | 'foreground_changed';
   seq: number;
   reason?: string;
   payload?: NativeProbeResult;
@@ -519,6 +519,17 @@ export class MockNativeAdapter implements INativeAddon {
       dpiScale: 1.0,
       warnings: [...this.fallbackWarnings],
     };
+  }
+
+  /** 测试辅助：模拟触发圆点浮现 */
+  public triggerMockDotShown(seq?: number): void {
+    if (this.dotCallback) {
+      this.dotVisible = true;
+      this.dotCallback({
+        eventType: 'shown',
+        seq: seq ?? this.seq++,
+      });
+    }
   }
 
   /** 测试辅助：模拟触发圆点点击 */

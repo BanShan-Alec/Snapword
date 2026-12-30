@@ -1,4 +1,4 @@
-# ADR-0019：ElectronApi 采用「通道即键」扁平契约与 defineIpcBridge 桥接工厂
+# ADR-0020：ElectronApi 采用「通道即键」扁平契约与 defineIpcBridge 桥接工厂
 
 - 状态：已接受
 - 日期：2026-12-28

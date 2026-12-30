@@ -80,17 +80,20 @@ function emitPush(channel: string, data: unknown) {
 }
 
 describe('apiBridge 扁平通道键形状', () => {
-  it('键集合恰为 80 个通道常量 + 2 个同步本地桥，无嵌套域对象', () => {
+  it('键集合恰为 88 个通道常量 + 2 个同步本地桥，无嵌套域对象', () => {
     const keys = Object.keys(api);
-    expect(keys).toHaveLength(82);
+    expect(keys).toHaveLength(90);
     expect(keys).toContain('getPlatform');
     expect(keys).toContain('getPathForFile');
     expect('system' in api).toBe(false);
     expect('config' in api).toBe(false);
     expect('modelProvider' in api).toBe(false);
+    expect('localModel' in api).toBe(false);
     expect('pageTranslationHistory' in api).toBe(false);
     expect('deepLink' in api).toBe(false);
     expect(typeof api['deep-link:action']).toBe('function');
+    expect(typeof api['local-model:list']).toBe('function');
+    expect(typeof api['local-model:event:runtime-status']).toBe('function');
     expect(api.getPlatform()).toBe(process.platform);
   });
 
@@ -213,6 +216,35 @@ describe('apiBridge invoke 参数封装与真实 schema 对齐', () => {
     expect(lastInvocation().channel).toBe('page-translation-history:open-source');
     expect(lastInvocation().payload.data).toBe(url);
   });
+
+  it('local-model 六个 invoke 通道各自指向唯一线协议通道且入参零加工', async () => {
+    for (const key of [
+      'local-model:list',
+      'local-model:get-runtime-status',
+      'local-model:release-runtime',
+    ]) {
+      invoke.mockClear();
+      const result = await callBridge(key);
+      expect(invoke).toHaveBeenCalledTimes(1);
+      expect(lastInvocation().channel).toBe(key);
+      expect(lastInvocation().payload.data).toBeUndefined();
+      expect(result).toBe(STUB_RESULT);
+    }
+
+    const cases: Array<[string, unknown]> = [
+      ['local-model:download', { modelId: 'qwen3.5-2b' }],
+      ['local-model:cancel', { modelId: 'qwen3.5-2b' }],
+      ['local-model:delete', { modelId: 'qwen3.5-4b' }],
+    ];
+    for (const [key, input] of cases) {
+      invoke.mockClear();
+      const result = await callBridge(key, input);
+      expect(invoke).toHaveBeenCalledTimes(1);
+      expect(lastInvocation().channel).toBe(key);
+      expect(lastInvocation().payload.data).toBe(input);
+      expect(result).toBe(STUB_RESULT);
+    }
+  });
 });
 
 describe('apiBridge 事件通道订阅（保留 invoke 与事件通道拆分）', () => {
@@ -264,6 +296,53 @@ describe('apiBridge 事件通道订阅（保留 invoke 与事件通道拆分）'
     await Promise.resolve();
     expect(received).toEqual(['en-US-sticky-test']);
     unsubscribe();
+  });
+
+  it('local-model:event:progress 订阅普通事件并成对释放', () => {
+    const received: unknown[] = [];
+    const subscribe = api['local-model:event:progress'] as unknown as (
+      cb: (event: unknown) => void,
+    ) => () => void;
+    const unsubscribe = subscribe((event) => received.push(event));
+
+    const sample = {
+      modelId: 'qwen3.5-2b',
+      phase: 'downloading',
+      source: 'primary',
+      percent: 50,
+      transferredBytes: 512,
+      totalBytes: 1024,
+      bytesPerSecond: 128,
+    };
+    emitPush('local-model:event:progress', sample);
+    expect(received).toEqual([sample]);
+
+    unsubscribe();
+    expect(listeners.get('local-model:event:progress')?.size ?? 0).toBe(0);
+  });
+
+  it('local-model:event:runtime-status 为粘性通道并对晚订阅者重放最新状态', async () => {
+    const sample = {
+      state: 'ready' as const,
+      activeModelId: 'qwen3.5-2b',
+      backend: 'vulkan' as const,
+      degradedToCpu: false,
+      errorMessage: null,
+    };
+    const subscribe = api['local-model:event:runtime-status'] as unknown as (
+      cb: (status: unknown) => void,
+    ) => () => void;
+    const firstReceived: unknown[] = [];
+    const unsub1 = subscribe((status) => firstReceived.push(status));
+    emitPush('local-model:event:runtime-status', sample);
+    expect(firstReceived).toEqual([sample]);
+    unsub1();
+
+    const lateReceived: unknown[] = [];
+    const unsub2 = subscribe((status) => lateReceived.push(status));
+    await Promise.resolve();
+    expect(lateReceived).toEqual([sample]);
+    unsub2();
   });
 });
 
