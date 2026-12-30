@@ -97,17 +97,16 @@ const HotkeyRecorder = (props: { currentHotkey: string; onCommit: (hotkey: strin
 
 // 3. 组件本体
 const _CaptureDotCard = (props: CaptureDotCardProps) => {
-  useLingui();
-
   // ① 变量声明、解构
-  const { appConfig, isLoading, onUpdate } = props;
+  const { appConfig, error, onUpdate } = props;
+  useLingui();
 
   // ② 组件状态
 
   // ③ 网络IO
 
   // ④ 数据转换 / 派生
-  const showSkeleton = isLoading && appConfig === null;
+  const showSkeleton = appConfig === null && !error;
   const previewAppearance = resolveDotPreviewAppearance(
     Boolean(appConfig?.dotShowLogo),
     Boolean(appConfig?.dotInverted),
@@ -352,6 +351,7 @@ const _CaptureDotCard = (props: CaptureDotCardProps) => {
 // 4. Props 类型定义
 export interface CaptureDotCardProps {
   appConfig: AppConfig | null;
+  error?: Error | null;
   isLoading: boolean;
   onUpdate: (partial: UpdateConfigInput) => void;
 }

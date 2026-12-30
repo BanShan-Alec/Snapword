@@ -29,9 +29,8 @@ function renderShortcutTooltip(label: string, shortcut: string): ReactNode {
 
 // 3. 组件本体
 const _Header = (props: HeaderProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { sidebarCollapsed, onToggleSidebar, onOpenPalette, onNewTranslation } = props;
 
   // ② 组件状态

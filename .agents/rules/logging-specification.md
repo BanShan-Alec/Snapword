@@ -49,27 +49,25 @@ logger.error(`Renderer process gone unexpectedly: reason=${details.reason}`);
 
 ## 6. 跨进程排障链路（trace_id 约定）
 
-- **invoke 主干已通**：走 `callIpc` 的调用失败，渲染失败行（`logIpc`）、主进程同一调用的日志行（AsyncLocalStorage 注入）、`traces.ndjson` span 三处共用同一 trace_id，凭行内 `[trace_id:...]` 互查。
-- **trace_id 默认由 preload 现造，预生成是定向能力而非通用做法**：常规调用不传 `IpcCallOptions.traceId`。当前本仓无预生成调用点，保留为定向能力，仅在未来需要「调用发起前」就把号上屏展示与对账时启用；调用点在 `IpcCallOptions.traceId` 预生成时以传入值为准（preload 归一为小写，非法值当场抛错，不静默换成新 id），一次调用一个 id，不得复用。若主进程未沿用预生成值，`callIpc` 的断链哨兵会记一行 `trace_id broken`——看到这行说明页面上的号对不上日志，先查 traceparent 而不是查业务；该哨兵只在预生成调用点生效（未预生成时无从比对，直接跳过）。
+- **常规 invoke 链路的 trace_id 联查**：未以 `trace: false` 豁免追踪的业务 invoke 失败时，渲染失败行（`logIpc`）、主进程同一调用的日志行（AsyncLocalStorage 注入）与 `traces.ndjson` span 共用同一 trace_id，凭行内 `[trace_id:...]` 互查。`trace: false` 豁免边界见 `packages/main/AGENTS.md` §2（豁免通道不产生独立 span）。
+- **预生成 trace_id 与断链哨兵排障**：调用方何时允许预生成 traceId 的契约唯一真源见 `packages/renderer/AGENTS.md` §3（本文件不重复维护）。若日志出现 `trace_id broken` 告警，说明调用点预生成的 id 与主进程实际使用的 id 不一致：先按日志中的预期 id、实际 id 与该次调用的 traceparent 排查链路续接，不要把页面上的号直接当作主进程链路号。哨兵触发条件见 `packages/renderer/src/lib/ipc.ts` 的 `reportTraceIdDrift`；预生成 id 的格式校验在 preload 侧 `resolveTraceId` 处理（非法值当场抛错走失败分支，不触发该哨兵）。
 - **事件推送路径无 trace**：不经 invoke 的错误（如 `updater:event:state` 推送）其呈现行不带 trace_id、不产生 span，真实原因按写入点文案到 `main.log` 检索（降级查法）。
 - **主进程背景异步无 trace 属预期**：electron-updater 事件回调、定时器等不在任何 invoke 上下文内，按写入点文案检索即可。
-- **唯一的定向豁免：窗口来源检查更新的 `X-Trace-Id` 请求头**：`updaterService.check(source)` 的判据是**显式声明的来源**，不是「有没有 active context」——托盘菜单同为用户动作但不在 invoke 链内，从上下文反推必然误判。`window-auto` / `window-manual` 两条来源把当前 trace_id 存一手（`pendingTraceId`），`update-available` 事件来时取走并带到 `CHANGELOG.md` 抓取的 `net.fetch` 请求头——上游看不到本机日志，这条头是把「用户点过的那次检查」与上游抓取关联起来的唯一线索。边界：只覆盖窗口来源那一次；`tray` 与静默检查（`checkSilently()`）恒不带该头，且静默检查会清掉上一次可能悬着的残留；electron-updater 自己发的元数据请求加不了头（不受本仓控制）。
+- **跨异步边界的定向 trace 透传**：事件回调或后台任务脱离原 invoke 的 AsyncLocalStorage 上下文时，后续出站请求是否携带 trace_id 须由**显式声明的来源白名单**决定，不得按「当前是否存在 active context」反推；暂存的关联 id 须单次消费并在非目标来源清理残留，且只附加到该策略明确允许的出站请求。现有窗口更新抓取实现见 `packages/main/src/services/updater.service.ts` 与来源契约 `packages/shared/src/schemas/updater.ts`，不在本文件枚举来源与内部状态字段。
 - **启动静默降级必须有行**：UI 静默回落默认值（如 `IPC_CHANNELS.CONFIG_GET`（`config:get`）失败不弹窗）时，落盘日志是唯一痕迹，不得空吞——这是「UI 有错必有行」铁律在无提示侧的对偶。
 
-## 7. 渲染层 IPC 调用合规基线（2026-10-24 全量审计）
+## 7. 渲染层 IPC 调用合规基线
 
-渲染层每个 IPC 消费点（`callIpc` / hooks / 事件订阅）必须归入下表六类之一；新增请求调用一律经 `callIpc(IPC_CHANNELS.<KEY>, ...)` / `useIpc(IPC_CHANNELS.<KEY>)` / `useManualRequest`，新增推送订阅一律经 `subscribeIpc(IPC_CHANNELS.<KEY>, cb)`（通道即键纪律：禁止裸调嵌套 `window.api.<domain>` 或点分字符串），code review 按类别核对——各类条数随迭代漂移，本表不维护计数：
+渲染层 IPC 消费须先遵守 `packages/renderer/AGENTS.md` §3–§4 的通道即键包装层与订阅契约（禁止裸调嵌套 `window.api.<domain>` 或点分字符串）；从日志与 UI 反馈职责看，每个消费点归入下表六类之一，code review 按类别核对（各类条数随迭代变化，本表不维护计数）：
 
-| 类别                                 | 失败日志                                                      | UI 反馈                         |
-| :----------------------------------- | :------------------------------------------------------------ | :------------------------------ |
-| callIpc 直用                         | `logIpc` 自动落盘                                             | 调用方 onError 提供             |
-| useIpc hook                          | 同上                                                          | 同上，附带 loading 状态机       |
-| useManualRequest 包裹（manual-only） | 同上（内层 callIpc 落盘）                                     | 调用方承接 runAsync，附 loading |
-| fire-and-forget                      | `callIpc` + 空 catch（如 `IPC_CHANNELS.SHELL_OPEN_EXTERNAL`） | 不打扰用户                      |
-| 事件订阅（`subscribeIpc`）           | 失败语义由快照承载，消费方记呈现行                            | 随快照状态渲染                  |
-| 同步读取                             | 不适用（`usePlatform`，非 Result）                            | 不适用                          |
-
-裸调违规于 2026-10-24 审计后清零（修复见 PR #54、#55）。
+| 类别                                 | 失败日志                                                                                     | UI 反馈                                   |
+| :----------------------------------- | :------------------------------------------------------------------------------------------- | :---------------------------------------- |
+| callIpc 直用                         | `logIpc` 自动落盘                                                                            | 调用方 onError 提供                       |
+| useIpc hook                          | 同上                                                                                         | 同上，附带 loading 状态机                 |
+| useManualRequest 包裹（manual-only） | 同上（内层 callIpc 落盘）                                                                    | 调用方承接 runAsync，附 loading           |
+| fire-and-forget                      | `callIpc` + 空 catch（如 `IPC_CHANNELS.SHELL_OPEN_EXTERNAL`）                                | 不打扰用户                                |
+| 事件订阅（`subscribeIpc`）           | 粘性快照或普通事件载荷呈现错误时按「UI 有错 ⇒ 日志必有行」记呈现行；无错误语义不虚构失败日志 | 按 renderer §4 区分粘性快照与普通事件消费 |
+| 同步读取                             | 不适用（`usePlatform`，非 Result）                                                           | 不适用                                    |
 
 ## 8. 异常上报约定（Sentry）
 

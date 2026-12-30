@@ -18,9 +18,8 @@ const CLOSE_BUTTON_CLASS = `${TOOL_BUTTON_BASE_CLASS} hover:bg-[var(--color-win-
 // 可抽离的逻辑处理函数/组件
 
 const _HeaderActions = (props: HeaderActionsProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { autoCheck, isDownloading, onClose } = props;
   const { message, modal } = App.useApp();
 

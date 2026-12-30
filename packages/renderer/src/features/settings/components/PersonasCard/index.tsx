@@ -39,10 +39,9 @@ function resolveValidationMessage(code?: PersonaValidationErrorCode): string | n
 
 // 3. 组件本体
 const _PersonasCard = (props: PersonasCardProps) => {
-  useLingui();
-
   // ① 变量声明、解构
-  const { personas, isLoading, onSave, onDelete, onSetDefault } = props;
+  const { personas, error, isLoading, onSave, onDelete, onSetDefault } = props;
+  useLingui();
 
   // ② 组件状态
   const [modalOpen, setModalOpen] = useState(false);
@@ -54,6 +53,8 @@ const _PersonasCard = (props: PersonasCardProps) => {
   // ③ 网络IO（由设置分组上下文注入，本组件保持纯展示）
 
   // ④ 数据转换 / 派生
+  const showSkeleton = personas === null && !error;
+  const safePersonas = personas ?? [];
   const validation = validatePersonaDraft({ name: nameDraft, prompt: promptDraft });
   const nameErrorMsg = submitted ? resolveValidationMessage(validation.nameError) : null;
   const promptErrorMsg = submitted ? resolveValidationMessage(validation.promptError) : null;
@@ -103,11 +104,11 @@ const _PersonasCard = (props: PersonasCardProps) => {
           </Button>
         }
       >
-        {isLoading && personas.length === 0 ? (
+        {showSkeleton ? (
           <div className="px-4 py-3">
             <Skeleton paragraph={{ rows: 3 }} />
           </div>
-        ) : personas.length === 0 ? (
+        ) : safePersonas.length === 0 ? (
           <div className="px-4 py-6">
             <EmptyState
               title={t`暂无翻译角色`}
@@ -115,7 +116,7 @@ const _PersonasCard = (props: PersonasCardProps) => {
             />
           </div>
         ) : (
-          personas.map((persona, index) => (
+          safePersonas.map((persona, index) => (
             <HairlineRow key={persona.id} first={index === 0}>
               <Radio
                 aria-label={t`设为默认角色 ${persona.name}`}
@@ -246,7 +247,8 @@ const _PersonasCard = (props: PersonasCardProps) => {
 
 // 4. Props 类型定义
 export interface PersonasCardProps {
-  personas: PersonaDto[];
+  personas: PersonaDto[] | null;
+  error?: Error | null;
   isLoading: boolean;
   onSave: (input: SavePersonaInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<void>;

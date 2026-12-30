@@ -22,6 +22,7 @@ import { useAppStore } from '@/stores/useAppStore';
 // 可抽离的逻辑处理函数/组件
 export interface UseAppConfigResult {
   appConfig: AppConfig | null;
+  error: Error | undefined;
   autoLaunchStatus: AutoLaunchStatus | null;
   isLoading: boolean;
   isTestingConnection: boolean;
@@ -46,6 +47,7 @@ export function useAppConfig(): UseAppConfigResult {
   // 网络IO（显式挂载触发）—— 拉取偏好配置
   const {
     data: appConfig,
+    error: configError,
     loading: isFetching,
     refresh: fetchConfig,
     run: fetchConfigRun,
@@ -188,6 +190,7 @@ export function useAppConfig(): UseAppConfigResult {
 
   return {
     appConfig: appConfig ?? null,
+    error: configError,
     autoLaunchStatus: autoLaunchStatus ?? null,
     isLoading: isFetching || isResetting || isUpdating,
     isTestingConnection,

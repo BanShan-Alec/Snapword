@@ -54,16 +54,15 @@ function getMatchTypeLabel(matchType: TermMatchType): string {
 
 // 3. 组件本体
 const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
-  useLingui();
-
   // ① 变量声明、解构
   const {
     terms,
     allTerms,
+    termsData,
+    error,
     totalCount,
     keepCount,
     translateCount,
-    loading,
     isSaving,
     search,
     onSearchChange,
@@ -72,6 +71,7 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
     onDeleteTerm,
     onResetFilters,
   } = props;
+  useLingui();
 
   // ② 组件状态
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
@@ -97,8 +97,8 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
     ? resolveValidationMessage(validation.translationError)
     : null;
 
-  /** 首屏尚未拿到任何术语时用骨架屏，已有数据（含空表）走真实空态 */
-  const showSkeleton = loading && totalCount === 0;
+  /** 首屏数据未返回且无错误时展示骨架屏；数据到达（含空表）或首拉失败后退出骨架 */
+  const showSkeleton = termsData === null && !error;
 
   const matchTypeOptions = [
     { label: t`完全匹配`, value: 'exact' },
@@ -365,6 +365,9 @@ export interface GlossarySettingsCardProps {
   terms: TermDto[];
   /** 全量规则（重复校验的比对基准） */
   allTerms: TermDto[];
+  /** 首屏加载判定用原始数据（未返回时为 null） */
+  termsData: TermDto[] | null;
+  error?: Error | null;
   totalCount: number;
   keepCount: number;
   translateCount: number;

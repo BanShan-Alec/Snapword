@@ -89,9 +89,8 @@ function ChangelogSectionList(props: ChangelogSectionListProps) {
 }
 
 const _ChangelogCard = (props: ChangelogCardProps) => {
-  const { i18n } = useLingui();
-
   // ① 变量声明、解构
+  const { i18n } = useLingui();
   const { version, releaseDate, changelog, onOpenExternal } = props;
 
   // ② 组件状态

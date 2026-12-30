@@ -40,6 +40,7 @@ function SettingsFeature() {
   // ② 网络IO / 业务 Hooks
   const {
     appConfig,
+    error: configError,
     autoLaunchStatus,
     isLoading,
     isTestingConnection,
@@ -58,6 +59,7 @@ function SettingsFeature() {
   const activeEntry = resolveSettingsGroupEntry(activeGroup);
   const groupContext = {
     appConfig,
+    configError,
     autoLaunchStatus,
     isConfigLoading: isLoading,
     onUpdateConfig: handleUpdateConfig,

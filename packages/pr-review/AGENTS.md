@@ -22,7 +22,7 @@
 2. **职责边界清晰**：本包只承载 `merge` / `review-status` / `verify-run`；不要再往本包加回 `create` / `edit` / `comment` / `ready` / `status` 等标准 `gh` CRUD 封装。
 3. **严格参数校验与 `--help`**：所有命令共用 `src/utils/args.ts`，严格拒绝未知 `--*`/`-*` 标志位、多余位置参数、重复赋值与缺值/空值；顶层与各子命令 `--help` / `-h` 零副作用输出用法并退出 `0`。
 4. **全仓 ESM-only 执行**：源码为 ES Module，直接经 `tsx` 运行，禁止引入 CommonJS 混编或 `ts-node`。
-5. **机械判定下沉 `core/`**：`review-status` 的五种评审状态映射、Ticket PR / Closing PR（`closing/*`）分组逻辑、`ticketTotals` 纯函数累计汇总（`summarizeTicketMetrics`，同时进报告对象与 `--json`）、合并 Spec PR 前的 Closing PR 非阻塞提醒与耗时/token/分级发现格式化在 `core/review-status.ts`（产物未过期时随状态一并透出 `metrics`：`model`、`elapsedMs`、`tokens`、`coverage`、`findingsTotal`、`findingsBySeverity`，过期降级为 `—`）；基础门禁与默认必需检查集合严禁加入 `'docs'`；`run-metrics` 的覆盖裁决在 `core/run-metrics.ts`；`verify-run` 只负责取退出码。Spec PR 跳过 OCR 的判据只看分支名（`spec/*` → 默认分支），不写标签或文件数判定。
+5. **机械判定下沉 `core/`**：`review-status` 的状态映射、PR 分组、`ticketTotals` 汇总、合并提醒与指标格式化归 `core/review-status.ts`，覆盖裁决归 `core/run-metrics.ts`；命令层只负责参数/产物取数与退出码映射，`verify-run` 不做裁决逻辑。状态口径、分支判据、基础门禁集合（严禁含 `'docs'`）与指标契约以 [docs/contracts/pr-workflow.md](../../docs/contracts/pr-workflow.md) 为唯一真源，本文件不重复维护。
 6. **零运行时依赖**：本包只依赖 Node 内置模块（`dependencies` 为空）。CI 里用 `npx --yes tsx packages/pr-review/src/cli.ts verify-run --artifact "$result" --run "${{ github.run_id }}"` 直接跑 CLI，不需要 `pnpm install`；新增任何运行时依赖都会破坏这一点。
 
 ## 3. 提交前门禁（⚠️ 孤岛单测重点提醒）

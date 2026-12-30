@@ -5,9 +5,8 @@ import { memo } from 'react';
 import { Icon } from '@/components/ui/Icon';
 
 const _CardSkeleton = (props: CardSkeletonProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { mode, isSlow, isWakingLocalModel = false } = props;
 
   const renderStatusBanner = () => {

@@ -28,9 +28,8 @@ import {
 
 // 3. 组件本体
 const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const {
     appVersion,
     report,

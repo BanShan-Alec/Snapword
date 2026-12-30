@@ -25,9 +25,8 @@ import {
 const TOOLTIP_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
 
 const _CardNotice = (props: CardNoticeProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const {
     notice,
     error,

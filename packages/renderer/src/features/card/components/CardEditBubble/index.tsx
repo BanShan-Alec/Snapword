@@ -48,9 +48,8 @@ function resolveInitialPersonaId(
  * - 回车提交并收起；Esc 先收起角色/模型菜单、再收起气泡（绝不关闭整张卡片）。
  */
 const _CardEditBubble = (props: CardEditBubbleProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const {
     initialValue,
     initialPersonaId,

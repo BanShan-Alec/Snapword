@@ -53,9 +53,8 @@ function resolveBoundaryNotice(autoLaunchStatus: AutoLaunchStatus | null): Bound
 }
 
 const _DistributionBoundaryBar = (props: DistributionBoundaryBarProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { autoLaunchStatus } = props;
 
   // ② 组件状态

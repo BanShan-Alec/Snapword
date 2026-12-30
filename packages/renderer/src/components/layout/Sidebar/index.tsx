@@ -67,9 +67,8 @@ function renderTooltipTitle(label: string, shortcut: string, badge?: number): Re
 
 // 3. 组件本体
 const _Sidebar = (props: SidebarProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { activeNav, collapsed, onSelectNav, onOpenPalette } = props;
   const { setSlotElement, portalCount } = useSidebarSlotContext();
 

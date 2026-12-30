@@ -12,9 +12,8 @@ import { StatusTag } from '@/components/ui/StatusTag';
 const TOOLTIP_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
 
 const _CardHeader = (props: CardHeaderProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const {
     mode,
     personaName = DEFAULT_PERSONA_NAME,

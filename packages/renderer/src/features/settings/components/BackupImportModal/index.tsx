@@ -19,9 +19,8 @@ import { SETTINGS_MODAL_CLASS_NAMES } from '../../lib/surface-style';
 
 // 3. 组件本体
 const _BackupImportModal = (props: BackupImportModalProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { selectedBackup, importMode, isImporting, onConfirm, onModeChange, onCancel } = props;
 
   // ② 组件状态

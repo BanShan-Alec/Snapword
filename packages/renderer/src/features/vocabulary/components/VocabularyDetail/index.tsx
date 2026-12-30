@@ -33,10 +33,9 @@ function formatSavedTimestamp(iso: string): string {
 
 // 3. 组件本体
 const _VocabularyDetail = (props: VocabularyDetailProps) => {
+  // ① 变量声明、解构
   useLingui();
   const { message } = App.useApp();
-
-  // ① 变量声明、解构
   const { word, onRequestDelete, onUpdateTags } = props;
 
   // ② 组件状态

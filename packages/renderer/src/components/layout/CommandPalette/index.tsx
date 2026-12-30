@@ -97,9 +97,8 @@ function getFocusableActiveElement(): HTMLElement | null {
  * - 支持 Tab / Shift+Tab 循环切换作用域、方向键选择、Enter 执行与 Esc 关闭并归还焦点。
  */
 const _CommandPalette = (props: CommandPaletteProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { open, onClose } = props;
   const [, navigate] = useLocation();
   const { message } = App.useApp();

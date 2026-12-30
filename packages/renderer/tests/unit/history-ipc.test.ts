@@ -422,7 +422,7 @@ describe('历史域 IPC 调用纪律（callIpc 通道即键，无 window.api[...
     expect(runner.renderCount).toBe(rendersBeforeLateResolve);
   });
 
-  it('首屏 loaded 初始为 false，首拉 resolve 后变 true 并写入数据', async () => {
+  it('首屏 historyData 初始为 null，首拉 resolve 后写入数据且后续刷新不重置为 null', async () => {
     const initialItems = [makeSentenceItem('h1', 'hello')];
     let resolveGet: ((value: unknown) => void) | undefined;
     apiBridge[IPC_CHANNELS.HISTORY_GET] = vi.fn(
@@ -436,16 +436,18 @@ describe('历史域 IPC 调用纪律（callIpc 通道即键，无 window.api[...
     runner.mount();
     await runner.settle();
 
-    expect(runner.output.loaded).toBe(false);
+    expect(runner.output.historyData).toBeNull();
+    expect(runner.output.error).toBeNull();
     expect(runner.output.items).toEqual([]);
 
     resolveGet?.({ success: true, data: initialItems });
     await runner.settle();
 
-    expect(runner.output.loaded).toBe(true);
+    expect(runner.output.historyData?.map((item) => item.id)).toEqual(['h1']);
+    expect(runner.output.error).toBeNull();
     expect(runner.output.items.map((item) => item.id)).toEqual(['h1']);
 
-    // 手动 refresh 与事件推送均不把 loaded 重置回 false
+    // 手动 refresh 与事件推送均不把 historyData 重置回 null
     let resolveRefresh: ((value: unknown) => void) | undefined;
     apiBridge[IPC_CHANNELS.HISTORY_GET] = vi.fn(
       () =>
@@ -456,19 +458,19 @@ describe('历史域 IPC 调用纪律（callIpc 通道即键，无 window.api[...
     (window as unknown as { api: Record<string, unknown> }).api = apiBridge;
     const refreshPromise = runner.output.refresh();
     await runner.settle();
-    expect(runner.output.loaded).toBe(true);
+    expect(runner.output.historyData).not.toBeNull();
 
     for (const cb of historyListeners) cb(initialItems);
     await runner.settle();
-    expect(runner.output.loaded).toBe(true);
+    expect(runner.output.historyData).not.toBeNull();
 
     resolveRefresh?.({ success: true, data: initialItems });
     await refreshPromise;
     await runner.settle();
-    expect(runner.output.loaded).toBe(true);
+    expect(runner.output.historyData).not.toBeNull();
   });
 
-  it('首拉 reject 后 loaded 也置为 true 并提示错误；卸载后 reject/resolve 均不再 setState', async () => {
+  it('首拉 reject 后透传 error 退出骨架并提示错误；卸载后 reject/resolve 均不再 setState', async () => {
     let rejectFirst: ((reason?: unknown) => void) | undefined;
     apiBridge[IPC_CHANNELS.HISTORY_GET] = vi.fn(
       () =>
@@ -480,11 +482,13 @@ describe('历史域 IPC 调用纪律（callIpc 通道即键，无 window.api[...
     const firstRunner = createRunner(() => useHistory());
     firstRunner.mount();
     await firstRunner.settle();
-    expect(firstRunner.output.loaded).toBe(false);
+    expect(firstRunner.output.historyData).toBeNull();
+    expect(firstRunner.output.error).toBeNull();
 
     rejectFirst?.(new Error('network down'));
     await firstRunner.settle();
-    expect(firstRunner.output.loaded).toBe(true);
+    expect(firstRunner.output.historyData).toBeNull();
+    expect(firstRunner.output.error?.message).toBe('network down');
     expect(firstRunner.output.items).toEqual([]);
     expect(messageMock.error).toHaveBeenCalledWith('network down');
 
@@ -509,7 +513,8 @@ describe('历史域 IPC 调用纪律（callIpc 通道即键，无 window.api[...
     await new Promise((resolve) => setTimeout(resolve, 10));
 
     expect(secondRunner.renderCount).toBe(rendersBeforeUnmountReject);
-    expect(secondRunner.output.loaded).toBe(false);
+    expect(secondRunner.output.historyData).toBeNull();
+    expect(secondRunner.output.error).toBeNull();
     expect(messageMock.error).not.toHaveBeenCalled();
   });
 
