@@ -50,9 +50,7 @@ const _AppInfoHeader = (props: AppInfoHeaderProps) => {
   // ③ 网络IO / 异步操作
 
   // ④ 数据转换 / 派生
-  const appInfo = resolveAppInfo(
-    typeof window === 'undefined' ? undefined : window.__APP_ENV__?.appInfo,
-  );
+  const appInfo = resolveAppInfo();
   const { license } = appInfo;
   const resourceLinks = RESOURCE_LINK_KEYS.map((key) => ({
     key,

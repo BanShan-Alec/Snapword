@@ -51,6 +51,78 @@ vi.mock('@/stores/useAppStore', () => ({
     selector({ setPendingReplay: () => {} }),
 }));
 
+vi.mock('@/hooks/useIpc', async () => {
+  const { callIpc } = await import('@/lib/ipc');
+  const react = await import('react');
+  return {
+    useIpc: (
+      channel: string,
+      options?: { onSuccess?: (data: unknown) => void; onError?: (err: Error) => void },
+    ) => {
+      const [data, setData] = react.useState<unknown>(undefined);
+      const [error, setError] = react.useState<Error | undefined>(undefined);
+      const [loading, setLoading] = react.useState(false);
+      const mountedRef = react.useRef(true);
+      const optionsRef = react.useRef(options);
+      optionsRef.current = options;
+
+      react.useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+          mountedRef.current = false;
+        };
+      }, []);
+
+      const runAsync = react.useCallback(
+        async (payload?: unknown) => {
+          if (mountedRef.current) {
+            setLoading(true);
+            setError(undefined);
+          }
+          try {
+            const result = await (callIpc as (ch: string, p?: unknown) => Promise<unknown>)(
+              channel,
+              payload,
+            );
+            if (mountedRef.current) {
+              setData(result);
+              setError(undefined);
+              setLoading(false);
+              optionsRef.current?.onSuccess?.(result);
+            }
+            return result;
+          } catch (err) {
+            const normalized = err instanceof Error ? err : new Error(String(err));
+            if (mountedRef.current) {
+              setError(normalized);
+              setLoading(false);
+              optionsRef.current?.onError?.(normalized);
+            }
+            throw normalized;
+          }
+        },
+        [channel],
+      );
+
+      const run = react.useCallback(
+        (payload?: unknown) => {
+          void runAsync(payload).catch(() => {});
+        },
+        [runAsync],
+      );
+
+      const mutate = react.useCallback((updater: unknown) => {
+        if (!mountedRef.current) return;
+        setData((prev: unknown) =>
+          typeof updater === 'function' ? (updater as (p: unknown) => unknown)(prev) : updater,
+        );
+      }, []);
+
+      return { data, error, loading, run, runAsync, mutate, refresh: run, refreshAsync: runAsync };
+    },
+  };
+});
+
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { HistoryFeature } from '@/features/history';
 import { useHistory } from '@/features/history/hooks/useHistory';

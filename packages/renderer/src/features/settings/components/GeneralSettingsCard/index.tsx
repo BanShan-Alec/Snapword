@@ -77,7 +77,7 @@ const _GeneralSettingsCard = (props: GeneralSettingsCardProps) => {
   if (!appConfig) {
     return (
       <PaperCard>
-        <p className="text-13 text-foreground-secondary">{t`正在读取偏好设置…`}</p>
+        <p className="text-13 text-foreground-secondary">{t`读取偏好设置失败，请稍后重试`}</p>
       </PaperCard>
     );
   }
@@ -188,7 +188,7 @@ const _GeneralSettingsCard = (props: GeneralSettingsCardProps) => {
 // 4. Props 类型定义
 export interface GeneralSettingsCardProps {
   appConfig: AppConfig | null;
-  error?: Error | null;
+  error?: Error | undefined;
   autoLaunchStatus?: AutoLaunchStatus | null;
   isLoading: boolean;
   onUpdate: (partial: UpdateConfigInput) => void;

@@ -67,7 +67,7 @@ export function useTranslation() {
 
   // 记录当前活跃的 requestId 与本地词典就绪标记，避免流式回调闭包捕获过期值
   const activeRequestIdRef = useRef<string | null>(null);
-  // 等待 `translation.translate` 返回 requestId 期间必须能认领缓存命中 / 合并回放推来的事件（spec #93）
+  // 等待 `IPC_CHANNELS.TRANSLATION_TRANSLATE` 返回 requestId 期间必须能认领缓存命中 / 合并回放推来的事件（spec #93）
   const awaitingRequestIdRef = useRef(false);
   // 在途标记：等待期若已收到终态事件，不得把已终结的 requestId 写回在途引用
   const inFlightRef = useRef(false);

@@ -28,7 +28,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
@@ -70,10 +70,19 @@ function resultTextOf(item: TranslationHistoryItem): string {
 }
 
 export const HistoryFeature: React.FC = () => {
+  // ① 变量声明、解构
   useLingui();
   const { message } = App.useApp();
   const [, navigate] = useLocation();
   const setPendingReplay = useAppStore((s) => s.setPendingReplay);
+
+  // ② 组件状态
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [favoriteWords, setFavoriteWords] = useState<Set<string>>(new Set());
+  const checkWordsRef = useRef<(() => void) | null>(null);
+
+  // ③ 网络IO / 异步操作
   const {
     items,
     historyData,
@@ -85,53 +94,19 @@ export const HistoryFeature: React.FC = () => {
     setModeFilter,
     handleDeleteItem,
     handleClearHistory,
+    refresh,
   } = useHistory();
+
+  // ④ 数据转换 / 派生
   const showSkeleton = historyData === null && !error;
+  const selectedItem = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
+  const selectedIsWord = selectedItem?.mode === 'word';
+  const selectedIsSaved =
+    selectedItem != null &&
+    selectedIsWord &&
+    favoriteWords.has(selectedItem.text.trim().toLowerCase());
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [favoriteWords, setFavoriteWords] = useState<Set<string>>(new Set());
-
-  // 同步检查当前列表中单词的收藏状态
-  useEffect(() => {
-    let mounted = true;
-    const wordsToCheck = items
-      .filter((i) => i.mode === 'word')
-      .map((i) => i.text.trim().toLowerCase());
-
-    if (wordsToCheck.length === 0) return;
-
-    const check = () =>
-      Promise.all(
-        wordsToCheck.map(async (w) => {
-          try {
-            const record = await callIpc(IPC_CHANNELS.VOCABULARY_GET_BY_WORD, { word: w });
-            return { word: w, isSaved: Boolean(record && !record.deletedAt) };
-          } catch {
-            return { word: w, isSaved: false };
-          }
-        }),
-      ).then((results) => {
-        if (mounted) {
-          const nextSet = new Set<string>();
-          for (const r of results) {
-            if (r.isSaved) nextSet.add(r.word);
-          }
-          setFavoriteWords(nextSet);
-        }
-      });
-
-    void check();
-    const unbind = subscribeIpc(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED, () => {
-      void check();
-    });
-
-    return () => {
-      mounted = false;
-      unbind();
-    };
-  }, [items]);
-
+  // ⑤ 逻辑处理函数
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
     setCopiedId(id);
@@ -162,7 +137,7 @@ export const HistoryFeature: React.FC = () => {
       });
       setFavoriteWords((prev) => new Set([...prev, norm]));
     } catch (err) {
-      message.error(err instanceof Error ? err.message : '加入生词本失败');
+      message.error(err instanceof Error ? err.message : t`加入生词本失败`);
     }
   };
 
@@ -171,12 +146,60 @@ export const HistoryFeature: React.FC = () => {
     navigate('/');
   };
 
-  const selectedItem = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
-  const selectedIsWord = selectedItem?.mode === 'word';
-  const selectedIsSaved =
-    selectedItem != null &&
-    selectedIsWord &&
-    favoriteWords.has(selectedItem.text.trim().toLowerCase());
+  // ⑥ 组件 Effect
+  // 同步检查原始历史列表中去重后的单词收藏状态（避免搜索/筛选触发重复查询）
+  useEffect(() => {
+    let mounted = true;
+    const sourceItems = historyData ?? [];
+    const wordsToCheck = Array.from(
+      new Set(sourceItems.filter((i) => i.mode === 'word').map((i) => i.text.trim().toLowerCase())),
+    );
+
+    if (wordsToCheck.length === 0) {
+      checkWordsRef.current = null;
+      return;
+    }
+
+    const check = () =>
+      Promise.all(
+        wordsToCheck.map(async (w) => {
+          try {
+            const record = await callIpc(IPC_CHANNELS.VOCABULARY_GET_BY_WORD, { word: w });
+            return { word: w, isSaved: Boolean(record && !record.deletedAt) };
+          } catch {
+            return { word: w, isSaved: false };
+          }
+        }),
+      ).then((results) => {
+        if (mounted) {
+          const nextSet = new Set<string>();
+          for (const r of results) {
+            if (r.isSaved) nextSet.add(r.word);
+          }
+          setFavoriteWords(nextSet);
+        }
+      });
+
+    checkWordsRef.current = () => {
+      void check();
+    };
+    void check();
+
+    return () => {
+      mounted = false;
+      checkWordsRef.current = null;
+    };
+  }, [historyData]);
+
+  // 独立订阅生词本变更事件：避免过滤或列表刷新导致重复订阅/退订
+  useEffect(() => {
+    const unbind = subscribeIpc(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED, () => {
+      checkWordsRef.current?.();
+    });
+    return () => {
+      unbind();
+    };
+  }, []);
 
   return (
     <div className="h-full min-h-0 grid grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[2fr_3fr] gap-4">
@@ -248,7 +271,15 @@ export const HistoryFeature: React.FC = () => {
               paragraph={HISTORY_SKELETON_PARAGRAPH}
               styles={HISTORY_SKELETON_STYLES}
             >
-              {items.length === 0 ? (
+              {historyData === null && error ? (
+                <div className="flex-1 flex flex-col items-center justify-center gap-3 py-6 text-center text-sm text-foreground-secondary">
+                  <span className="font-semibold text-foreground">{t`加载历史记录失败`}</span>
+                  <span>{error.message}</span>
+                  <Button size="small" onClick={() => void refresh()}>
+                    {t`重试`}
+                  </Button>
+                </div>
+              ) : items.length === 0 ? (
                 <div className="flex-1 flex items-center justify-center py-6 text-center">
                   <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}

@@ -223,7 +223,7 @@ export class PrWorkflowEngine {
       );
     }
 
-    const conflict = await this.vcs.checkConflict(branch, targetBranch);
+    const conflict = await this.vcs.checkConflict(branch, targetBranch, { existingPr: pr });
     if (conflict.hasConflict) {
       const details = conflict.details ? `: ${conflict.details}` : '';
       throw new Error(

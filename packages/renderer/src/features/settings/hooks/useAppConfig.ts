@@ -74,7 +74,7 @@ export function useAppConfig(): UseAppConfigResult {
   }, [fetchConfigRun, fetchAutoLaunchStatusRun]);
 
   // 监听主进程广播（如导入备份或切换默认角色后即时刷新配置）：
-  // 广播已携带完整 AppConfig，直接回填，不再发一次 config.get 往返
+  // 广播已携带完整 AppConfig，直接回填，不再发一次 IPC_CHANNELS.CONFIG_GET 往返
   useEffect(() => {
     const unbind = subscribeIpc(IPC_CHANNELS.CONFIG_EVENT_CHANGED, (updated) => {
       setAppConfig(updated);
@@ -85,7 +85,7 @@ export function useAppConfig(): UseAppConfigResult {
     };
   }, [setAppConfig, setLanguage]);
 
-  // 网络IO（显式触发）—— 局部更新后回填
+  // 网络IO（显式触发）—— 局部更新（写操作由主进程经 CONFIG_EVENT_CHANGED 广播回填）
   const { runAsync: updateConfigAsync, loading: isUpdating } = useIpc(IPC_CHANNELS.CONFIG_UPDATE, {
     onError: (err) => {
       const detail = err.message;
@@ -93,11 +93,8 @@ export function useAppConfig(): UseAppConfigResult {
     },
   });
 
-  // 网络IO（显式触发）—— 恢复默认值后回填
+  // 网络IO（显式触发）—— 恢复默认值（写操作由主进程经 CONFIG_EVENT_CHANGED 广播回填）
   const { runAsync: resetConfigAsync, loading: isResetting } = useIpc(IPC_CHANNELS.CONFIG_RESET, {
-    onSuccess: (data) => {
-      setLanguage(data.language);
-    },
     onError: (err) => {
       const detail = err.message;
       message.error(t`恢复默认配置失败: ${detail}`);
@@ -126,12 +123,8 @@ export function useAppConfig(): UseAppConfigResult {
   // 逻辑处理函数
   const handleUpdateConfig = async (partial: UpdateConfigInput) => {
     try {
-      const next = await updateConfigAsync(partial);
-      // 写接口已返回最新完整配置（且主进程会广播同一份），直接回填，不再全量重拉
-      setAppConfig(next);
-      if (partial.language !== undefined) {
-        setLanguage(partial.language);
-      }
+      await updateConfigAsync(partial);
+      // 主进程在返回前已广播 CONFIG_EVENT_CHANGED（含完整配置），由订阅回调统一回填 appConfig 与 language
       // 开机自启状态是系统侧真值（可能被系统策略拦截），改了就单独回查一次
       if (partial.autoLaunch !== undefined) {
         fetchAutoLaunchStatusRun();
@@ -143,9 +136,9 @@ export function useAppConfig(): UseAppConfigResult {
 
   const handleResetConfig = async () => {
     try {
-      const next = await resetConfigAsync();
-      setAppConfig(next);
-      // 恢复默认值会同时复位 autoLaunch，需回查系统侧真值
+      await resetConfigAsync();
+      // 恢复默认值同样由主进程广播 CONFIG_EVENT_CHANGED 统一回填；
+      // 复位 autoLaunch 后需回查系统侧真值
       fetchAutoLaunchStatusRun();
     } catch {
       // 同上
@@ -162,8 +155,8 @@ export function useAppConfig(): UseAppConfigResult {
     }
   };
 
-  // 服务商管理：写操作均回填配置缓存（CONFIG_EVENT_CHANGED 广播已携带完整 AppConfig，
-  // onChanged 订阅触发 fetchConfigRun 回填；将返回值与异常透传给调用方以支撑分步弹窗准确流转）
+  // 服务商管理：主进程在返回前已广播携带完整 AppConfig 的 CONFIG_EVENT_CHANGED，
+  // 订阅回调直接回填缓存；此处将返回值与异常透传给调用方以支撑分步弹窗准确流转
   const handleUpdateAssignments = async (input: UpdateModelAssignmentsInput) => {
     return await updateAssignmentsAsync(input);
   };

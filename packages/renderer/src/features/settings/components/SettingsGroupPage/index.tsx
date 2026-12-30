@@ -19,7 +19,7 @@ import {
  * `settings-group-heading-<id>` 一起构成 e2e 与无障碍定位契约。
  */
 const _SettingsGroupPage = (props: SettingsGroupPageProps) => {
-  // 变量声明、解构
+  // ① 变量声明、解构
   useLingui();
   const { groupId, children } = props;
 

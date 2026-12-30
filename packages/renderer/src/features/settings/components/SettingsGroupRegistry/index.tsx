@@ -42,7 +42,7 @@ import { UpdatesDiagnosticsCard } from '../UpdatesDiagnosticsCard';
 export interface SettingsGroupContext {
   /** 全局偏好配置（首帧未加载完成时为 null，分组自行决定骨架屏） */
   appConfig: AppConfig | null;
-  configError?: Error | null;
+  configError?: Error | undefined;
   autoLaunchStatus: AutoLaunchStatus | null;
   isConfigLoading: boolean;
   onUpdateConfig: (partial: UpdateConfigInput) => void;
@@ -146,13 +146,11 @@ function GlossaryGroup() {
   const glossary = useGlossary();
   const props: ComponentProps<typeof GlossarySettingsCard> = {
     terms: glossary.filteredTerms,
-    allTerms: glossary.terms,
-    termsData: glossary.termsData,
+    allTerms: glossary.termsData,
     error: glossary.error,
     totalCount: glossary.totalCount,
     keepCount: glossary.keepCount,
     translateCount: glossary.translateCount,
-    loading: glossary.loading,
     isSaving: glossary.isSaving,
     search: glossary.search,
     onSearchChange: glossary.handleSearchChange,
@@ -264,14 +262,9 @@ const SETTINGS_GROUP_DEFINITIONS: Readonly<
   },
   capture: {
     icon: <Icon glyph={Target} size="sm" className="text-sm" />,
-    render: ({ appConfig, configError, isConfigLoading, onUpdateConfig }) => (
+    render: ({ appConfig, configError, onUpdateConfig }) => (
       <SettingsGroupPage groupId="capture">
-        <CaptureDotCard
-          appConfig={appConfig}
-          error={configError}
-          isLoading={isConfigLoading}
-          onUpdate={onUpdateConfig}
-        />
+        <CaptureDotCard appConfig={appConfig} error={configError} onUpdate={onUpdateConfig} />
       </SettingsGroupPage>
     ),
   },

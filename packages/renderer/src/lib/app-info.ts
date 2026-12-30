@@ -24,8 +24,12 @@ const FALLBACK_APP_INFO: AppDisplayInfo = {
   repositoryUrl: '',
 };
 
-/** 从运行时快照解析展示元数据并派生资源链接；入参为空时走安全兜底 */
-export function resolveAppInfo(display: AppDisplayInfo | undefined): AppInfo {
+/** 从运行时快照解析展示元数据并派生资源链接；省略入参时安全读取 window.__APP_ENV__?.appInfo */
+export function resolveAppInfo(
+  display: AppDisplayInfo | undefined = typeof window === 'undefined'
+    ? undefined
+    : window.__APP_ENV__?.appInfo,
+): AppInfo {
   const base = display ?? FALLBACK_APP_INFO;
   return {
     ...base,

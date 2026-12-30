@@ -1,5 +1,6 @@
 import type {
   BranchContext,
+  CheckConflictOptions,
   CiCheck,
   ConflictCheckResult,
   MergePrInput,
@@ -70,9 +71,17 @@ export class CliVcsAdapter implements VcsProvider {
     });
   }
 
-  checkConflict(branch: string, targetBranch: string): Promise<ConflictCheckResult> {
-    const prJson = probe('gh', ['pr', 'view', branch, '--json', 'baseRefName,mergeable']);
-    const prData = safeParseJson<{ baseRefName?: string; mergeable?: string }>(prJson);
+  checkConflict(
+    branch: string,
+    targetBranch: string,
+    options?: CheckConflictOptions,
+  ): Promise<ConflictCheckResult> {
+    const prData =
+      options && 'existingPr' in options
+        ? options.existingPr
+        : safeParseJson<{ baseRefName?: string; mergeable?: string }>(
+            probe('gh', ['pr', 'view', branch, '--json', 'baseRefName,mergeable']),
+          );
     const resolvedTarget = prData?.baseRefName ?? targetBranch;
 
     if (prData?.mergeable === 'CONFLICTING') {

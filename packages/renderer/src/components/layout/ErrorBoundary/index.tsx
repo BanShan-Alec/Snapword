@@ -24,6 +24,7 @@ interface FallbackProps {
 }
 
 function FallbackView({ error, resetError }: FallbackProps) {
+  // ① 变量声明、解构
   useLingui();
   const isDev = window.__APP_ENV__?.mode === APP_ENV.DEVELOPMENT || import.meta.env.DEV;
   const errorMessage = error instanceof Error ? error.message : String(error || '');

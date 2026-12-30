@@ -160,6 +160,7 @@ describe('apiBridge invoke 参数封装与真实 schema 对齐', () => {
     const { channel, payload } = lastInvocation();
     expect(channel).toBe('config:test-connection');
     expect(payload.data).toBe(input);
+    expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
     expect(result).toBe(STUB_RESULT);
   });
 
@@ -204,17 +205,35 @@ describe('apiBridge invoke 参数封装与真实 schema 对齐', () => {
 
   it('page-translation-history 只暴露 list 与 open-source 两条只读通道', async () => {
     const input = { limit: 20, offset: 0 };
-    await callBridge('page-translation-history:list', input);
+    const listResult = await callBridge('page-translation-history:list', input);
     expect(lastInvocation().channel).toBe('page-translation-history:list');
     expect(lastInvocation().payload.data).toBe(input);
+    expect(Object.keys(lastInvocation().payload).sort()).toEqual([
+      '__trace_carrier',
+      'callOptions',
+      'data',
+    ]);
+    expect(listResult).toBe(STUB_RESULT);
 
-    await callBridge('page-translation-history:list');
+    const listEmptyResult = await callBridge('page-translation-history:list');
     expect(lastInvocation().payload.data).toBeUndefined();
+    expect(Object.keys(lastInvocation().payload).sort()).toEqual([
+      '__trace_carrier',
+      'callOptions',
+      'data',
+    ]);
+    expect(listEmptyResult).toBe(STUB_RESULT);
 
     const url = 'https://example.com/article';
-    await callBridge('page-translation-history:open-source', url);
+    const openResult = await callBridge('page-translation-history:open-source', url);
     expect(lastInvocation().channel).toBe('page-translation-history:open-source');
     expect(lastInvocation().payload.data).toBe(url);
+    expect(Object.keys(lastInvocation().payload).sort()).toEqual([
+      '__trace_carrier',
+      'callOptions',
+      'data',
+    ]);
+    expect(openResult).toBe(STUB_RESULT);
   });
 
   it('local-model 六个 invoke 通道各自指向唯一线协议通道且入参零加工', async () => {
@@ -226,8 +245,10 @@ describe('apiBridge invoke 参数封装与真实 schema 对齐', () => {
       invoke.mockClear();
       const result = await callBridge(key);
       expect(invoke).toHaveBeenCalledTimes(1);
-      expect(lastInvocation().channel).toBe(key);
-      expect(lastInvocation().payload.data).toBeUndefined();
+      const { channel, payload } = lastInvocation();
+      expect(channel).toBe(key);
+      expect(payload.data).toBeUndefined();
+      expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
       expect(result).toBe(STUB_RESULT);
     }
 
@@ -240,8 +261,10 @@ describe('apiBridge invoke 参数封装与真实 schema 对齐', () => {
       invoke.mockClear();
       const result = await callBridge(key, input);
       expect(invoke).toHaveBeenCalledTimes(1);
-      expect(lastInvocation().channel).toBe(key);
-      expect(lastInvocation().payload.data).toBe(input);
+      const { channel, payload } = lastInvocation();
+      expect(channel).toBe(key);
+      expect(payload.data).toBe(input);
+      expect(Object.keys(payload).sort()).toEqual(['__trace_carrier', 'callOptions', 'data']);
       expect(result).toBe(STUB_RESULT);
     }
   });

@@ -51,9 +51,7 @@ const _UpdatesDiagnosticsCard = (props: UpdatesDiagnosticsCardProps) => {
   // ④ 数据转换 / 派生
   const items: DiagnosticCheckItem[] = report?.items ?? [];
   const errorCount = report?.recentErrors.length ?? 0;
-  const { license } = resolveAppInfo(
-    typeof window === 'undefined' ? undefined : window.__APP_ENV__?.appInfo,
-  );
+  const { license } = resolveAppInfo();
 
   // ⑤ 逻辑处理函数
 

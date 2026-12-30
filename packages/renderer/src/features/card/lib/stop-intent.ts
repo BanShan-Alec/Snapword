@@ -1,7 +1,7 @@
 /**
  * 卡片翻译「已停止意图」状态机（spec #93 §3）。
  *
- * `translation.translate` 是异步 IPC：用户可能在「请求已发出、`requestId` 还没回来」的窗口期
+ * `IPC_CHANNELS.TRANSLATION_TRANSLATE` 是异步 IPC：用户可能在「请求已发出、`requestId` 还没回来」的窗口期
  * 点下「停止」。此时既没有 id 可 abort，也不能当无事发生——随后的 FINISH / chunk 会把完整结果
  * 盖到已停止态上。这里把该窗口期的裁决收敛成纯函数，hook 只持有一个 ref：
  *
@@ -50,7 +50,7 @@ export interface RequestIdBinding {
   abortRequestId: string | null;
 }
 
-/** `translation.translate` 返回 requestId 时：带挂起意图就补发中止，且不绑回在途引用 */
+/** `IPC_CHANNELS.TRANSLATION_TRANSLATE` 返回 requestId 时：带挂起意图就补发中止，且不绑回在途引用 */
 export function resolveRequestIdBinding(
   intent: CardStopIntent,
   requestId: string,
