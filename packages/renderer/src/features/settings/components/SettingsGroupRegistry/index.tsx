@@ -42,6 +42,7 @@ import { UpdatesDiagnosticsCard } from '../UpdatesDiagnosticsCard';
 export interface SettingsGroupContext {
   /** 全局偏好配置（首帧未加载完成时为 null，分组自行决定骨架屏） */
   appConfig: AppConfig | null;
+  configError?: Error | null;
   autoLaunchStatus: AutoLaunchStatus | null;
   isConfigLoading: boolean;
   onUpdateConfig: (partial: UpdateConfigInput) => void;
@@ -117,10 +118,17 @@ function ModelsGroup(props: {
 
 /** 翻译角色：进入分组才拉角色列表 */
 function PersonasGroup() {
-  const { personas, isLoading, handleSavePersona, handleDeletePersona, handleSetDefaultPersona } =
-    usePersonas();
+  const {
+    personas,
+    error,
+    isLoading,
+    handleSavePersona,
+    handleDeletePersona,
+    handleSetDefaultPersona,
+  } = usePersonas();
   const props: ComponentProps<typeof PersonasCard> = {
     personas,
+    error,
     isLoading,
     onSave: handleSavePersona,
     onDelete: handleDeletePersona,
@@ -139,6 +147,8 @@ function GlossaryGroup() {
   const props: ComponentProps<typeof GlossarySettingsCard> = {
     terms: glossary.filteredTerms,
     allTerms: glossary.terms,
+    termsData: glossary.termsData,
+    error: glossary.error,
     totalCount: glossary.totalCount,
     keepCount: glossary.keepCount,
     translateCount: glossary.translateCount,
@@ -232,10 +242,18 @@ const SETTINGS_GROUP_DEFINITIONS: Readonly<
 > = {
   general: {
     icon: <Icon glyph={Settings} size="sm" className="text-sm" />,
-    render: ({ appConfig, autoLaunchStatus, isConfigLoading, onUpdateConfig, onResetConfig }) => (
+    render: ({
+      appConfig,
+      configError,
+      autoLaunchStatus,
+      isConfigLoading,
+      onUpdateConfig,
+      onResetConfig,
+    }) => (
       <SettingsGroupPage groupId="general">
         <GeneralSettingsCard
           appConfig={appConfig}
+          error={configError}
           autoLaunchStatus={autoLaunchStatus}
           isLoading={isConfigLoading}
           onUpdate={onUpdateConfig}
@@ -246,10 +264,11 @@ const SETTINGS_GROUP_DEFINITIONS: Readonly<
   },
   capture: {
     icon: <Icon glyph={Target} size="sm" className="text-sm" />,
-    render: ({ appConfig, isConfigLoading, onUpdateConfig }) => (
+    render: ({ appConfig, configError, isConfigLoading, onUpdateConfig }) => (
       <SettingsGroupPage groupId="capture">
         <CaptureDotCard
           appConfig={appConfig}
+          error={configError}
           isLoading={isConfigLoading}
           onUpdate={onUpdateConfig}
         />

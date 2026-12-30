@@ -81,10 +81,9 @@ function resolveRuntimeStateLabel(state: LocalLlmRuntimeState): string {
  * 支持一键下载、实时进度条（百分比 / 速率 / 源标签）与取消、删除以及下载完成后一键设为默认主翻译模型。
  */
 const _LocalEngineCard = (props: LocalEngineCardProps) => {
+  // ① 变量声明、解构
   useLingui();
   const { message } = App.useApp();
-
-  // ① 变量声明、解构
   const {
     appConfig,
     snapshot,

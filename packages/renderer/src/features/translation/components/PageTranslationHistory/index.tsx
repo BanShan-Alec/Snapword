@@ -27,9 +27,8 @@ const SOURCE_LINK_CLASS =
  * 不提供任何触发、停止或删除动作——桌面端只读展示网页翻译消耗。
  */
 const _PageTranslationHistory = (props: PageTranslationHistoryProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { items, onOpenSource } = props;
 
   // ② 组件状态

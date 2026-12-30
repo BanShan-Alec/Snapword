@@ -31,22 +31,30 @@ export function useGlossary(options: UseGlossaryOptions = {}) {
   const { message } = App.useApp();
   const { onUndoStarted } = options;
 
-  const [terms, setTerms] = useState<TermDto[]>([]);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [actionFilter, setActionFilter] = useState<GlossaryActionFilter>('all');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
-  const { loading, runAsync: fetchTermsAsync } = useIpc(IPC_CHANNELS.TERMS_LIST, {
-    onSuccess: (items) => {
-      setTerms(items);
-    },
+  const {
+    data: termsData,
+    error,
+    loading,
+    runAsync: fetchTermsAsync,
+    mutate: setTermsData,
+  } = useIpc(IPC_CHANNELS.TERMS_LIST, {
     onError: (err) => {
       const detail = err.message;
       message.error(t`读取术语表失败: ${detail}`);
     },
   });
+
+  const terms = termsData ?? [];
+
+  const updateTerms = (updater: (prev: TermDto[]) => TermDto[]) => {
+    setTermsData((prev) => updater(prev ?? []));
+  };
 
   const { run: triggerSearchDebounce } = useDebounceFn(
     (nextValue: string) => {
@@ -99,7 +107,7 @@ export function useGlossary(options: UseGlossaryOptions = {}) {
     setIsSaving(true);
     try {
       const saved = await callIpc(IPC_CHANNELS.TERMS_SAVE, input);
-      setTerms((prev) => {
+      updateTerms((prev) => {
         const exists = prev.some((item) => item.id === saved.id);
         if (exists) {
           return prev.map((item) => (item.id === saved.id ? saved : item));
@@ -120,7 +128,7 @@ export function useGlossary(options: UseGlossaryOptions = {}) {
   const handleToggleEnabled = async (record: TermDto, enabled: boolean) => {
     try {
       const updated = await callIpc(IPC_CHANNELS.TERMS_TOGGLE_ENABLED, { id: record.id, enabled });
-      setTerms((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      updateTerms((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
       message.error(t`切换术语状态失败: ${detail}`);
@@ -133,7 +141,7 @@ export function useGlossary(options: UseGlossaryOptions = {}) {
 
     try {
       const res = await callIpc(IPC_CHANNELS.TERMS_DELETE, { id: ids });
-      setTerms((prev) => prev.filter((item) => !idList.includes(item.id)));
+      updateTerms((prev) => prev.filter((item) => !idList.includes(item.id)));
       setSelectedIds((prev) => prev.filter((id) => !idList.includes(id)));
       if (onUndoStarted) {
         // 调用方自带撤销条时由撤销条承载反馈，不再叠加 toast
@@ -166,6 +174,8 @@ export function useGlossary(options: UseGlossaryOptions = {}) {
 
   return {
     terms,
+    termsData: termsData ?? null,
+    error,
     filteredTerms,
     totalCount: terms.length,
     keepCount,

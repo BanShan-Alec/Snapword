@@ -25,9 +25,8 @@ import { BackupImportModal } from '../BackupImportModal';
 
 // 3. 组件本体
 const _BackupCard = (props: BackupCardProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { summary, isExporting, isSelecting, isImporting, onExport, onSelectBackup, onImport } =
     props;
 

@@ -6,16 +6,19 @@ import { callIpc, subscribeIpc } from '@/lib/ipc';
 
 export function useHistory() {
   const { message } = App.useApp();
-  const [items, setItems] = useState<TranslationHistoryItem[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [rawItems, setRawItems] = useState<TranslationHistoryItem[] | null>(null);
+  const [error, setError] = useState<Error | null>(null);
   const [search, setSearch] = useState('');
   const [modeFilter, setModeFilter] = useState<'all' | 'word' | 'sentence'>('all');
+
+  const items = rawItems ?? [];
 
   const loadHistory = useCallback(async () => {
     try {
       const data = await callIpc(IPC_CHANNELS.HISTORY_GET);
       if (Array.isArray(data)) {
-        setItems(data);
+        setRawItems(data);
+        setError(null);
       }
     } catch (err) {
       message.error(err instanceof Error ? err.message : '加载历史记录失败');
@@ -27,17 +30,15 @@ export function useHistory() {
     callIpc(IPC_CHANNELS.HISTORY_GET)
       .then((data) => {
         if (mounted && Array.isArray(data)) {
-          setItems(data);
+          setRawItems(data);
+          setError(null);
         }
       })
       .catch((err: unknown) => {
         if (mounted) {
-          message.error(err instanceof Error ? err.message : '加载历史记录失败');
-        }
-      })
-      .finally(() => {
-        if (mounted) {
-          setLoaded(true);
+          const normalized = err instanceof Error ? err : new Error(String(err));
+          setError(normalized);
+          message.error(normalized.message);
         }
       });
 
@@ -50,7 +51,8 @@ export function useHistory() {
   useEffect(() => {
     const unbind = subscribeIpc(IPC_CHANNELS.HISTORY_EVENT_CHANGED, (newItems) => {
       if (Array.isArray(newItems)) {
-        setItems(newItems);
+        setRawItems(newItems);
+        setError(null);
       }
     });
     return () => {
@@ -62,7 +64,7 @@ export function useHistory() {
     async (id: string) => {
       try {
         await callIpc(IPC_CHANNELS.HISTORY_DELETE, { id });
-        setItems((prev) => prev.filter((item) => item.id !== id));
+        setRawItems((prev) => (prev ?? []).filter((item) => item.id !== id));
       } catch (err) {
         message.error(err instanceof Error ? err.message : '删除历史记录失败');
       }
@@ -73,7 +75,7 @@ export function useHistory() {
   const handleClearHistory = useCallback(async () => {
     try {
       await callIpc(IPC_CHANNELS.HISTORY_CLEAR);
-      setItems([]);
+      setRawItems([]);
       message.success('已清空翻译历史');
     } catch (err) {
       message.error(err instanceof Error ? err.message : '清空失败');
@@ -109,8 +111,9 @@ export function useHistory() {
 
   return {
     items: filteredItems,
+    historyData: rawItems,
+    error,
     rawCount: items.length,
-    loaded,
     search,
     setSearch,
     modeFilter,

@@ -11,6 +11,7 @@ export function usePersonas() {
 
   const {
     data: personas,
+    error,
     loading: isListing,
     run: fetchPersonasRun,
     mutate: setPersonas,
@@ -95,7 +96,8 @@ export function usePersonas() {
   };
 
   return {
-    personas: personas ?? [],
+    personas: personas ?? null,
+    error,
     isLoading: isListing || isSaving || isDeleting || isSettingDefault,
     handleSavePersona,
     handleDeletePersona,

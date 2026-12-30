@@ -38,9 +38,8 @@ export function splitInlineCodeTokens(input: string): TextSegment[] {
 }
 
 const _CardSentenceResult = (props: CardSentenceResultProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { streamingText, result, isLoading, isStopped } = props;
 
   // ④ 数据转换 / 派生

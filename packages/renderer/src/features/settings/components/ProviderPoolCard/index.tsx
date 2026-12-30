@@ -83,9 +83,8 @@ function renderTestTag(result: TestConnectionResult | undefined) {
  * 右侧密钥状态与无边框文字动作（测试连接 / 配置）；空态为安静文字 + 次级按钮。
  */
 const _ProviderPoolCard = (props: ProviderPoolCardProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const {
     appConfig,
     testingProviderId,

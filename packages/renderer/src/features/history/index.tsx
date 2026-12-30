@@ -76,8 +76,9 @@ export const HistoryFeature: React.FC = () => {
   const setPendingReplay = useAppStore((s) => s.setPendingReplay);
   const {
     items,
+    historyData,
+    error,
     rawCount,
-    loaded,
     search,
     setSearch,
     modeFilter,
@@ -85,6 +86,7 @@ export const HistoryFeature: React.FC = () => {
     handleDeleteItem,
     handleClearHistory,
   } = useHistory();
+  const showSkeleton = historyData === null && !error;
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -240,7 +242,7 @@ export const HistoryFeature: React.FC = () => {
           {/* 列表：首拉未就绪时展示静态骨架，就绪后按数据渲染空态或列表，刷新与事件推送不闪骨架 */}
           <ConfigProvider theme={HISTORY_SKELETON_THEME}>
             <Skeleton
-              loading={!loaded}
+              loading={showSkeleton}
               active={false}
               title={false}
               paragraph={HISTORY_SKELETON_PARAGRAPH}

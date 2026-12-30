@@ -9,9 +9,8 @@ import { HeaderActions } from '../HeaderActions';
 // 可抽离的逻辑处理函数/组件
 
 const _UpdaterTopbar = (props: UpdaterTopbarProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { autoCheck, isDownloading, onClose } = props;
 
   // ② 组件状态

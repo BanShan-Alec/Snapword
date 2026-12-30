@@ -21,9 +21,8 @@ function formatActiveFilterLabel(tagFilter: VocabTagFilter): string {
 
 // 3. 组件本体
 const _VocabularyList = (props: VocabularyListProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const {
     words,
     totalCount,

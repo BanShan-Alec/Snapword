@@ -15,6 +15,7 @@
 1. **入口驱动**：每个 feature 的 `index.tsx` 是唯一允许被外部 import 的文件，仅负责调用本域 hook 并向卡片传递 props，严禁深层路径引用（如 `@/features/x/hooks/...`）。
 2. **状态下沉**：hook 必须在 feature 内部实例化，严禁在顶层 App 集中实例化导致壳层耦合。
 3. **子域组织**：默认保持扁平；复杂父域允许二级 `sections/`（自包含且深度上限 2 层，section 间禁止互相 import）。
+4. **Hook 书写结构**：新建或修改自定义 hook 时遵循七段式语义顺序与请求托管约定，模板与豁免边界见 §6.3 与 §3。
 
 ## 3. 请求层与 manual-only 铁律
 
@@ -24,6 +25,12 @@
 - **选项只落 hook 层**：`recordSuccess` 这类可序列化的调用选项写在 hook 的 options 里（`useIpc(IPC_CHANNELS.<KEY>, { … })`），由 hook 交给 lib，调用点不必在实参里排位置。
 - **traceId 默认由 preload 现造，预生成只留给「发起前必须上屏」的定向场景**：常规调用不传 `traceId`，`callIpc` 的 options 只承载调用选项，id 由 preload 在 `invokeTraced` 里生成。当前本仓暂无预生成调用点；仅当后续页面确实需要在「调用发起前」把号摆上屏展示与对账时，才在 service 里用 `generateTraceId()` 现造并经 `callIpc(IPC_CHANNELS.<KEY>, payload, { traceId })` 传入，且须遵守两条：一次调用一个 id，严禁复用；不要把 id 塞进 hook options——hook 的 options 每次渲染只求值一份，会被该渲染内的每次 `run` 重复使用，在主进程造出并列的多条根链路。
 - **manual-only 铁律**：所有异步请求写死 `manual: true`，严禁隐式轮询/自动触发，触发点必须显式（事件回调或挂载 `useEffect`）；防抖用 `useDebounceFn`，轮询用 `useInterval`。
+- **请求状态归请求 hook 托管**：请求结果与在途状态直接消费 `useIpc` / `useManualRequest` 返回的 `data`、`error`、`loading`、`run`/`runAsync`、`refresh`（ahooks 内建 take-latest 丢弃过期响应，卸载自动使迟到回调失效）。请求结果只保留这一份来源：不要把 `data`/`error` 再镜像进 `useState`，不要手写 `mounted` 守卫，挂载首拉在 `useEffect(() => { run(); }, [run])` 里调 `run` 触发（`run` 引用恒定，写入依赖数组符合 exhaustive-deps），不要在 effect 里写 `callIpc(...).then(setX)`。
+- **状态托管特例（写明理由）**：「当前在执行哪个动作」（如 `activeAction` 驱动单按钮反馈）等纯交互控制状态、粘性推送单一数据源状态机（如 `useUpdater`）、带乐观回滚的本地开关等可保留必要的 `useState`/`ref`，放在本地状态段并附一行 `// 状态托管特例：<原因>`。
+- **首屏骨架看数据，慢加载看在途 `loading`**：`useManualRequest` 默认 `loadingDelay: 150`，150ms 内完成的请求 `loading` 全程为 `false`（挂载触发前首帧也是 `false`），因此 `loading` 只用于按钮刷新等慢加载/在途反馈；首屏骨架按「数据未返回」判定：
+  - hook 把数据字段映射为 `data ?? null` 返回并透传 `error`（如 `personas: personas ?? null`），不新增首屏状态字段，也不要用 `?? []` 把首屏数据兜底成空数组（会抹掉「未返回」与「空列表」的区别）。
+  - 组件在「④ 数据转换 / 派生」段内联写 `const showSkeleton = data === null && !error;`（`data` 指 hook 返回的可空数据字段）驱动首屏骨架：数据到达渲染真实内容与空态，首拉失败退出骨架走回退分支（ahooks 重试成功前保留 `error`，重试中不闪回骨架）。
+  - 判据要求通道成功返回值非 `null`；若接口成功本身返回 `null`，在 service 中映射为非空对象或哨兵值。
 - **安全纪律**：仅记录 channel、耗时与结果状态；严禁在日志中打印包含敏感路径与 URL 的入参 body。
 
 ## 4. 事件通道契约（主进程 ➔ 渲染层推送侧）
@@ -122,11 +129,10 @@ function formatItem(item: Item) { return ...; }
 
 // 3. 组件本体（私有命名 _Xxx）
 const _UserCard = (props: UserCardProps) => {
-  useLingui(); // 多语言响应订阅
-
-  // ① 变量声明、解构（Props 属性、全局 Store / Context）
+  // ① 变量声明、解构（Props 属性、全局 Store / Context / 多语言订阅）
   const { title, userId, onRefresh } = props;
   const { message } = App.useApp();
+  useLingui(); // 多语言上下文订阅（与 App.useApp() 同属 ①）
 
   // ② 组件状态（useState, useRef, useReducer 等本地可变状态）
   const [filterText, setFilterText] = useState('');
@@ -163,6 +169,59 @@ export const UserCard = memo(_UserCard);
 > 1. **静态在外、动态在内**：常量与纯函数必须提取到组件函数体外部，不占用重渲染开销。
 > 2. **单向线性流**：函数体内严格遵循 `解构 ➔ State ➔ IO ➔ 派生 ➔ Handlers ➔ Effect ➔ JSX`。
 > 3. **无内容跳过不颠倒**：若无“网络IO”或“Effect”，可保留单行注释占位或自然跳过，但绝不可颠倒相对顺序。
+
+### 3. 自定义 Hook 七段式语义模板
+
+自定义 hook 按与组件一致的语义顺序组织，属于**结构约定**：只锁各段相对顺序，**空段直接跳过、不写占位注释**。请求结果归 ③ 托管的边界与首屏骨架判据见 §3，订阅成对释放见 §4。
+
+- **模块外层**：私有常量 → 可抽离纯函数（无 hook 依赖的数据映射/格式化，便于单测）→ `export function useXxx` 本体（具名导出）。入参类型复杂或返回契约被外部 Props 引用时可声明 `UseXxxOptions` / `UseXxxResult` interface；简单 hook 靠 TypeScript 推导返回类型即可。
+- **函数体内顺序**：`① 参数与上下文解构 ➔ ② 本地交互 State/ref ➔ ③ 网络 IO（useIpc / useManualRequest）➔ ④ 数据转换与派生 ➔ ⑤ 动作与事件处理函数 ➔ ⑥ Effect ➔ ⑦ 返回契约对象`。
+  - ② 放搜索词、选中项、`activeAction` 等本地 UI/交互状态；④⑤ 遵守本节 1 的 React Compiler 纪律。
+  - ⑦ 返回一个集中的契约对象（ViewModel 与业务动作函数）；透传受控变更时用 `onXxxChange` 等业务语义命名，不把一组裸 `setXxx` 散给组件。
+
+```ts
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
+import { useEffect, useState } from 'react';
+import { useIpc } from '@/hooks/useIpc';
+
+// 可抽离纯函数（无 hook 依赖，便于单测；私有常量同样声明在模块外层）
+const matchesKeyword = (title: string, keyword: string) => title.includes(keyword);
+
+export function useNotes() {
+  // ② 本地交互 State（搜索词等纯 UI 状态；空段 ① 直接跳过）
+  const [keyword, setKeyword] = useState('');
+
+  // ③ 网络 IO（单接口 useIpc；多通道编排 useManualRequest）
+  const {
+    data,
+    error,
+    loading: isLoading,
+    run: fetchNotes,
+    refresh,
+  } = useIpc(IPC_CHANNELS.NOTES_LIST);
+
+  // ④ 数据转换与派生（data ?? null 约定与首屏骨架判据见 §3）
+  const notes = data?.filter((n) => matchesKeyword(n.title, keyword)) ?? null;
+
+  // ⑤ 动作与事件处理函数
+  const handleRefresh = () => void refresh().catch(() => undefined);
+
+  // ⑥ Effect（挂载首拉显式触发；订阅释放见 §4）
+  useEffect(() => {
+    fetchNotes();
+  }, [fetchNotes]);
+
+  // ⑦ 返回契约对象（集中暴露 ViewModel 与业务动作）
+  return {
+    notes,
+    error,
+    isLoading,
+    keyword,
+    onKeywordChange: setKeyword,
+    onRefresh: handleRefresh,
+  };
+}
+```
 
 ## 7. 国际化 (i18n)
 

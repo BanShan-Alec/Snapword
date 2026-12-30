@@ -12,9 +12,8 @@ const CONFIRM_KEYWORD = 'delete';
 
 // 3. 组件本体
 const _ClearVocabularyModal = (props: ClearVocabularyModalProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { open, totalCount, onCancel, onConfirm } = props;
 
   // ② 组件状态

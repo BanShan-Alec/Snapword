@@ -24,9 +24,8 @@ function formatUndoDescription(undoState: UndoDeleteState): string {
 
 // 3. 组件本体
 const _VocabularyUndoBar = (props: VocabularyUndoBarProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { undoState, onUndo } = props;
 
   // ② 组件状态

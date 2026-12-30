@@ -75,9 +75,8 @@ function renderAction(action: UpdaterAction, key: string): React.ReactNode {
  * 让用户在选择重试之前先知道功能没有全丢。
  */
 const _StageFooter = (props: StageFooterProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { snapshot, handlers } = props;
 
   // ② 组件状态

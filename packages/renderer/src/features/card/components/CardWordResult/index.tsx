@@ -72,9 +72,8 @@ function renderHighlightedSnippet(snippet: string, word: string): React.ReactNod
 }
 
 const _CardWordResult = (props: CardWordResultProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { data, phase = 'decided' } = props;
 
   // ② 组件状态

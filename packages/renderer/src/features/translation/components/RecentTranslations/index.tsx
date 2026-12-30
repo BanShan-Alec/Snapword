@@ -30,9 +30,8 @@ function renderModeBadgeText(mode: TranslationHistoryItem['mode']): string {
  * 标题行右端保留命令面板检索入口（`Search` 图标，`Ctrl+P` 唤起）。
  */
 const _RecentTranslations = (props: RecentTranslationsProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { items, activeId, onSelect, onOpenHistoryPalette } = props;
 
   // ② 组件状态

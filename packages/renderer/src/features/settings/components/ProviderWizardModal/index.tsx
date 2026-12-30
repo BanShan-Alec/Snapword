@@ -130,10 +130,9 @@ function isModelRefMatch(ref: ModelRef | null, providerId: string, modelId: stri
  * 服务商模板仅保留「自定义（OpenAI 兼容）」与「System One 决策模型」。
  */
 const _ProviderWizardModal = (props: ProviderWizardModalProps) => {
+  // ① 变量声明、解构
   useLingui();
   const { message } = App.useApp();
-
-  // ① 变量声明、解构
   const {
     open,
     mode,

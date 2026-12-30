@@ -36,9 +36,8 @@ function triggerCommandPaletteShortcut(): void {
  * - 通过 <SidebarSlot> 向主窗口左侧语境侧栏注入精简「最近翻译」速览（6–8 条）
  */
 function TranslationFeature() {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const workbenchRef = useRef<HTMLDivElement>(null);
   const [, navigate] = useLocation();
   const { message } = App.useApp();
