@@ -108,10 +108,9 @@ function resolveThreePartErrorCopy(kind: TranslationErrorKind): ThreePartErrorCo
 
 // 3. 组件本体
 const _TranslationResult = (props: TranslationResultProps) => {
+  // ① 变量声明、解构
   useLingui();
   const { message } = App.useApp();
-
-  // ① 变量声明、解构
   const {
     sourceText,
     capturedContext,

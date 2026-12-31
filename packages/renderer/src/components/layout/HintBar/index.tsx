@@ -10,9 +10,8 @@ import { StatusDot } from '@/components/ui/StatusDot';
 
 // 3. 组件本体
 const _HintBar = () => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
 
   // ② 组件状态
 

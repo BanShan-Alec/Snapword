@@ -57,7 +57,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../../src/env', async (importOriginal) => ({
+vi.mock('../../src/env/runtime-env', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getPackedEnvArgument: () => '--snapword-env=test',
 }));
@@ -84,6 +84,16 @@ vi.mock('../../src/modules/config.module', () => ({
 
 vi.mock('../../src/modules/window/window-repaint', () => ({
   attachWindowsWindowRepaint: vi.fn(),
+}));
+
+vi.mock('../../src/services/updater.service', () => ({
+  updaterService: {
+    setWindowDelegate: vi.fn(),
+    getSnapshot: () => ({ state: 'idle', progress: null, error: null, code: null }),
+    notifyWindowClosed: vi.fn(),
+    notifyWindowShown: vi.fn(),
+    cancel: vi.fn(),
+  },
 }));
 
 const { HomeWindowModule } = await import('../../src/modules/window/home-window.module');

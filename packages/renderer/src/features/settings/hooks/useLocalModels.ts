@@ -1,4 +1,5 @@
 import { ErrorCode } from '@app/shared/constants/error-codes';
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { t } from '@lingui/core/macro';
 import type { LocalModelProgressEvent } from '@shared/schemas/local-model';
 import type { LocalLlmRuntimeStatus, LocalModelCatalogSnapshot } from '@shared/types/local-model';
@@ -7,8 +8,15 @@ import { useEffect, useState } from 'react';
 import { useIpc } from '@/hooks/useIpc';
 import { callIpc, IpcError, subscribeIpc } from '@/lib/ipc';
 
+/** 主进程抛出前已推送终态进度事件的错误码：订阅回调已触发回拉，catch 中不再重复请求 */
+const TERMINAL_EVENT_ERROR_CODES: ReadonlySet<string> = new Set([
+  ErrorCode.LOCAL_MODEL_DOWNLOAD_FAILED,
+  ErrorCode.LOCAL_MODEL_CHECKSUM_MISMATCH,
+]);
+
 export interface UseLocalModelsResult {
   snapshot: LocalModelCatalogSnapshot | null;
+  error?: Error | undefined;
   isLoading: boolean;
   progressById: Readonly<Record<string, LocalModelProgressEvent | undefined>>;
   errorById: Readonly<Record<string, string | undefined>>;
@@ -25,8 +33,8 @@ export interface UseLocalModelsResult {
 
 /**
  * 端侧模型按需下载与管理 Hook：
- * - 遵循 manual-only 与「事件不是状态源」纪律：挂载与终态事件统一回查 `localModel.list`；
- * - 订阅 `localModel.onProgress` 并在 cleanup 成对释放；
+ * - 遵循 manual-only 与「事件不是状态源」纪律：挂载与终态事件统一回查 `IPC_CHANNELS.LOCAL_MODEL_LIST`；
+ * - 订阅 `IPC_CHANNELS.LOCAL_MODEL_EVENT_PROGRESS` 并在 cleanup 成对释放；
  * - 下载失败（磁盘空间不足 / SHA-256 校验失败 / 网络错误）回填模型行内联错误并 toast 提示。
  */
 export function useLocalModels(): UseLocalModelsResult {
@@ -42,11 +50,12 @@ export function useLocalModels(): UseLocalModelsResult {
 
   const {
     data: snapshot,
+    error: listError,
     loading: isLoading,
     run: fetchListRun,
     refresh,
     mutate: setSnapshot,
-  } = useIpc('localModel.list', {
+  } = useIpc(IPC_CHANNELS.LOCAL_MODEL_LIST, {
     onError: (err) => {
       const detail = err.message;
       message.error(t`读取端侧模型目录失败: ${detail}`);
@@ -57,7 +66,7 @@ export function useLocalModels(): UseLocalModelsResult {
     data: runtimeStatus,
     run: fetchRuntimeStatusRun,
     mutate: setRuntimeStatus,
-  } = useIpc('localModel.getRuntimeStatus');
+  } = useIpc(IPC_CHANNELS.LOCAL_MODEL_GET_RUNTIME_STATUS);
 
   useEffect(() => {
     fetchListRun();
@@ -65,7 +74,7 @@ export function useLocalModels(): UseLocalModelsResult {
   }, [fetchListRun, fetchRuntimeStatusRun]);
 
   useEffect(() => {
-    const unbind = subscribeIpc('localModel.onProgress', (event) => {
+    const unbind = subscribeIpc(IPC_CHANNELS.LOCAL_MODEL_EVENT_PROGRESS, (event) => {
       if (event.phase === 'downloading' || event.phase === 'verifying') {
         setProgressById((prev) => ({ ...prev, [event.modelId]: event }));
         return;
@@ -92,7 +101,7 @@ export function useLocalModels(): UseLocalModelsResult {
       fetchRuntimeStatusRun();
     });
 
-    const unbindRuntime = subscribeIpc('localModel.onRuntimeStatus', (status) => {
+    const unbindRuntime = subscribeIpc(IPC_CHANNELS.LOCAL_MODEL_EVENT_RUNTIME_STATUS, (status) => {
       setRuntimeStatus(status);
     });
 
@@ -124,26 +133,34 @@ export function useLocalModels(): UseLocalModelsResult {
   const handleDownload = async (modelId: string) => {
     clearModelError(modelId);
     try {
-      const result = await callIpc('localModel.download', { modelId });
+      const result = await callIpc(IPC_CHANNELS.LOCAL_MODEL_DOWNLOAD, { modelId });
       setSnapshot(result.snapshot);
       message.success(t`端侧模型已下载并校验就绪`);
     } catch (err) {
       if (err instanceof IpcError && err.code === ErrorCode.LOCAL_MODEL_DOWNLOAD_ABORTED) {
         message.info(t`已取消模型下载，下次可断点续传`);
-        fetchListRun();
         return;
       }
       const detail = err instanceof Error ? err.message : String(err);
       setErrorById((prev) => ({ ...prev, [modelId]: detail }));
       message.error(detail);
-      fetchListRun();
+      // 预检类异常（未找到 / 下载中 / 磁盘空间不足）不会推终态进度事件，仍需兜底回拉真源
+      if (
+        !(
+          err instanceof IpcError &&
+          err.code !== undefined &&
+          TERMINAL_EVENT_ERROR_CODES.has(err.code)
+        )
+      ) {
+        fetchListRun();
+      }
     }
   };
 
   const handleCancel = async (modelId: string) => {
     setCancellingModelId(modelId);
     try {
-      await callIpc('localModel.cancel', { modelId });
+      await callIpc(IPC_CHANNELS.LOCAL_MODEL_CANCEL, { modelId });
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
       message.error(t`取消下载失败: ${detail}`);
@@ -156,7 +173,7 @@ export function useLocalModels(): UseLocalModelsResult {
     clearModelError(modelId);
     setDeletingModelId(modelId);
     try {
-      const result = await callIpc('localModel.delete', { modelId });
+      const result = await callIpc(IPC_CHANNELS.LOCAL_MODEL_DELETE, { modelId });
       setSnapshot(result.snapshot);
       fetchRuntimeStatusRun();
       message.success(t`已删除本地模型并释放磁盘空间`);
@@ -172,7 +189,7 @@ export function useLocalModels(): UseLocalModelsResult {
   const handleReleaseRuntime = async () => {
     setIsReleasingRuntime(true);
     try {
-      const result = await callIpc('localModel.releaseRuntime');
+      const result = await callIpc(IPC_CHANNELS.LOCAL_MODEL_RELEASE_RUNTIME);
       setRuntimeStatus(result.status);
       message.success(t`已释放端侧模型内存`);
     } catch (err) {
@@ -186,6 +203,7 @@ export function useLocalModels(): UseLocalModelsResult {
 
   return {
     snapshot: snapshot ?? null,
+    error: listError,
     isLoading,
     progressById,
     errorById,

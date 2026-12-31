@@ -31,7 +31,7 @@ export async function openCardWindow(
     context = 'Ephemeral pods terminate after completing jobs.',
   } = options;
 
-  const preloadPath = path.resolve(__dirname, '../../packages/preload/dist/index.cjs');
+  const preloadPath = path.resolve(import.meta.dirname, '../../packages/preload/dist/index.cjs');
   const [cardPage] = await Promise.all([
     electronApp.waitForEvent('window'),
     electronApp.evaluate(

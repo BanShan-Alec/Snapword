@@ -14,6 +14,7 @@
 2. **合并命令的唯一触发前提**：
    - 只有当用户在对话中发出**显式、单独的合并指令**（例如：“确认合并”、“帮我把 PR 合并了”）时，AI 才可以协助执行 `pnpm pr-review merge`。
    - `@app/pr-review` 已内置非交互终端防护、冲突预演、所需门禁等待与多 worktree 同步机制。
+   - **`implement-spec` PR 模式流程内授权**：用户授权启动该编排后，编排者 / merger 将 Ticket PR 与 Closing PR 合入目标规格分支 `spec/<slug>` 属流程内授权，无需逐张再请示；**Spec PR 合入 `main`（以及任何合入 `main` 的合并）与发版不受此豁免**，始终必须用户显式指令（规格分支与 Spec PR 最终合并决定权归用户，见 [docs/contracts/pr-workflow.md](../docs/contracts/pr-workflow.md) §1）。
 3. **严禁擅自发版**：
    - 严禁自主执行 `pnpm release:*` 或向远端推送 release tag。发版必须由人类明确下达指令。
 4. **禁止直推主干**：
@@ -35,6 +36,7 @@ flowchart TD
 ### Step 1: 本地门禁自检 (必须全部通过)
 
 提交代码前，必须确保本地检查无任何报错：
+
 ```bash
 pnpm lint        # Biome 规范与代码格式扫描
 pnpm typecheck   # TypeScript 全工作区类型检查
@@ -74,6 +76,7 @@ gh pr create --base main --head <branch> --title "<标题>" --body-file <正文�
 ### Step 4: 合并 PR (仅当人类显式授权时)
 
 只有在用户明确确认并下达合并指令后，方可协助执行：
+
 ```bash
 gh pr status                   # 查看当前 PR 的门禁状态
 pnpm pr-review merge           # 等待所需检查后 squash 合并，并同步本地目标分支
@@ -106,11 +109,12 @@ pnpm pr-review merge --required lint,typecheck,test  # 显式指定所需检查
 ## 🔒 3. CI 门禁体系说明
 
 GitHub Actions 流水线（`.github/workflows/ci.yml`）：
+
 - **`typecheck`**（**Required**）：TypeScript 全局类型检查。
 - **`lint`**（**Required**）：Biome 格式与规则扫描。
 - **`test`**（**Required**）：Vitest 快速单元测试。
 - **`e2e`**（**Required**）：Playwright + Electron 完整回归测试（仅非 Draft 且目标为 `main` 的 PR，以及 `main` push）。
-- _OpenCodeReview_（信息性）：Ticket PR 与非 `spec/*` 分支自动运行；Spec PR（`spec/*` → 默认分支）按分支名跳过。不阻塞合入。
+- _OpenCodeReview_（信息性）：非 Draft 的 Ticket PR 与非 `spec/*` 分支 PR 自动运行；Draft PR 跳过自动触发并在转 Ready（`ready_for_review`）时补跑；Spec PR 身份跳过只看分支名（`spec/*` → 默认分支）；手动评论 `/review` 可用。不阻塞合入（唯一真源见 [docs/contracts/pr-workflow.md](../docs/contracts/pr-workflow.md) §2）。
 - **CI 分层**：Draft PR 跳过全部重型 CI；Ticket PR（目标为规格分支）只跑 `typecheck / lint / test`；Spec PR 与单 PR 非 Draft 时跑四项；`main` push 全量。
 
 分支保护要求所有变更经 PR、squash 合并、以上四个 check 全绿才可合入——`main` 上每个提交都对应一个完整 PR，回滚与 changelog 都以 PR 为单位。
@@ -122,7 +126,7 @@ GitHub Actions 流水线（`.github/workflows/ci.yml`）：
 
 ## 🚀 4. 发版 SOP（changelogen + tag 驱动）
 
-发版命令与版本推导规则以根 `package.json` scripts 与 `.config/changelog.config.ts` 为准。流程：
+发版命令与版本推导规则以根 `package.json` scripts 与 `changelog.config.ts` 为准。流程：
 
 1. 从 main 切 `chore/release-vX.Y.Z` 分支；确认 lint / typecheck 为 0 错误后运行 Release 命令（如 `pnpm release:minor`，生成版本号与 CHANGELOG 提交）；
 2. `git push -u origin chore/release-vX.Y.Z && gh pr create --base main --head chore/release-vX.Y.Z --title "<标题>" --body-file <path>` 开 PR；**删除分支上的本地 tag**（`git tag -d vX.Y.Z`，squash 合并会改变提交 SHA，旧 tag 作废）；

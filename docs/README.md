@@ -78,6 +78,7 @@ flowchart TD
 ### 2. B 类：Baseline & Blocker（契约与质量基线文档）
 
 B 类文档代表研发团队的**交付基线与质量屏障**：
+
 - **B-01 ~ B-04（核心阻塞契约 Blocking Contracts）**：代码实现的硬约束，直接物理收敛在 `docs/contracts/` 目录下。
 - **B-13 浏览器扩展桥接契约**：网页翻译立项（ADR-0014）后新增的第二条跨进程契约；编号跳过 `B-05~B-12`，因为那一段已预留给质量与发布物料。
 - **B-05 ~ B-12（质量与发布配套物料）**：测试用例集、错误码表、评测集、隐私与发布说明。
@@ -166,7 +167,8 @@ docs/
 │   ├── 0016-async-review-followup-issue.md # [已取代] 异步评审未完与合入后发现落入耐久 GitHub Issue（见 0017）
 │   ├── 0017-drop-async-review-followup-issue.md # 废除异步评审遗留 Issue，改为合并前一次性核实（未完或失败即抛弃）
 │   ├── 0018-custom-protocol-and-deep-link-security.md # snapword:// 自定义协议注册、路由与深链安全边界
-│   └── 0019-local-llm-utility-process-runtime.md # 端侧推理独立包 @app/local-llm-service、node-llama-cpp 裁剪与 runAsNode 取舍
+│   ├── 0019-local-llm-utility-process-runtime.md # 端侧推理独立包 @app/local-llm-service、node-llama-cpp 裁剪与 runAsNode 取舍
+│   └── 0020-channel-keyed-electron-api.md # ElectronApi 采用通道即键扁平契约与 defineIpcBridge 桥接工厂
 │
 ├── tasks/                             # [交接任务卡] 原型 → 代码的六道门与完成判据
 │   └── 0010-visual-ia-handoff.md # 视觉与 IA 交接任务卡（门 0–5）

@@ -1,6 +1,6 @@
 ﻿import { ErrorCode } from '@app/shared/constants/error-codes';
 import { describe, expect, it, vi } from 'vitest';
-import { AppError } from '../../src/errors/AppError';
+import { AppError } from '../../src/errors/app-error';
 import {
   isAllowedExternalUrl,
   openExternalUrl,

@@ -11,9 +11,8 @@ import { CardEditBubble } from '../CardEditBubble';
 const OVERLAY_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
 
 const _CardBottomBar = (props: CardBottomBarProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const {
     mode,
     contentToCopy,

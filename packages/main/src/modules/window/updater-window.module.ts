@@ -1,14 +1,15 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { WINDOW_IDS } from '@app/shared/constants/windows';
 import { app, BrowserWindow, screen } from 'electron';
-import type { AppInitConfig } from '../../AppInitConfig';
-import type { AppModule } from '../../AppModule';
-import { getPackedEnvArgument } from '../../env';
-import { appLifecycle } from '../../lifecycle';
-import type { ModuleContext } from '../../ModuleContext';
+import type { AppInitConfig } from '../../env/app-init-config';
+import { getPackedEnvArgument } from '../../env/runtime-env';
+import { appLifecycle } from '../../runtime/app-lifecycle';
+import type { AppModule } from '../../runtime/app-module';
+import type { ModuleContext } from '../../runtime/module-context';
 import { updaterService } from '../../services/updater.service';
 import { getAppConfigStore } from '../config.module';
 import { getLogManager } from '../log.module';
+import { loadWindowRenderer } from './load-window-renderer';
 import { getWindowBackgroundColor } from './titlebar-overlay';
 import { forgetWindow, getWindow, registerWindow, sendToWindow } from './window-registry';
 import { calculateCenteredCoordinates, calculateUpdaterWindowSize } from './window-size';
@@ -128,11 +129,7 @@ export class UpdaterWindowModule implements AppModule {
       }
     });
 
-    if (this.renderer instanceof URL) {
-      await browserWindow.loadURL(this.renderer.href);
-    } else {
-      await browserWindow.loadFile(this.renderer.path);
-    }
+    await loadWindowRenderer(browserWindow, this.renderer);
 
     await readyToShowPromise;
 

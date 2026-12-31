@@ -3,7 +3,7 @@ import { ErrorCode } from '@app/shared/constants/error-codes';
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { openExternalInputSchema, showItemInFolderInputSchema } from '@app/shared/schemas/shell';
 import { shell } from 'electron';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { openExternalUrl } from '../modules/security/external-urls';
 import { handleTraced } from '../telemetry/ipc-tracer';
 

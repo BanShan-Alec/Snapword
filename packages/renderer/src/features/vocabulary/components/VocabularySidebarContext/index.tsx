@@ -19,9 +19,8 @@ const NAV_BTN_BASE =
  * 此处不再保留「生词本 / 术语表」二级切换标签。
  */
 const _VocabularySidebarContext = (props: VocabularySidebarContextProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const {
     vocabTotal,
     tagFilter,

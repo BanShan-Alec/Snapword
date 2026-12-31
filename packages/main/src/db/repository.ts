@@ -228,6 +228,14 @@ export class VocabularyRepository {
     const sourceTitle = params.sourceTitle ?? null;
     const sourceDomain = params.sourceDomain ?? null;
 
+    const existingRows = this.database
+      .select({ id: vocabulary.id })
+      .from(vocabulary)
+      .where(eq(vocabulary.wordNorm, wordNorm))
+      .limit(1)
+      .all();
+    const isNew = existingRows.length === 0;
+
     const rows = this.database
       .insert(vocabulary)
       .values({
@@ -271,7 +279,6 @@ export class VocabularyRepository {
       .all();
 
     const row = rows[0];
-    const isNew = row.createdAt === now;
     return {
       record: mapVocabularyRow(row),
       isNew,
@@ -1230,11 +1237,7 @@ export class TranslationHistoryRepository {
 }
 
 export type PageTranslationHistoryStatus =
-  | 'running'
-  | 'ok'
-  | 'partial'
-  | 'aborted'
-  | 'limit-reached';
+  'running' | 'ok' | 'partial' | 'aborted' | 'limit-reached';
 
 export interface TranslationCacheRecord {
   id: string;

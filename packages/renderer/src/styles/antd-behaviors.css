@@ -1,0 +1,41 @@
+/*
+ * 全局加载图标行为补丁（AppLoadingIcon）：入 @layer components，utilities 仍可覆盖。
+ * 配套：AppProviders 的 ConfigProvider 把图标挂到 button.loadingIcon / spin.indicator / select.loadingIcon。
+ */
+@layer components {
+  @keyframes app-loading-rotate {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .app-loading-icon {
+    /* 显式非原子 inline 盒，保证 svg 作为查询容器时对齐稳定 */
+    display: inline-block;
+    vertical-align: -0.125em;
+    /* svg 自身做查询容器：cqw 即 1em 盒宽的 1%，描边由此按字号缩放 */
+    container-type: inline-size;
+  }
+
+  /*
+   * 描边粗细落在**设备像素**这一套坐标里，必须配 non-scaling-stroke。
+   * svg 带了 viewBox 0 0 12 12，内部长度单位是「用户单位」：1 用户单位 = 1em/12
+   * 个 CSS px。不加 vector-effect 时，写 5px 会被 viewBox 再放大 em/12 倍——40px 的
+   * 图标上 5px 画出 16.7px 的圆环，环心直接糊成方块。
+   * 加了 non-scaling-stroke，px 与 cqw 都在外层 CSS px 里解析，封顶才是真封顶。
+   */
+  .app-loading-icon path {
+    vector-effect: non-scaling-stroke;
+  }
+
+  /* 旋内层 <g> 而不是外层 <svg>：1em 盒子恒定，小尺寸下描边不抖 */
+  .app-loading-spin {
+    /* 描边粗细单一来源：18cqw 即图标边的 18%（12px 字号下 2.16px）——
+     * 约 ≥27.8px 起封顶 5px，大尺寸圆环不过粗（如 Spin large 的 40px）。
+     * 两个操作数都是 CSS px，前提见上面 .app-loading-icon path 的 non-scaling-stroke。 */
+    stroke-width: min(18cqw, 5px);
+    animation: app-loading-rotate 1s linear infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}

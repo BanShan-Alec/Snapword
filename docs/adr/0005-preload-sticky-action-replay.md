@@ -9,11 +9,13 @@
 在用户通过划词圆点或全局热键触发卡片翻译时，主进程（`CardWindowModule`）创建或展示置顶无焦点窗口（`BrowserWindow`），并通过 IPC 向卡片渲染进程派发动作（`CardActionPayload`）。
 
 此前存在生命周期竞态问题：
+
 1. 主进程调用 `showCard` 时可能触发 `window.loadURL` 或渲染进程重新挂载；
 2. 若主进程在 React 组件挂载并注册监听器（`window.api.card.onAction`）之前发送 IPC 事件 `card:event-action`，渲染进程会丢失该初始事件；
 3. 为缓解该问题，之前引入了双通道机制：除 `onAction` 监听外，新增了 `card:get-action` 双向拉取 IPC 通道（`invoke`），让 React `useEffect` 在初次挂载时主动拉取一次主进程持有的 `currentAction`。
 
 然而，拉取通道方案带来了多重架构缺陷：
+
 - **职责割裂与双重事实源**：卡片动作用两套完全不同的通信管道传递（主动 push 与被动 pull），需在卡片 Hook 内处理竞态去重；
 - **跨进程通信开销**：每次卡片打开和挂载多了一次跨进程的 IPC Round-Trip；
 - **契约膨胀**：在 `@app/shared`、`@app/preload`、`@app/main` 的 API 与通道层增加了维护成本；

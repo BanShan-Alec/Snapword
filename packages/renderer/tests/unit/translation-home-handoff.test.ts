@@ -33,7 +33,9 @@ describe('主窗口无缝接管划词卡片在途请求', () => {
   });
 
   it('交接竞态用 history.get({ id }) 幂等回填，判据走 decideHandoffBackfill', () => {
-    expect(hookSource).toMatch(/callIpc\('history\.get',\s*\{\s*id: handoffRequestId\s*\}\)/);
+    expect(hookSource).toMatch(
+      /callIpc\(IPC_CHANNELS\.HISTORY_GET,\s*\{\s*id: handoffRequestId\s*\}\)/,
+    );
     expect(hookSource).toContain('decideHandoffBackfill');
     expect(hookSource).toMatch(/outcome\.kind !== 'applied'/);
     // 回填后按 status 决定是否进已停止态，并落结果
@@ -41,7 +43,7 @@ describe('主窗口无缝接管划词卡片在途请求', () => {
   });
 
   it('订阅 translation.onAborted：命中当前请求即停流并保留已输出片段', () => {
-    expect(hookSource).toMatch(/subscribeIpc\(\s*'translation\.onAborted'/);
+    expect(hookSource).toMatch(/subscribeIpc\(\s*IPC_CHANNELS\.TRANSLATION_EVENT_ABORTED/);
     // 归属判据与其余流式事件同源（工单 #100 B1）；未知 id 不得把本窗口切成已停止
     expect(hookSource).toMatch(
       /if \(!ownsEvent\(event\.requestId\)\) return;[\s\S]{0,300}?setIsLoading\(false\)[\s\S]{0,200}?setIsStopped\(true\)/,
@@ -82,7 +84,7 @@ describe('点开已终止历史记录：只回填不发请求', () => {
       hookSource.indexOf('const handleReplay'),
       hookSource.indexOf('const toggleResultFavorite'),
     );
-    expect(replaySlice).not.toContain("callIpc('translation.translate'");
+    expect(replaySlice).not.toContain('callIpc(IPC_CHANNELS.TRANSLATION_TRANSLATE');
   });
 
   it('abortReason 透出给结果区，并随新的翻译 / 清空 / 交接复位', () => {
@@ -107,8 +109,8 @@ describe('缓存命中 / 合并回放的推送早于 requestId 返回：主窗�
     // FINISH / ERROR / ABORTED 都必须释放在途引用（`@/lib/request-release` 单一实现），
     // 避免把已终结 id 写回在途引用
     const finishSlice = hookSource.slice(
-      hookSource.indexOf("subscribeIpc('translation.onFinish'"),
-      hookSource.indexOf("subscribeIpc('translation.onError'"),
+      hookSource.indexOf('IPC_CHANNELS.TRANSLATION_EVENT_FINISH'),
+      hookSource.indexOf('IPC_CHANNELS.TRANSLATION_EVENT_ERROR'),
     );
     expect(finishSlice).toContain('releaseActiveRequest(activeRequestIdRef, inFlightRef)');
     expect(finishSlice).toContain('setIsLoading(false);');

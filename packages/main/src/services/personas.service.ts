@@ -3,7 +3,7 @@ import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { DEFAULT_PERSONA_ID, SYNCABLE_SETTING_KEYS } from '@app/shared/constants/preferences';
 import type { PersonaDto, SavePersonaInput } from '@app/shared/schemas/personas';
 import { PersonaRepository, SettingRepository } from '../db/repository';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { getAppConfigStore } from '../modules/config.module';
 import { broadcast } from '../modules/window/window-registry';
 import { secretStorageService } from './secret-storage.service';

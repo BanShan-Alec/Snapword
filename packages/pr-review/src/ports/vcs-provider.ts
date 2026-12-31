@@ -29,7 +29,14 @@ export const CI_CHECK_FAILURE_STATES = [
   'STALE',
 ] as const;
 
-export const CI_CHECK_PENDING_STATES = ['PENDING', 'IN_PROGRESS', 'QUEUED', 'WAITING'] as const;
+export const CI_CHECK_PENDING_STATES = [
+  'PENDING',
+  'IN_PROGRESS',
+  'QUEUED',
+  'WAITING',
+  'EXPECTED',
+  'REQUESTED',
+] as const;
 
 export type CiCheckFailureState = (typeof CI_CHECK_FAILURE_STATES)[number];
 export type CiCheckPendingState = (typeof CI_CHECK_PENDING_STATES)[number];
@@ -56,13 +63,22 @@ export interface ConflictCheckResult {
   details?: string;
 }
 
+export interface CheckConflictOptions {
+  /** 已通过 getPrForBranch 拉取到的 PR 元数据（含 null 表示无 PR），传入后跳过重复的 gh pr view */
+  existingPr?: Pick<PrDetails, 'baseRefName' | 'mergeable'> | null;
+}
+
 /**
  * VCS Provider 端口：仅保留安全合入护栏所需的最小 Git 与 GitHub 契约。
  */
 export interface VcsProvider {
   ensureAuth(): Promise<void> | void;
   getBranchContext(): Promise<BranchContext>;
-  checkConflict(branch: string, targetBranch: string): Promise<ConflictCheckResult>;
+  checkConflict(
+    branch: string,
+    targetBranch: string,
+    options?: CheckConflictOptions,
+  ): Promise<ConflictCheckResult>;
   getPrForBranch(branch: string): Promise<PrDetails | null>;
   getRequiredCheckNames(baseBranch: string): Promise<string[] | null>;
   getChecks(branch: string): Promise<CiCheck[] | null>;

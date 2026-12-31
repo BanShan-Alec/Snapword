@@ -254,13 +254,13 @@ describe('备份与迁移分组纸面化（Issue #83 / spec #74 §5）', () => {
   });
 
   it('导出摘要取既有只读通道的当前条数，不新增任何 IPC 契约', () => {
-    expect(useBackupSource).toContain("useIpc('vocabulary.getCount')");
-    expect(useBackupSource).toContain("useIpc('terms.list')");
-    expect(useBackupSource).toContain("useIpc('personas.list')");
+    expect(useBackupSource).toContain('useIpc(IPC_CHANNELS.VOCABULARY_COUNT)');
+    expect(useBackupSource).toContain('useIpc(IPC_CHANNELS.TERMS_LIST)');
+    expect(useBackupSource).toContain('useIpc(IPC_CHANNELS.PERSONAS_LIST)');
     expect(useBackupSource).toContain('resolveExportSummary');
     // 导出 / 导入通道名称不得变动
-    expect(useBackupSource).toContain("useIpc('backup.export'");
-    expect(useBackupSource).toContain("useIpc('backup.import'");
+    expect(useBackupSource).toContain('useIpc(IPC_CHANNELS.BACKUP_EXPORT');
+    expect(useBackupSource).toContain('useIpc(IPC_CHANNELS.BACKUP_IMPORT');
   });
 
   it('导入预览弹窗改为宽弹窗 + 文件名胶囊 + 统计胶囊，彻底去表格', () => {

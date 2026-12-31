@@ -78,9 +78,8 @@ function renderDefaultBadge(
 
 // 3. 组件本体
 const _CommandScopeList = (props: CommandScopeListProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { entries, activeIndex, pendingToggleKey, onHoverIndex, onExecuteEntry } = props;
 
   // ② 组件状态

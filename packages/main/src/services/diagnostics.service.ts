@@ -23,7 +23,7 @@ import {
 import { app, BrowserWindow, session } from 'electron';
 import { RENDER_LOG_THROTTLE_LIMIT, RENDER_LOG_THROTTLE_WINDOW_MS } from '../constants/logging';
 import { getRawClient } from '../db/client';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { getCaptureSupervisorModule } from '../modules/capture-supervisor.module';
 import { getLogManager } from '../modules/log.module';
 import { openExternalUrl } from '../modules/security/external-urls';

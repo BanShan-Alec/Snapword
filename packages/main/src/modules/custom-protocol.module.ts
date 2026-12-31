@@ -4,8 +4,8 @@ import { CUSTOM_PROTOCOL_SCHEME } from '@app/shared/constants/custom-protocol';
 import { MAX_TRANSLATABLE_CHARS } from '@app/shared/constants/preferences';
 import { SETTINGS_SECTION_IDS, type SettingsSectionId } from '@app/shared/constants/settings';
 import { type DeepLinkAction, deepLinkActionSchema } from '@app/shared/schemas/deep-link';
-import type { AppModule } from '../AppModule';
-import type { ModuleContext } from '../ModuleContext';
+import type { AppModule } from '../runtime/app-module';
+import type { ModuleContext } from '../runtime/module-context';
 import { getLogManager, type IScopedLogger } from './log.module';
 
 export const REGISTER_DEV_PROTOCOL_ENV = 'SNAPWORD_REGISTER_DEV_PROTOCOL';

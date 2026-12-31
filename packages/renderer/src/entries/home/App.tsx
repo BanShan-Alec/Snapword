@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { CommandPalette } from '@/components/layout/CommandPalette';
@@ -89,7 +90,7 @@ const _App = () => {
 
   // 订阅自定义协议深链粘性通道（ADR-0018 / ADR-0005）：冷启动晚挂载零丢失，translate 只填不译；聚焦置尾由 TranslationFeature 在填充后完成
   useEffect(() => {
-    return subscribeIpc('deepLink.onAction', (action) => {
+    return subscribeIpc(IPC_CHANNELS.DEEP_LINK_EVENT_ACTION, (action) => {
       applyDeepLinkAction(action, {
         navigate,
         setPendingTranslate: setPendingDeepLinkTranslate,

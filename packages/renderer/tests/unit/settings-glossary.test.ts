@@ -113,10 +113,10 @@ describe('术语表内联编辑分组（Issue #81 / spec #74 §5 第 5 组）', 
   });
 
   it('术语表状态 hook 收敛到跨域层，生词本与设置共用同一实现', () => {
-    expect(hookSource).toContain("useIpc('terms.list'");
-    expect(hookSource).toContain("subscribeIpc('terms.onChanged'");
-    expect(hookSource).toContain("callIpc('terms.save'");
-    expect(hookSource).toContain("callIpc('terms.deleteTerm'");
+    expect(hookSource).toContain('useIpc(IPC_CHANNELS.TERMS_LIST');
+    expect(hookSource).toContain('subscribeIpc(IPC_CHANNELS.TERMS_EVENT_CHANGED');
+    expect(hookSource).toContain('callIpc(IPC_CHANNELS.TERMS_SAVE');
+    expect(hookSource).toContain('callIpc(IPC_CHANNELS.TERMS_DELETE');
     expect(hookSource).not.toContain('@/features/');
   });
 });

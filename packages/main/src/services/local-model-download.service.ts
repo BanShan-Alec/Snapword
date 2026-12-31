@@ -21,7 +21,7 @@ import type {
   LocalModelInstallStatus,
 } from '@app/shared/types/local-model';
 import { app } from 'electron';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { getLogManager } from '../modules/log.module';
 import { type ConfigService, configService as defaultConfigService } from './config.service';
 

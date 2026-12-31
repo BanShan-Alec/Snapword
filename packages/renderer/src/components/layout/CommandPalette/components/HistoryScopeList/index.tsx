@@ -41,9 +41,8 @@ const TOOLTIP_CLASS_NAMES = { root: 'no-drag' } as const;
 
 // 3. 组件本体
 const _HistoryScopeList = (props: HistoryScopeListProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const {
     items,
     total,

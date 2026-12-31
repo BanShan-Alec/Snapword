@@ -28,6 +28,25 @@ describe('env-packer Codec', () => {
     expect(unpacked).toEqual(original);
   });
 
+  it('roundtrips appInfo display metadata inside AppRuntimeEnv', () => {
+    const env: AppRuntimeEnv = {
+      mode: APP_ENV.PRODUCTION,
+      appVersion: '0.1.0',
+      appName: 'Snapword',
+      appInfo: {
+        name: 'Snapword',
+        author: 'BanShan-Alec',
+        authorUrl: 'https://github.com/BanShan-Alec',
+        license: 'MIT',
+        repositoryUrl: 'https://github.com/BanShan-Alec/Snapword',
+      },
+    };
+
+    const unpacked = unpackRuntimeEnv(packRuntimeEnv(env));
+    expect(unpacked).toEqual(env);
+    expect(unpacked.appInfo?.repositoryUrl).toBe('https://github.com/BanShan-Alec/Snapword');
+  });
+
   it('handles optional undefined fields correctly', () => {
     const minimal: AppRuntimeEnv = {
       mode: APP_ENV.TEST,

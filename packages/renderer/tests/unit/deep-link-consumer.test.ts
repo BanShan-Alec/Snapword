@@ -24,9 +24,6 @@ function createDeps() {
     setItem: vi.fn((key: string, value: string) => {
       storageMap.set(key, value);
     }),
-    removeItem: vi.fn((key: string) => {
-      storageMap.delete(key);
-    }),
   };
   const dispatchedEvents: Array<{ type: string; detail?: unknown }> = [];
   const targetWindow = {
@@ -129,11 +126,12 @@ describe('主窗口深链消费契约（#155 / ADR-0018）', () => {
   });
 
   it('源码接线契约：App.tsx 经 subscribeIpc 订阅深链且不抢跑聚焦，TranslationFeature 保留空草稿并在渲染后聚焦置尾', () => {
-    expect(appSource).toContain("subscribeIpc('deepLink.onAction'");
+    expect(appSource).toContain('subscribeIpc(IPC_CHANNELS.DEEP_LINK_EVENT_ACTION');
+    expect(appSource).not.toContain("subscribeIpc('deepLink.onAction'");
     expect(appSource).not.toMatch(/window\.api\.deepLink/);
     expect(appSource).toContain('applyDeepLinkAction');
     const deepLinkSubscribeSlice = appSource.slice(
-      appSource.indexOf("subscribeIpc('deepLink.onAction'"),
+      appSource.indexOf('subscribeIpc(IPC_CHANNELS.DEEP_LINK_EVENT_ACTION'),
       appSource.indexOf('// 主窗口全局壳层快捷键'),
     );
     expect(deepLinkSubscribeSlice).not.toContain('focusTranslateInput');
@@ -150,6 +148,7 @@ describe('主窗口深链消费契约（#155 / ADR-0018）', () => {
     expect(deepLinkEffectSlice).toContain('textarea.focus()');
     expect(deepLinkEffectSlice).toContain('textarea.setSelectionRange');
     expect(deepLinkEffectSlice).not.toContain('handleTranslate');
+    expect(deepLinkEffectSlice).not.toContain('callIpc(IPC_CHANNELS.TRANSLATION_TRANSLATE');
     expect(deepLinkEffectSlice).not.toContain("callIpc('translation.translate'");
   });
 });

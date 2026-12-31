@@ -5,12 +5,19 @@ import { ErrorCode } from '@app/shared/constants/error-codes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDatabase, getDefaultMigrationsFolder, initDatabase } from '../../src/db/client';
 import { TermRepository, VocabularyRepository } from '../../src/db/repository';
-import { AppError } from '../../src/errors/AppError';
+import { AppError } from '../../src/errors/app-error';
 import { BackupService } from '../../src/services/backup.service';
 import { TermService } from '../../src/services/term.service';
 import { VocabularyService } from '../../src/services/vocabulary.service';
 
 const migrationsFolder = getDefaultMigrationsFolder();
+
+// @sentry/electron 在 Vitest node 环境下不可用（其 ESM 入口从 electron 取具名导出）：按外部协作方 mock。
+vi.mock('@sentry/electron/main', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  init: vi.fn(),
+}));
 
 describe('TermService & VocabularyService updateTags (Issue #54)', () => {
   let tmpDir: string;

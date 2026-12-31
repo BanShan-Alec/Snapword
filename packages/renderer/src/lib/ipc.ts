@@ -1,8 +1,8 @@
 import { APP_ENV } from '@app/shared/constants/env';
 import type {
   ElectronApi,
-  EventChannelSubscriber,
-  StickyEventSubscriber,
+  IpcInvokeChannel,
+  IpcPushChannel,
   Unsubscribe,
 } from '@app/shared/types/api';
 import type { Result } from '@app/shared/types/result';
@@ -10,31 +10,12 @@ import type { IpcCallOptions } from '@app/shared/types/telemetry';
 import { normalizeTraceId } from '@app/shared/utils/w3c-trace-context';
 
 /**
- * 提取 ElectronApi 中所有返回 Promise<Result<any>> 的两级 IPC 点分路径
+ * 通道即键：`ElectronApi[channel]` 上的成员既是契约也是寻址键。
+ * 类型推导全部锚定在 `@app/shared/types/api` 的 `ElectronApi` 上，渲染层不维护第二套路径。
  */
-export type IpcApiPath = {
-  [K in keyof ElectronApi & string]: {
-    [M in keyof ElectronApi[K] & string]: ElectronApi[K][M] extends (
-      // 参数逆变位用 never[] 可匹配任意函数签名，替代 any
-      ...args: never[]
-    ) => Promise<Result<unknown>>
-      ? `${K}.${M}`
-      : never;
-  }[keyof ElectronApi[K] & string];
-}[keyof ElectronApi & string];
+export type IpcApiChannel = IpcInvokeChannel;
 
-/**
- * 根据点分路径获取 ElectronApi 中对应的成员类型（请求方法或事件订阅器）
- */
-type ElectronApiMember<P extends string> = P extends `${infer Domain}.${infer Method}`
-  ? Domain extends keyof ElectronApi
-    ? Method extends keyof ElectronApi[Domain]
-      ? ElectronApi[Domain][Method]
-      : never
-    : never
-  : never;
-
-export type IpcApiService<P extends IpcApiPath> = ElectronApiMember<P>;
+export type IpcApiService<P extends IpcApiChannel> = ElectronApi[P];
 
 /**
  * 从函数入参中剥离末尾可选的 IpcCallOptions，提取纯业务入参
@@ -48,35 +29,24 @@ type DropTrailingIpcOptions<T extends readonly unknown[]> = T extends readonly [
     : Lead
   : T;
 
-export type IpcApiParams<P extends IpcApiPath> =
+export type IpcApiParams<P extends IpcApiChannel> =
   IpcApiService<P> extends (...args: infer Args) => unknown ? DropTrailingIpcOptions<Args> : [];
 
 /**
  * 业务入参（拍平）：Preload 统一为 (payload?, options?) 签名，一个通道最多一个 payload，
  * 故调用点直接传对象，不必再套 `[{ ... }]` 数组；无参通道该类型为 undefined。
  */
-export type IpcApiPayload<P extends IpcApiPath> =
+export type IpcApiPayload<P extends IpcApiChannel> =
   IpcApiParams<P> extends readonly [] ? undefined : IpcApiParams<P>[number];
 
-export type IpcApiData<P extends IpcApiPath> =
+export type IpcApiData<P extends IpcApiChannel> =
   IpcApiService<P> extends (...args: never[]) => Promise<Result<infer TData>> ? TData : never;
 
-/**
- * 提取 ElectronApi 中所有粘性/事件推送通道的两级点分路径
- */
-export type IpcEventPath = {
-  [K in keyof ElectronApi & string]: {
-    [M in keyof ElectronApi[K] & string]: ElectronApi[K][M] extends
-      | StickyEventSubscriber<unknown>
-      | EventChannelSubscriber<unknown>
-      | EventChannelSubscriber<void>
-      ? `${K}.${M}`
-      : never;
-  }[keyof ElectronApi[K] & string];
-}[keyof ElectronApi & string];
-
-export type IpcEventCallback<P extends IpcEventPath> =
-  ElectronApiMember<P> extends (cb: infer Cb) => Unsubscribe ? Cb : never;
+export type IpcEventCallback<P extends IpcPushChannel> = ElectronApi[P] extends (
+  cb: infer Cb,
+) => Unsubscribe
+  ? Cb
+  : never;
 
 /**
  * IPC 失败语义化错误：保留主进程 Result 契约中的 code，调用方可按错误码分支（如 DIVIDE_BY_ZERO），
@@ -104,6 +74,8 @@ const IPC_LOG_PREFIX = '[ipc]';
  * 失败行走 logger——dev 附原始错误对象回显 + 落盘，生产一行带错误文案（code 不落盘），
  * 磁盘可查哪个 IPC 为什么失败过。
  * 严禁打印入参 body——config 含本地路径、dialog 含 URL。
+ *
+ * 记录的就是通道名本身：与主进程 `Handling <channel>`、span 名 `ipc.receive:<channel>` 逐字相同。
  */
 function logIpc(
   channel: string,
@@ -142,44 +114,41 @@ function logIpc(
   }
 }
 
-function parseDotPath(path: string, caller: string, kind: string): [keyof ElectronApi, string] {
-  const parts = path.split('.');
-  if (parts.length !== 2) {
-    throw new Error(
-      `[${caller}] Invalid IPC ${kind} path format: "${path}". Expected "domain.method"`,
-    );
-  }
-  return parts as [keyof ElectronApi, string];
-}
-
-function resolveWindowApiMember<T extends (...args: never[]) => unknown>(
-  domain: keyof ElectronApi,
-  method: string,
-  path: string,
+/**
+ * 扁平寻址。必须用 hasOwn 而不是 `in` / `typeof fn === 'function'`——
+ * 通道键与 Object.prototype 成员同层，`constructor` / `toString` / `valueOf` 等
+ * 都能通过 `typeof === 'function'` 的旧守卫。
+ */
+function resolveBridgeMember<T extends (...args: never[]) => unknown>(
+  channel: string,
   caller: string,
   label: string,
-): { domainApi: Record<string, T>; fn: T } {
-  const domainApi = window.api?.[domain] as unknown as Record<string, T> | undefined;
-  const fn = domainApi?.[method];
+): T {
+  const api = window.api as unknown as Record<string, unknown> | undefined;
+  const fn = api !== undefined && Object.hasOwn(api, channel) ? api[channel] : undefined;
   if (typeof fn !== 'function') {
-    throw new Error(`[${caller}] Unknown ${label} for path: "${path}"`);
+    throw new Error(`[${caller}] Unknown ${label} for channel: "${channel}"`);
   }
-  return { domainApi: domainApi as Record<string, T>, fn };
+  return fn as T;
 }
 
 /**
  * 业务默认入口：成功返回解包后的 data，失败抛 IpcError（保留 code 与 traceId）。
  * feature 内禁止手写 window.api.* + if (!res.success)，一律经由本函数或 hooks/useIpc.ts。
  *
+ * 第一个参数就是 `IPC_CHANNELS.*` 常量本身——调用点、日志与 span 共用同一个通道名。
+ *
  * options 只装**可序列化**的调用选项（见 IpcCallOptions）：它随 payload 一起送进 preload。
  * 要指定 traceId 就在这里现造一个传进去——一次调用一个，别复用同一个。
  */
-export async function callIpc<P extends IpcApiPath>(
-  path: P,
+const EMPTY_IPC_OPTIONS: IpcCallOptions = Object.freeze({});
+
+export async function callIpc<P extends IpcApiChannel>(
+  channel: P,
   payload?: IpcApiPayload<P>,
-  options: IpcCallOptions = {},
+  options: IpcCallOptions = EMPTY_IPC_OPTIONS,
 ): Promise<IpcApiData<P>> {
-  return unwrapResult(await invokeIpc(path, payload, options));
+  return unwrapResult(await invokeIpc(channel, payload, options));
 }
 
 function unwrapResult<T>(result: Result<T>): T {
@@ -189,19 +158,26 @@ function unwrapResult<T>(result: Result<T>): T {
   return result.data;
 }
 
+function hasDefinedOption(options: IpcCallOptions): boolean {
+  if (options === EMPTY_IPC_OPTIONS) return false;
+  for (const key in options) {
+    if (Object.hasOwn(options, key) && (options as Record<string, unknown>)[key] !== undefined) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * 寻址 + 计时 + 日志的唯一实体。
  */
-async function invokeIpc<P extends IpcApiPath>(
-  path: P,
+async function invokeIpc<P extends IpcApiChannel>(
+  channel: P,
   payload: IpcApiPayload<P> | undefined,
   options: IpcCallOptions,
 ): Promise<Result<IpcApiData<P>>> {
-  const [domain, method] = parseDotPath(path, 'callIpc', 'API');
-  const { domainApi, fn: service } = resolveWindowApiMember<(...args: unknown[]) => unknown>(
-    domain,
-    method,
-    path,
+  const service = resolveBridgeMember<(...args: unknown[]) => unknown>(
+    channel,
     'callIpc',
     'IPC API method',
   );
@@ -213,25 +189,26 @@ async function invokeIpc<P extends IpcApiPath>(
     options.traceId === undefined ? undefined : normalizeTraceId(options.traceId);
 
   try {
-    const hasOptions = Object.values(options).some((value) => value !== undefined);
-    const res = (await (hasOptions
-      ? service.call(domainApi, payload, options)
-      : service.call(domainApi, payload))) as Result<IpcApiData<P>>;
+    const hasOptions = hasDefinedOption(options);
+    // 无 options 时不占位：与 preload 侧 (payload?, options?) 的实参形态保持一致
+    const res = (await (hasOptions ? service(payload, options) : service(payload))) as Result<
+      IpcApiData<P>
+    >;
     // 失败分支沿用 IpcError 形态落日志，保持既有 dev 回显结构（原始错误对象可展开）
     logIpc(
-      path,
+      channel,
       res.success,
       elapsed(),
       res.success ? undefined : new IpcError(res.error, res.code, res.traceId),
       res.traceId,
       options.recordSuccess,
     );
-    reportTraceIdDrift(path, expectedTraceId, res.traceId);
+    reportTraceIdDrift(channel, expectedTraceId, res.traceId);
     return res;
   } catch (error) {
     // preload 侧抛错（traceId 非法、channel 未注册、主进程不可用）落一条失败日志，再把原始错误抛给调用方。
     // traceId 带上规范化后的 expectedTraceId：页面上的号此时已经能搜到这条失败，不必等主进程回传。
-    logIpc(path, false, elapsed(), error, expectedTraceId);
+    logIpc(channel, false, elapsed(), error, expectedTraceId);
     throw error;
   }
 }
@@ -244,11 +221,11 @@ async function invokeIpc<P extends IpcApiPath>(
  * 只在调用点**预生成** traceId 时生效（`expected === undefined` 直接返回）；preload 自造的号
  * 不回传比对。当前本仓无预生成调用点，保留为定向能力。
  */
-function reportTraceIdDrift(path: string, expected?: string, actual?: string): void {
+function reportTraceIdDrift(channel: string, expected?: string, actual?: string): void {
   if (expected === undefined || actual === expected) {
     return;
   }
-  const line = `${IPC_LOG_PREFIX} ${path} trace_id broken: expected ${expected}, got ${actual ?? '<none>'}`;
+  const line = `${IPC_LOG_PREFIX} ${channel} trace_id broken: expected ${expected}, got ${actual ?? '<none>'}`;
   if (typeof logger?.warn === 'function') {
     logger.warn(line, { __trace_id: actual ?? expected });
     return;
@@ -257,23 +234,24 @@ function reportTraceIdDrift(path: string, expected?: string, actual?: string): v
 }
 
 /**
- * 统一的 IPC 推送事件订阅原语：根据点分路径寻址 window.api 的粘性/事件通道，返回取消函数。
- * 业务与壳层代码禁止直接手写 `window.api.*.on*`，统一经由本函数收口。
+ * 统一的 IPC 推送事件订阅原语：按通道键寻址 window.api 的粘性/事件通道，返回取消函数。
+ * 业务与壳层代码禁止直接手写 `window.api[...]` 订阅，统一经由本函数收口。
  */
-export function subscribeIpc<P extends IpcEventPath>(
-  path: P,
+export function subscribeIpc<P extends IpcPushChannel>(
+  channel: P,
   listener: IpcEventCallback<P>,
 ): Unsubscribe {
-  const [domain, method] = parseDotPath(path, 'subscribeIpc', 'event');
   if (!window.api) {
     console.warn(
-      `[subscribeIpc] window.api not available, subscription for "${path}" will be a no-op`,
+      `[subscribeIpc] window.api not available, subscription for "${channel}" will be a no-op`,
     );
     return () => {};
   }
-  const { domainApi, fn: subscriber } = resolveWindowApiMember<
-    (cb: IpcEventCallback<P>) => Unsubscribe
-  >(domain, method, path, 'subscribeIpc', 'IPC event subscriber');
+  const subscriber = resolveBridgeMember<(cb: IpcEventCallback<P>) => Unsubscribe>(
+    channel,
+    'subscribeIpc',
+    'IPC event subscriber',
+  );
 
-  return subscriber.call(domainApi, listener);
+  return subscriber(listener);
 }

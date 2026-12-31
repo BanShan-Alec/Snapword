@@ -44,8 +44,7 @@ lerna-debug.log*
 # Test & Coverage
 coverage/
 .nyc_output/
-playwright-report/
-test-results/
+e2e/artifacts/
 
 # IDE & Editor Directories
 .vscode/*

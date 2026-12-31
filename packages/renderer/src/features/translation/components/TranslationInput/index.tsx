@@ -22,9 +22,8 @@ function formatCount(value: number): string {
 
 // 3. 组件本体
 const _TranslationInput = (props: TranslationInputProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const {
     text,
     onTextChange,

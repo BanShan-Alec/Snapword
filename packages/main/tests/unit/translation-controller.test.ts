@@ -5,7 +5,7 @@ import type { TracedIpcPayload } from '@app/shared/types/telemetry';
 import type { TranslationResult } from '@app/shared/types/translate';
 import type { IpcMainInvokeEvent } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppError } from '../../src/errors/AppError';
+import { AppError } from '../../src/errors/app-error';
 
 type RegisteredListener = (event: IpcMainInvokeEvent, rawInput: unknown) => Promise<unknown>;
 

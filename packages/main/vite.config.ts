@@ -2,13 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sentryVitePlugin } from '@sentry/vite-plugin';
 import { defineConfig } from 'vite';
-import { APP_IDENTITY } from '../../build/lib/app-identity.ts';
+import { APP_DISPLAY, APP_IDENTITY } from '../../build/lib/app-identity.ts';
 import { ensureRepoEnv } from '../../build/lib/env.ts';
+import { REPO_ROOT } from '../../build/lib/repo-paths.ts';
 import { getSentryBuildOptions } from '../../build/lib/sentry-options.ts';
 import { RUNTIME_ENV_KEYS, type RuntimeEnvKey } from '../shared/src/constants/env.ts';
 
-const rootDir = ensureRepoEnv(__dirname, 'production');
-const sentryOptions = getSentryBuildOptions(__dirname);
+ensureRepoEnv('production');
+const rootDir = REPO_ROOT;
+const sentryOptions = getSentryBuildOptions();
 const isDev = process.env.MODE === 'development';
 
 // 仅打包带 EL_ 前缀的运行时白名单默认值，入口启动时内存回填至 process.env
@@ -20,7 +22,7 @@ const bundledRuntimeEnv = RUNTIME_ENV_KEYS.reduce(
   {} as Record<RuntimeEnvKey, string>,
 );
 
-const pkgPath = path.resolve(__dirname, 'package.json');
+const pkgPath = path.resolve(import.meta.dirname, 'package.json');
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 const runtimeDependencies = Object.keys(pkg.dependencies ?? {});
 
@@ -38,6 +40,8 @@ export default defineConfig({
     __RELEASE_NAME__: JSON.stringify(sentryOptions.releaseName),
     __GITHUB_OWNER__: JSON.stringify(APP_IDENTITY.repositoryOwner),
     __GITHUB_REPO__: JSON.stringify(APP_IDENTITY.repositoryName),
+    // 展示元数据随 AppRuntimeEnv 快照透传渲染层「关于」区（类型见 @app/shared/types/env）
+    __APP_DISPLAY__: JSON.stringify(APP_DISPLAY),
     // 仅注入主进程 bundle：用于判定可执行文件是否落在构建时的仓库目录内（免安装副本识别）
     __BUILD_REPO_ROOT__: JSON.stringify(rootDir),
     __BUNDLED_RUNTIME_ENV__: JSON.stringify(bundledRuntimeEnv),

@@ -15,6 +15,7 @@ pnpm --filter @app/renderer lint       # Biome 代码规范与格式化检查
 ## 分层架构
 
 渲染层采用 Feature-Driven 架构，以所有权与副作用严格切分：
+
 - **按所有权隔离**：单一业务域代码收敛于 `features/<domain>/`；仅在真实复用时上提至跨域层。
 - **按副作用隔离**：`hooks/` 持有状态与 IPC 调用并输出 View Model；`components/` 保持无副作用纯展示渲染。
 - **单向依赖流**：`entries → features → 跨域层`，各 Feature 之间禁止跨域直接引用。详细架构铁律与 SOP 见 [AGENTS.md](./AGENTS.md)。

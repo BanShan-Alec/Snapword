@@ -337,7 +337,7 @@ describe('主窗口翻译工作台组件渲染与规范门禁（Issue #53）', (
     // 无边框浮层必须挂 .no-drag；且局部角色切换绝不修改全局默认
     expect(inputSource).toContain('rootClassName="no-drag');
     expect(inputSource).toContain("root: 'no-drag', item: 'no-drag'");
-    expect(useTranslationSource).not.toContain('personas.setDefault');
+    expect(useTranslationSource).not.toContain('IPC_CHANNELS.PERSONAS_SET_DEFAULT');
     expect(useTranslationSource).not.toContain('window.api');
   });
 

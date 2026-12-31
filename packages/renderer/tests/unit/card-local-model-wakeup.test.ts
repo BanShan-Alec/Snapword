@@ -142,9 +142,9 @@ describe('翻译卡片端侧唤醒轻提示与首包无缝切换（#110）', () 
     expect(streamingHtml).not.toContain('正在唤醒本地模型…');
   });
 
-  it('useCardTranslation 订阅 localModel.onRuntimeStatus 并在 cleanup 成对释放，CardFeature 透传 isWakingLocalModel', () => {
-    expect(hookSource).toContain("'localModel.onRuntimeStatus'");
-    expect(hookSource).toContain("'localModel.getRuntimeStatus'");
+  it('useCardTranslation 订阅 LOCAL_MODEL_EVENT_RUNTIME_STATUS 并在 cleanup 成对释放，CardFeature 透传 isWakingLocalModel', () => {
+    expect(hookSource).toContain('IPC_CHANNELS.LOCAL_MODEL_EVENT_RUNTIME_STATUS');
+    expect(hookSource).toContain('IPC_CHANNELS.LOCAL_MODEL_GET_RUNTIME_STATUS');
     expect(hookSource).toContain('shouldShowLocalModelWakeupHint');
     expect(hookSource).toContain('unbindLocalRuntime()');
     expect(cardFeatureSource).toContain('isWakingLocalModel={isWakingLocalModel}');

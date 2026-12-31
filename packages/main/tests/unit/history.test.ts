@@ -45,6 +45,13 @@ function makeSentenceResult(translatedText: string): TranslationResult {
   };
 }
 
+// @sentry/electron 在 Vitest node 环境下不可用（其 ESM 入口从 electron 取具名导出）：按外部协作方 mock。
+vi.mock('@sentry/electron/main', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  init: vi.fn(),
+}));
+
 describe('TranslationHistory SQLite 500 条 FIFO 持久化与备份隔离', () => {
   let tmpDir: string;
 

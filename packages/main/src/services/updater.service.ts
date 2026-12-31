@@ -21,6 +21,7 @@ import {
   extractVersionSection,
   parseChangelogSections,
 } from '@app/shared/utils/changelog-parser';
+import * as Sentry from '@sentry/electron/main';
 import { app, Notification, net } from 'electron';
 import electronUpdater, { type AppUpdater, CancellationToken } from 'electron-updater';
 import {
@@ -30,9 +31,9 @@ import {
   PROGRESS_EMIT_THROTTLE_MS,
   UPDATE_CHECK_TIMEOUT_MS,
 } from '../constants/updater';
-import { bundledRepository, isDev, isPackaged, isTest } from '../env';
-import { AppError } from '../errors/AppError';
-import { mainMessage } from '../i18n';
+import { mainMessage } from '../env/i18n';
+import { bundledRepository, isDev, isPackaged, isTest } from '../env/runtime-env';
+import { AppError } from '../errors/app-error';
 import { getAppConfigStore } from '../modules/config.module';
 import { getLogManager } from '../modules/log.module';
 import { getWindow, sendToWindow } from '../modules/window/window-registry';
@@ -155,13 +156,10 @@ export class UpdaterService {
     return fallback;
   }
 
-  private async withSentry(
-    action: (sentry: typeof import('@sentry/electron/main')) => Promise<unknown> | unknown,
-  ): Promise<void> {
+  private withSentry(action: (sentry: typeof Sentry) => unknown): void {
     if (!isOtaSentryEnabled()) return;
     try {
-      const Sentry = await import('@sentry/electron/main');
-      await action(Sentry);
+      action(Sentry);
     } catch (sentryErr) {
       this.logger.warn('Failed to execute Sentry operation:', sentryErr);
     }
@@ -181,8 +179,8 @@ export class UpdaterService {
     this.lastReportedErrorTime = now;
     this.lastReportedErrorKey = errorKey;
 
-    void this.withSentry((Sentry) => {
-      Sentry.captureException(errorObj, {
+    this.withSentry((sentry) => {
+      sentry.captureException(errorObj, {
         tags: buildSentryTags(APP_FEATURES.OTA, {
           [SENTRY_TAGS.LOGGER]: this.constructor.name,
           [SENTRY_TAGS.STAGE]: stage,
@@ -199,8 +197,8 @@ export class UpdaterService {
 
   private reportSentryOtaEvent(message: string, stage: OtaStage, targetVersion?: string): void {
     if (!isOtaSentryEnabled()) return;
-    void this.withSentry((Sentry) => {
-      Sentry.captureMessage(message, {
+    this.withSentry((sentry) => {
+      sentry.captureMessage(message, {
         level: 'info',
         tags: buildSentryTags(APP_FEATURES.OTA, {
           [SENTRY_TAGS.LOGGER]: this.constructor.name,
@@ -296,10 +294,6 @@ export class UpdaterService {
     return { ...changelog, version };
   }
 
-  /**
-   * 后台补发：update-available 已先带着 changelog: null 弹窗，抓取完成后再推一次状态。
-   * 版本已变（用户又点了检查）则丢弃过期结果，避免串版本。
-   */
   /**
    * 后台补发：仅当 update-available 未同步命中内嵌 changelog（存量 release）时触发，
    * 先以 changelog: null 弹窗，抓取完成后再推一次状态；版本已变则丢弃过期结果。

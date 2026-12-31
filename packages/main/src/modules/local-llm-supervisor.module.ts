@@ -18,9 +18,9 @@ import type {
   LocalLlmRuntimeStatus,
 } from '@app/shared/types/local-model';
 import { utilityProcess } from 'electron';
-import type { AppModule } from '../AppModule';
-import { appLifecycle } from '../lifecycle';
-import type { ModuleContext } from '../ModuleContext';
+import { appLifecycle } from '../runtime/app-lifecycle';
+import type { AppModule } from '../runtime/app-module';
+import type { ModuleContext } from '../runtime/module-context';
 import type { UtilityProcessForkFn, UtilityProcessLike } from './capture-supervisor.module';
 import { getLogManager } from './log.module';
 

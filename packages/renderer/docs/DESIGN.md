@@ -126,6 +126,7 @@
 | **Info（信息）**        | `#7D553B`   | `#66432D`                   | `#F3F2EE`      | `#E6E4DF`        | `7.79:1` / `6.32:1`       | antd `colorInfo` 与常规信息态，**严禁回退 antd 默认蓝 `#1677ff`**                          |
 
 **平台与微组件特例色（与定版原型 `Snapword-Prototype.html` 100% 同步）**：
+
 - **划词来源微徽标**（历史列表区分「划词」vs「单词」）：采用低饱和石板灰蓝 `#EDF1F2` 底 + `#3B5560` 字（对比度 `6.96:1`），或直接中性化为 `--color-bg-sunken` + `--color-text-secondary`；
 - **Win11 顶栏关闭按钮 hover**：保留系统习惯红 `#D9453F` + `#FFFFFF` 字，与业务 `--color-danger`（`#AB2B3F`）区分；
 - **5 秒软删除撤销条**：独立深底 `#141413`（**不随一级主墨降档而变浅**）+ 纯白正字 `#FFFFFF` + 倒计时暖米 `#DDD5CA` + 撤销按钮 `rgba(125,85,59,0.22)` 暖棕浅底；
@@ -170,7 +171,7 @@ borderRadius: 6; // 控件默认 6px；卡片/弹窗按组件 token 覆写 10/12
 
 1. **上文的令牌表才是真源**；原型里出现、但上文未登记的 hex 一律视为**装饰值**，不得新增治理外档位。
 2. 交接时 Agent **禁止**从原型 HTML 拷贝 class 串或 Tailwind 配置；只能引用本表格的 `--color-*` 令牌名。
-3. 原型不参与构建、typecheck 与 Biome 检查（`.config/biome.json` 局部豁免）；豁免仅针对 `prototypes/` 目录，不得扩大到 `src/`。
+3. 原型不参与构建、typecheck 与 Biome 检查（`biome.json` 局部豁免）；豁免仅针对 `prototypes/` 目录，不得扩大到 `src/`。
 4. 图标灰 `#EDEAE5` / `#E5E2DC` 只作装饰描边，**不得用来表达可用状态**；暖棕浅底字 `#F4EBE2` 属装饰值，入代码前换成二级辅助墨或纯白；纯黑 `#000` 禁用，统一为一级主墨 `#232221`。
 5. 若视觉确实需要新颜色，先在本文表格登记（含实测对比度与限用范围）再入代码；**不允许「先上色、后补文档」**。
 
@@ -292,7 +293,7 @@ borderRadius: 6; // 控件默认 6px；卡片/弹窗按组件 token 覆写 10/12
 | **重译气泡 / Toast / 撤销条** | `140–180ms`  | `ease`                                        | `opacity` + 轻位移 `translateY(+6~14px→0)`                                     |
 | **常规控件**                  | `140–160ms`  | `ease`                                        | 仅过渡具体属性（`background-color` / `border-color` / `color` / `box-shadow`） |
 
-豁免项：主窗口启动壳 Swallow Logo 入场（实现位于 `entries/home/index.html` 内联 HTML）。
+豁免项：主窗口启动壳 Swallow Logo 入场（实现位于 `entries/home/index.html` 内联 HTML）；全局加载图标 `AppLoadingIcon` 的功能性持续旋转（内层 `<g>` 的 `1s linear infinite`，非装饰性呼吸或位移）。
 
 ---
 
@@ -420,6 +421,8 @@ import { Icon } from '@/components/ui/Icon';
 
 - 依赖数据的视图必须提供明确空态（未配置 API、无历史、生词本为空、检索无结果），**空态时隐藏无意义的筛选/排序工具条**；
 - 首次加载用静态 `Skeleton`（禁 shimmer）；异步提交中用按钮 `loading`；
+- **全局加载图形唯一实现**：`src/components/ui/AppLoadingIcon`（双弧 + 发丝连线的 `1em` SVG，`currentColor` 继承宿主文字色，外层 `.app-loading-icon` 为 `display: inline-block` 内联尺寸查询容器），由 `AppProviders` 的 `ConfigProvider` 一处挂到 `button.loadingIcon` / `spin.indicator` / `select.loadingIcon`；业务侧只写 `loading` / `<Spin>`，不自行拼图标。只收 `className` / `style`，`aria-hidden="true"` 语义交给宿主。
+- 描边与动画单一来源在 `src/styles/antd-behaviors.css`（入 `@layer components`）：`stroke-width: min(18cqw, 5px)`（图标边的 18%，12px 字号下 2.16px，约 ≥27.8px 封顶 5px）+ `vector-effect: non-scaling-stroke`（两者必须成对——svg 带 `viewBox="0 0 12 12"`，缺了 `non-scaling-stroke` 的 px 会被放大 `1em/12` 倍，5px 封顶失效）+ svg `container-type: inline-size`；旋转挂内层 `<g className="app-loading-spin">`（`transform-box: fill-box`），外层 `1em` 盒子不动，小尺寸描边不抖。
 - 报错态统一三段式（发生了什么 + 为什么 + 可恢复动作），翻译场景始终提供「复制原文」兜底。
 
 ---

@@ -8,6 +8,7 @@
     { "path": "./packages/local-llm-service" },
     { "path": "./packages/preload" },
     { "path": "./packages/renderer" },
+    { "path": "./packages/renderer/tsconfig.node.json" },
     { "path": "./packages/shared" },
     { "path": "./packages/extension" },
     { "path": "./packages/pr-review" },

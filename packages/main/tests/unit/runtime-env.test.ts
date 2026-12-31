@@ -1,4 +1,4 @@
-import { getRuntimeEnvSnapshot, hydrateBundledRuntimeEnv } from '@app/main/env';
+import { getRuntimeEnvSnapshot, hydrateBundledRuntimeEnv } from '@app/main/env/runtime-env';
 import { RUNTIME_ENV_KEYS, type RuntimeEnvKey } from '@app/shared/constants/env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,6 +22,7 @@ describe('runtime env hydration and snapshot', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     for (const key of RUNTIME_ENV_KEYS) {
       const prev = savedEnv[key];
       if (prev === undefined) {
@@ -72,5 +73,23 @@ describe('runtime env hydration and snapshot', () => {
     expect(snapshot.systemCode).toBeUndefined();
     expect(snapshot.channel).toBe('canary');
     expect(snapshot.sentryDsn).toBeUndefined();
+  });
+
+  it('includes build-time __APP_DISPLAY__ in the runtime env snapshot as appInfo', () => {
+    const displayInfo = {
+      name: 'Snapword',
+      author: 'BanShan-Alec',
+      authorUrl: 'https://github.com/BanShan-Alec',
+      license: 'MIT',
+      repositoryUrl: 'https://github.com/BanShan-Alec/Snapword',
+    };
+    vi.stubGlobal('__APP_DISPLAY__', displayInfo);
+
+    expect(getRuntimeEnvSnapshot().appInfo).toEqual(displayInfo);
+  });
+
+  it('leaves appInfo undefined when __APP_DISPLAY__ was not injected (e.g. unit tests)', () => {
+    expect(typeof __APP_DISPLAY__).toBe('undefined');
+    expect(getRuntimeEnvSnapshot().appInfo).toBeUndefined();
   });
 });

@@ -9,12 +9,7 @@ export type LocalLlmAccelerator = 'vulkan' | 'metal' | 'cuda' | 'cpu' | 'mock';
 export type LocalLlmGpuPreference = 'auto' | 'cpu';
 
 export type LocalLlmServiceState =
-  | 'starting'
-  | 'ready'
-  | 'loading'
-  | 'generating'
-  | 'stopping'
-  | 'error';
+  'starting' | 'ready' | 'loading' | 'generating' | 'stopping' | 'error';
 
 export type LocalLlmErrorCode =
   | 'PROTOCOL_ERROR'

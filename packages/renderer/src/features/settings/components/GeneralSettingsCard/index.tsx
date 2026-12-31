@@ -40,17 +40,16 @@ function resolveAutoLaunchHint(
 
 // 3. 组件本体
 const _GeneralSettingsCard = (props: GeneralSettingsCardProps) => {
-  useLingui();
-
   // ① 变量声明、解构
-  const { appConfig, autoLaunchStatus, isLoading, onUpdate, onReset } = props;
+  const { appConfig, error, autoLaunchStatus, isLoading, onUpdate, onReset } = props;
+  useLingui();
 
   // ② 组件状态
 
   // ③ 网络IO
 
   // ④ 数据转换 / 派生
-  const showSkeleton = isLoading && appConfig === null;
+  const showSkeleton = appConfig === null && !error;
   const isAutoLaunchSupported = autoLaunchStatus?.isSupported !== false;
   const autoLaunchHint = resolveAutoLaunchHint(
     isAutoLaunchSupported,
@@ -78,7 +77,7 @@ const _GeneralSettingsCard = (props: GeneralSettingsCardProps) => {
   if (!appConfig) {
     return (
       <PaperCard>
-        <p className="text-13 text-foreground-secondary">{t`正在读取偏好设置…`}</p>
+        <p className="text-13 text-foreground-secondary">{t`读取偏好设置失败，请稍后重试`}</p>
       </PaperCard>
     );
   }
@@ -189,6 +188,7 @@ const _GeneralSettingsCard = (props: GeneralSettingsCardProps) => {
 // 4. Props 类型定义
 export interface GeneralSettingsCardProps {
   appConfig: AppConfig | null;
+  error?: Error | undefined;
   autoLaunchStatus?: AutoLaunchStatus | null;
   isLoading: boolean;
   onUpdate: (partial: UpdateConfigInput) => void;

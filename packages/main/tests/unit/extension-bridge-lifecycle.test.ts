@@ -10,7 +10,7 @@ import {
   EXTENSION_BRIDGE_MANIFEST_PUBLIC_KEY,
 } from '@app/shared/constants/extension-bridge';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ModuleContext } from '../../src/ModuleContext';
+import type { ModuleContext } from '../../src/runtime/module-context';
 import type { ExtensionBridgeHandlerDeps } from '../../src/services/extension-bridge-handler';
 import {
   buildNativeHostManifest,
@@ -67,6 +67,13 @@ function makeFakeHandlerDeps(): ExtensionBridgeHandlerDeps {
     recordHistory: () => {},
   };
 }
+
+// @sentry/electron 在 Vitest node 环境下不可用（其 ESM 入口从 electron 取具名导出）：按外部协作方 mock。
+vi.mock('@sentry/electron/main', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  init: vi.fn(),
+}));
 
 describe('扩展桥接宿主幂等落位与 Native Messaging 自注册', () => {
   let tmpDir: string;

@@ -173,10 +173,9 @@ function AssignmentRow(rowProps: AssignmentRowProps) {
  * 改选即持久化、无保存按钮；缺密钥时在卡头给出直达 Step 2 填密钥的入口。
  */
 const _ModelAssignmentCard = (props: ModelAssignmentCardProps) => {
+  // ① 变量声明、解构
   useLingui();
   const { message } = App.useApp();
-
-  // ① 变量声明、解构
   const {
     appConfig,
     testingProviderId,

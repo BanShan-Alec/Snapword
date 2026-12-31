@@ -1,14 +1,22 @@
 import { EventEmitter } from 'node:events';
-import { appLifecycle } from '@app/main/lifecycle';
 import { ApplicationTerminatorOnLastWindowClose } from '@app/main/modules/auto-terminate.module';
 import * as configModule from '@app/main/modules/config.module';
 import * as logModule from '@app/main/modules/log.module';
 import { TrayManager } from '@app/main/modules/tray.module';
 import * as homeWindowModule from '@app/main/modules/window/home-window.module';
 import * as windowRegistry from '@app/main/modules/window/window-registry';
+import { appLifecycle } from '@app/main/runtime/app-lifecycle';
 import { WINDOW_IDS } from '@app/shared/constants/windows';
 import type { BrowserWindow } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// 依赖链经 tray.module 间接引入 updater.service，后者静态导入 @sentry/electron/main；
+// 该 ESM 入口从 electron 取具名导出，在 Vitest node 环境下不可用，按外部协作方 mock。
+vi.mock('@sentry/electron/main', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  init: vi.fn(),
+}));
 
 describe('Tray & Window Destroy Lifecycle', () => {
   beforeEach(() => {
@@ -33,7 +41,7 @@ describe('Tray & Window Destroy Lifecycle', () => {
       const terminator = new ApplicationTerminatorOnLastWindowClose();
       terminator.enable({
         app: mockApp,
-      } as unknown as import('@app/main/ModuleContext').ModuleContext);
+      } as unknown as import('@app/main/runtime/module-context').ModuleContext);
 
       mockApp.emit('window-all-closed');
 
@@ -51,7 +59,7 @@ describe('Tray & Window Destroy Lifecycle', () => {
       const terminator = new ApplicationTerminatorOnLastWindowClose();
       terminator.enable({
         app: mockApp,
-      } as unknown as import('@app/main/ModuleContext').ModuleContext);
+      } as unknown as import('@app/main/runtime/module-context').ModuleContext);
 
       mockApp.emit('window-all-closed');
 
@@ -75,7 +83,7 @@ describe('Tray & Window Destroy Lifecycle', () => {
       const terminator = new ApplicationTerminatorOnLastWindowClose();
       terminator.enable({
         app: mockApp,
-      } as unknown as import('@app/main/ModuleContext').ModuleContext);
+      } as unknown as import('@app/main/runtime/module-context').ModuleContext);
 
       mockApp.emit('window-all-closed');
 

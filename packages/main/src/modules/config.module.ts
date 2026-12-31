@@ -3,8 +3,8 @@ import path from 'node:path';
 import { type AppConfig, configSchema, DEFAULT_CONFIG } from '@app/shared/schemas/config';
 import { app } from 'electron';
 import Store from 'electron-store';
-import type { AppModule } from '../AppModule';
-import type { ModuleContext } from '../ModuleContext';
+import type { AppModule } from '../runtime/app-module';
+import type { ModuleContext } from '../runtime/module-context';
 import { getLogManager } from './log.module';
 
 export type { AppConfig };

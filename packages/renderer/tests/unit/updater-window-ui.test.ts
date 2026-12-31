@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { APP_INFO } from '@app/shared/constants/app-info';
 import { UPDATER_WINDOW_HEIGHT, UPDATER_WINDOW_WIDTH } from '@app/shared/constants/window-geometry';
+import type { AppDisplayInfo } from '@app/shared/types/env';
 import type { AutoLaunchStatus } from '@app/shared/types/system';
 import type { UpdaterSnapshot } from '@app/shared/types/updater';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@lingui/core/macro', () => {
   const t = (strings: TemplateStringsArray, ...values: unknown[]) =>
@@ -28,6 +28,7 @@ import { ProgressCard } from '@/features/updater/components/ProgressCard';
 import { StageFooter } from '@/features/updater/components/StageFooter';
 import { StatusSection } from '@/features/updater/components/StatusSection';
 import { UpdaterTopbar } from '@/features/updater/components/UpdaterTopbar';
+import { resolveAppInfo } from '@/lib/app-info';
 
 function readSource(relativePath: string): string {
   return readFileSync(
@@ -84,6 +85,22 @@ const mockAutoCheck = {
   handleChange: vi.fn(async () => true),
 };
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function stubAppInfoEnv(): AppDisplayInfo {
+  const appInfo: AppDisplayInfo = {
+    name: 'Snapword',
+    author: 'BanShan-Alec',
+    authorUrl: 'https://github.com/BanShan-Alec',
+    license: 'MIT',
+    repositoryUrl: 'https://github.com/BanShan-Alec/Snapword',
+  };
+  vi.stubGlobal('window', { __APP_ENV__: { appInfo } });
+  return appInfo;
+}
+
 describe('更新与关于窗口（700×460）纸感视觉与交互对齐 (#50)', () => {
   it('窗口几何契约维持 700×460 且根容器采用 #FCFCFA 内浮纸面底色', () => {
     expect(UPDATER_WINDOW_WIDTH).toBe(700);
@@ -111,6 +128,7 @@ describe('更新与关于窗口（700×460）纸感视觉与交互对齐 (#50)',
   });
 
   it('应用信息头呈现 64×64 完整飞燕圆标、22px/700 标题、等宽版本胶囊、MIT 协议与全部外链', () => {
+    stubAppInfoEnv();
     const html = renderToStaticMarkup(
       createElement(AppInfoHeader, {
         currentVersion: '0.1.0',
@@ -387,7 +405,9 @@ describe('更新窗口四态状态舞台纸感对齐（#85）', () => {
     ).toContain('版本说明');
   });
 
-  it('应用信息头消除重复仓库外链：每个 APP_INFO URL 只出现一次', () => {
+  it('应用信息头消除重复仓库外链：每个快照 appInfo 派生 URL 只出现一次', () => {
+    const appInfo = stubAppInfoEnv();
+    const expected = resolveAppInfo(appInfo);
     const html = renderToStaticMarkup(
       createElement(AppInfoHeader, {
         currentVersion: '0.1.0',
@@ -395,12 +415,48 @@ describe('更新窗口四态状态舞台纸感对齐（#85）', () => {
       }),
     );
 
-    expect(countOccurrences(html, `href="${APP_INFO.repositoryUrl}"`)).toBe(1);
-    expect(countOccurrences(html, `href="${APP_INFO.releasesUrl}"`)).toBe(1);
-    expect(countOccurrences(html, `href="${APP_INFO.issuesUrl}"`)).toBe(1);
-    expect(countOccurrences(html, `href="${APP_INFO.authorUrl}"`)).toBe(1);
+    expect(countOccurrences(html, `href="${expected.repositoryUrl}"`)).toBe(1);
+    expect(countOccurrences(html, `href="${expected.releasesUrl}"`)).toBe(1);
+    expect(countOccurrences(html, `href="${expected.issuesUrl}"`)).toBe(1);
+    expect(countOccurrences(html, `href="${expected.authorUrl}"`)).toBe(1);
+    expect(html).toContain('MIT 许可证');
     // 内联「开源仓库」与导航「仓库」曾指向同一 URL，现合并为单行外链
     expect(html).not.toContain('开源仓库');
+  });
+
+  it('应用信息头只从 window.__APP_ENV__.appInfo 读取名称/协议/链接，快照缺失时不渲染死链', () => {
+    vi.stubGlobal('window', {
+      __APP_ENV__: {
+        appInfo: {
+          name: 'CustomApp',
+          author: 'CustomAuthor',
+          authorUrl: 'https://github.com/custom-author',
+          license: 'Apache-2.0',
+          repositoryUrl: 'https://github.com/custom-owner/CustomRepo',
+        } satisfies AppDisplayInfo,
+      },
+    });
+    const html = renderToStaticMarkup(
+      createElement(AppInfoHeader, {
+        currentVersion: '2.3.4',
+        onOpenExternal: vi.fn(),
+      }),
+    );
+    expect(html).toContain('CustomApp');
+    expect(html).toContain('Apache-2.0 许可证');
+    expect(html).toContain('https://github.com/custom-owner/CustomRepo/releases');
+    expect(html).not.toContain('Snapword');
+
+    vi.stubGlobal('window', { __APP_ENV__: {} });
+    const fallbackHtml = renderToStaticMarkup(
+      createElement(AppInfoHeader, {
+        currentVersion: '2.3.4',
+        onOpenExternal: vi.fn(),
+      }),
+    );
+    expect(fallbackHtml).toContain('Snapword');
+    expect(fallbackHtml).not.toContain('href=""');
+    expect(fallbackHtml).not.toContain('许可证');
   });
 
   it('应用信息头舒展留白：水平 32px 内边距 + 全圆角纸感胶囊（不借 antd Tag 方角）', () => {

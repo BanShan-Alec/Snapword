@@ -1,5 +1,6 @@
 import type {
   BranchContext,
+  CheckConflictOptions,
   CiCheck,
   ConflictCheckResult,
   MergePrInput,
@@ -64,9 +65,17 @@ export class InMemoryVcsAdapter implements VcsProvider {
     });
   }
 
-  checkConflict(branch: string, targetBranch: string): Promise<ConflictCheckResult> {
+  checkConflict(
+    branch: string,
+    targetBranch: string,
+    options?: CheckConflictOptions,
+  ): Promise<ConflictCheckResult> {
     const existing =
-      this.existingPr && this.existingPr.headRefName === branch ? this.existingPr : null;
+      options && 'existingPr' in options
+        ? options.existingPr
+        : this.existingPr && this.existingPr.headRefName === branch
+          ? this.existingPr
+          : null;
     const resolvedTarget = existing?.baseRefName ?? targetBranch;
 
     return Promise.resolve({

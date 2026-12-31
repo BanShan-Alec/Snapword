@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { AppError } from '@app/main/errors/AppError';
+import { AppError } from '@app/main/errors/app-error';
 import { UpdaterService, type UpdaterServiceDeps } from '@app/main/services/updater.service';
 import { getTracer } from '@app/main/telemetry/tracer';
 import { ErrorCode } from '@app/shared/constants/error-codes';
@@ -11,6 +11,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 // electron 在 Vitest node 环境下不可用（导出为二进制路径字符串）：按外部协作方 mock。
 // 本 PR 让快照出口注入 currentVersion（app.getVersion），取消分支还会读托盘偏好决定是否 app.quit
+// @sentry/electron 在 Vitest node 环境下不可用（其 ESM 入口从 electron 取具名导出）：按外部协作方 mock。
+vi.mock('@sentry/electron/main', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  init: vi.fn(),
+}));
+
 vi.mock('electron', () => {
   return {
     app: {
@@ -822,7 +829,7 @@ describe('检查来源显式声明：X-Trace-Id 只随窗口来源透传到 CHAN
   };
 
   /**
-   * 窗口来源的语境：渲染端 callIpc('updater.check') 经 handleTraced 建立的 span
+   * 窗口来源的语境：渲染端 callIpc(IPC_CHANNELS.UPDATER_CHECK) 经 handleTraced 建立的 span
    * 在本次 await 链内是 active context，check() 从这里取 traceId。
    */
   async function checkInsideSpan(

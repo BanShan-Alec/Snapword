@@ -1,11 +1,11 @@
-/// <reference path="../env.d.ts" />
+/// <reference path="../env/globals.d.ts" />
 
 import { APP_FEATURES, buildSentryTags, SENTRY_TAGS } from '@app/shared/constants/telemetry';
 import * as Sentry from '@sentry/electron/main';
 import { app, type BrowserWindow } from 'electron';
-import type { AppModule } from '../AppModule';
-import { appLifecycle } from '../lifecycle';
-import type { ModuleContext } from '../ModuleContext';
+import { appLifecycle } from '../runtime/app-lifecycle';
+import type { AppModule } from '../runtime/app-module';
+import type { ModuleContext } from '../runtime/module-context';
 import { getLogManager } from './log.module';
 
 const SENTRY_LOGGER_SCOPE = 'SentryModule';

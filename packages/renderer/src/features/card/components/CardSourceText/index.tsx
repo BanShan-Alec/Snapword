@@ -8,9 +8,8 @@ import { Icon } from '@/components/ui/Icon';
 const TOOLTIP_NO_DRAG_CLASSNAMES = { root: 'no-drag' } as const;
 
 const _CardSourceText = (props: CardSourceTextProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { text, onCopy } = props;
 
   // ② 组件状态

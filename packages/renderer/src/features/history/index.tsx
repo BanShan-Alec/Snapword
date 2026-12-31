@@ -1,7 +1,19 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { Button, Empty, Input, Popconfirm, Radio, Tooltip } from 'antd';
+import type { ThemeConfig } from 'antd';
+import {
+  App,
+  Button,
+  ConfigProvider,
+  Empty,
+  Input,
+  Popconfirm,
+  Radio,
+  Skeleton,
+  Tooltip,
+} from 'antd';
 import {
   Book,
   Check,
@@ -16,16 +28,35 @@ import {
   Volume2,
 } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StatusTag } from '@/components/ui/StatusTag';
-import { subscribeIpc } from '@/lib/ipc';
+import { callIpc, subscribeIpc } from '@/lib/ipc';
 import { useAppStore } from '@/stores/useAppStore';
 import { useHistory } from './hooks/useHistory';
 
 // 私有常量
+
+// 历史列表静态骨架局部 token：4 行 44px 高、8px 行距、6px 圆角、下沉面背景色（禁 shimmer）
+const HISTORY_SKELETON_THEME: ThemeConfig = {
+  token: { controlHeightXS: 8 },
+  components: {
+    Skeleton: {
+      paragraphLiHeight: 44,
+      blockRadius: 6,
+      gradientFromColor: 'var(--color-bg-sunken)',
+    },
+  },
+};
+
+const HISTORY_SKELETON_PARAGRAPH = {
+  rows: 4,
+  width: ['100%', '100%', '100%', '100%'],
+};
+
+const HISTORY_SKELETON_STYLES = { root: { paddingBlock: 8 } };
 
 // 可抽离的逻辑处理函数/组件
 function resultTextOf(item: TranslationHistoryItem): string {
@@ -39,65 +70,43 @@ function resultTextOf(item: TranslationHistoryItem): string {
 }
 
 export const HistoryFeature: React.FC = () => {
+  // ① 变量声明、解构
   useLingui();
+  const { message } = App.useApp();
   const [, navigate] = useLocation();
   const setPendingReplay = useAppStore((s) => s.setPendingReplay);
+
+  // ② 组件状态
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [favoriteWords, setFavoriteWords] = useState<Set<string>>(new Set());
+  const checkWordsRef = useRef<(() => void) | null>(null);
+
+  // ③ 网络IO / 异步操作
   const {
     items,
+    historyData,
+    error,
     rawCount,
-    loading,
     search,
     setSearch,
     modeFilter,
     setModeFilter,
     handleDeleteItem,
     handleClearHistory,
+    refresh,
   } = useHistory();
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [favoriteWords, setFavoriteWords] = useState<Set<string>>(new Set());
+  // ④ 数据转换 / 派生
+  const showSkeleton = historyData === null && !error;
+  const selectedItem = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
+  const selectedIsWord = selectedItem?.mode === 'word';
+  const selectedIsSaved =
+    selectedItem != null &&
+    selectedIsWord &&
+    favoriteWords.has(selectedItem.text.trim().toLowerCase());
 
-  // 同步检查当前列表中单词的收藏状态
-  useEffect(() => {
-    let mounted = true;
-    const wordsToCheck = items
-      .filter((i) => i.mode === 'word')
-      .map((i) => i.text.trim().toLowerCase());
-
-    if (wordsToCheck.length === 0) return;
-
-    const check = () =>
-      Promise.all(
-        wordsToCheck.map(async (w) => {
-          try {
-            const res = await window.api?.vocabulary?.getByWord(w);
-            return { word: w, isSaved: Boolean(res?.success && res.data && !res.data.deletedAt) };
-          } catch {
-            return { word: w, isSaved: false };
-          }
-        }),
-      ).then((results) => {
-        if (mounted) {
-          const nextSet = new Set<string>();
-          for (const r of results) {
-            if (r.isSaved) nextSet.add(r.word);
-          }
-          setFavoriteWords(nextSet);
-        }
-      });
-
-    void check();
-    const unbind = subscribeIpc('vocabulary.onChanged', () => {
-      void check();
-    });
-
-    return () => {
-      mounted = false;
-      unbind();
-    };
-  }, [items]);
-
+  // ⑤ 逻辑处理函数
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
     setCopiedId(id);
@@ -117,16 +126,18 @@ export const HistoryFeature: React.FC = () => {
     const wordData = item.result.data;
     const norm = item.text.trim().toLowerCase();
     if (favoriteWords.has(norm)) return;
-    const res = await window.api?.vocabulary?.save({
-      word: wordData.word,
-      phoneticUs: wordData.phonetic_us,
-      phoneticUk: wordData.phonetic_uk,
-      contextSense: wordData.context_sense,
-      contextSnippet: item.context,
-      senses: wordData.senses,
-    });
-    if (res?.success) {
+    try {
+      await callIpc(IPC_CHANNELS.VOCABULARY_SAVE, {
+        word: wordData.word,
+        phoneticUs: wordData.phonetic_us,
+        phoneticUk: wordData.phonetic_uk,
+        contextSense: wordData.context_sense,
+        contextSnippet: item.context,
+        senses: wordData.senses,
+      });
       setFavoriteWords((prev) => new Set([...prev, norm]));
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : t`加入生词本失败`);
     }
   };
 
@@ -135,12 +146,60 @@ export const HistoryFeature: React.FC = () => {
     navigate('/');
   };
 
-  const selectedItem = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
-  const selectedIsWord = selectedItem?.mode === 'word';
-  const selectedIsSaved =
-    selectedItem != null &&
-    selectedIsWord &&
-    favoriteWords.has(selectedItem.text.trim().toLowerCase());
+  // ⑥ 组件 Effect
+  // 同步检查原始历史列表中去重后的单词收藏状态（避免搜索/筛选触发重复查询）
+  useEffect(() => {
+    let mounted = true;
+    const sourceItems = historyData ?? [];
+    const wordsToCheck = Array.from(
+      new Set(sourceItems.filter((i) => i.mode === 'word').map((i) => i.text.trim().toLowerCase())),
+    );
+
+    if (wordsToCheck.length === 0) {
+      checkWordsRef.current = null;
+      return;
+    }
+
+    const check = () =>
+      Promise.all(
+        wordsToCheck.map(async (w) => {
+          try {
+            const record = await callIpc(IPC_CHANNELS.VOCABULARY_GET_BY_WORD, { word: w });
+            return { word: w, isSaved: Boolean(record && !record.deletedAt) };
+          } catch {
+            return { word: w, isSaved: false };
+          }
+        }),
+      ).then((results) => {
+        if (mounted) {
+          const nextSet = new Set<string>();
+          for (const r of results) {
+            if (r.isSaved) nextSet.add(r.word);
+          }
+          setFavoriteWords(nextSet);
+        }
+      });
+
+    checkWordsRef.current = () => {
+      void check();
+    };
+    void check();
+
+    return () => {
+      mounted = false;
+      checkWordsRef.current = null;
+    };
+  }, [historyData]);
+
+  // 独立订阅生词本变更事件：避免过滤或列表刷新导致重复订阅/退订
+  useEffect(() => {
+    const unbind = subscribeIpc(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED, () => {
+      checkWordsRef.current?.();
+    });
+    return () => {
+      unbind();
+    };
+  }, []);
 
   return (
     <div className="h-full min-h-0 grid grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[2fr_3fr] gap-4">
@@ -203,64 +262,76 @@ export const HistoryFeature: React.FC = () => {
             </Popconfirm>
           </div>
 
-          {/* 列表 */}
-          {loading && items.length === 0 ? (
-            <div className="flex flex-col gap-2 py-2">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="h-11 rounded-control bg-background-sunken" />
-              ))}
-            </div>
-          ) : items.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center py-6 text-center">
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={
-                  <div className="flex flex-col gap-1 text-sm text-foreground-secondary">
-                    <span className="font-semibold text-foreground">{t`还没有翻译记录`}</span>
-                    <span>{t`在划词浮窗或主窗口发起的翻译将自动记录于此`}</span>
-                  </div>
-                }
-              >
-                <Button type="primary" size="small" onClick={() => navigate('/')}>
-                  {t`去翻译`}
-                </Button>
-              </Empty>
-            </div>
-          ) : (
-            <div className="flex flex-1 min-h-0 flex-col gap-1 overflow-y-auto pr-1">
-              {items.map((item) => {
-                const isWord = item.mode === 'word';
-                const active = item.id === selectedItem?.id;
-                const timeStr = new Date(item.timestamp).toLocaleTimeString(undefined, {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                });
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={active ? 'true' : undefined}
-                    onClick={() => setSelectedId(item.id)}
-                    className={`flex items-center gap-2 rounded-control border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                      active
-                        ? 'bg-primary/10 border-primary/30'
-                        : 'border-transparent hover:bg-background-sunken'
-                    }`}
+          {/* 列表：首拉未就绪时展示静态骨架，就绪后按数据渲染空态或列表，刷新与事件推送不闪骨架 */}
+          <ConfigProvider theme={HISTORY_SKELETON_THEME}>
+            <Skeleton
+              loading={showSkeleton}
+              active={false}
+              title={false}
+              paragraph={HISTORY_SKELETON_PARAGRAPH}
+              styles={HISTORY_SKELETON_STYLES}
+            >
+              {historyData === null && error ? (
+                <div className="flex-1 flex flex-col items-center justify-center gap-3 py-6 text-center text-sm text-foreground-secondary">
+                  <span className="font-semibold text-foreground">{t`加载历史记录失败`}</span>
+                  <span>{error.message}</span>
+                  <Button size="small" onClick={() => void refresh()}>
+                    {t`重试`}
+                  </Button>
+                </div>
+              ) : items.length === 0 ? (
+                <div className="flex-1 flex items-center justify-center py-6 text-center">
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={
+                      <div className="flex flex-col gap-1 text-sm text-foreground-secondary">
+                        <span className="font-semibold text-foreground">{t`还没有翻译记录`}</span>
+                        <span>{t`在划词浮窗或主窗口发起的翻译将自动记录于此`}</span>
+                      </div>
+                    }
                   >
-                    {isWord ? (
-                      <Icon glyph={Book} size="sm" className="shrink-0 text-primary" />
-                    ) : (
-                      <Icon glyph={Languages} size="sm" className="shrink-0 text-success" />
-                    )}
-                    <span className="flex-1 truncate text-sm text-foreground">{item.text}</span>
-                    <span className="shrink-0 font-mono text-xs tabular-nums text-foreground-muted">
-                      {timeStr}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+                    <Button type="primary" size="small" onClick={() => navigate('/')}>
+                      {t`去翻译`}
+                    </Button>
+                  </Empty>
+                </div>
+              ) : (
+                <div className="flex flex-1 min-h-0 flex-col gap-1 overflow-y-auto pr-1">
+                  {items.map((item) => {
+                    const isWord = item.mode === 'word';
+                    const active = item.id === selectedItem?.id;
+                    const timeStr = new Date(item.timestamp).toLocaleTimeString(undefined, {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    });
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-current={active ? 'true' : undefined}
+                        onClick={() => setSelectedId(item.id)}
+                        className={`flex items-center gap-2 rounded-control border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                          active
+                            ? 'bg-primary/10 border-primary/30'
+                            : 'border-transparent hover:bg-background-sunken'
+                        }`}
+                      >
+                        {isWord ? (
+                          <Icon glyph={Book} size="sm" className="shrink-0 text-primary" />
+                        ) : (
+                          <Icon glyph={Languages} size="sm" className="shrink-0 text-success" />
+                        )}
+                        <span className="flex-1 truncate text-sm text-foreground">{item.text}</span>
+                        <span className="shrink-0 font-mono text-xs tabular-nums text-foreground-muted">
+                          {timeStr}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </Skeleton>
+          </ConfigProvider>
         </div>
       </PaperCard>
 

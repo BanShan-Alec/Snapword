@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import {
   DEFAULT_PERSONA_ID,
   DEFAULT_PERSONA_NAME,
@@ -36,6 +37,7 @@ import { clipboardReadFailedHint, decideClipboardFallback } from '../lib/clipboa
 import { doesRequestUseLocalModel, shouldShowLocalModelWakeupHint } from '../lib/local-wakeup';
 import { shouldSupersedeActiveRequest } from '../lib/request-lifecycle';
 import { buildTranslationPayload, isRetranslateInlineErrorCode } from '../lib/retranslate';
+
 import {
   allowsResultEvent,
   type CardStopIntent,
@@ -138,7 +140,7 @@ export function useCardTranslation() {
   const inFlightRef = useRef(false);
   // 「已停止」意图：盖住「请求已发出、requestId 未返回」的窗口期，并让迟到事件不再改写结果态
   const stopIntentRef = useRef<CardStopIntent>(NO_STOP_INTENT);
-  // 正在等待 translation.translate 返回 requestId（缓存命中 / 合并回放的推送会早于它到达）
+  // 正在等待 IPC_CHANNELS.TRANSLATION_TRANSLATE 返回 requestId（缓存命中 / 合并回放的推送会早于它到达）
   const awaitingRequestIdRef = useRef(false);
   const hasLocalWordResultRef = useRef(false);
   const slowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -169,9 +171,9 @@ export function useCardTranslation() {
 
   const checkFavorite = async (word: string) => {
     const trimmed = word.trim();
-    if (!trimmed || !window.api?.vocabulary?.getByWord) return;
+    if (!trimmed || !window.api?.[IPC_CHANNELS.VOCABULARY_GET_BY_WORD]) return;
     try {
-      const record = await callIpc('vocabulary.getByWord', trimmed);
+      const record = await callIpc(IPC_CHANNELS.VOCABULARY_GET_BY_WORD, { word: trimmed });
       setIsFavorite(Boolean(record && !record.deletedAt));
     } catch {
       // ignore
@@ -204,7 +206,7 @@ export function useCardTranslation() {
 
     const inferredMode = targetMode ?? (isWordCandidate(trimmed) ? 'word' : 'sentence');
 
-    if (!window.api?.translation?.translate) {
+    if (!window.api?.[IPC_CHANNELS.TRANSLATION_TRANSLATE]) {
       setError(t`翻译接口未初始化`);
       return;
     }
@@ -228,7 +230,10 @@ export function useCardTranslation() {
       if (prevReqId) {
         releaseActiveRequest(activeRequestIdRef, inFlightRef);
         try {
-          await callIpc('translation.abort', { requestId: prevReqId, reason: 'superseded' });
+          await callIpc(IPC_CHANNELS.TRANSLATION_ABORT, {
+            requestId: prevReqId,
+            reason: 'superseded',
+          });
         } catch {
           // ignore
         }
@@ -273,7 +278,7 @@ export function useCardTranslation() {
     awaitingRequestIdRef.current = true;
     try {
       const data = await callIpc(
-        'translation.translate',
+        IPC_CHANNELS.TRANSLATION_TRANSLATE,
         buildTranslationPayload({
           text: trimmed,
           context: targetContext,
@@ -295,7 +300,7 @@ export function useCardTranslation() {
           activeRequestIdRef.current = binding.bindRequestId;
         }
         if (binding.abortRequestId) {
-          void callIpc('translation.abort', {
+          void callIpc(IPC_CHANNELS.TRANSLATION_ABORT, {
             requestId: binding.abortRequestId,
             reason: 'user_stopped',
           }).catch(() => {});
@@ -363,7 +368,10 @@ export function useCardTranslation() {
       releaseActiveRequest(activeRequestIdRef, inFlightRef);
       try {
         // 显式「停止」：一停全停 + 落库 aborted(user_stopped)（spec #93 §3）
-        await callIpc('translation.abort', { requestId: abortRequestId, reason: 'user_stopped' });
+        await callIpc(IPC_CHANNELS.TRANSLATION_ABORT, {
+          requestId: abortRequestId,
+          reason: 'user_stopped',
+        });
       } catch {
         // ignore
       }
@@ -390,7 +398,7 @@ export function useCardTranslation() {
     const next = !isPinned;
     setIsPinned(next);
     try {
-      await callIpc('card.setPin', next);
+      await callIpc(IPC_CHANNELS.CARD_PIN_TOGGLE, { pin: next });
     } catch {
       // ignore
     }
@@ -399,7 +407,7 @@ export function useCardTranslation() {
   // spec #93 §5：关窗（隐藏）不中止在途请求——后台继续完成、落库并在本次运行缓存可命中
   const hideCard = async () => {
     try {
-      await callIpc('card.hide');
+      await callIpc(IPC_CHANNELS.CARD_HIDE);
     } catch {
       // ignore
     }
@@ -408,7 +416,7 @@ export function useCardTranslation() {
   // 「在主窗口打开」：不中止在途请求，携带 requestId 与已输出快照交接，主窗口无缝续接
   const openInHome = async () => {
     try {
-      await callIpc('card.openInHome', {
+      await callIpc(IPC_CHANNELS.CARD_OPEN_IN_HOME, {
         text,
         context,
         mode,
@@ -442,7 +450,7 @@ export function useCardTranslation() {
    */
   const readClipboardAndTranslate = async () => {
     try {
-      const snapshot = await callIpc('card.readClipboard');
+      const snapshot = await callIpc(IPC_CHANNELS.CARD_READ_CLIPBOARD);
       setClipboardFallback(snapshot);
       const decision = decideClipboardFallback(snapshot);
       if (decision.kind === 'translate') {
@@ -458,8 +466,8 @@ export function useCardTranslation() {
   const copyText = async (content: string) => {
     if (!content) return;
     try {
-      if (typeof window.api?.card?.copyText === 'function') {
-        await callIpc('card.copyText', content);
+      if (typeof window.api?.[IPC_CHANNELS.CARD_COPY_TEXT] === 'function') {
+        await callIpc(IPC_CHANNELS.CARD_COPY_TEXT, { text: content });
         return;
       }
     } catch {
@@ -469,7 +477,7 @@ export function useCardTranslation() {
   };
 
   const saveFavorite = async () => {
-    if (!wordResult || !window.api?.vocabulary?.save) return;
+    if (!wordResult || !window.api?.[IPC_CHANNELS.VOCABULARY_SAVE]) return;
     try {
       // 优先保留被语境命中的义项并满足生词本最多 5 条义项的契约约束
       const orderedSenses = [...wordResult.senses];
@@ -479,7 +487,7 @@ export function useCardTranslation() {
         orderedSenses.unshift(matched);
       }
 
-      await callIpc('vocabulary.save', {
+      await callIpc(IPC_CHANNELS.VOCABULARY_SAVE, {
         word: wordResult.word,
         phoneticUs: wordResult.phonetic_us,
         phoneticUk: wordResult.phonetic_uk,
@@ -514,8 +522,8 @@ export function useCardTranslation() {
       }
     };
 
-    if (typeof window.api?.personas?.list === 'function') {
-      callIpc('personas.list')
+    if (typeof window.api?.[IPC_CHANNELS.PERSONAS_LIST] === 'function') {
+      callIpc(IPC_CHANNELS.PERSONAS_LIST)
         .then((list) => {
           if (mounted && Array.isArray(list) && list.length > 0) {
             const nextDefault = findDefaultPersona(list);
@@ -535,7 +543,7 @@ export function useCardTranslation() {
         });
     }
 
-    const unbindPersonas = subscribeIpc('personas.onChanged', (list) => {
+    const unbindPersonas = subscribeIpc(IPC_CHANNELS.PERSONAS_EVENT_CHANGED, (list) => {
       syncPersonas(list);
     });
 
@@ -557,8 +565,8 @@ export function useCardTranslation() {
       setPrimaryModelRef(config.primaryModel);
     };
 
-    if (typeof window.api?.config?.get === 'function') {
-      callIpc('config.get')
+    if (typeof window.api?.[IPC_CHANNELS.CONFIG_GET] === 'function') {
+      callIpc(IPC_CHANNELS.CONFIG_GET)
         .then((config) => {
           if (mounted && config) applyConfig(config);
         })
@@ -567,7 +575,7 @@ export function useCardTranslation() {
         });
     }
 
-    const unbindConfig = subscribeIpc('config.onChanged', (config) => {
+    const unbindConfig = subscribeIpc(IPC_CHANNELS.CONFIG_EVENT_CHANGED, (config) => {
       applyConfig(config);
     });
 
@@ -580,8 +588,8 @@ export function useCardTranslation() {
   // 拉取端侧推理引擎实时运行态并订阅粘性状态广播（工单 110）
   useEffect(() => {
     let mounted = true;
-    if (typeof window.api?.localModel?.getRuntimeStatus === 'function') {
-      callIpc('localModel.getRuntimeStatus')
+    if (typeof window.api?.[IPC_CHANNELS.LOCAL_MODEL_GET_RUNTIME_STATUS] === 'function') {
+      callIpc(IPC_CHANNELS.LOCAL_MODEL_GET_RUNTIME_STATUS)
         .then((status) => {
           if (mounted && status) {
             setLocalRuntimeStatus(status);
@@ -593,8 +601,8 @@ export function useCardTranslation() {
     }
 
     const unbindLocalRuntime =
-      typeof window.api?.localModel?.onRuntimeStatus === 'function'
-        ? subscribeIpc('localModel.onRuntimeStatus', (status) => {
+      typeof window.api?.[IPC_CHANNELS.LOCAL_MODEL_EVENT_RUNTIME_STATUS] === 'function'
+        ? subscribeIpc(IPC_CHANNELS.LOCAL_MODEL_EVENT_RUNTIME_STATUS, (status) => {
             if (mounted) {
               setLocalRuntimeStatus(status);
             }
@@ -609,7 +617,7 @@ export function useCardTranslation() {
 
   // 监听生词本变更广播，实时同步收藏状态
   useEffect(() => {
-    const unbind = subscribeIpc('vocabulary.onChanged', () => {
+    const unbind = subscribeIpc(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED, () => {
       if (wordResult?.word) {
         void checkFavoriteRef.current(wordResult.word);
       }
@@ -663,7 +671,7 @@ export function useCardTranslation() {
       }
     };
 
-    const unbindCardAction = subscribeIpc('card.onAction', handleAction);
+    const unbindCardAction = subscribeIpc(IPC_CHANNELS.CARD_EVENT_ACTION, handleAction);
 
     /** 事件归属判据（`@/lib/translation-event`）：缓存命中与合并回放的推送早于 requestId 返回，必须一并认领 */
     const ownsEvent = (requestId: string) =>
@@ -675,17 +683,20 @@ export function useCardTranslation() {
         awaitingRequestId: awaitingRequestIdRef.current,
       });
 
-    const unbindChunk = subscribeIpc('translation.onChunk', (event: TranslationChunkEvent) => {
-      if (ownsEvent(event.requestId)) {
-        clearSlowTimer();
-        setIsSlow(false);
-        setBubbleError(null);
-        setStreamingText((prev) => prev + event.chunk);
-      }
-    });
+    const unbindChunk = subscribeIpc(
+      IPC_CHANNELS.TRANSLATION_EVENT_CHUNK,
+      (event: TranslationChunkEvent) => {
+        if (ownsEvent(event.requestId)) {
+          clearSlowTimer();
+          setIsSlow(false);
+          setBubbleError(null);
+          setStreamingText((prev) => prev + event.chunk);
+        }
+      },
+    );
 
     const unbindLocalReady = subscribeIpc(
-      'translation.onLocalReady',
+      IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY,
       (event: TranslationLocalReadyEvent) => {
         if (ownsEvent(event.requestId)) {
           clearSlowTimer();
@@ -708,7 +719,7 @@ export function useCardTranslation() {
     );
 
     const unbindDecided = subscribeIpc(
-      'translation.onDecided',
+      IPC_CHANNELS.TRANSLATION_EVENT_DECIDED,
       (event: TranslationDecidedEvent) => {
         if (ownsEvent(event.requestId)) {
           setLookupPhase('decided');
@@ -727,50 +738,56 @@ export function useCardTranslation() {
       },
     );
 
-    const unbindFinish = subscribeIpc('translation.onFinish', (event: TranslationFinishEvent) => {
-      if (ownsEvent(event.requestId)) {
-        clearSlowTimer();
-        setIsLoading(false);
-        setIsSlow(false);
-        setBubbleError(null);
-        releaseActiveRequest(activeRequestIdRef, inFlightRef);
-        if (event.result.mode === 'word') {
-          setWordResult(event.result.data);
-          setLookupPhase(event.result.data.source === 'local_dict' ? 'decided' : 'fallback');
-          void checkFavoriteRef.current(event.result.data.word);
-        } else {
-          setSentenceResult(event.result.data);
-          setStreamingText(event.result.data.text);
+    const unbindFinish = subscribeIpc(
+      IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
+      (event: TranslationFinishEvent) => {
+        if (ownsEvent(event.requestId)) {
+          clearSlowTimer();
+          setIsLoading(false);
+          setIsSlow(false);
+          setBubbleError(null);
+          releaseActiveRequest(activeRequestIdRef, inFlightRef);
+          if (event.result.mode === 'word') {
+            setWordResult(event.result.data);
+            setLookupPhase(event.result.data.source === 'local_dict' ? 'decided' : 'fallback');
+            void checkFavoriteRef.current(event.result.data.word);
+          } else {
+            setSentenceResult(event.result.data);
+            setStreamingText(event.result.data.text);
+          }
         }
-      }
-    });
+      },
+    );
 
-    const unbindError = subscribeIpc('translation.onError', (event: TranslationErrorEvent) => {
-      if (ownsEvent(event.requestId)) {
-        clearSlowTimer();
-        setIsLoading(false);
-        setIsSlow(false);
-        releaseActiveRequest(activeRequestIdRef, inFlightRef);
-        // 重译气泡发起且为指派无效 / 未配置主模型：错误仅路由进气泡内联区，保留原结果
-        if (retranslateFromBubbleRef.current && isRetranslateInlineErrorCode(event.code)) {
-          retranslateFromBubbleRef.current = false;
-          setBubbleError(event.error);
-          return;
+    const unbindError = subscribeIpc(
+      IPC_CHANNELS.TRANSLATION_EVENT_ERROR,
+      (event: TranslationErrorEvent) => {
+        if (ownsEvent(event.requestId)) {
+          clearSlowTimer();
+          setIsLoading(false);
+          setIsSlow(false);
+          releaseActiveRequest(activeRequestIdRef, inFlightRef);
+          // 重译气泡发起且为指派无效 / 未配置主模型：错误仅路由进气泡内联区，保留原结果
+          if (retranslateFromBubbleRef.current && isRetranslateInlineErrorCode(event.code)) {
+            retranslateFromBubbleRef.current = false;
+            setBubbleError(event.error);
+            return;
+          }
+          // 两阶段模式已呈现本地词典结果时，断网或模型报错不白屏，保留本地词典并标离线
+          if (hasLocalWordResultRef.current) {
+            setLookupPhase('decided');
+            setWordResult((prev) => (prev ? { ...prev, offline_context: true } : prev));
+          } else {
+            setError(event.error);
+          }
         }
-        // 两阶段模式已呈现本地词典结果时，断网或模型报错不白屏，保留本地词典并标离线
-        if (hasLocalWordResultRef.current) {
-          setLookupPhase('decided');
-          setWordResult((prev) => (prev ? { ...prev, offline_context: true } : prev));
-        } else {
-          setError(event.error);
-        }
-      }
-    });
+      },
+    );
 
     // 「一停全停」（spec #93 §3）：任意窗口点了「停止」或同窗口发起新翻译，
     // 命中当前 requestId 即切已停止态，并保留已输出片段
     const unbindAborted = subscribeIpc(
-      'translation.onAborted',
+      IPC_CHANNELS.TRANSLATION_EVENT_ABORTED,
       (event: TranslationAbortedEvent) => {
         // 终止广播只认身份匹配：不能被别的窗口刚停掉的请求把本卡片切成已停止
         if (event.requestId !== activeRequestIdRef.current) return;

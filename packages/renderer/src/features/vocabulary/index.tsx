@@ -16,9 +16,8 @@ import { VOCAB_FOCUS_EVENT, type VocabFocusPayload } from './lib/vocabularyHelpe
 
 // 3. 组件本体
 export function VocabularyFeature() {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
 
   // ② 组件状态
   const [clearModalOpen, setClearModalOpen] = useState(false);

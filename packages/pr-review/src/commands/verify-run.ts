@@ -10,7 +10,6 @@ import {
 } from '../core/run-metrics.ts';
 import { parseArgs } from '../utils/args.ts';
 import { getCurrentBranch, resolveOwnerRepo } from '../utils/git.ts';
-import { fail } from '../utils/process.ts';
 
 export const VERIFY_RUN_USAGE = `
 用法: pnpm pr-review verify-run [--run <RunID>] [--artifact <path>]
@@ -106,27 +105,30 @@ export function runVerifyRun(args: readonly string[], reviewsDir: string): void 
   }
 
   const { artifactPath, runId: runIdArg } = options;
-  const branch = getCurrentBranch();
-  if (!branch && !artifactPath) fail('无法获取当前 Git 分支名');
-
-  const ownerRepo = resolveOwnerRepo();
   const cacheDir = path.join(reviewsDir, '.cache');
   const metricsDir = path.join(reviewsDir, 'metrics');
 
-  const runId = runIdArg ?? getLatestRunInfo(branch ?? '', null, ownerRepo).id;
+  // 显式传入 --run 时不解析当前分支与 gh 远端仓库，保证 CI detached HEAD 下可离线裁决
+  let runId = runIdArg;
+  if (!runId) {
+    const branch = getCurrentBranch();
+    if (!branch || branch === 'HEAD') {
+      throw new Error('无法获取当前 Git 分支名（请显式指定 --run <RunID>）');
+    }
+    const ownerRepo = resolveOwnerRepo();
+    runId = getLatestRunInfo(branch, null, ownerRepo).id;
+  }
 
   let raw: unknown;
   if (artifactPath) {
     try {
       raw = JSON.parse(fs.readFileSync(artifactPath, 'utf-8'));
     } catch (err) {
-      fail(`读取产物失败: ${(err as Error).message}`);
+      throw new Error(`读取产物失败: ${(err as Error).message}`);
     }
   } else {
     try {
       raw = fetchOcrResult(runId, cacheDir);
-    } catch (err) {
-      fail((err as Error).message);
     } finally {
       if (fs.existsSync(cacheDir)) {
         try {

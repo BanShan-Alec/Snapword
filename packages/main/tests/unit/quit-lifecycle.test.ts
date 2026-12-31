@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { appLifecycle } from '@app/main/lifecycle';
+import { appLifecycle } from '@app/main/runtime/app-lifecycle';
 import { app } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

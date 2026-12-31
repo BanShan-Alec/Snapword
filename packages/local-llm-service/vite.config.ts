@@ -3,7 +3,7 @@ import path from 'node:path';
 import { defineConfig } from 'vite';
 
 const isDev = process.env.MODE === 'development';
-const pkgPath = path.resolve(__dirname, 'package.json');
+const pkgPath = path.resolve(import.meta.dirname, 'package.json');
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 const runtimeDependencies = Object.keys(pkg.dependencies ?? {});
 

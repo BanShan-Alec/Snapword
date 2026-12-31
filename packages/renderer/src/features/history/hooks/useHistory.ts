@@ -1,120 +1,114 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { TranslationHistoryItem } from '@app/shared/schemas/history';
+import { t } from '@lingui/core/macro';
 import { App } from 'antd';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { subscribeIpc } from '@/lib/ipc';
+import { useEffect, useState } from 'react';
+import { useIpc } from '@/hooks/useIpc';
+import { callIpc, subscribeIpc } from '@/lib/ipc';
+
+const EMPTY_HISTORY_ITEMS: TranslationHistoryItem[] = [];
 
 export function useHistory() {
   const { message } = App.useApp();
-  const [items, setItems] = useState<TranslationHistoryItem[]>([]);
-  const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [modeFilter, setModeFilter] = useState<'all' | 'word' | 'sentence'>('all');
 
-  const loadHistory = useCallback(async () => {
-    if (!window.api?.history?.get) return;
-    setLoading(true);
+  const {
+    data: rawHistoryData,
+    error: fetchError,
+    run: fetchHistoryRun,
+    runAsync: fetchHistoryRunAsync,
+    mutate: setHistoryData,
+  } = useIpc(IPC_CHANNELS.HISTORY_GET, {
+    onError: (err) => {
+      message.error(err.message || t`加载历史记录失败`);
+    },
+  });
+
+  const historyData: TranslationHistoryItem[] | null =
+    rawHistoryData === undefined
+      ? null
+      : Array.isArray(rawHistoryData)
+        ? rawHistoryData
+        : EMPTY_HISTORY_ITEMS;
+  const items = historyData ?? EMPTY_HISTORY_ITEMS;
+  const error = fetchError ?? null;
+
+  const loadHistory = async () => {
     try {
-      const res = await window.api.history.get();
-      if (res?.success && Array.isArray(res.data)) {
-        setItems(res.data);
-      }
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : '加载历史记录失败');
-    } finally {
-      setLoading(false);
+      await fetchHistoryRunAsync();
+    } catch {
+      // 业务与网络异常已在 onError 中提示并写入 error 状态，此处防止未处理拒绝
     }
-  }, [message]);
+  };
 
   useEffect(() => {
-    let mounted = true;
-    window.api?.history
-      ?.get()
-      .then((res) => {
-        if (mounted && res?.success && Array.isArray(res.data)) {
-          setItems(res.data);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
+    fetchHistoryRun();
+  }, [fetchHistoryRun]);
 
   // 监听历史记录跨窗口/主进程实时广播 (RM-04)
   useEffect(() => {
-    const unbind = subscribeIpc('history.onChanged', (newItems) => {
+    const unbind = subscribeIpc(IPC_CHANNELS.HISTORY_EVENT_CHANGED, (newItems) => {
       if (Array.isArray(newItems)) {
-        setItems(newItems);
+        setHistoryData(newItems);
       }
     });
     return () => {
       unbind();
     };
-  }, []);
+  }, [setHistoryData]);
 
-  const handleDeleteItem = useCallback(
-    async (id: string) => {
-      if (!window.api?.history?.deleteItem) return;
-      try {
-        const res = await window.api.history.deleteItem({ id });
-        if (res.success) {
-          setItems((prev) => prev.filter((item) => item.id !== id));
-        }
-      } catch (err) {
-        message.error(err instanceof Error ? err.message : '删除历史记录失败');
-      }
-    },
-    [message],
-  );
-
-  const handleClearHistory = useCallback(async () => {
-    if (!window.api?.history?.clear) return;
+  const handleDeleteItem = async (id: string) => {
     try {
-      const res = await window.api.history.clear();
-      if (res.success) {
-        setItems([]);
-        message.success('已清空翻译历史');
-      }
+      await callIpc(IPC_CHANNELS.HISTORY_DELETE, { id });
+      setHistoryData((prev) =>
+        (Array.isArray(prev) ? prev : EMPTY_HISTORY_ITEMS).filter((item) => item.id !== id),
+      );
     } catch (err) {
-      message.error(err instanceof Error ? err.message : '清空失败');
+      message.error(err instanceof Error ? err.message : t`删除历史记录失败`);
     }
-  }, [message]);
+  };
+
+  const handleClearHistory = async () => {
+    try {
+      await callIpc(IPC_CHANNELS.HISTORY_CLEAR);
+      setHistoryData(EMPTY_HISTORY_ITEMS);
+      message.success(t`已清空翻译历史`);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : t`清空失败`);
+    }
+  };
 
   // 搜索与类型过滤 (RM-04)
-  const filteredItems = useMemo(() => {
-    return items.filter((item) => {
-      if (modeFilter !== 'all' && item.mode !== modeFilter) {
-        return false;
-      }
-      if (!search.trim()) {
-        return true;
-      }
-      const query = search.trim().toLowerCase();
-      if (item.text.toLowerCase().includes(query)) {
-        return true;
-      }
-      if (item.mode === 'sentence' && 'text' in item.result.data) {
-        return item.result.data.text.toLowerCase().includes(query);
-      }
-      if (item.mode === 'word' && 'senses' in item.result.data) {
-        const wordData = item.result.data;
-        if (wordData.context_sense?.toLowerCase().includes(query)) return true;
-        return wordData.senses.some(
-          (s) => s.def.toLowerCase().includes(query) || s.example?.toLowerCase().includes(query),
-        );
-      }
+  const query = search.trim().toLowerCase();
+  const filteredItems = items.filter((item) => {
+    if (modeFilter !== 'all' && item.mode !== modeFilter) {
       return false;
-    });
-  }, [items, search, modeFilter]);
+    }
+    if (!query) {
+      return true;
+    }
+    if (item.text.toLowerCase().includes(query)) {
+      return true;
+    }
+    if (item.mode === 'sentence' && 'text' in item.result.data) {
+      return item.result.data.text.toLowerCase().includes(query);
+    }
+    if (item.mode === 'word' && 'senses' in item.result.data) {
+      const wordData = item.result.data;
+      if (wordData.context_sense?.toLowerCase().includes(query)) return true;
+      return wordData.senses.some(
+        (s) => s.def.toLowerCase().includes(query) || s.example?.toLowerCase().includes(query),
+      );
+    }
+    return false;
+  });
 
   return {
     items: filteredItems,
+    historyData,
+    error,
     rawCount: items.length,
-    loading,
     search,
     setSearch,
     modeFilter,

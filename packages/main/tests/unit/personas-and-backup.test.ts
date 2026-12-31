@@ -23,6 +23,13 @@ import {
   SecretStorageService,
 } from '../../src/services/secret-storage.service';
 
+// @sentry/electron 在 Vitest node 环境下不可用（其 ESM 入口从 electron 取具名导出）：按外部协作方 mock。
+vi.mock('@sentry/electron/main', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  init: vi.fn(),
+}));
+
 describe('Phase A & Phase B: Personas、安全凭据与备份迁移集成测试', () => {
   let tmpDir: string;
 

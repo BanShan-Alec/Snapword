@@ -1,10 +1,9 @@
 import { ALLOWED_EXTERNAL_URLS } from '@app/shared/constants/security';
 import { app, nativeTheme } from 'electron';
 import log from 'electron-log/main';
-import type { AppInitConfig } from './AppInitConfig';
 import { SILENT_CHECK_DELAY_MS } from './constants/updater';
-import { devServerUrl } from './env';
-import { createModuleRunner } from './ModuleRunner';
+import type { AppInitConfig } from './env/app-init-config';
+import { devServerUrl } from './env/runtime-env';
 import { terminateAppOnLastWindowClose } from './modules/auto-terminate.module';
 import { createCaptureSupervisorModule } from './modules/capture-supervisor.module';
 import { createConfigModule, getAppConfigStore } from './modules/config.module';
@@ -23,6 +22,7 @@ import { createTrayModule } from './modules/tray.module';
 import { createCardWindowModule } from './modules/window/card-window.module';
 import { createHomeWindowModule, getHomeWindowModule } from './modules/window/home-window.module';
 import { createUpdaterWindowModule } from './modules/window/updater-window.module';
+import { createModuleRunner } from './runtime/module-runner';
 import { autoLaunchService } from './services/auto-launch.service';
 import { updaterService } from './services/updater.service';
 import { getTracer } from './telemetry/tracer';
@@ -36,7 +36,8 @@ export async function initApp(initConfig: AppInitConfig) {
 
   // 冷启动仪表盘：span 覆盖「模块装配开始 → 全部同步/异步模块完成」，
   // initMs 属性保留以进程启动为锚的总耗时（performance.now() 原点即进程启动）。
-  // 注意 ModuleRunner.init() 是同步调用 enable()，所以 span 必须建在 init 链之前。
+  // 注意 ModuleRunner.init() 是同步调用 enable()，所以 span 必须建在 init 链之前；
+  // 入口以 moduleRunner.whenReady() 等待整条装配链落定（不再依赖隐式 thenable）。
   const startupSpan = getTracer().startManualSpan('app.initialization');
 
   const moduleRunner = createModuleRunner()
@@ -89,7 +90,7 @@ export async function initApp(initConfig: AppInitConfig) {
     )
     .init(allowExternalUrls(new Set(ALLOWED_EXTERNAL_URLS)));
 
-  await moduleRunner;
+  await moduleRunner.whenReady();
   // 所有同步/异步模块（含异步窗口创建与注册）均已完成：封板冷启动 span 后进入后台任务
   startupSpan.addEvent('app.modules_ready');
   startupSpan.setAttributes({ initMs: Math.round(performance.now()) });

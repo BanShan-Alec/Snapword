@@ -14,7 +14,6 @@ describe('ensureRepoEnv', () => {
   ] as const;
   const savedEnv: Record<string, string | undefined> = {};
   let tempRoot: string;
-  let nestedDir: string;
 
   beforeEach(() => {
     resetRepoEnvCacheForTest();
@@ -24,14 +23,6 @@ describe('ensureRepoEnv', () => {
     }
 
     tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ensure-repo-env-'));
-    nestedDir = path.join(tempRoot, 'packages', 'main');
-    fs.mkdirSync(nestedDir, { recursive: true });
-    fs.writeFileSync(path.join(tempRoot, 'package.json'), '{"name":"test-root"}\n', 'utf8');
-    fs.writeFileSync(
-      path.join(tempRoot, 'pnpm-workspace.yaml'),
-      'packages:\n  - "packages/*"\n',
-      'utf8',
-    );
     fs.writeFileSync(
       path.join(tempRoot, '.env'),
       'TEST_REPO_ENV_BASE=from-dot-env\nTEST_REPO_ENV_EXTERNAL=from-dot-env\nTEST_REPO_ENV_EMPTY=from-dot-env\n',
@@ -57,10 +48,10 @@ describe('ensureRepoEnv', () => {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
-  it('finds repository root and fills undefined process.env keys from .env', () => {
-    const resolvedRoot = ensureRepoEnv(nestedDir, 'production');
+  it('fills undefined process.env keys from the injected rootDir .env', () => {
+    const result = ensureRepoEnv('production', { rootDir: tempRoot });
 
-    expect(resolvedRoot).toBe(tempRoot);
+    expect(result).toBeUndefined();
     expect(process.env.TEST_REPO_ENV_BASE).toBe('from-dot-env');
     expect(process.env.TEST_REPO_ENV_MODE_ONLY).toBeUndefined();
   });
@@ -69,7 +60,7 @@ describe('ensureRepoEnv', () => {
     process.env.TEST_REPO_ENV_EXTERNAL = 'from-shell';
     process.env.TEST_REPO_ENV_EMPTY = '';
 
-    ensureRepoEnv(nestedDir, 'production');
+    ensureRepoEnv('production', { rootDir: tempRoot });
 
     expect(process.env.TEST_REPO_ENV_EXTERNAL).toBe('from-shell');
     expect(process.env.TEST_REPO_ENV_EMPTY).toBe('');
@@ -77,24 +68,24 @@ describe('ensureRepoEnv', () => {
   });
 
   it('is idempotent per rootDir and mode within the same process', () => {
-    ensureRepoEnv(nestedDir, 'production');
+    ensureRepoEnv('production', { rootDir: tempRoot });
     expect(process.env.TEST_REPO_ENV_BASE).toBe('from-dot-env');
 
     // 修改磁盘文件并删掉内存变量，验证同 rootDir::mode 命中缓存不再重读
     fs.writeFileSync(path.join(tempRoot, '.env'), 'TEST_REPO_ENV_BASE=changed-on-disk\n', 'utf8');
     delete process.env.TEST_REPO_ENV_BASE;
 
-    const secondRoot = ensureRepoEnv(nestedDir, 'production');
-    expect(secondRoot).toBe(tempRoot);
+    const secondResult = ensureRepoEnv('production', { rootDir: tempRoot });
+    expect(secondResult).toBeUndefined();
     expect(process.env.TEST_REPO_ENV_BASE).toBeUndefined();
   });
 
   it('loads mode-specific .env when process.env.MODE changes', () => {
-    ensureRepoEnv(nestedDir, 'production');
+    ensureRepoEnv('production', { rootDir: tempRoot });
     expect(process.env.TEST_REPO_ENV_MODE_ONLY).toBeUndefined();
 
     process.env.MODE = 'development';
-    ensureRepoEnv(nestedDir);
+    ensureRepoEnv('production', { rootDir: tempRoot });
 
     expect(process.env.TEST_REPO_ENV_MODE_ONLY).toBe('from-dev-env');
   });

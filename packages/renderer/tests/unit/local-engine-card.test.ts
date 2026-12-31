@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ErrorCode } from '@app/shared/constants/error-codes';
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import { LOCAL_MODEL_CATALOG } from '@app/shared/constants/local-models';
 import {
   LOCAL_LLM_PROTOCOL,
@@ -212,7 +213,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot(),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -258,7 +258,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot(),
-        isLoading: false,
         progressById: { 'qwen3.5-2b': liveProgress },
         errorById: { 'qwen3.5-4b': '磁盘空间不足：需至少 3.06 GB 可用空间' },
         deletingModelId: null,
@@ -298,7 +297,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -334,37 +332,40 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
     expect(onDelete).toHaveBeenCalledWith('qwen3.5-2b');
   });
 
-  it('window.api.localModel Mock 接缝完整支撑列表拉取、下载、进度推送、取消与删除错误流转', async () => {
+  it('window.api 扁平通道键 Mock 接缝完整支撑列表拉取、下载、进度推送、取消与删除错误流转', async () => {
     const listeners = new Set<(event: LocalModelProgressEvent) => void>();
     const snapshot = makeSnapshot({ installedIds: ['qwen3.5-2b'] });
 
     vi.stubGlobal('window', {
       __APP_ENV__: { mode: 'test' },
       api: {
-        localModel: {
-          list: vi.fn(async () => ({ success: true as const, data: snapshot })),
-          download: vi.fn(async () => ({
-            success: false as const,
-            error: '磁盘空间不足',
-            code: ErrorCode.LOCAL_MODEL_INSUFFICIENT_DISK_SPACE,
-          })),
-          cancel: vi.fn(async ({ modelId }: { modelId: string }) => ({
-            success: true as const,
-            data: { modelId, cancelled: true },
-          })),
-          delete: vi.fn(async ({ modelId }: { modelId: string }) => ({
-            success: true as const,
-            data: {
-              modelId,
-              deleted: true,
-              snapshot: makeSnapshot(),
-              config: makeAppConfig({ primaryModel: null, judgeModel: null }),
-            },
-          })),
-          onProgress: (cb: (event: LocalModelProgressEvent) => void) => {
-            listeners.add(cb);
-            return () => listeners.delete(cb);
+        [IPC_CHANNELS.LOCAL_MODEL_LIST]: vi.fn(async () => ({
+          success: true as const,
+          data: snapshot,
+        })),
+        [IPC_CHANNELS.LOCAL_MODEL_DOWNLOAD]: vi.fn(async () => ({
+          success: false as const,
+          error: '磁盘空间不足',
+          code: ErrorCode.LOCAL_MODEL_INSUFFICIENT_DISK_SPACE,
+        })),
+        [IPC_CHANNELS.LOCAL_MODEL_CANCEL]: vi.fn(async ({ modelId }: { modelId: string }) => ({
+          success: true as const,
+          data: { modelId, cancelled: true },
+        })),
+        [IPC_CHANNELS.LOCAL_MODEL_DELETE]: vi.fn(async ({ modelId }: { modelId: string }) => ({
+          success: true as const,
+          data: {
+            modelId,
+            deleted: true,
+            snapshot: makeSnapshot(),
+            config: makeAppConfig({ primaryModel: null, judgeModel: null }),
           },
+        })),
+        [IPC_CHANNELS.LOCAL_MODEL_EVENT_PROGRESS]: (
+          cb: (event: LocalModelProgressEvent) => void,
+        ) => {
+          listeners.add(cb);
+          return () => listeners.delete(cb);
         },
       },
     });
@@ -374,11 +375,11 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       withTrace: vi.fn(() => ({ error: vi.fn() })),
     });
 
-    const loaded = await callIpc('localModel.list');
+    const loaded = await callIpc(IPC_CHANNELS.LOCAL_MODEL_LIST);
     expect(loaded.models).toHaveLength(2);
 
     const received: LocalModelProgressEvent[] = [];
-    const unsub = subscribeIpc('localModel.onProgress', (e) => received.push(e));
+    const unsub = subscribeIpc(IPC_CHANNELS.LOCAL_MODEL_EVENT_PROGRESS, (e) => received.push(e));
     for (const cb of listeners) {
       cb({
         modelId: 'qwen3.5-2b',
@@ -394,14 +395,18 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
     unsub();
     expect(listeners.size).toBe(0);
 
-    await expect(callIpc('localModel.download', { modelId: 'qwen3.5-4b' })).rejects.toMatchObject({
+    await expect(
+      callIpc(IPC_CHANNELS.LOCAL_MODEL_DOWNLOAD, { modelId: 'qwen3.5-4b' }),
+    ).rejects.toMatchObject({
       code: ErrorCode.LOCAL_MODEL_INSUFFICIENT_DISK_SPACE,
     });
-    await expect(callIpc('localModel.cancel', { modelId: 'qwen3.5-2b' })).resolves.toEqual({
+    await expect(
+      callIpc(IPC_CHANNELS.LOCAL_MODEL_CANCEL, { modelId: 'qwen3.5-2b' }),
+    ).resolves.toEqual({
       modelId: 'qwen3.5-2b',
       cancelled: true,
     });
-    const deleted = await callIpc('localModel.delete', { modelId: 'qwen3.5-2b' });
+    const deleted = await callIpc(IPC_CHANNELS.LOCAL_MODEL_DELETE, { modelId: 'qwen3.5-2b' });
     expect(deleted.deleted).toBe(true);
   });
 
@@ -512,7 +517,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -545,7 +549,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -577,7 +580,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -602,7 +604,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b', 'qwen3.5-4b'] }),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -630,7 +631,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -708,5 +708,43 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
     expect(modelsGroupBlock).not.toContain('useLocalModels(');
     expect(modelsGroupBlock).toContain('LocalEngineSection');
     expect(modelConfigCardSrc).not.toContain('useLocalModels');
+  });
+
+  it('首屏 snapshot 为 null 且无错误时展示静态 Skeleton，首拉失败时渲染明确错误态', () => {
+    const skeletonHtml = renderToStaticMarkup(
+      createElement(LocalEngineCard, {
+        appConfig: makeAppConfig(),
+        snapshot: null,
+        progressById: {},
+        errorById: {},
+        deletingModelId: null,
+        cancellingModelId: null,
+        onDownload: vi.fn(),
+        onCancel: vi.fn(),
+        onDelete: vi.fn(),
+        onUpdateAssignments: vi.fn(),
+      }),
+    );
+    expect(skeletonHtml).toContain('ant-skeleton');
+    expect(skeletonHtml).not.toContain('读取端侧模型目录失败');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(LocalEngineCard, {
+        appConfig: makeAppConfig(),
+        snapshot: null,
+        error: new Error('catalog ipc timeout'),
+        progressById: {},
+        errorById: {},
+        deletingModelId: null,
+        cancellingModelId: null,
+        onDownload: vi.fn(),
+        onCancel: vi.fn(),
+        onDelete: vi.fn(),
+        onUpdateAssignments: vi.fn(),
+      }),
+    );
+    expect(errorHtml).toContain('读取端侧模型目录失败');
+    expect(errorHtml).toContain('catalog ipc timeout');
+    expect(errorHtml).not.toContain('ant-skeleton');
   });
 });

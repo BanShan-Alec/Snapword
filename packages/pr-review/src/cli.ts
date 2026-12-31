@@ -1,11 +1,10 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { mergePr } from './commands/merge.ts';
 import { runReviewStatus } from './commands/review-status.ts';
 import { runVerifyRun } from './commands/verify-run.ts';
 import { fail, toErrorMessage } from './utils/process.ts';
 
-const REVIEWS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../reviews');
+const REVIEWS_DIR = path.resolve(import.meta.dirname, '../reviews');
 
 const TOP_LEVEL_USAGE = `
 🛡️ @app/pr-review - OCR 覆盖裁决与安全合入护栏工具

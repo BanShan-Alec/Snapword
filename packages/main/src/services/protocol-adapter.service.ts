@@ -6,7 +6,7 @@ import {
 } from '@app/shared/constants/model-presets';
 import type { TestConnectionResult } from '@app/shared/schemas/config';
 import type { DictSense } from '@app/shared/schemas/translate';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import {
   getLocalLlmSupervisorModule,
   LocalLlmSupervisorError,

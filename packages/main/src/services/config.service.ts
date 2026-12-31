@@ -26,7 +26,7 @@ import type {
 import type { SecretKeyStatus } from '@app/shared/schemas/secret-key-status';
 import { SettingRepository } from '../db/repository';
 import type { JsonValue } from '../db/schema';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { getCaptureSupervisorModule } from '../modules/capture-supervisor.module';
 import { type ConfigStore, getAppConfigStore } from '../modules/config.module';
 import { getLogManager } from '../modules/log.module';

@@ -19,7 +19,7 @@ import {
   VocabularyRepository,
 } from '../db/repository';
 import { type JsonValue, personas, type Sense, setting, term, vocabulary } from '../db/schema';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { configService } from './config.service';
 import { personasService } from './personas.service';
 import { secretStorageService } from './secret-storage.service';

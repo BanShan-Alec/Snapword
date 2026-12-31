@@ -30,7 +30,7 @@
 ## 约束（沿用原草案约定）
 
 - 原型只做视觉与布局基准，**不是运行时代码**，不参与构建、packaging 与 typecheck。
-- 本目录受 Biome 局部豁免（`.config/biome.json` 的 `!!**/prototypes/*.html`），因此**不包含 SVG 资源**下的 HTML 之外的资产也不受 lint 约束；豁免范围不得扩大到 `src/`。
+- 本目录受 Biome 局部豁免（`biome.json` 的 `!!**/prototypes/*.html`），因此**不包含 SVG 资源**下的 HTML 之外的资产也不受 lint 约束；豁免范围不得扩大到 `src/`。
 - **不得从原型拷代码**：禁止复制 class 串、Tailwind 配置或硬编码 hex；只允许引用 `DESIGN.md` §3 的 `--color-*` 令牌名（见 DESIGN.md §3.6 交接铁律）。
 - 交互行为与文案以 `docs/specs/interaction-spec-v2.md` 为准；原型内硬编码的示例文案不入 `messages.po`。
 - 令牌落地以 `packages/renderer` 代码为单一真源（ADR-0008 §3）；本原型色板是设计侧输入。

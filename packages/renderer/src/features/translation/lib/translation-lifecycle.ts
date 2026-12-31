@@ -29,8 +29,7 @@ export function resolveHandoffRequestId(payload: CardOpenInHomeInput): string | 
 }
 
 export type HandoffBackfillOutcome =
-  | { kind: 'ignore' }
-  | { kind: 'applied'; status: HistoryStatus; result: TranslationResult };
+  { kind: 'ignore' } | { kind: 'applied'; status: HistoryStatus; result: TranslationResult };
 
 /**
  * 交接竞态回填判定。

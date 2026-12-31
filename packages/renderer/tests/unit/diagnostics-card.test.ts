@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import type { SelfCheckReport } from '@app/shared/types/diagnostics';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@lingui/core/macro', () => {
   const t = (strings: TemplateStringsArray, ...values: unknown[]) =>
@@ -168,5 +168,39 @@ describe('软件更新与自检诊断分组纸面化（Issue #83 / spec #74 §5�
   it('备份与迁移 / 软件更新与自检诊断都挂进单页骨架容器', () => {
     expect(registrySource).toContain('groupId="backup"');
     expect(registrySource).toContain('groupId="diagnostics"');
+  });
+
+  describe('license 为空时的副标题降级', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    function stubLicense(license: string) {
+      vi.stubGlobal('window', {
+        __APP_ENV__: {
+          appInfo: {
+            name: 'Snapword',
+            author: 'Snapword',
+            authorUrl: '',
+            license,
+            repositoryUrl: 'https://github.com/BanShan-Alec/Snapword',
+          },
+        },
+      });
+    }
+
+    it('license 非空时保留含开源协议前缀的原副标题', () => {
+      stubLicense('MIT');
+      const html = renderToStaticMarkup(createElement(UpdatesDiagnosticsCard, createCardProps()));
+      expect(html).toContain('MIT 开源协议 · 本地优先无账号体系 · 检查最新版本与下载安装');
+    });
+
+    it('license 为空串时渲染无协议前缀文案且不带前导空格破句', () => {
+      stubLicense('');
+      const html = renderToStaticMarkup(createElement(UpdatesDiagnosticsCard, createCardProps()));
+      expect(html).toContain('本地优先无账号体系 · 检查最新版本与下载安装');
+      expect(html).not.toContain(' 开源协议');
+      expect(html).not.toMatch(/>\s+本地优先无账号体系/u);
+    });
   });
 });

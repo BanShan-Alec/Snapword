@@ -1,3 +1,4 @@
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import {
   MAX_TRANSLATABLE_CHARS,
   MAX_TRANSLATABLE_CHARS_LABEL,
@@ -25,6 +26,7 @@ import { callIpc, IpcError, subscribeIpc } from '@/lib/ipc';
 import { isProviderCredentialReady } from '@/lib/model-capability';
 import { releaseActiveRequest } from '@/lib/request-release';
 import { shouldHandleTranslationEvent } from '@/lib/translation-event';
+
 import {
   decideHandoffBackfill,
   resolveHandoffRequestId,
@@ -65,7 +67,7 @@ export function useTranslation() {
 
   // 记录当前活跃的 requestId 与本地词典就绪标记，避免流式回调闭包捕获过期值
   const activeRequestIdRef = useRef<string | null>(null);
-  // 等待 `translation.translate` 返回 requestId 期间必须能认领缓存命中 / 合并回放推来的事件（spec #93）
+  // 等待 `IPC_CHANNELS.TRANSLATION_TRANSLATE` 返回 requestId 期间必须能认领缓存命中 / 合并回放推来的事件（spec #93）
   const awaitingRequestIdRef = useRef(false);
   // 在途标记：等待期若已收到终态事件，不得把已终结的 requestId 写回在途引用
   const inFlightRef = useRef(false);
@@ -83,7 +85,7 @@ export function useTranslation() {
   // 1. 加载翻译角色列表并监听变更（仅读取全局默认，切换工作台角色不回写全局默认）
   useEffect(() => {
     let mounted = true;
-    void callIpc('personas.list')
+    void callIpc(IPC_CHANNELS.PERSONAS_LIST)
       .then((list) => {
         if (mounted && Array.isArray(list)) {
           setPersonas(list);
@@ -91,7 +93,7 @@ export function useTranslation() {
       })
       .catch(() => {});
 
-    const unbindPersonas = subscribeIpc('personas.onChanged', (nextList) => {
+    const unbindPersonas = subscribeIpc(IPC_CHANNELS.PERSONAS_EVENT_CHANGED, (nextList) => {
       if (mounted && Array.isArray(nextList)) {
         setPersonas(nextList);
       }
@@ -114,7 +116,7 @@ export function useTranslation() {
       if (!cfg.primaryModel || !primaryProvider) return false;
       return isProviderCredentialReady(primaryProvider);
     };
-    void callIpc('config.get')
+    void callIpc(IPC_CHANNELS.CONFIG_GET)
       .then((cfg) => {
         if (mounted) {
           setApiKeyConfigured(resolveConfigured(cfg));
@@ -122,7 +124,7 @@ export function useTranslation() {
       })
       .catch(() => {});
 
-    const unbindConfig = subscribeIpc('config.onChanged', (cfg) => {
+    const unbindConfig = subscribeIpc(IPC_CHANNELS.CONFIG_EVENT_CHANGED, (cfg) => {
       if (mounted) {
         setApiKeyConfigured(resolveConfigured(cfg));
       }
@@ -143,7 +145,7 @@ export function useTranslation() {
 
     let mounted = true;
     const syncFavorite = () => {
-      void callIpc('vocabulary.getByWord', word)
+      void callIpc(IPC_CHANNELS.VOCABULARY_GET_BY_WORD, { word })
         .then((record) => {
           if (mounted) {
             setResultFavorite(Boolean(record && !record.deletedAt));
@@ -153,7 +155,7 @@ export function useTranslation() {
     };
 
     syncFavorite();
-    const unbindVocab = subscribeIpc('vocabulary.onChanged', syncFavorite);
+    const unbindVocab = subscribeIpc(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED, syncFavorite);
 
     return () => {
       mounted = false;
@@ -171,14 +173,17 @@ export function useTranslation() {
         awaitingRequestId: awaitingRequestIdRef.current,
       });
 
-    const unbindChunk = subscribeIpc('translation.onChunk', (event: TranslationChunkEvent) => {
-      if (ownsEvent(event.requestId)) {
-        setStreamingText((prev) => prev + event.chunk);
-      }
-    });
+    const unbindChunk = subscribeIpc(
+      IPC_CHANNELS.TRANSLATION_EVENT_CHUNK,
+      (event: TranslationChunkEvent) => {
+        if (ownsEvent(event.requestId)) {
+          setStreamingText((prev) => prev + event.chunk);
+        }
+      },
+    );
 
     const unbindLocalReady = subscribeIpc(
-      'translation.onLocalReady',
+      IPC_CHANNELS.TRANSLATION_EVENT_LOCAL_READY,
       (event: TranslationLocalReadyEvent) => {
         if (ownsEvent(event.requestId)) {
           hasLocalWordResultRef.current = true;
@@ -198,7 +203,7 @@ export function useTranslation() {
     );
 
     const unbindDecided = subscribeIpc(
-      'translation.onDecided',
+      IPC_CHANNELS.TRANSLATION_EVENT_DECIDED,
       (event: TranslationDecidedEvent) => {
         if (ownsEvent(event.requestId)) {
           setLookupPhase('decided');
@@ -217,37 +222,43 @@ export function useTranslation() {
       },
     );
 
-    const unbindFinish = subscribeIpc('translation.onFinish', (event: TranslationFinishEvent) => {
-      if (ownsEvent(event.requestId)) {
-        releaseActiveRequest(activeRequestIdRef, inFlightRef);
-        setIsLoading(false);
-        setIsStopped(false);
-        if (event.result.mode === 'word') {
-          setWordResult(event.result.data);
-          setLookupPhase(event.result.data.source === 'local_dict' ? 'decided' : 'fallback');
-        } else {
-          setSentenceResult(event.result.data);
-          setStreamingText(event.result.data.text);
+    const unbindFinish = subscribeIpc(
+      IPC_CHANNELS.TRANSLATION_EVENT_FINISH,
+      (event: TranslationFinishEvent) => {
+        if (ownsEvent(event.requestId)) {
+          releaseActiveRequest(activeRequestIdRef, inFlightRef);
+          setIsLoading(false);
+          setIsStopped(false);
+          if (event.result.mode === 'word') {
+            setWordResult(event.result.data);
+            setLookupPhase(event.result.data.source === 'local_dict' ? 'decided' : 'fallback');
+          } else {
+            setSentenceResult(event.result.data);
+            setStreamingText(event.result.data.text);
+          }
         }
-      }
-    });
+      },
+    );
 
-    const unbindError = subscribeIpc('translation.onError', (event: TranslationErrorEvent) => {
-      if (ownsEvent(event.requestId)) {
-        releaseActiveRequest(activeRequestIdRef, inFlightRef);
-        setIsLoading(false);
-        if (hasLocalWordResultRef.current) {
-          setLookupPhase('decided');
-          setWordResult((prev) => (prev ? { ...prev, offline_context: true } : prev));
-        } else {
-          setError(event.error);
-          setErrorCode(event.code);
+    const unbindError = subscribeIpc(
+      IPC_CHANNELS.TRANSLATION_EVENT_ERROR,
+      (event: TranslationErrorEvent) => {
+        if (ownsEvent(event.requestId)) {
+          releaseActiveRequest(activeRequestIdRef, inFlightRef);
+          setIsLoading(false);
+          if (hasLocalWordResultRef.current) {
+            setLookupPhase('decided');
+            setWordResult((prev) => (prev ? { ...prev, offline_context: true } : prev));
+          } else {
+            setError(event.error);
+            setErrorCode(event.code);
+          }
         }
-      }
-    });
+      },
+    );
 
     const unbindAborted = subscribeIpc(
-      'translation.onAborted',
+      IPC_CHANNELS.TRANSLATION_EVENT_ABORTED,
       (event: TranslationAbortedEvent) => {
         // 一停全停（spec #93）：任意窗口停止都同步切入已停止态，保留已输出片段
         // 但归属仍严格按身份匹配：不得让别的窗口刚停掉的请求把本窗口切成已停止
@@ -266,7 +277,7 @@ export function useTranslation() {
       unbindError();
       unbindAborted();
       if (activeRequestIdRef.current) {
-        void callIpc('translation.abort', {
+        void callIpc(IPC_CHANNELS.TRANSLATION_ABORT, {
           requestId: activeRequestIdRef.current,
         }).catch(() => {});
       }
@@ -275,7 +286,7 @@ export function useTranslation() {
 
   // 5. 联动监听来自划词卡片的「在主窗口打开」：仅此入口与划词历史保留只读捕获原句
   useEffect(() => {
-    const unbindOpenInHome = subscribeIpc('card.onOpenInHome', (payload) => {
+    const unbindOpenInHome = subscribeIpc(IPC_CHANNELS.CARD_EVENT_OPEN_IN_HOME, (payload) => {
       if (!payload) return;
 
       if (typeof payload.text === 'string') {
@@ -324,7 +335,7 @@ export function useTranslation() {
 
       // 交接竞态兜底：请求恰在这一瞬完成时 FINISH 已被错过，故按 id 幂等回填。
       // 取回空数组是正常路径（缓存命中不写历史 / 请求仍在途），保持 Loading 等直播事件。
-      void callIpc('history.get', { id: handoffRequestId })
+      void callIpc(IPC_CHANNELS.HISTORY_GET, { id: handoffRequestId })
         .then((items) => {
           const outcome = decideHandoffBackfill({
             items,
@@ -385,7 +396,7 @@ export function useTranslation() {
       const supersededRequestId = activeRequestIdRef.current;
       releaseActiveRequest(activeRequestIdRef, inFlightRef);
       try {
-        await callIpc('translation.abort', {
+        await callIpc(IPC_CHANNELS.TRANSLATION_ABORT, {
           requestId: supersededRequestId,
           reason: 'superseded',
         });
@@ -413,7 +424,7 @@ export function useTranslation() {
     awaitingRequestIdRef.current = true;
 
     try {
-      const data = await callIpc('translation.translate', {
+      const data = await callIpc(IPC_CHANNELS.TRANSLATION_TRANSLATE, {
         mode: effectiveMode,
         text: trimmed,
         context: keepCaptured ? capturedContext : undefined,
@@ -460,7 +471,7 @@ export function useTranslation() {
     setIsLoading(false);
     setIsStopped(true);
     try {
-      await callIpc('translation.abort', { requestId: reqId, reason: 'user_stopped' });
+      await callIpc(IPC_CHANNELS.TRANSLATION_ABORT, { requestId: reqId, reason: 'user_stopped' });
     } catch {
       // 忽略取消时的 IPC 瞬态异常
     }
@@ -471,9 +482,10 @@ export function useTranslation() {
     if (activeRequestIdRef.current) {
       const reqId = activeRequestIdRef.current;
       releaseActiveRequest(activeRequestIdRef, inFlightRef);
-      void callIpc('translation.abort', { requestId: reqId, reason: 'user_stopped' }).catch(
-        () => {},
-      );
+      void callIpc(IPC_CHANNELS.TRANSLATION_ABORT, {
+        requestId: reqId,
+        reason: 'user_stopped',
+      }).catch(() => {});
     }
     setText('');
     setCapturedContext('');
@@ -496,9 +508,10 @@ export function useTranslation() {
     if (activeRequestIdRef.current) {
       const reqId = activeRequestIdRef.current;
       releaseActiveRequest(activeRequestIdRef, inFlightRef);
-      void callIpc('translation.abort', { requestId: reqId, reason: 'user_stopped' }).catch(
-        () => {},
-      );
+      void callIpc(IPC_CHANNELS.TRANSLATION_ABORT, {
+        requestId: reqId,
+        reason: 'user_stopped',
+      }).catch(() => {});
     }
 
     // 已终止记录：只回填原文/部分内容 + 终止原因提示条，不发请求；重译由用户显式触发
@@ -543,7 +556,7 @@ export function useTranslation() {
         orderedSenses.unshift(matched);
       }
 
-      await callIpc('vocabulary.save', {
+      await callIpc(IPC_CHANNELS.VOCABULARY_SAVE, {
         word: wordResult.word,
         phoneticUs: wordResult.phonetic_us ?? undefined,
         phoneticUk: wordResult.phonetic_uk ?? undefined,

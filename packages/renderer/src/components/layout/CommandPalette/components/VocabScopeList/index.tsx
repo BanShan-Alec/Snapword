@@ -28,9 +28,8 @@ function extractVocabPreview(record: VocabularyRecordDto): string {
 
 // 3. 组件本体
 const _VocabScopeList = (props: VocabScopeListProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { items, total, loading, activeIndex, onHoverIndex, onSelectWord } = props;
 
   // ② 组件状态

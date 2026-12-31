@@ -34,9 +34,8 @@ function formatSpeed(bytesPerSecond: number): string {
  * 这里不再重复第二遍（#85「移除重复百分比读数」）。
  */
 const _ProgressCard = (props: ProgressCardProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { progress } = props;
 
   // ② 组件状态

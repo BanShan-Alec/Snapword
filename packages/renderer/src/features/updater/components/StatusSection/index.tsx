@@ -19,9 +19,8 @@ import { getStatusDescription, getStatusHeader, showsCompactStatus } from '../..
  * 动作按钮不在这里——它们统一沉到舞台右下角（见 StageFooter）。
  */
 const _StatusSection = (props: StatusSectionProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { snapshot } = props;
 
   // ② 组件状态

@@ -6,7 +6,7 @@ description: 项目专用的 PR 生命周期与 OpenCodeReview (OCR) 评审工�
 
 # PR Review 工作流指南
 
-仓库侧唯一流程契约见 [docs/contracts/pr-workflow.md](../../../docs/contracts/pr-workflow.md)；工程术语见 [docs/engineering/GLOSSARY.md](../../../docs/engineering/GLOSSARY.md)。常规 PR 操作直接使用原生 `gh` CLI，仓库专属确定性护栏调用 `pnpm pr-review <command>`。
+仓库侧唯一流程契约见 [docs/contracts/pr-workflow.md](../../../docs/contracts/pr-workflow.md)（PR 术语与禁用叫法见其 §1）。常规 PR 操作直接使用原生 `gh` CLI，仓库专属确定性护栏调用 `pnpm pr-review <command>`。
 
 ## 一、命令速查
 

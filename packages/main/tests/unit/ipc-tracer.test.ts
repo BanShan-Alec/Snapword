@@ -5,7 +5,7 @@ import type { SpanContext, SpanRecord, TracedIpcPayload } from '@app/shared/type
 import type { IpcMainInvokeEvent } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { AppError } from '../../src/errors/AppError';
+import { AppError } from '../../src/errors/app-error';
 import {
   type HandleTracedDeps,
   handleTraced,
@@ -157,7 +157,7 @@ describe('IPC Dispatch Seam (handleTraced)', () => {
       return { success: true };
     });
 
-    // 1. Traced envelope via window.api.diagnostics.log
+    // 1. Traced envelope via window.api[IPC_CHANNELS.DIAGNOSTICS_LOG]
     const wrappedRes = await invoke('diagnostics:log', {
       __trace_carrier: {
         traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',

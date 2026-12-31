@@ -1,4 +1,5 @@
 import { PAGE_TRANSLATION_HISTORY_MAX_ITEMS } from '@app/shared/constants/extension-persistence';
+import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
 import type { AppConfig, UpdateConfigInput } from '@app/shared/schemas/config';
 import { HISTORY_MAX_ITEMS, type TranslationHistoryItem } from '@app/shared/schemas/history';
 import type { PageTranslationHistoryItem } from '@app/shared/schemas/page-translation-history';
@@ -9,6 +10,7 @@ import { t } from '@lingui/core/macro';
 import { App } from 'antd';
 import { useEffect, useState } from 'react';
 import { callIpc, subscribeIpc } from '@/lib/ipc';
+
 import {
   buildPrimaryModelUpdateInput,
   PALETTE_HISTORY_LIMIT,
@@ -75,7 +77,7 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
     if (!open) return;
     let active = true;
 
-    void callIpc('history.list', { limit: PALETTE_HISTORY_LIMIT })
+    void callIpc(IPC_CHANNELS.HISTORY_LIST, { limit: PALETTE_HISTORY_LIMIT })
       .then((res) => {
         if (!active) return;
         setHistoryItems(res.items);
@@ -87,7 +89,7 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
         if (active) setHistoryLoaded(true);
       });
 
-    void callIpc('vocabulary.list', { limit: 200, sort: 'time' })
+    void callIpc(IPC_CHANNELS.VOCABULARY_LIST, { limit: 200, sort: 'time' })
       .then((res) => {
         if (!active) return;
         setVocabItems(res.items);
@@ -99,7 +101,7 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
       });
 
     // 网页翻译记录只读拉取（无推送通道，每次打开面板重取最新快照）
-    void callIpc('pageTranslationHistory.list', { limit: PALETTE_PAGE_HISTORY_LIMIT })
+    void callIpc(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_LIST, { limit: PALETTE_PAGE_HISTORY_LIMIT })
       .then((res) => {
         if (!active) return;
         setPageItems(res.items);
@@ -111,33 +113,33 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
         if (active) setPageLoaded(true);
       });
 
-    void callIpc('config.get')
+    void callIpc(IPC_CHANNELS.CONFIG_GET)
       .then((config) => {
         if (active) setAppConfig(config);
       })
       .catch(() => {});
 
-    void callIpc('personas.list')
+    void callIpc(IPC_CHANNELS.PERSONAS_LIST)
       .then((list) => {
         if (active) setPersonas(list);
       })
       .catch(() => {});
 
-    void callIpc('system.getAutoLaunchStatus')
+    void callIpc(IPC_CHANNELS.SYSTEM_GET_AUTO_LAUNCH_STATUS)
       .then((status) => {
         if (active) setAutoLaunchStatus(status);
       })
       .catch(() => {});
 
-    const unbindHistory = subscribeIpc('history.onChanged', (items) => {
+    const unbindHistory = subscribeIpc(IPC_CHANNELS.HISTORY_EVENT_CHANGED, (items) => {
       if (!active || !Array.isArray(items)) return;
       setHistoryItems(items);
       setHistoryTotal(items.length);
     });
 
-    const unbindVocab = subscribeIpc('vocabulary.onChanged', () => {
+    const unbindVocab = subscribeIpc(IPC_CHANNELS.VOCABULARY_EVENT_CHANGED, () => {
       if (!active) return;
-      void callIpc('vocabulary.list', { limit: 200, sort: 'time' })
+      void callIpc(IPC_CHANNELS.VOCABULARY_LIST, { limit: 200, sort: 'time' })
         .then((res) => {
           if (!active) return;
           setVocabItems(res.items);
@@ -146,11 +148,11 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
         .catch(() => {});
     });
 
-    const unbindConfig = subscribeIpc('config.onChanged', (config) => {
+    const unbindConfig = subscribeIpc(IPC_CHANNELS.CONFIG_EVENT_CHANGED, (config) => {
       if (active) setAppConfig(config);
     });
 
-    const unbindPersonas = subscribeIpc('personas.onChanged', (list) => {
+    const unbindPersonas = subscribeIpc(IPC_CHANNELS.PERSONAS_EVENT_CHANGED, (list) => {
       if (active && Array.isArray(list)) {
         setPersonas(list);
       }
@@ -167,7 +169,7 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
 
   const deleteHistoryItem = async (id: string): Promise<boolean> => {
     try {
-      await callIpc('history.deleteItem', { id });
+      await callIpc(IPC_CHANNELS.HISTORY_DELETE, { id });
       setHistoryItems((prev) => prev.filter((item) => item.id !== id));
       setHistoryTotal((prev) => Math.max(0, prev - 1));
       return true;
@@ -179,7 +181,7 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
   const clearHistory = async (): Promise<boolean> => {
     setClearingHistory(true);
     try {
-      await callIpc('history.clear');
+      await callIpc(IPC_CHANNELS.HISTORY_CLEAR);
       setHistoryItems([]);
       setHistoryTotal(0);
       return true;
@@ -192,7 +194,7 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
 
   const openPageSource = (item: PageTranslationHistoryItem): void => {
     // 来源页面走专用只读通道（主进程只校验协议），失败必须让用户看见而不是静默吞掉
-    void callIpc('pageTranslationHistory.openSource', item.url).catch(() => {
+    void callIpc(IPC_CHANNELS.PAGE_TRANSLATION_HISTORY_OPEN_SOURCE, item.url).catch(() => {
       message.error(t`打开来源页面失败，请稍后重试`);
     });
   };
@@ -203,7 +205,7 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
   ): Promise<AppConfig | null> => {
     setPendingToggleKey(toggleKey);
     try {
-      const updated = await callIpc('config.update', partial);
+      const updated = await callIpc(IPC_CHANNELS.CONFIG_UPDATE, partial);
       setAppConfig(updated);
       return updated;
     } catch {
@@ -216,7 +218,7 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
   const setDefaultPersona = async (personaId: string): Promise<boolean> => {
     setPendingToggleKey(`persona-${personaId}`);
     try {
-      await callIpc('personas.setDefault', { id: personaId });
+      await callIpc(IPC_CHANNELS.PERSONAS_SET_DEFAULT, { id: personaId });
       setPersonas((prev) =>
         prev.map((persona) => ({
           ...persona,
@@ -241,7 +243,7 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
     setPendingToggleKey(`model-${providerId}-${modelId}`);
     try {
       await callIpc(
-        'modelProvider.updateModelAssignments',
+        IPC_CHANNELS.CONFIG_UPDATE_MODEL_ASSIGNMENTS,
         buildPrimaryModelUpdateInput(providerId, modelId),
       );
       return true;
@@ -254,7 +256,7 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
 
   const openUpdaterWindow = async (): Promise<boolean> => {
     try {
-      await callIpc('updater.openWindow');
+      await callIpc(IPC_CHANNELS.UPDATER_OPEN_WINDOW);
       return true;
     } catch {
       return false;
@@ -263,7 +265,7 @@ export function useCommandPaletteData(open: boolean): CommandPaletteDataState {
 
   const openLogFolder = async (): Promise<boolean> => {
     try {
-      await callIpc('diagnostics.openLogFolder');
+      await callIpc(IPC_CHANNELS.DIAGNOSTICS_OPEN_LOG_FOLDER);
       return true;
     } catch {
       return false;

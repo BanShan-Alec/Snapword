@@ -61,12 +61,7 @@ export interface LocalModelDeleteResult {
 
 /** 端侧推理引擎统一运行时状态（#110） */
 export type LocalLlmRuntimeState =
-  | 'uninstalled'
-  | 'stopped'
-  | 'starting'
-  | 'ready'
-  | 'switching'
-  | 'error';
+  'uninstalled' | 'stopped' | 'starting' | 'ready' | 'switching' | 'error';
 
 /** 端侧推理引擎当前硬件加速后端标识（#110） */
 export type LocalLlmRuntimeBackend = 'vulkan' | 'metal' | 'cpu' | 'mock' | null;

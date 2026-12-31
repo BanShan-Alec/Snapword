@@ -3,10 +3,11 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ensureRepoEnv } from '../build/lib/env.ts';
-import { getDistDir } from '../build/lib/repo-paths.ts';
+import { getDistDir, REPO_ROOT } from '../build/lib/repo-paths.ts';
 
-// 统一从 build/lib/env.ts 幂等注入根 .env 到 process.env（外部注入优先），并向上锁定仓库根
-const ROOT_DIR = ensureRepoEnv(__dirname, 'production');
+// 统一从 build/lib/env.ts 幂等注入根 .env 到 process.env（外部注入优先），仓库根由 REPO_ROOT 锚定
+ensureRepoEnv('production');
+const ROOT_DIR = REPO_ROOT;
 
 const DEFAULT_ELECTRON_BUILDER_CONFIG = join(ROOT_DIR, 'build', 'electron-builder.ts');
 

@@ -7,7 +7,7 @@ import type {
   SaveWordResult,
 } from '@app/shared/schemas/vocabulary';
 import { normalizeWord, type VocabularyRecord, VocabularyRepository } from '../db/repository';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { broadcast } from '../modules/window/window-registry';
 import { formatVocabularyCsv } from './vocabulary-csv';
 

@@ -6,8 +6,8 @@ import { MAX_TRANSLATABLE_CHARS } from '@app/shared/constants/preferences';
 import { SETTINGS_SECTION_IDS } from '@app/shared/constants/settings';
 import type { DeepLinkAction } from '@app/shared/schemas/deep-link';
 import { describe, expect, it, vi } from 'vitest';
-import type { ModuleContext } from '../../src/ModuleContext';
 import type { IScopedLogger } from '../../src/modules/log.module';
+import type { ModuleContext } from '../../src/runtime/module-context';
 
 vi.mock('../../src/modules/log.module', () => ({
   getLogManager: () => ({

@@ -35,6 +35,13 @@ function createMockSseStream(chunks: string[]): ReadableStream<Uint8Array> {
   });
 }
 
+// @sentry/electron 在 Vitest node 环境下不可用（其 ESM 入口从 electron 取具名导出）：按外部协作方 mock。
+vi.mock('@sentry/electron/main', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  init: vi.fn(),
+}));
+
 describe('TranslationService - 契约与算法单元测试', () => {
   describe('Base URL 归一化', () => {
     it('正确处理不带斜杠、带斜杠与已包含 /chat/completions 的 URL', () => {

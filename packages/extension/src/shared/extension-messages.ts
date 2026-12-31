@@ -98,9 +98,7 @@ export type PopupActionMessage =
   | { type: 'popup:close'; tabId: number };
 
 export type PopupToServiceWorkerMessage =
-  | PopupStatusRequestMessage
-  | PopupLaunchAppMessage
-  | PopupActionMessage;
+  PopupStatusRequestMessage | PopupLaunchAppMessage | PopupActionMessage;
 
 export type BridgeStatus =
   | 'idle'

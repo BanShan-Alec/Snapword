@@ -11,9 +11,8 @@ import { Icon } from '@/components/ui/Icon';
 
 // 3. 组件本体
 const _DeleteConfirmModal = (props: DeleteConfirmModalProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { open, title, scopeDescription, confirmLabel, onCancel, onConfirm } = props;
 
   // ② 组件状态

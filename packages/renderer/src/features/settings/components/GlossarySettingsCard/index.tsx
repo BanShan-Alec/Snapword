@@ -54,16 +54,14 @@ function getMatchTypeLabel(matchType: TermMatchType): string {
 
 // 3. 组件本体
 const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
-  useLingui();
-
   // ① 变量声明、解构
   const {
     terms,
     allTerms,
+    error,
     totalCount,
     keepCount,
     translateCount,
-    loading,
     isSaving,
     search,
     onSearchChange,
@@ -72,6 +70,7 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
     onDeleteTerm,
     onResetFilters,
   } = props;
+  useLingui();
 
   // ② 组件状态
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
@@ -84,6 +83,7 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
   // ③ 网络IO（由设置分组上下文注入，本组件保持纯展示）
 
   // ④ 数据转换 / 派生
+  const safeAllTerms = allTerms ?? [];
   // 校验要扫全量术语表，因此只在「已尝试提交」后才跑（提交前每次击键不必为反馈扫全表）
   const termDraftInput = {
     term: termDraft,
@@ -91,14 +91,14 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
     action: actionDraft,
     translation: translationDraft,
   };
-  const validation = submitted ? validateTermDraft(termDraftInput, allTerms, editingId) : null;
+  const validation = submitted ? validateTermDraft(termDraftInput, safeAllTerms, editingId) : null;
   const termErrorMsg = validation ? resolveValidationMessage(validation.termError) : null;
   const translationErrorMsg = validation
     ? resolveValidationMessage(validation.translationError)
     : null;
 
-  /** 首屏尚未拿到任何术语时用骨架屏，已有数据（含空表）走真实空态 */
-  const showSkeleton = loading && totalCount === 0;
+  /** 首屏数据未返回且无错误时展示骨架屏；数据到达（含空表）或首拉失败后退出骨架 */
+  const showSkeleton = allTerms === null && !error;
 
   const matchTypeOptions = [
     { label: t`完全匹配`, value: 'exact' },
@@ -131,7 +131,7 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
 
   const handleSubmit = async () => {
     setSubmitted(true);
-    const current = validateTermDraft(termDraftInput, allTerms, editingId);
+    const current = validateTermDraft(termDraftInput, safeAllTerms, editingId);
     if (!current.valid) return;
 
     const payload: SaveTermInput = {
@@ -277,6 +277,10 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
           <div className="px-4 py-3">
             <Skeleton paragraph={{ rows: 3 }} />
           </div>
+        ) : allTerms === null && error ? (
+          <div className="px-4 py-6">
+            <EmptyState title={t`读取术语表失败`} description={error.message || t`请稍后重试`} />
+          </div>
         ) : totalCount === 0 ? (
           <div className="px-4 py-6">
             <EmptyState
@@ -363,12 +367,12 @@ const _GlossarySettingsCard = (props: GlossarySettingsCardProps) => {
 export interface GlossarySettingsCardProps {
   /** 当前筛选结果（渲染用） */
   terms: TermDto[];
-  /** 全量规则（重复校验的比对基准） */
-  allTerms: TermDto[];
+  /** 全量规则（首屏未返回时为 null，同时作为重复校验的比对基准） */
+  allTerms: TermDto[] | null;
+  error?: Error | undefined;
   totalCount: number;
   keepCount: number;
   translateCount: number;
-  loading: boolean;
   isSaving: boolean;
   search: string;
   onSearchChange: (value: string) => void;

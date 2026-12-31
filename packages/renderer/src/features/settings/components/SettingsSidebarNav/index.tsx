@@ -18,9 +18,8 @@ import { SETTINGS_GROUP_ENTRIES } from '../SettingsGroupRegistry';
  * 用 `aria-current="page"` 暴露当前位置（7 选 1 单页，不是页内锚点）。
  */
 const _SettingsSidebarNav = (props: SettingsSidebarNavProps) => {
-  useLingui();
-
   // ① 变量声明、解构
+  useLingui();
   const { activeSection, onSelectSection } = props;
 
   // ② 组件状态

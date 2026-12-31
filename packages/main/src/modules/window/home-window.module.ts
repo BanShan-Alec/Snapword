@@ -3,15 +3,16 @@ import { WINDOW_IDS } from '@app/shared/constants/windows';
 import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
 import type { DeepLinkAction } from '@app/shared/schemas/deep-link';
 import { app, BrowserWindow, screen } from 'electron';
-import type { AppInitConfig } from '../../AppInitConfig';
-import type { AppModule } from '../../AppModule';
-import { getPackedEnvArgument } from '../../env';
-import { appLifecycle } from '../../lifecycle';
-import type { ModuleContext } from '../../ModuleContext';
+import type { AppInitConfig } from '../../env/app-init-config';
+import { getPackedEnvArgument } from '../../env/runtime-env';
+import { appLifecycle } from '../../runtime/app-lifecycle';
+import type { AppModule } from '../../runtime/app-module';
+import type { ModuleContext } from '../../runtime/module-context';
 import { updaterService } from '../../services/updater.service';
 import { getAppConfigStore } from '../config.module';
 import { hasCustomProtocolArg } from '../custom-protocol.module';
 import { getLogManager } from '../log.module';
+import { loadWindowRenderer } from './load-window-renderer';
 import { getTitleBarOverlayOptions, getWindowBackgroundColor } from './titlebar-overlay';
 import {
   broadcast,
@@ -226,11 +227,7 @@ export class HomeWindowModule implements AppModule {
     // 无边框重绘守护全生命周期挂载（win32）：跨屏拖拽 / Snap / 锁屏唤醒后补绘
     attachWindowsWindowRepaint(browserWindow);
 
-    if (this.renderer instanceof URL) {
-      await browserWindow.loadURL(this.renderer.href);
-    } else {
-      await browserWindow.loadFile(this.renderer.path);
-    }
+    await loadWindowRenderer(browserWindow, this.renderer);
 
     return browserWindow;
   }

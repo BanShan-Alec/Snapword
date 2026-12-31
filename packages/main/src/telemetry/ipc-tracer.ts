@@ -3,7 +3,7 @@ import type { Result } from '@app/shared/types/result';
 import type { SpanContext, TracedIpcPayload } from '@app/shared/types/telemetry';
 import type { IpcMainInvokeEvent } from 'electron';
 import { BrowserWindow, ipcMain } from 'electron';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { getLogManager, type IScopedLogger } from '../modules/log.module';
 import { getWindowName } from '../modules/window/window-registry';
 import { getTracer, type Tracer } from './tracer';

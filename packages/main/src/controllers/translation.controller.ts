@@ -8,7 +8,7 @@ import { WINDOW_IDS, type WindowId } from '@app/shared/constants/windows';
 import type { TranslationInput } from '@app/shared/schemas/translate';
 import { abortTranslationInputSchema, translationInputSchema } from '@app/shared/schemas/translate';
 import { app, BrowserWindow } from 'electron';
-import { AppError } from '../errors/AppError';
+import { AppError } from '../errors/app-error';
 import { getLogManager } from '../modules/log.module';
 import { sendToWindow } from '../modules/window/window-registry';
 import { configService } from '../services/config.service';
