@@ -11,7 +11,14 @@ const currentDir =
     ? import.meta.dirname
     : path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(currentDir, '..');
-const OUTPUT_DB_PATH = path.join(ROOT_DIR, 'resources', 'dict', 'ecdict-core.db');
+const OUTPUT_DB_PATH = path.join(
+  ROOT_DIR,
+  'packages',
+  'main',
+  'resources',
+  'dict',
+  'ecdict-core.db',
+);
 const CACHE_CSV_PATH = path.join(os.tmpdir(), 'snapword-ecdict.csv');
 
 /**

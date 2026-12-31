@@ -24,7 +24,7 @@
 解耦单词查词链路，构建**「阶段 1 本地轻量词典毫秒级召回 + 阶段 2 大模型极简语境决策（LLM-as-a-Judge）」**的两阶段渐进式流水线：
 
 1. **阶段 1：本地轻量词典（ECDICT 核心版 0ms 秒开）**：
-   - 随应用打包内置裁剪版单文件 SQLite 数据库（`resources/dict/ecdict-core.db`，约 8~10MB，覆盖 5~8 万高频及计算机科技核心词汇）；
+   - 随应用打包内置裁剪版单文件 SQLite 数据库（源码 `packages/main/resources/dict/ecdict-core.db`，打包至安装目录 `resources/data/dict/ecdict-core.db`，约 8~10MB，覆盖 5~8 万高频及计算机科技核心词汇）；
    - 主进程利用 Node.js 原生 `node:sqlite`（`readOnly: true`）直接查询，耗时 **< 0.5ms**，零额外原生编译依赖；
    - 划词命中单词后，卡片 **0ms 瞬间渲染首屏**（展示权威英/美 IPA 音标与标准释义列表），顶部预留语境义骨架占位，彻底消除等待空白。
 2. **阶段 2：大模型轻量语境决策（极简 Prompt 契约 `word-judge-v1`）**：
@@ -59,7 +59,7 @@
 
 ### 1. 本地词库集成与服务设计（Architecture & Local Dict）
 
-- 数据源与存储：采用 ECDICT 裁剪核心版（单文件 SQLite，打包至 `resources/dict/ecdict-core.db`，约 8~10MB）。
+- 数据源与存储：采用 ECDICT 裁剪核心版（单文件 SQLite，源码 `packages/main/resources/dict/ecdict-core.db`，打包至 `resources/data/dict/ecdict-core.db`，约 8~10MB）。
 - 主进程服务 `packages/main/src/services/dict.service.ts`：
   - 使用 Node.js 22+ 原生 `import { DatabaseSync } from 'node:sqlite'` 以 `readOnly: true` 打开常驻只读连接；
   - 核心查询方法：`lookup(word: string): DictEntry | null`；

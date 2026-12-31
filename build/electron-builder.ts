@@ -72,8 +72,8 @@ const config: Configuration = {
       filter: ['**/*'],
     },
     {
-      from: 'resources/dict',
-      to: 'dict',
+      from: 'packages/main/resources/dict',
+      to: 'data/dict',
       filter: ['**/*.db'],
     },
     // 浏览器扩展桥接薄二进制：独立非 asar 外部资源（与 **/*.node 的 asarUnpack 规则分离）。
