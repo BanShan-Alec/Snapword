@@ -69,6 +69,19 @@ describe('按契约上限切分请求分段（B-04 §9.1：空行 → 句末标�
     ]);
   });
 
+  it('连续两次切点落入代理对时，表情和生僻汉字都完整留到下一段', () => {
+    expect(splitTextIntoSegments('abc😀a𠮷bcde', 4)).toEqual(['abc', '😀a', '𠮷bc', 'de']);
+  });
+
+  it('切点恰好在两个代理对之间时不回退', () => {
+    expect(splitTextIntoSegments('ab😀𠮷cd', 4)).toEqual(['ab😀', '𠮷cd']);
+  });
+
+  it('上限为 1 时能切分普通字符，遇到无法容纳的代理对则报错', () => {
+    expect(splitTextIntoSegments('甲乙', 1)).toEqual(['甲', '乙']);
+    expect(() => splitTextIntoSegments('甲😀', 1)).toThrow(RangeError);
+  });
+
   it('任何分段都不超过上限', () => {
     const text = [
       `${'a'.repeat(70)}. ${'b'.repeat(70)}.`,
