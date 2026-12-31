@@ -16,6 +16,7 @@ const TERMINAL_EVENT_ERROR_CODES: ReadonlySet<string> = new Set([
 
 export interface UseLocalModelsResult {
   snapshot: LocalModelCatalogSnapshot | null;
+  error?: Error | undefined;
   isLoading: boolean;
   progressById: Readonly<Record<string, LocalModelProgressEvent | undefined>>;
   errorById: Readonly<Record<string, string | undefined>>;
@@ -49,6 +50,7 @@ export function useLocalModels(): UseLocalModelsResult {
 
   const {
     data: snapshot,
+    error: listError,
     loading: isLoading,
     run: fetchListRun,
     refresh,
@@ -201,6 +203,7 @@ export function useLocalModels(): UseLocalModelsResult {
 
   return {
     snapshot: snapshot ?? null,
+    error: listError,
     isLoading,
     progressById,
     errorById,

@@ -78,7 +78,7 @@ function LocalEngineSection(props: {
     <LocalEngineCard
       appConfig={appConfig}
       snapshot={localModels.snapshot}
-      isLoading={localModels.isLoading}
+      error={localModels.error}
       progressById={localModels.progressById}
       errorById={localModels.errorById}
       deletingModelId={localModels.deletingModelId}

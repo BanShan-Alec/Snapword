@@ -213,7 +213,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot(),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -259,7 +258,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot(),
-        isLoading: false,
         progressById: { 'qwen3.5-2b': liveProgress },
         errorById: { 'qwen3.5-4b': '磁盘空间不足：需至少 3.06 GB 可用空间' },
         deletingModelId: null,
@@ -299,7 +297,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -520,7 +517,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -553,7 +549,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -585,7 +580,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -610,7 +604,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b', 'qwen3.5-4b'] }),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -638,7 +631,6 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
       createElement(LocalEngineCard, {
         appConfig: makeAppConfig(),
         snapshot: makeSnapshot({ installedIds: ['qwen3.5-2b'] }),
-        isLoading: false,
         progressById: {},
         errorById: {},
         deletingModelId: null,
@@ -716,5 +708,43 @@ describe('设置页「Snapword 端侧引擎」管理卡片（#108）', () => {
     expect(modelsGroupBlock).not.toContain('useLocalModels(');
     expect(modelsGroupBlock).toContain('LocalEngineSection');
     expect(modelConfigCardSrc).not.toContain('useLocalModels');
+  });
+
+  it('首屏 snapshot 为 null 且无错误时展示静态 Skeleton，首拉失败时渲染明确错误态', () => {
+    const skeletonHtml = renderToStaticMarkup(
+      createElement(LocalEngineCard, {
+        appConfig: makeAppConfig(),
+        snapshot: null,
+        progressById: {},
+        errorById: {},
+        deletingModelId: null,
+        cancellingModelId: null,
+        onDownload: vi.fn(),
+        onCancel: vi.fn(),
+        onDelete: vi.fn(),
+        onUpdateAssignments: vi.fn(),
+      }),
+    );
+    expect(skeletonHtml).toContain('ant-skeleton');
+    expect(skeletonHtml).not.toContain('读取端侧模型目录失败');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(LocalEngineCard, {
+        appConfig: makeAppConfig(),
+        snapshot: null,
+        error: new Error('catalog ipc timeout'),
+        progressById: {},
+        errorById: {},
+        deletingModelId: null,
+        cancellingModelId: null,
+        onDownload: vi.fn(),
+        onCancel: vi.fn(),
+        onDelete: vi.fn(),
+        onUpdateAssignments: vi.fn(),
+      }),
+    );
+    expect(errorHtml).toContain('读取端侧模型目录失败');
+    expect(errorHtml).toContain('catalog ipc timeout');
+    expect(errorHtml).not.toContain('ant-skeleton');
   });
 });
