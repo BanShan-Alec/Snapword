@@ -108,6 +108,10 @@ const _PersonasCard = (props: PersonasCardProps) => {
           <div className="px-4 py-3">
             <Skeleton paragraph={{ rows: 3 }} />
           </div>
+        ) : personas === null && error ? (
+          <div className="px-4 py-6">
+            <EmptyState title={t`读取翻译角色失败`} description={error.message || t`请稍后重试`} />
+          </div>
         ) : safePersonas.length === 0 ? (
           <div className="px-4 py-6">
             <EmptyState
@@ -248,7 +252,7 @@ const _PersonasCard = (props: PersonasCardProps) => {
 // 4. Props 类型定义
 export interface PersonasCardProps {
   personas: PersonaDto[] | null;
-  error?: Error | null;
+  error?: Error | undefined;
   isLoading: boolean;
   onSave: (input: SavePersonaInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<void>;

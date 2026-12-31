@@ -22,6 +22,7 @@ function shouldShowBottomFade(el: HTMLElement): boolean {
 }
 
 export const CardFeature = () => {
+  // ① 变量声明、解构
   useLingui();
 
   // ② 组件状态

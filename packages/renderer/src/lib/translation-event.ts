@@ -1,7 +1,7 @@
 /**
  * 翻译流式事件归属判据（spec #93 §3 / §5.5）。
  *
- * 主进程存在两类「推送早于 `translation.translate` 返回 `requestId`」的时序：
+ * 主进程存在两类「推送早于 `IPC_CHANNELS.TRANSLATION_TRANSLATE` 返回 `requestId`」的时序：
  * 1. **缓存命中**：先 `queueMicrotask` 推 `FINISH`，再返回新 `requestId`；
  * 2. **Single-Flight 在途合并**：先回放进度快照（`localReady` → `decided` → `chunk`），再返回既有 id。
  *
@@ -18,7 +18,7 @@ export interface TranslationEventOwnershipInput {
   eventRequestId: string;
   /** 当前持有的在途 requestId；null 表示尚未赋值 */
   activeRequestId: string | null;
-  /** 是否正在等待 `translation.translate` 返回 requestId */
+  /** 是否正在等待 `IPC_CHANNELS.TRANSLATION_TRANSLATE` 返回 requestId */
   awaitingRequestId: boolean;
 }
 

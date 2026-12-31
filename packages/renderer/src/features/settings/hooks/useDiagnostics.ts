@@ -101,7 +101,7 @@ export function useDiagnostics() {
 
   const handleOpenIssues = async () => {
     try {
-      const { issuesUrl } = resolveAppInfo(window.__APP_ENV__?.appInfo);
+      const { issuesUrl } = resolveAppInfo();
       if (!issuesUrl) return;
       await callIpc(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, issuesUrl);
     } catch (err) {

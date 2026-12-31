@@ -8,8 +8,15 @@ import { useEffect, useState } from 'react';
 import { useIpc } from '@/hooks/useIpc';
 import { callIpc, IpcError, subscribeIpc } from '@/lib/ipc';
 
+/** 主进程抛出前已推送终态进度事件的错误码：订阅回调已触发回拉，catch 中不再重复请求 */
+const TERMINAL_EVENT_ERROR_CODES: ReadonlySet<string> = new Set([
+  ErrorCode.LOCAL_MODEL_DOWNLOAD_FAILED,
+  ErrorCode.LOCAL_MODEL_CHECKSUM_MISMATCH,
+]);
+
 export interface UseLocalModelsResult {
   snapshot: LocalModelCatalogSnapshot | null;
+  error?: Error | undefined;
   isLoading: boolean;
   progressById: Readonly<Record<string, LocalModelProgressEvent | undefined>>;
   errorById: Readonly<Record<string, string | undefined>>;
@@ -43,6 +50,7 @@ export function useLocalModels(): UseLocalModelsResult {
 
   const {
     data: snapshot,
+    error: listError,
     loading: isLoading,
     run: fetchListRun,
     refresh,
@@ -131,13 +139,21 @@ export function useLocalModels(): UseLocalModelsResult {
     } catch (err) {
       if (err instanceof IpcError && err.code === ErrorCode.LOCAL_MODEL_DOWNLOAD_ABORTED) {
         message.info(t`已取消模型下载，下次可断点续传`);
-        fetchListRun();
         return;
       }
       const detail = err instanceof Error ? err.message : String(err);
       setErrorById((prev) => ({ ...prev, [modelId]: detail }));
       message.error(detail);
-      fetchListRun();
+      // 预检类异常（未找到 / 下载中 / 磁盘空间不足）不会推终态进度事件，仍需兜底回拉真源
+      if (
+        !(
+          err instanceof IpcError &&
+          err.code !== undefined &&
+          TERMINAL_EVENT_ERROR_CODES.has(err.code)
+        )
+      ) {
+        fetchListRun();
+      }
     }
   };
 
@@ -187,6 +203,7 @@ export function useLocalModels(): UseLocalModelsResult {
 
   return {
     snapshot: snapshot ?? null,
+    error: listError,
     isLoading,
     progressById,
     errorById,

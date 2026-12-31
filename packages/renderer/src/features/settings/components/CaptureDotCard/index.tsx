@@ -54,8 +54,9 @@ function formatHotkeyFromEvent(e: KeyboardEvent<HTMLElement>): string | null {
  * 纯修饰键与 Esc 只退出/继续录制，不落盘。
  */
 const HotkeyRecorder = (props: { currentHotkey: string; onCommit: (hotkey: string) => void }) => {
-  useLingui();
+  // ① 变量声明、解构
   const { currentHotkey, onCommit } = props;
+  useLingui();
   const [recording, setRecording] = useState(false);
 
   const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -197,7 +198,7 @@ const _CaptureDotCard = (props: CaptureDotCardProps) => {
   if (!appConfig) {
     return (
       <PaperCard>
-        <p className="text-13 text-foreground-secondary">{t`正在读取取词配置…`}</p>
+        <p className="text-13 text-foreground-secondary">{t`读取取词配置失败，请稍后重试`}</p>
       </PaperCard>
     );
   }
@@ -351,8 +352,7 @@ const _CaptureDotCard = (props: CaptureDotCardProps) => {
 // 4. Props 类型定义
 export interface CaptureDotCardProps {
   appConfig: AppConfig | null;
-  error?: Error | null;
-  isLoading: boolean;
+  error?: Error | undefined;
   onUpdate: (partial: UpdateConfigInput) => void;
 }
 

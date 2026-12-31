@@ -141,10 +141,12 @@ function resolveBridgeMember<T extends (...args: never[]) => unknown>(
  * options 只装**可序列化**的调用选项（见 IpcCallOptions）：它随 payload 一起送进 preload。
  * 要指定 traceId 就在这里现造一个传进去——一次调用一个，别复用同一个。
  */
+const EMPTY_IPC_OPTIONS: IpcCallOptions = Object.freeze({});
+
 export async function callIpc<P extends IpcApiChannel>(
   channel: P,
   payload?: IpcApiPayload<P>,
-  options: IpcCallOptions = {},
+  options: IpcCallOptions = EMPTY_IPC_OPTIONS,
 ): Promise<IpcApiData<P>> {
   return unwrapResult(await invokeIpc(channel, payload, options));
 }
@@ -154,6 +156,16 @@ function unwrapResult<T>(result: Result<T>): T {
     throw new IpcError(result.error, result.code, result.traceId);
   }
   return result.data;
+}
+
+function hasDefinedOption(options: IpcCallOptions): boolean {
+  if (options === EMPTY_IPC_OPTIONS) return false;
+  for (const key in options) {
+    if (Object.hasOwn(options, key) && (options as Record<string, unknown>)[key] !== undefined) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -177,7 +189,7 @@ async function invokeIpc<P extends IpcApiChannel>(
     options.traceId === undefined ? undefined : normalizeTraceId(options.traceId);
 
   try {
-    const hasOptions = Object.values(options).some((value) => value !== undefined);
+    const hasOptions = hasDefinedOption(options);
     // 无 options 时不占位：与 preload 侧 (payload?, options?) 的实参形态保持一致
     const res = (await (hasOptions ? service(payload, options) : service(payload))) as Result<
       IpcApiData<P>

@@ -1,6 +1,5 @@
 import { IPC_CHANNELS } from '@app/shared/constants/ipc-channels';
-import { parseLanguageMode } from '@app/shared/constants/preferences';
-import { STARTUP_LANGUAGE_QUERY_KEY, WINDOW_IDS } from '@app/shared/constants/windows';
+import { WINDOW_IDS } from '@app/shared/constants/windows';
 import type { CloseBehaviorChoice } from '@app/shared/schemas/close-behavior';
 import type { DeepLinkAction } from '@app/shared/schemas/deep-link';
 import { app, BrowserWindow, screen } from 'electron';
@@ -13,6 +12,7 @@ import { updaterService } from '../../services/updater.service';
 import { getAppConfigStore } from '../config.module';
 import { hasCustomProtocolArg } from '../custom-protocol.module';
 import { getLogManager } from '../log.module';
+import { loadWindowRenderer } from './load-window-renderer';
 import { getTitleBarOverlayOptions, getWindowBackgroundColor } from './titlebar-overlay';
 import {
   broadcast,
@@ -227,18 +227,7 @@ export class HomeWindowModule implements AppModule {
     // 无边框重绘守护全生命周期挂载（win32）：跨屏拖拽 / Snap / 锁屏唤醒后补绘
     attachWindowsWindowRepaint(browserWindow);
 
-    // 首帧语言链：渲染入口挂载前据此加载语言包，避免首帧回退 Source-as-Key 中文
-    const startupLanguage = parseLanguageMode(getAppConfigStore().get('language'));
-
-    if (this.renderer instanceof URL) {
-      const url = new URL(this.renderer.href);
-      url.searchParams.set(STARTUP_LANGUAGE_QUERY_KEY, startupLanguage);
-      await browserWindow.loadURL(url.href);
-    } else {
-      await browserWindow.loadFile(this.renderer.path, {
-        query: { [STARTUP_LANGUAGE_QUERY_KEY]: startupLanguage },
-      });
-    }
+    await loadWindowRenderer(browserWindow, this.renderer);
 
     return browserWindow;
   }

@@ -10,9 +10,10 @@ import type {
   LocalLlmRuntimeStatus,
   LocalModelCatalogSnapshot,
 } from '@shared/types/local-model';
-import { App, Button, Popconfirm, Progress } from 'antd';
+import { App, Button, Popconfirm, Progress, Skeleton } from 'antd';
 import { Check, Cpu, Download, Power, Sparkles, Trash2, X } from 'lucide-react';
 import { memo, useState } from 'react';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { HairlineRow } from '@/components/ui/HairlineRow';
 import { Icon } from '@/components/ui/Icon';
 import { PaperCard } from '@/components/ui/PaperCard';
@@ -87,7 +88,7 @@ const _LocalEngineCard = (props: LocalEngineCardProps) => {
   const {
     appConfig,
     snapshot,
-    isLoading,
+    error,
     progressById,
     errorById,
     deletingModelId,
@@ -105,6 +106,7 @@ const _LocalEngineCard = (props: LocalEngineCardProps) => {
   const [assigningModelId, setAssigningModelId] = useState<string | null>(null);
 
   // ④ 数据转换 / 派生
+  const showSkeleton = snapshot === null && !error;
   const models = snapshot?.models ?? [];
   const totalInstalledBytes = snapshot?.totalInstalledBytes ?? 0;
   const installedCount = models.filter((item) => item.status === 'installed').length;
@@ -145,8 +147,17 @@ const _LocalEngineCard = (props: LocalEngineCardProps) => {
       }
       flush
     >
-      {!snapshot && isLoading ? (
-        <div className="px-4 py-4 text-13 text-foreground-secondary">{t`正在读取端侧模型目录…`}</div>
+      {showSkeleton ? (
+        <div className="px-4 py-3">
+          <Skeleton paragraph={{ rows: 3 }} />
+        </div>
+      ) : !snapshot ? (
+        <div className="px-4 py-6">
+          <EmptyState
+            title={t`读取端侧模型目录失败`}
+            description={error?.message || t`请稍后重试`}
+          />
+        </div>
       ) : (
         <>
           <HairlineRow first className="flex-col items-stretch gap-2">
@@ -379,7 +390,7 @@ const _LocalEngineCard = (props: LocalEngineCardProps) => {
 export interface LocalEngineCardProps {
   appConfig: AppConfig | null;
   snapshot: LocalModelCatalogSnapshot | null;
-  isLoading: boolean;
+  error?: Error | undefined;
   progressById: Readonly<Record<string, LocalModelProgressEvent | undefined>>;
   errorById: Readonly<Record<string, string | undefined>>;
   deletingModelId: string | null;

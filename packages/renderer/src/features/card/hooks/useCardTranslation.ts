@@ -140,7 +140,7 @@ export function useCardTranslation() {
   const inFlightRef = useRef(false);
   // 「已停止」意图：盖住「请求已发出、requestId 未返回」的窗口期，并让迟到事件不再改写结果态
   const stopIntentRef = useRef<CardStopIntent>(NO_STOP_INTENT);
-  // 正在等待 translation.translate 返回 requestId（缓存命中 / 合并回放的推送会早于它到达）
+  // 正在等待 IPC_CHANNELS.TRANSLATION_TRANSLATE 返回 requestId（缓存命中 / 合并回放的推送会早于它到达）
   const awaitingRequestIdRef = useRef(false);
   const hasLocalWordResultRef = useRef(false);
   const slowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

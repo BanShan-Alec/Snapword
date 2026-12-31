@@ -64,7 +64,7 @@ export interface BuildTranslationPayloadInput {
 }
 
 /**
- * 组装 translation.translate 业务入参：persona 元数据 + 可选 modelOverride。
+ * 组装 IPC_CHANNELS.TRANSLATION_TRANSLATE 业务入参：persona 元数据 + 可选 modelOverride。
  * 全局场景指派（primaryModel / judgeModel）永不出现在请求入参中——
  * 临时重译不写回持久化指派。
  */
@@ -97,9 +97,9 @@ const RETRANSLATE_INLINE_ERROR_CODES: ReadonlySet<string> = new Set([
 /**
  * 该错误码是否走「气泡内联」路由。
  *
- * 主进程有两条失败通道：`translation.translate` 的同步失败（`Result` error → 渲染层
+ * 主进程有两条失败通道：`IPC_CHANNELS.TRANSLATION_TRANSLATE` 的同步失败（`Result` error → 渲染层
  * `IpcError.code`，例如 modelOverride 指向不存在的服务商）与在途请求的异步
- * `translation.onError` 事件。两条通道共用这一份判据，避免口径分叉导致同一错误在
+ * `IPC_CHANNELS.TRANSLATION_EVENT_ERROR` 事件。两条通道共用这一份判据，避免口径分叉导致同一错误在
  * 气泡发起时一条进内联区、另一条变成整卡错误。
  */
 export function isRetranslateInlineErrorCode(code: string | undefined): boolean {
