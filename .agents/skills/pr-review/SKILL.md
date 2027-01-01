@@ -38,7 +38,7 @@ description: 项目专用的 PR 生命周期与 OpenCodeReview (OCR) 评审工�
 ### 1. 创建 PR
 
 - **Ticket PR**：实现子代理完成本地验证后，先 `git push -u origin <branch>`，再用 `gh pr create --base spec/<slug> --head <branch> --title "<标题>（#<n>）" --body-file <path>` 创建 PR，正文引用对应工单。
-- **Spec PR**：规格分支首个提交（`.agents/specs/<slug>/spec.md` 快照）推送后，立即用 `gh pr create --base main --head spec/<slug> --draft --title "<标题>" --body-file <path>` 创建唯一 Draft Spec PR；正文包含目标、规格快照链接、全部工单清单与关闭关键词。
+- **Spec PR**：**首个 Ticket PR 合入 `spec/<slug>` 后**，立即用 `gh pr create --base main --head spec/<slug> --draft --title "<标题>" --body-file <path>` 创建唯一 Draft Spec PR（不向仓库提交 `spec.md` 快照）；正文包含目标、Spec Issue 链接、全部工单清单与关闭关键词。
 - **Closing PR**：使用 `closing/<slug>` 分支推送后，用 `gh pr create --base spec/<slug> --head closing/<slug> --title "<标题>" --body-file <path>` 创建，正文使用 `Refs #<n>`。
 - **单 PR**：普通分支推送后，用 `gh pr create --base main --head <branch> --title "<标题>" --body-file <path>` 创建。
 

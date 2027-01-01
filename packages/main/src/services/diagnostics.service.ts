@@ -518,7 +518,7 @@ export class DiagnosticsService {
       detail: `ecdict-core.db=${storage.dictAvailable ? 'ready' : 'missing'} · vocab.db=${storage.dbReady ? 'ready' : 'unavailable'}`,
       nextStep: storageOk
         ? undefined
-        : '请检查安装目录下 resources/dict/ecdict-core.db 与用户数据目录读写权限。',
+        : '请检查安装目录下 resources/data/dict/ecdict-core.db 与用户数据目录读写权限。',
     };
 
     // 8. 最近错误日志（脱敏）

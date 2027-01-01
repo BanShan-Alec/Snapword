@@ -29,12 +29,12 @@ const POS_NORMALIZE_MAP: Record<string, string> = {
 
 /**
  * 推导内置本地词典数据库物理路径：
- * 1. 打包态优先读取 process.resourcesPath/dict/ecdict-core.db
- * 2. 开发态 / 测试态基于当前模块物理目录向上推导仓库根 resources/dict/ecdict-core.db
+ * 1. 打包态优先读取 process.resourcesPath/data/dict/ecdict-core.db
+ * 2. 开发态 / 测试态基于当前模块物理目录向上推导 packages/main/resources/dict/ecdict-core.db
  */
 function resolveDefaultDictDbPath(): string {
   if (process.resourcesPath) {
-    const packagedPath = path.join(process.resourcesPath, 'dict', 'ecdict-core.db');
+    const packagedPath = path.join(process.resourcesPath, 'data', 'dict', 'ecdict-core.db');
     if (fs.existsSync(packagedPath)) {
       return packagedPath;
     }
@@ -47,9 +47,8 @@ function resolveDefaultDictDbPath(): string {
 
   // 兼容源码 (packages/main/src/services) 与打包产物 (packages/main/dist) 两种层级
   const candidates = [
-    path.resolve(currentDir, '../../../../resources/dict/ecdict-core.db'),
-    path.resolve(currentDir, '../../../resources/dict/ecdict-core.db'),
     path.resolve(currentDir, '../../resources/dict/ecdict-core.db'),
+    path.resolve(currentDir, '../resources/dict/ecdict-core.db'),
   ];
 
   for (const candidate of candidates) {

@@ -89,7 +89,7 @@ web
 ### 已验证的真实资产与数据
 
 - **UIA 取词 PoC 实测报告**（`docs/research/uia-validation-2026-11.md`）：Chrome / Edge 156 下 3 类页面（Wikipedia / GitHub README / 同源 iframe）均达成 **30/30** 取词成功，P95 延迟 **16.2 ms / 24.2 ms**（max 30.1 / 26.3 ms），零剪贴板写入；同源 iframe **10/10**；`RangeFromPoint` 单词兜底 **28/30（93.3%）**。
-- **内置本地词典数据**：`resources/dict/ecdict-core.db`（裁剪版 ECDICT 核心 SQLite 词库，供两阶段查词阶段 1 本地只读毫秒级召回）。
+- **内置本地词典数据**：`packages/main/resources/dict/ecdict-core.db`（裁剪版 ECDICT 核心 SQLite 词库，打包至 `resources/data/dict/ecdict-core.db`，供两阶段查词阶段 1 本地只读毫秒级召回）。
 - **已定版交互原型**：`packages/renderer/docs/prototypes/Snapword-Prototype.html`（完整桌面端视图与交互依据）。
 
 ### 明确空白（未来界面、文档与宣传页严禁捏造或将目标值写成实测值）

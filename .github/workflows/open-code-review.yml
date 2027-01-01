@@ -117,9 +117,8 @@ jobs:
           echo "::add-mask::$base"
           echo "base=$base" >> "$GITHUB_OUTPUT"
 
-      # 审查范围由仓库根 `.opencodereview/rule.json` 控制（OCR 自动发现 project 层，无需 --rule）：
-      # exclude 命中 user_exclude 门（优先级高于 include），当前排除 packages/renderer/docs/prototypes/**
-      # ——那里是近 1MB 的单文件 HTML 原型，单次请求必撞 llm_timeout 300s。
+      # 仓库根 `.opencodereview/rule.json` 已移除，当前使用 OCR 默认审查范围。
+      # 若后续需要排除 `packages/renderer/docs/prototypes/**` 等大文件，再恢复规则文件或传 `--rule`。
       - name: OpenCodeReview PR Review
         if: steps.pr_info.outputs.skip != 'true'
         # 跟踪上游默认分支（main）拉最新版本，不在本仓锁定 SHA；升级即自动生效。
