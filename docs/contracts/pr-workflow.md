@@ -4,15 +4,15 @@
 
 ## 1. 交付结构
 
-| 类型                        | 分支             | 目标分支           | 用途                                                                  |
-| :-------------------------- | :--------------- | :----------------- | :-------------------------------------------------------------------- |
-| **Spec branch（规格分支）** | `spec/<slug>`    | —                  | 承载一份 spec 的全部工单；首个提交是 `docs/specs/<slug>/spec.md` 快照 |
-| **Ticket PR（工单 PR）**    | 工单分支         | 规格分支           | 单张工单逐行评审发生的地方                                            |
-| **Spec PR（规格 PR）**      | 规格分支         | 默认分支（`main`） | 唯一交付 PR，同时充当 Draft 进度看板；本身不做逐行评审                |
-| **Closing PR（收口 PR）**   | `closing/<slug>` | 规格分支           | 收口修复进入规格分支的唯一非工单路径                                  |
-| **单 PR（single PR）**      | 普通特性分支     | 默认分支（`main`） | 直接 `implement` 模式下的唯一 PR                                      |
+| 类型                        | 分支             | 目标分支           | 用途                                                           |
+| :-------------------------- | :--------------- | :----------------- | :------------------------------------------------------------- |
+| **Spec branch（规格分支）** | `spec/<slug>`    | —                  | 承载一份 spec 的全部工单（Spec 正文存于 Issue 跟踪器，不入库） |
+| **Ticket PR（工单 PR）**    | 工单分支         | 规格分支           | 单张工单逐行评审发生的地方                                     |
+| **Spec PR（规格 PR）**      | 规格分支         | 默认分支（`main`） | 唯一交付 PR，同时充当 Draft 进度看板；本身不做逐行评审         |
+| **Closing PR（收口 PR）**   | `closing/<slug>` | 规格分支           | 收口修复进入规格分支的唯一非工单路径                           |
+| **单 PR（single PR）**      | 普通特性分支     | 默认分支（`main`） | 直接 `implement` 模式下的唯一 PR                               |
 
-- 规格分支必须在创建后立即推送；Spec PR 在其首个提交后立即以 Draft 打开，并随工单合入更新正文清单。
+- 规格分支必须在创建后立即推送；**不向仓库提交 `spec.md` 快照**（Spec 存于 Issue 跟踪器，超长担心截断时可临时落盘到未追踪目录供子代理读取）。**首个 Ticket PR 合入 `spec/<slug>` 后**立即以 Draft 打开 Spec PR，并随工单合入更新正文清单。
 - Ticket PR 标题末尾带 `（#<工单号>）`，正文引用对应工单。
 - Closing PR 使用 `closing/<slug>` 分支命名，标题带收口引用，正文使用 `Refs #<n>`；没有需要修复项时不开 Closing PR。
 - 规格分支与单 PR 的最终合并决定属于用户。
@@ -101,7 +101,7 @@ Spec PR 的 Ready gate：所有已合入 Ticket PR 均为 `finished with full co
 | 意图            | 命令                                                                                          | 说明                                        |
 | :-------------- | :-------------------------------------------------------------------------------------------- | :------------------------------------------ |
 | 创建 Ticket PR  | `gh pr create --base spec/<slug> --head <branch> --title "<标题>（#<n>）" --body-file <path>` | 先 `git push -u origin <branch>`；引用工单  |
-| 创建 Spec PR    | `gh pr create --base main --head spec/<slug> --draft --title "<标题>" --body-file <path>`     | 规格分支首个提交推送后立即以 Draft 打开     |
+| 创建 Spec PR    | `gh pr create --base main --head spec/<slug> --draft --title "<标题>" --body-file <path>`     | 首个 Ticket PR 合入后立即以 Draft 打开      |
 | 创建 Closing PR | `gh pr create --base spec/<slug> --head closing/<slug> --title "<标题>" --body-file <path>`   | 正文使用 `Refs #<n>`                        |
 | 创建单 PR       | `gh pr create --base main --head <branch> --title "<标题>" --body-file <path>`                | 普通分支直提默认分支                        |
 | 查看状态        | `gh pr status` / `gh pr view [<n>]`                                                           | 查看 PR、检查与冲突状态                     |
