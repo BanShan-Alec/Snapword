@@ -96,8 +96,14 @@ export function splitTextIntoSegments(text: string, maxChars: number): string[] 
       }
 
       flush();
-      for (let offset = 0; offset < sentence.length; offset += maxChars) {
-        segments.push(sentence.slice(offset, offset + maxChars));
+      let offset = 0;
+      while (offset < sentence.length) {
+        let end = Math.min(offset + maxChars, sentence.length);
+        // 切点前的码元若是代理对的起点，把整个字符留给下一段。
+        if ((sentence.codePointAt(end - 1) ?? 0) > 0xffff) end -= 1;
+        if (end <= offset) throw new RangeError('maxChars 无法容纳一个完整字符');
+        segments.push(sentence.slice(offset, end));
+        offset = end;
       }
     }
   }
